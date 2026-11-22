@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 520" role="img" aria-labelledby="title description">
+  <title id="title">eHost hosting infrastructure</title>
+  <desc id="description">A stylized server rack connected to the eHost wordmark and a globe.</desc>
+  <rect width="720" height="520" fill="#e3efdc"/>
+  <circle cx="610" cy="92" r="126" fill="#cbea72" opacity=".72"/>
+  <circle cx="88" cy="456" r="150" fill="#ff7a59" opacity=".16"/>
+  <path d="M0 380C130 320 226 420 350 362s238-40 370 30v128H0Z" fill="#d5e8cf"/>
+  <g transform="translate(72 62)">
+    <text x="0" y="66" fill="#173f35" font-family="Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-3">eHost</text>
+    <text x="3" y="96" fill="#5d716b" font-family="Arial, sans-serif" font-size="14" letter-spacing="3">HOSTING SPONSOR</text>
+  </g>
+  <g transform="translate(106 184)">
+    <rect x="0" y="0" width="248" height="250" rx="24" fill="#173f35"/>
+    <rect x="24" y="28" width="200" height="48" rx="12" fill="#f5f6ee"/>
+    <rect x="24" y="94" width="200" height="48" rx="12" fill="#f5f6ee"/>
+    <rect x="24" y="160" width="200" height="48" rx="12" fill="#f5f6ee"/>
+    <circle cx="48" cy="52" r="7" fill="#ff7a59"/>
+    <circle cx="48" cy="118" r="7" fill="#cbea72"/>
+    <circle cx="48" cy="184" r="7" fill="#cbea72"/>
+    <path d="M72 52h112M72 118h112M72 184h112" stroke="#93a69f" stroke-width="6" stroke-linecap="round"/>
+    <path d="M46 229h156" stroke="#cbea72" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+  </g>
+  <g transform="translate(430 184)">
+    <circle cx="92" cy="92" r="92" fill="#f5f6ee" stroke="#173f35" stroke-width="3"/>
+    <ellipse cx="92" cy="92" rx="42" ry="88" fill="none" stroke="#173f35" stroke-width="3"/>
+    <path d="M6 92h172M22 48h140M22 136h140" fill="none" stroke="#173f35" stroke-width="3"/>
+    <circle cx="154" cy="34" r="18" fill="#ff7a59"/>
+    <path d="M154 27v14M147 34h14" stroke="#f5f6ee" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <path d="M355 308c38-42 62-42 88 0" fill="none" stroke="#173f35" stroke-width="4" stroke-dasharray="8 10"/>
+</svg>

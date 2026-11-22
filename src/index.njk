@@ -31,6 +31,7 @@ permalink: "{{ locale.permalink }}"
         <a href="#workflow">{{ locale.navHow }}</a>
         <a href="#principles">{{ locale.navPrinciples }}</a>
         <a href="#scope">{{ locale.navScope }}</a>
+        <a href="#sponsor">{{ locale.navSponsor }}</a>
       </nav>
       <div class="header-actions">
         <a class="language" href="{{ locale.alternateUrl }}" lang="{% if locale.lang == 'en' %}tr{% else %}en{% endif %}">{{ locale.alternateLabel }}</a>
@@ -134,6 +135,18 @@ permalink: "{{ locale.permalink }}"
           <p>{{ locale.ctaBody }}</p>
         </div>
         <a class="button button-dark" href="{{ locale.repositoryUrl }}" target="_blank" rel="noreferrer">{{ locale.ctaButton }}</a>
+      </section>
+
+      <section class="sponsor section-shell" id="sponsor">
+        <div class="sponsor-visual reveal">
+          <img src="{{ '/assets/ehost-sponsor.svg' | url }}" alt="{{ locale.sponsorImageAlt }}" width="720" height="520">
+        </div>
+        <div class="sponsor-copy reveal">
+          <p class="eyebrow"><span></span>{{ locale.sponsorEyebrow }}</p>
+          <h2>{{ locale.sponsorTitle }}</h2>
+          <p>{{ locale.sponsorBody }}</p>
+          <a class="button button-dark" href="{{ locale.sponsorUrl }}" target="_blank" rel="sponsored noreferrer">{{ locale.sponsorButton }}</a>
+        </div>
       </section>
     </main>
 
