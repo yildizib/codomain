@@ -21,4 +21,4 @@ Validate paths and content boundaries and scan every file with ClamAV. Failed or
 
 ## Consequences
 
-Files and database records have an ordered handoff. A durable reference can only identify bytes already persisted. Worker leases and product state are tracked separately. The production upload protocol, target client's confirmation mechanism and hostname scope of an approval remain open.
+Files and database records have an ordered handoff. A durable reference can only identify bytes already persisted. Worker leases and product state are tracked separately. [ADR 0007](0007-mcp-upload-and-dashboard-approval.md) defines the production transport, Codex handoff and binding to the affected hostnames.

@@ -29,15 +29,15 @@ Store all hostnames in one `domains` table. A Codomain subdomain, a customer-own
 
 - **Codomain subdomains.** Each account initially receives an allowance of five free subdomains. Customers can create them through the dashboard or MCP, choose a name, or request a generated suggestion. Both channels check availability and enforce the same account limit and hostname uniqueness during allocation.
 - **Custom domains.** Custom-domain support is paid. Customers can connect a domain they already own or purchase one through Codomain. For an existing domain, show the DNS record and target to configure at the customer's DNS provider. Customers indicate when they use wildcard routing. For a domain purchased through Codomain, routing is configured automatically.
-- **HTTPS.** Customers can supply their own certificate without an additional SSL charge or purchase SSL through Codomain. Platform subdomains also require HTTPS. Wildcard certificate coverage and Let's Encrypt issuance remain under consideration.
+- **HTTPS.** Customers can supply their own certificate without an additional SSL charge or purchase SSL through Codomain. Caddy manages an ACME certificate for each allocated, active platform subdomain. Wildcard certificate coverage remains a later decision.
 - **Management.** Active customers can deactivate or remove their domain records through either the dashboard or MCP. Record each action in the domain's history.
 
 ## Upload, preview, versions, and publication
 
-1. The assistant selects the customer's target site and starts an upload through MCP. MCP owns upload acceptance and transfer. A proposed transport uses an MCP upload session followed by authenticated HTTPS file transfer.
+1. The assistant selects the customer's target site and starts an upload session through MCP. The client transfers files over authenticated HTTPS, then finalizes the session through MCP. Codex is the first supported MCP client.
 2. Store uploaded files in private quarantine. Commit the accepted operation and its processing job in one PostgreSQL transaction. An identical retry returns the original operation. Reusing the same request key with different input produces a conflict.
 3. The Worker validates file paths and content boundaries, scans every file with ClamAV, and records the result. Failed or incomplete scans block preview. A successful scan allows the Worker to seal the exact content for review.
-4. The customer opens a time-limited, revocable preview. Customer content is served on domains isolated from dashboard credentials. The MCP client obtains explicit human confirmation for the specific action and reviewed content.
+4. The customer opens a time-limited, revocable preview. Customer content is served on domains isolated from dashboard credentials. Codex starts the approval request and provides a link to the Codomain dashboard. The signed-in customer explicitly confirms the reviewed content, action and target hostnames there. A change to any of these requires fresh approval.
 5. Approval creates an immutable version. Publication makes the selected version live. Rollback restores a retained version. A failed publication or rollback preserves the previous live site.
 
 The dashboard lists domains with available preview and live URLs. The detail view shows version history. Active customers can list and delete older versions through the dashboard or MCP. Inactive customers retain read access through the dashboard. The retention target is the latest **50 versions**.
@@ -69,4 +69,4 @@ PostgreSQL also provides the durable job queue. Workers claim eligible rows with
 - Define the unit for the 50-version retention limit when several domains point to one site, and how deletion or retention applies to an older version that is still live.
 - Define when a removed hostname can be allocated again and how a reduced subdomain allowance affects accounts already above the new limit.
 - Define which files count toward disk usage and how long activity and state histories are retained.
-- Select the production upload protocol, platform certificate strategy, application framework, and web server. Node.js with NestJS and Caddy are candidates. Kubernetes is a later deployment option.
+- Select domain and SSL providers and decide whether to support wildcard certificates for custom domains. Kubernetes is a later deployment option.
