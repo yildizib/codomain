@@ -1,6 +1,6 @@
 # Delivery record · F-001
 
-**Item:** Account registration · **Phase:** 1 · **Status:** Pending
+**Item:** Account registration · **Phase:** 1 · **Status:** Sürüyor
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · Planned for Phase 1. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-001/T1 once the listed prerequisites are satisfied. See the feature plan for the acceptance scenario. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+2026-12-04 · Developer started F-001/T1 from cb04507 on [feature/account-registration-14](https://github.com/yildizib/codomain/issues/14) · worktree <code>.worktrees/f-001</code>. Progress: 0 / 7 leaf tasks complete. Next: deliver the registration, verification and status implementation. T-002 remains required before integration. No PR yet.
 
 ## Final acceptance
 

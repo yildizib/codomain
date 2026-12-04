@@ -2,7 +2,7 @@
 
 [Phase 1 register](../../TASKS.md#phase-1) · [MVP criteria](../../PLAN.md#acceptance-criteria) · [Detailed tasks](tasks.md) · [Delivery record](teslim-kaydi.md)
 
-**Audience:** New customer. **Delivery owner:** Developer. **Prerequisites:** T-002.
+**Audience:** New customer. **Delivery owner:** Developer. **Integration prerequisite:** T-002.
 
 ## Outcome
 
@@ -26,3 +26,5 @@ A customer who accepts the presented policies and verifies the email can sign in
 ## Architecture and sequencing
 
 Record consent and account transitions when the account changes so F-011 can read them later. [ADR-0001](../../architecture/adr/0001-application-runtime-and-postgresql.md) · [ADR-0002](../../architecture/adr/0002-site-versions-and-hostname-state.md) · [ADR-0006](../../architecture/adr/0006-shared-access-rules-and-activity.md)
+
+On 2026-12-04 the Architect advised starting T1–T3 on the accepted runtime and access contracts. The Product Owner approved this sequence. F-001 owns the minimal Web entry point, account migrations and email flow. T-002 owns production ingress, deployment and the migration gate. T4 requires T-002 so the candidate can demonstrate consent IP capture behind Caddy and email verification on the deployed Web service. Verified active and inactive accounts can sign in.
