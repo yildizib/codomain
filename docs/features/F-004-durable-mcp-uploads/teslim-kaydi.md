@@ -1,6 +1,6 @@
 # Delivery record · F-004
 
-**Item:** Durable MCP uploads · **Phase:** 1 · **Status:** Pending
+**Item:** Durable MCP uploads · **Phase:** 1 · **Status:** Sürüyor
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · Planned for Phase 1. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-004/T1 once the listed prerequisites are satisfied. See the feature plan for the acceptance scenario. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+2026-12-04 · 0 / 8 leaf tasks complete. Three Developers started at merged develop 9ce08ad. See [assignments](tasks.md). Next: integrate the storage, transaction and transport deliveries for independent verification. [Issue 24](https://github.com/yildizib/codomain/issues/24).
 
 ## Final acceptance
 

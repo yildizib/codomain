@@ -20,3 +20,5 @@ Parent item: **F-003**. Start after: [F-001](../F-001-account-registration/plan.
 Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
 
 F-003/T3 · 020f5ee · Reopened after the Tester submitted an owned site and the dashboard created another site. See the [review](review-020f5ee.md). Closed on 06105cd. The independent test verified selected-site reuse, default creation, owner isolation and rollback.
+
+2026-12-04 · [PR 23](https://github.com/yildizib/codomain/pull/23) squash-merged at 9ce08ad (accepted candidate 06105cd); issue 22 closed. The Developer removed all three issue-local branches and worktrees, deleted the sole remote issue branch and verified the other two were local only.
