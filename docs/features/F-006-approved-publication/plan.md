@@ -14,7 +14,7 @@ These local criteria contribute to K1–K2, K13–K14 in the MVP plan.
 
 | ID | Required result |
 | --- | --- |
-| K1 | Obtain explicit confirmation for the intended action and sealed content in the target MCP client. |
+| K1 | Open the dashboard from Codex and obtain explicit confirmation from the signed-in owner for the action, target and sealed content. |
 | K2 | Create the immutable version on approval and commit publication state and history. |
 | K3 | Resolve the live hostname through Caddy to the selected durable version. |
 | K4 | Compare preview and public HTTPS hashes and reject reuse of approval for changed content. |
