@@ -429,6 +429,23 @@ test("registration, consent evidence, verification and both statuses", async () 
       { cookie: session },
     );
     assert.match(await allocated.text(), /Allocated chosen.sites.example.test/);
+    assert.equal((await fetch("http://127.0.0.1:25441/health")).status, 200);
+    assert.equal(
+      (
+        await fetch(
+          "http://127.0.0.1:25448/tls/permission?domain=chosen.sites.example.test",
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await fetch(
+          "http://127.0.0.1:25448/tls/permission?domain=missing.sites.example.test",
+        )
+      ).status,
+      403,
+    );
     assert.equal(
       JSON.parse(
         (await call("subdomain_check", { label: "chosen" })).content[0].text,
