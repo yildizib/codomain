@@ -58,8 +58,18 @@ const esc = (s: unknown) =>
   );
 const layout = (title: string, body: string) =>
   `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)}</title><main><h1>${esc(title)}</h1>${body}</main></html>`;
-function subdomainForm(label = "") {
-  return `<form method="post" action="/subdomains/check"><label>Name <input name="label" value="${esc(label)}" required></label><button>Check availability</button><button formaction="/subdomains/allocate">Allocate</button></form><form method="post" action="/subdomains/suggest"><button>Generate suggestion</button></form>`;
+async function subdomainForm(accountId: string, label = "", siteId = "") {
+  const sites: { id: string; name: string }[] = await db.query(
+    "SELECT id,name FROM sites WHERE account_id=$1 ORDER BY id",
+    [accountId],
+  );
+  const options = sites
+    .map(
+      (site) =>
+        `<option value="${esc(site.id)}"${site.id === siteId ? " selected" : ""}>${esc(site.name)} (site ${esc(site.id)})</option>`,
+    )
+    .join("");
+  return `<form method="post" action="/subdomains/check"><label>Name <input name="label" value="${esc(label)}" required></label><label>Site <select name="site_id"><option value="">Create a new site</option>${options}</select></label><button>Check availability</button><button formaction="/subdomains/allocate">Allocate</button><button formaction="/subdomains/suggest" formnovalidate>Generate suggestion</button></form>`;
 }
 function passwordHash(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -407,7 +417,7 @@ class WebController {
     const account = await dashboardAccount(req);
     if (!account || account.status !== "Active")
       return res.status(403).send("Forbidden");
-    return res.send(layout("Subdomains", subdomainForm()));
+    return res.send(layout("Subdomains", await subdomainForm(account.id)));
   }
   @Post("subdomains/:action") async subdomainAction(
     @Req() req: Request,
@@ -417,7 +427,17 @@ class WebController {
     const raw = cookie(req);
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
       return res.status(403).send("Forbidden");
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
     const auth = { kind: "dashboard" as const, sessionHash: digest(raw) };
+    const siteId = req.body.site_id;
+    if (
+      siteId !== undefined &&
+      (typeof siteId !== "string" ||
+        (siteId !== "" && !/^[1-9][0-9]{0,18}$/.test(siteId)))
+    )
+      return res.status(400).send("Invalid site");
     try {
       const action = req.params.action;
       if (action === "suggest") {
@@ -425,7 +445,7 @@ class WebController {
         return res.send(
           layout(
             "Subdomains",
-            `<p>Suggestion: ${esc(suggestion.hostname)}</p>${subdomainForm(suggestion.label)}`,
+            `<p>Suggestion: ${esc(suggestion.hostname)}</p>${await subdomainForm(account.id, suggestion.label, siteId)}`,
           ),
         );
       }
@@ -437,26 +457,35 @@ class WebController {
         return res.send(
           layout(
             "Subdomains",
-            `<p>${esc(result.hostname)}: ${result.available ? "Available" : "Unavailable"}</p>${subdomainForm(label)}`,
+            `<p>${esc(result.hostname)}: ${result.available ? "Available" : "Unavailable"}</p>${await subdomainForm(account.id, label, siteId)}`,
           ),
         );
       }
       if (action === "allocate") {
-        const result = await allocateSubdomain(db, auth, label);
+        const result = await allocateSubdomain(
+          db,
+          auth,
+          label,
+          siteId || undefined,
+        );
         return res.send(
           layout(
             "Subdomains",
-            `<p>Allocated ${esc(result.hostname)}</p>${subdomainForm()}`,
+            `<p>Allocated ${esc(result.hostname)}</p>${await subdomainForm(account.id)}`,
           ),
         );
       }
       return res.status(404).send("Unknown action");
     } catch (error) {
       if (!(error instanceof SubdomainError)) throw error;
+      if (error.code === "forbidden") return res.status(403).send("Forbidden");
       return res
-        .status(error.code === "forbidden" ? 403 : 400)
+        .status(400)
         .send(
-          layout("Subdomains", `<p>${esc(error.code)}</p>${subdomainForm()}`),
+          layout(
+            "Subdomains",
+            `<p>${esc(error.code)}</p>${await subdomainForm(account.id)}`,
+          ),
         );
     }
   }
