@@ -1,6 +1,6 @@
 # Delivery record · T-002
 
-**Item:** Production deployment · **Phase:** 1 · **Status:** Pending
+**Item:** Production deployment · **Phase:** 1 · **Status:** Sürüyor
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · Planned for Phase 1. Progress: 0 / 7 leaf tasks complete. Next: Developer takes T-002/T1 once the listed prerequisites are satisfied. T-001 supplies network, storage and platform TLS contracts. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+2026-12-04 · 0 / 7 leaf tasks complete. [Issue 18](https://github.com/yildizib/codomain/issues/18). Developer owns T1–T4 on feature/production-stack-18 in .worktrees/t-002, starting from the Web entry point in eee9e9b. Integrate the SMTP retry fix from bc0d2c7. [Architecture acceptance](https://github.com/yildizib/codomain/pull/17) covers the selected contracts. Next: verify the deployment paths on isolated resources.
 
 ## Final acceptance
 

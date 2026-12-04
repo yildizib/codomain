@@ -37,7 +37,7 @@ configured trusted proxy address. The deployment must prevent untrusted local
 processes or other hosts from reaching the application socket and configure
 Caddy to sanitize incoming forwarded headers. The last forwarded address is
 recorded. Do not expose the application port directly. SMTP failures after
-commit are reported to the customer; verification resend is not implemented.
+commit can be recovered through the password-protected verification resend form.
 
 `npm test` starts an isolated local PostgreSQL instance and an SMTP test server;
 it requires `initdb` and `pg_ctl` on PATH and local socket permission.
@@ -60,7 +60,7 @@ by reverting the image, so take and verify a compatible backup first.
 Only Caddy publishes ports. Caddy stores certificates on its external volume.
 Dynamic host certificate issuance currently fails closed until the hostname
 permission endpoint is delivered; no dynamic host is routed. MCP and Worker
-entry points intentionally exit until their feature implementations arrive.
+entry points initialize their database connection; their product features are not yet implemented.
 This deployment is therefore not a completed production service. The fixed
 172.29.18.0/24 ingress subnet must not overlap another Docker network. Keep the
 service host DNS and public ports pointed at the server for ACME validation.
