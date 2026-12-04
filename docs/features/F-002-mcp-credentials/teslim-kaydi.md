@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · 0 / 7 leaf tasks complete. Developer takes T1–T4 in .worktrees/f-002 on feature/mcp-credentials-20, starting at merged develop dd5cc9a. Next: deliver the immutable candidate for independent verification. [Issue 20](https://github.com/yildizib/codomain/issues/20).
+2026-12-04 · 2 / 7 leaf tasks complete. The Tester independently reproduced duplicate and misleading connection events on 102ff74. Developer owns T2 on feature/mcp-credentials-20 in .worktrees/f-002. Next: integrate the fix and rerun independent verification. [PR 21](https://github.com/yildizib/codomain/pull/21).
 
 ## Final acceptance
 
