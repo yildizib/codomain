@@ -6,6 +6,7 @@ import { createHash } from "crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
 
 const db = database();
@@ -26,10 +27,6 @@ class McpController {
       [hash],
     );
     if (!credential) return res.status(401).send("Unauthorized");
-    await db.query(
-      "INSERT INTO mcp_activity(account_id,credential_id,action,outcome) VALUES ($1,$2,'connection','success')",
-      [credential.account_id, credential.id],
-    );
     const server = new McpServer({ name: "codomain", version: "1.0.0" });
     server.registerTool(
       "site_read",
@@ -62,6 +59,25 @@ class McpController {
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });
+    const initialization =
+      req.method === "POST"
+        ? InitializeRequestSchema.safeParse(req.body)
+        : undefined;
+    const send = transport.send.bind(transport);
+    transport.send = async (message, options) => {
+      if (
+        initialization?.success &&
+        "result" in message &&
+        message.id === req.body.id &&
+        (typeof req.body.id === "string" || typeof req.body.id === "number")
+      ) {
+        await db.query(
+          "INSERT INTO mcp_activity(account_id,credential_id,action,outcome) VALUES ($1,$2,'connection','success')",
+          [credential.account_id, credential.id],
+        );
+      }
+      return send(message, options);
+    };
     res.on("close", () => {
       void transport.close();
       void server.close();

@@ -361,7 +361,37 @@ test("registration, consent evidence, verification and both statuses", async () 
       ),
       { requestInit: { headers: auth } },
     );
+    const connectionCount = async () =>
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM mcp_activity WHERE credential_id=$1 AND action='connection'",
+            [issuedId],
+          )
+        ).rows[0].count,
+      );
+    assert.equal(await connectionCount(), 0);
     await mcpClient.connect(transport);
+    assert.equal(await connectionCount(), 1);
+    const malformed = await fetch(
+      `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 25443 : 25442}/mcp`,
+      {
+        method: "POST",
+        headers: {
+          ...auth,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 9,
+          method: "initialize",
+          params: {},
+        }),
+      },
+    );
+    assert.match(await malformed.text(), /"error"/);
+    assert.equal(await connectionCount(), 1);
     assert.ok(
       (await mcpClient.listTools()).tools.some((t) => t.name === "site_read"),
     );
@@ -375,6 +405,15 @@ test("registration, consent evidence, verification and both statuses", async () 
       arguments: { site_id: foreign },
     });
     assert.equal(denied.isError, true);
+    assert.equal(await connectionCount(), 1);
+    const siteEvents = await client.query(
+      "SELECT outcome FROM mcp_activity WHERE credential_id=$1 AND action='site_read' ORDER BY id",
+      [issuedId],
+    );
+    assert.deepEqual(siteEvents.rows, [
+      { outcome: "success" },
+      { outcome: "denied" },
+    ]);
     await client.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [
       account,
     ]);
