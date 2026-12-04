@@ -1,0 +1,64 @@
+# Codomain MVP task register
+
+The [delivery plan](PLAN.md) defines phase exits, [K1–K15](PLAN.md#acceptance-criteria) and [open decisions](PLAN.md#decisions-before-implementation). All 22 items are mandatory. P0 covers the first HTTPS release and its recovery baseline. P1 covers the remaining MVP scope. All items start in **Pending** status.
+
+## Phase 1
+
+First HTTPS publication, durable storage and external recovery.
+
+| Item and records | Priority | Owner | Status | Dependencies | Deliverable and completion evidence | Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| T-001 · [Plan](features/T-001-architecture-contracts/plan.md) · [Tasks](features/T-001-architecture-contracts/tasks.md) · [Record](features/T-001-architecture-contracts/teslim-kaydi.md) | P0 | Architect | Pending | — | Record the NestJS, TypeORM, PostgreSQL and Caddy decisions. Define site and hostname boundaries, MCP approval and upload contracts, storage ownership, service access and platform TLS. Resolve channel permissions against the product brief. | K1–K3, K10–K11, K13–K15 |
+| T-002 · [Plan](features/T-002-production-deployment/plan.md) · [Tasks](features/T-002-production-deployment/tasks.md) · [Record](features/T-002-production-deployment/teslim-kaydi.md) | P0 | Developer | Pending | T-001 | Deliver the versioned image, Compose services, external volumes, private networks, Caddy ingress and single migration job. Demonstrate clean installation and an update against existing data. A missing production volume or failed migration stops deployment. | K13–K14 |
+| F-001 · [Plan](features/F-001-account-registration/plan.md) · [Tasks](features/F-001-account-registration/tasks.md) · [Record](features/F-001-account-registration/teslim-kaydi.md) | P0 | Developer | Pending | T-002 | Register with explicit policy acceptance. Store registration time, IP, policy versions and acceptance time. Require verified email for sign-in and display account status with a label and color. | K1, K6 |
+| F-002 · [Plan](features/F-002-mcp-credentials/plan.md) · [Tasks](features/F-002-mcp-credentials/tasks.md) · [Record](features/F-002-mcp-credentials/teslim-kaydi.md) | P0 | Developer | Pending | F-001 | Deliver MCP connection instructions and token issuance, activation and revocation. Reveal the raw token once. Enforce account status, token validity and resource ownership on protected requests through Caddy. | K1, K6, K14 |
+| F-003 · [Plan](features/F-003-platform-subdomains/plan.md) · [Tasks](features/F-003-platform-subdomains/tasks.md) · [Record](features/F-003-platform-subdomains/teslim-kaydi.md) | P0 | Developer | Pending | F-001, F-002 | Allocate a chosen or suggested subdomain from dashboard or MCP. Store one domain record per full hostname. Verify uniqueness and the default allowance of five under concurrent allocation. | K1, K7 |
+| F-004 · [Plan](features/F-004-durable-mcp-uploads/plan.md) · [Tasks](features/F-004-durable-mcp-uploads/tasks.md) · [Record](features/F-004-durable-mcp-uploads/teslim-kaydi.md) | P0 | Developer | Pending | F-002, F-003 | Persist files in private quarantine before acceptance. Commit operation and processing job together. Exercise identical retry, conflicting retry and restart with an accepted upload pending. | K3, K13 |
+| F-005 · [Plan](features/F-005-scanning-and-preview/plan.md) · [Tasks](features/F-005-scanning-and-preview/tasks.md) · [Record](features/F-005-scanning-and-preview/teslim-kaydi.md) | P0 | Developer | Pending | F-004 | Validate paths and boundaries and scan every file with ClamAV. Seal clean content in durable storage. Verify blocked, expired and revoked previews and isolation from dashboard credentials. | K2, K13–K14 |
+| F-006 · [Plan](features/F-006-approved-publication/plan.md) · [Tasks](features/F-006-approved-publication/tasks.md) · [Record](features/F-006-approved-publication/teslim-kaydi.md) | P0 | Developer | Pending | F-005 | Bind explicit human approval to the action and reviewed content. Create an immutable version, publish it through Caddy and verify matching bytes at the customer's HTTPS address. | K1–K2, K13–K14 |
+| T-005 · [Plan](features/T-005-offsite-backup-and-restore/plan.md) · [Tasks](features/T-005-offsite-backup-and-restore/tasks.md) · [Record](features/T-005-offsite-backup-and-restore/teslim-kaydi.md) | P0 | Developer | Pending | T-002, F-004, F-006 | Implement consistent encrypted off-VPS backup and restore. Exercise the first site and database on a clean host, including quarantine, sealed content, HTTPS data and manifest validation. | K15 |
+
+## Phase 2
+
+Safe updates, rollback and version retention.
+
+| Item and records | Priority | Owner | Status | Dependencies | Deliverable and completion evidence | Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-007 · [Plan](features/F-007-site-status-and-history/plan.md) · [Tasks](features/F-007-site-status-and-history/tasks.md) · [Record](features/F-007-site-status-and-history/teslim-kaydi.md) | P1 | Developer | Pending | F-006 | Show available preview and live URLs, shared site history and distinct scan, preview, version and publication outcomes. | K1, K4–K5 |
+| F-008 · [Plan](features/F-008-updates-rollback-and-offline-control/plan.md) · [Tasks](features/F-008-updates-rollback-and-offline-control/tasks.md) · [Record](features/F-008-updates-rollback-and-offline-control/teslim-kaydi.md) | P1 | Developer | Pending | F-006 | Publish a second version and roll back to the first through approval. Verify failed changes preserve live content and taking one address offline preserves the domain, versions and other publications. | K4, K6, K10 |
+| F-009 · [Plan](features/F-009-version-retention/plan.md) · [Tasks](features/F-009-version-retention/tasks.md) · [Record](features/F-009-version-retention/teslim-kaydi.md) | P1 | Developer | Pending | F-007, F-008 | Deliver dashboard and MCP version listing and deletion. Exercise site-wide retention at the 50-version boundary and the agreed protection for live content. | K5 |
+
+## Phase 3
+
+Account controls, customer activity and administration.
+
+| Item and records | Priority | Owner | Status | Dependencies | Deliverable and completion evidence | Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-010 · [Plan](features/F-010-account-recovery-and-permissions/plan.md) · [Tasks](features/F-010-account-recovery-and-permissions/tasks.md) · [Record](features/F-010-account-recovery-and-permissions/teslim-kaydi.md) | P1 | Developer | Pending | F-001, F-002, F-008, F-009 | Deliver password reset and verify the active and inactive capability matrix, including existing tokens, dashboard read access and taking one publication offline. | K6 |
+| F-011 · [Plan](features/F-011-customer-activity-history/plan.md) · [Tasks](features/F-011-customer-activity-history/tasks.md) · [Record](features/F-011-customer-activity-history/teslim-kaydi.md) | P1 | Developer | Pending | T-002, F-002, F-008 | Show private customer activity including authenticated MCP connections. Verify transactional state history, retained deletion entries and exclusion of raw tokens, passwords and preview secrets. | K8 |
+| F-012 · [Plan](features/F-012-account-and-domain-administration/plan.md) · [Tasks](features/F-012-account-and-domain-administration/tasks.md) · [Record](features/F-012-account-and-domain-administration/teslim-kaydi.md) | P1 | Developer | Pending | F-003, F-009, F-010, F-011 | Show account status, domain counts by type, retained version count and disk usage. Support administrator account and domain activation controls and customer domain deactivation or removal through both channels. Record the actor. | K6, K8 |
+| F-013 · [Plan](features/F-013-live-quota-configuration/plan.md) · [Tasks](features/F-013-live-quota-configuration/tasks.md) · [Record](features/F-013-live-quota-configuration/teslim-kaydi.md) | P1 | Developer | Pending | F-003, F-012 | Let Super Admin save the default allowance with an audit entry. Verify startup load, in-memory reads, refresh after notification, reconnect recovery and concurrent enforcement. | K7–K8 |
+
+## Phase 4
+
+Paid custom domains and HTTPS.
+
+| Item and records | Priority | Owner | Status | Dependencies | Deliverable and completion evidence | Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-014 · [Plan](features/F-014-connect-existing-domains/plan.md) · [Tasks](features/F-014-connect-existing-domains/tasks.md) · [Record](features/F-014-connect-existing-domains/teslim-kaydi.md) | P1 | Developer | Pending | F-003, F-008 | Connect a customer-owned domain or subdomain to an existing site. Show DNS record and target, capture wildcard routing and verify ownership. | K9 |
+| F-015 · [Plan](features/F-015-domain-purchase/plan.md) · [Tasks](features/F-015-domain-purchase/tasks.md) · [Record](features/F-015-domain-purchase/teslim-kaydi.md) | P1 | Developer | Pending | F-014 | Purchase a domain through the selected provider, register it to the customer and configure routing automatically. | K9 |
+| F-016 · [Plan](features/F-016-custom-https-and-linked-publication/plan.md) · [Tasks](features/F-016-custom-https-and-linked-publication/tasks.md) · [Record](features/F-016-custom-https-and-linked-publication/teslim-kaydi.md) | P1 | Developer | Pending | F-008, F-014, F-015 | Support customer-supplied certificates and SSL purchases. Verify shared publication and rollback on two HTTPS addresses, including a previously disabled address. | K9–K10 |
+
+## Phase 5
+
+Independent operational verification and final acceptance.
+
+| Item and records | Priority | Owner | Status | Dependencies | Deliverable and completion evidence | Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| T-003 · [Plan](features/T-003-worker-and-mcp-recovery-verification/plan.md) · [Tasks](features/T-003-worker-and-mcp-recovery-verification/tasks.md) · [Record](features/T-003-worker-and-mcp-recovery-verification/teslim-kaydi.md) | P1 | Tester | Pending | F-004, F-005, F-006, F-008 | Exercise a change of MCP instance, Worker interruption, expired lease takeover and stale completion. Verify accepted work resumes with one resulting version and publication. | K11, K13 |
+| T-006 · [Plan](features/T-006-clean-vps-recovery-verification/plan.md) · [Tasks](features/T-006-clean-vps-recovery-verification/tasks.md) · [Record](features/T-006-clean-vps-recovery-verification/teslim-kaydi.md) | P1 | Tester | Pending | T-005, F-008, F-009, F-016 | Independently verify redeployment, restart, Caddy-only external ingress and clean-VPS restore using a custom HTTPS site, version history and a pending upload. Test missing or corrupt content before opening traffic. | K13–K15 |
+| T-004 · [Plan](features/T-004-mvp-release-acceptance/plan.md) · [Tasks](features/T-004-mvp-release-acceptance/tasks.md) · [Record](features/T-004-mvp-release-acceptance/teslim-kaydi.md) | P1 | Product Owner | Pending | All other 21 items | Record the integrated commit, full build, applicable checks, independent Tester results, Reviewer's report with Architect assessment, and the final acceptance decision. | K1–K15 |
+
+## Delivery records
+
+Each main row links to the feature plan, leaf task register and delivery record. Track each implementation, integration (when needed), independent test, review and acceptance assignment there. Record the candidate commit and evidence before closure. Test and review the same commit. Report execution progress from completed leaf tasks divided by total leaf tasks.

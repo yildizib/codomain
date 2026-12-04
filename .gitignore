@@ -1,0 +1,10 @@
+/.agents/
+/node_modules/
+.vscode/
+.idea/
+.DS_Store
+.codex/
+.worktrees/
+build/
+.engineering-skills-lab.json
+
