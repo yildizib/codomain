@@ -16,4 +16,4 @@ Keep one domain record per fully qualified hostname and associate it with the ow
 
 ## Consequences
 
-The first platform hostname uses the same site and version boundaries as later custom hostnames. Site-wide retention must protect live content. The treatment of an older live version at the 50-version boundary and the approval rule when the affected hostname set changes remain open.
+The first platform hostname uses the same site and version boundaries as later custom hostnames. Site-wide retention must protect live content. The treatment of an older live version at the 50-version boundary remains open. [ADR 0007](0007-mcp-upload-and-dashboard-approval.md) requires fresh approval when the affected hostname set changes.

@@ -21,4 +21,4 @@ For production updates, check the expected volumes exist, use a pinned applicati
 
 ## Consequences
 
-Containers can be recreated with the same durable state. Network and mount restrictions apply to the effective production deployment. VPS loss requires the recovery contract in [ADR 0005](0005-consistent-off-vps-recovery.md). Platform TLS issuance and later custom certificate provisioning remain open.
+Containers can be recreated with the same durable state. Network and mount restrictions apply to the effective production deployment. VPS loss requires the recovery contract in [ADR 0005](0005-consistent-off-vps-recovery.md). [ADR 0008](0008-platform-hostname-certificates.md) defines platform TLS issuance. Custom certificate provisioning remains open.

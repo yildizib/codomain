@@ -44,7 +44,7 @@ Codomain lets a customer publish static files prepared by their own AI assistant
 
 | Before | Decision |
 | --- | --- |
-| T-002 | Agree on the production upload protocol, the target MCP client's explicit approval behavior and platform certificate strategy. Record the component and storage contracts in ADRs under T-001. |
+| T-002 | Verify the T-001 contracts for MCP-initiated HTTPS uploads, owner approval in the dashboard opened from Codex, and Caddy-managed per-host certificates. |
 | T-005 | The Product Owner sets maximum acceptable data loss, recovery time, retention and off-VPS backup destination. Derive the schedule from those decisions. Complete VPS loss recovers to the last successful backup. |
 | F-009 | Define how the 50-version limit counts and protects an older live version during pruning or manual deletion. |
 | F-011 through F-013 | Define history retention, disk accounting, hostname reuse after removal and quota behavior for accounts already over a reduced allowance. |

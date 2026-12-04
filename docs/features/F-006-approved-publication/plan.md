@@ -14,7 +14,7 @@ These local criteria contribute to K1–K2, K13–K14 in the MVP plan.
 
 | ID | Required result |
 | --- | --- |
-| K1 | Obtain explicit confirmation for the intended action and sealed content in the target MCP client. |
+| K1 | Open the dashboard from Codex and obtain explicit confirmation from the signed-in owner for the action, target and sealed content. |
 | K2 | Create the immutable version on approval and commit publication state and history. |
 | K3 | Resolve the live hostname through Caddy to the selected durable version. |
 | K4 | Compare preview and public HTTPS hashes and reject reuse of approval for changed content. |
@@ -26,3 +26,5 @@ After successful publication, the approved manifest matches the HTTPS response. 
 ## Architecture and sequencing
 
 Make approval and publication idempotent for the exact sealed content and record each transition. [ADR-0001](../../architecture/adr/0001-application-runtime-and-postgresql.md) · [ADR-0002](../../architecture/adr/0002-site-versions-and-hostname-state.md) · [ADR-0003](../../architecture/adr/0003-durable-uploads-and-reviewed-artifacts.md) · [ADR-0004](../../architecture/adr/0004-private-services-and-persistent-deployment.md)
+
+The [upload and approval contract](../../architecture/adr/0007-mcp-upload-and-dashboard-approval.md) and [platform TLS contract](../../architecture/adr/0008-platform-hostname-certificates.md) govern this delivery.
