@@ -1,6 +1,6 @@
 # Delivery record · F-002
 
-**Item:** MCP credentials · **Phase:** 1 · **Status:** Pending
+**Item:** MCP credentials · **Phase:** 1 · **Status:** Sürüyor
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · Planned for Phase 1. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-002/T1 once the listed prerequisites are satisfied. See the feature plan for the acceptance scenario. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+2026-12-04 · 0 / 7 leaf tasks complete. Developer takes T1–T4 in .worktrees/f-002 on feature/mcp-credentials-20, starting at merged develop dd5cc9a. Next: deliver the immutable candidate for independent verification. [Issue 20](https://github.com/yildizib/codomain/issues/20).
 
 ## Final acceptance
 
