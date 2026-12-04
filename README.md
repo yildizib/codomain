@@ -37,7 +37,7 @@ configured trusted proxy address. The deployment must prevent untrusted local
 processes or other hosts from reaching the application socket and configure
 Caddy to sanitize incoming forwarded headers. The last forwarded address is
 recorded. Do not expose the application port directly. SMTP failures after
-commit are reported to the customer; verification resend is not implemented.
+commit can be recovered through the password-protected verification resend form.
 
 `npm test` starts an isolated local PostgreSQL instance and an SMTP test server;
 it requires `initdb` and `pg_ctl` on PATH and local socket permission.

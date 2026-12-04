@@ -12,6 +12,7 @@ test("registration, consent evidence, verification and both statuses", async () 
   const port = 25439;
   let app;
   let email = "";
+  let failMail = true;
   const smtp = net.createServer((socket) => {
     socket.write("220 localhost ESMTP\r\n");
     let data = false;
@@ -30,8 +31,11 @@ test("registration, consent evidence, verification and both statuses", async () 
         } else if (/^(EHLO|HELO)/i.test(line))
           socket.write("250 localhost\r\n");
         else if (/^DATA/i.test(line)) {
-          data = true;
-          socket.write("354 continue\r\n");
+          if (failMail) socket.write("451 temporary failure\r\n");
+          else {
+            data = true;
+            socket.write("354 continue\r\n");
+          }
         } else if (/^QUIT/i.test(line)) socket.end("221 bye\r\n");
         else socket.write("250 ok\r\n");
       }
@@ -103,7 +107,17 @@ test("registration, consent evidence, verification and both statuses", async () 
       (await post("/register", { ...base, rules: "" }, headers)).status,
       400,
     );
-    assert.equal((await post("/register", base, headers)).status, 201);
+    assert.equal((await post("/register", base, headers)).status, 503);
+    const missing = await (
+      await post("/resend", { ...base, email: "missing@example.test" })
+    ).text();
+    const wrong = await (
+      await post("/resend", { ...base, password: "wrong" })
+    ).text();
+    assert.equal(missing, wrong);
+    failMail = false;
+    const retry = await (await post("/resend", base)).text();
+    assert.equal(retry, missing);
     assert.equal((await post("/signin", base)).status, 401);
     const client = new Client({ connectionString: env.DATABASE_URL });
     await client.connect();
@@ -141,7 +155,10 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.match(await (await dashboard()).text(), /red[^>]*>● Inactive/);
     await client.end();
   } finally {
-    if (app) app.kill();
+    if (app) {
+      app.kill();
+      await new Promise((resolve) => app.on("exit", resolve));
+    }
     smtp.close();
     try {
       execFileSync("pg_ctl", ["-D", dir, "stop", "-m", "immediate"], {

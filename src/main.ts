@@ -153,7 +153,7 @@ class WebController {
       return res
         .status(503)
         .send(
-          "Account created but verification email could not be sent. Contact support.",
+          "Email delivery failed. Use the verification resend form to retry.",
         );
     }
     return res.send("Check your email for the verification link.");
@@ -174,11 +174,60 @@ class WebController {
           : "Invalid or expired verification link",
       );
   }
+  @Get("resend") resendForm(@Res() res: Response) {
+    return res.send(
+      layout(
+        "Resend verification",
+        '<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" required></label><button>Resend</button></form>',
+      ),
+    );
+  }
+  @Post("resend") async resend(@Req() req: Request, @Res() res: Response) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const { email, password } = req.body;
+    const message =
+      "If the credentials match an unverified account, a verification email will be sent.";
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      email.length > 254 ||
+      password.length > 256
+    )
+      return res.send(message);
+    const [account] = await db.query(
+      "SELECT id, password_hash, verified_at FROM accounts WHERE email=$1",
+      [email.toLowerCase()],
+    );
+    if (
+      account &&
+      !account.verified_at &&
+      passwordMatches(password, account.password_hash)
+    ) {
+      const raw = token();
+      const rows = await db.query(
+        "UPDATE accounts SET verification_hash=$1, verification_expires_at=now()+interval '24 hours' WHERE id=$2 AND verified_at IS NULL RETURNING id",
+        [digest(raw), account.id],
+      );
+      if (rows.length) {
+        try {
+          await transport.sendMail({
+            from: sender,
+            to: email,
+            subject: "Verify your email",
+            text: `Verify your email: ${origin.origin}/verify?token=${raw}`,
+          });
+        } catch {
+          /* A subsequent resend can retry. */
+        }
+      }
+    }
+    return res.send(message);
+  }
   @Get("signin") signinForm(@Res() res: Response) {
     res.send(
       layout(
         "Sign in",
-        '<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" required></label><button>Sign in</button></form>',
+        '<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" required></label><button>Sign in</button></form><a href="/resend">Resend verification</a>',
       ),
     );
   }
@@ -238,6 +287,12 @@ async function main() {
   const app = await NestFactory.create(AppModule);
   app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
   await app.listen(Number(process.env.PORT || 3000), "127.0.0.1");
+  process.on("SIGTERM", () => {
+    void (async () => {
+      await app.close();
+      await db.destroy();
+    })();
+  });
 }
 main().catch((e) => {
   console.error(e);
