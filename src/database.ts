@@ -107,6 +107,30 @@ export class PlatformDomains1700000000003 implements MigrationInterface {
     await q.query("ALTER TABLE sites DROP CONSTRAINT sites_id_account_unique");
   }
 }
+export class DurableUploads1700000000004 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE upload_sessions (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), site_id BIGINT NOT NULL, request_key TEXT NOT NULL, manifest_hash TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('Open','Accepted')), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(account_id,request_key), FOREIGN KEY (site_id,account_id) REFERENCES sites(id,account_id))`,
+    );
+    await q.query(
+      `CREATE TABLE upload_files (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), upload_id BIGINT NOT NULL REFERENCES upload_sessions(id), path TEXT NOT NULL, size BIGINT NOT NULL CHECK (size>=0), sha256 TEXT NOT NULL, ready BOOLEAN NOT NULL DEFAULT false, UNIQUE(upload_id,path))`,
+    );
+    await q.query(
+      `CREATE TABLE upload_operations (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), upload_id BIGINT NOT NULL UNIQUE REFERENCES upload_sessions(id), state TEXT NOT NULL CHECK (state='Pending'), created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+    );
+    await q.query(
+      `CREATE TABLE upload_jobs (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), operation_id BIGINT NOT NULL UNIQUE REFERENCES upload_operations(id), state TEXT NOT NULL CHECK (state='Pending'), created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+    );
+    await q.query(
+      `CREATE TABLE upload_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), upload_id BIGINT NOT NULL REFERENCES upload_sessions(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "DROP TABLE upload_history, upload_jobs, upload_operations, upload_files, upload_sessions",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -116,6 +140,7 @@ export function database(): DataSource {
       GlobalIdentifiers1700000000001,
       Credentials1700000000002,
       PlatformDomains1700000000003,
+      DurableUploads1700000000004,
     ],
     synchronize: false,
   });
