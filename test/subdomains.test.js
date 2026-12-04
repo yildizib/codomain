@@ -105,6 +105,9 @@ test("transactional shared subdomain allocation, authorization and history", asy
     await db.query(
       "UPDATE product_settings SET integer_value=10 WHERE key='platform_subdomain_allowance'",
     );
+    const sitesBeforeRace = Number(
+      (await db.query("SELECT count(*) FROM sites"))[0].count,
+    );
     const same = await Promise.allSettled([
       allocateSubdomain(db, web, "SAME"),
       allocateSubdomain(db, other, "same"),
@@ -124,9 +127,20 @@ test("transactional shared subdomain allocation, authorization and history", asy
       ),
       1,
     );
+    assert.equal(
+      Number((await db.query("SELECT count(*) FROM sites"))[0].count),
+      sitesBeforeRace + 1,
+    );
     const ownerSite = (
       await db.query("SELECT id FROM sites WHERE account_id=$1 LIMIT 1", [a])
     )[0].id;
+    const existingSiteDomain = await allocateSubdomain(
+      db,
+      web,
+      "same-site",
+      ownerSite,
+    );
+    assert.equal(existingSiteDomain.siteId, ownerSite);
     await assert.rejects(
       () => allocateSubdomain(db, other, "foreign", ownerSite),
       (e) => e.code === "site_not_found",
