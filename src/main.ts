@@ -12,6 +12,7 @@ import {
   suggestSubdomain,
   SubdomainError,
 } from "./subdomains";
+import { startTlsPermission } from "./tls-permission";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -481,6 +482,7 @@ class WebController {
 class AppModule {}
 async function main() {
   await db.initialize();
+  const permission = startTlsPermission(db);
   const app = await NestFactory.create(AppModule);
   app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
   await app.listen(
@@ -489,6 +491,7 @@ async function main() {
   );
   process.on("SIGTERM", () => {
     void (async () => {
+      permission?.close();
       await app.close();
       await db.destroy();
     })();
