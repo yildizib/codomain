@@ -1,14 +1,16 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn, execFileSync } = require("node:child_process");
-const { mkdtempSync, rmSync } = require("node:fs");
+const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const net = require("node:net");
+const { createHash } = require("node:crypto");
 const { Client } = require("pg");
 
 test("registration, consent evidence, verification and both statuses", async () => {
   const dir = mkdtempSync(join(tmpdir(), "codomain-pg-"));
+  const quarantine = mkdtempSync(join(tmpdir(), "codomain-quarantine-"));
   const port = 25439;
   let app;
   let mcp;
@@ -143,7 +145,13 @@ test("registration, consent evidence, verification and both statuses", async () 
     execFileSync("node", ["build/migrate.js"], { env });
     app = spawn("node", ["build/main.js"], { env, stdio: "ignore" });
     mcp = spawn("node", ["build/mcp.js"], {
-      env: { ...env, MCP_PORT: "25442", MCP_LISTEN_HOST: "0.0.0.0" },
+      env: {
+        ...env,
+        PUBLIC_ORIGIN: "https://codomain.example.test",
+        QUARANTINE_ROOT: quarantine,
+        MCP_PORT: "25442",
+        MCP_LISTEN_HOST: "0.0.0.0",
+      },
       stdio: "ignore",
     });
     for (let i = 0; i < 100; i++) {
@@ -400,6 +408,113 @@ test("registration, consent evidence, verification and both statuses", async () 
     );
     const call = (name, args = {}) =>
       mcpClient.callTool({ name, arguments: args });
+    const content = Buffer.from('{"message":"streamed json"}');
+    const digest = createHash("sha256").update(content).digest("hex");
+    const input = {
+      site_id: own,
+      request_key: "request-1",
+      files: [{ path: "index.json", size: content.length, sha256: digest }],
+    };
+    const started = JSON.parse(
+      (await call("upload_start", input)).content[0].text,
+    );
+    const file = started.files[0];
+    assert.equal(
+      file.url,
+      `https://codomain.example.test/mcp/uploads/${started.uploadId}/files/${file.fileId}`,
+    );
+    assert.equal(
+      (await call("upload_finalize", { upload_id: started.uploadId }))
+        .content[0].text,
+      "incomplete",
+    );
+    const transferUrl = `http://127.0.0.1:25442/mcp/uploads/${started.uploadId}/files/${file.fileId}`;
+    assert.equal(
+      (
+        await call("upload_start", {
+          ...input,
+          site_id: foreign,
+          request_key: "foreign",
+        })
+      ).content[0].text,
+      "forbidden",
+    );
+    await client.query(
+      "UPDATE mcp_credentials SET state='Revoked' WHERE id=$1",
+      [issuedId],
+    );
+    assert.equal(
+      (
+        await fetch(transferUrl, {
+          method: "PUT",
+          body: content,
+          headers: auth,
+        })
+      ).status,
+      401,
+    );
+    await client.query(
+      "UPDATE mcp_credentials SET state='Active' WHERE id=$1",
+      [issuedId],
+    );
+    assert.equal(
+      (
+        await fetch(transferUrl, {
+          method: "PUT",
+          body: content,
+          headers: { "content-type": "application/json" },
+        })
+      ).status,
+      401,
+    );
+    assert.equal(
+      (
+        await fetch(transferUrl, {
+          method: "PUT",
+          body: "wrong",
+          headers: auth,
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (await call("upload_finalize", { upload_id: started.uploadId }))
+        .content[0].text,
+      "incomplete",
+    );
+    assert.equal(
+      (
+        await fetch(transferUrl, {
+          method: "PUT",
+          body: content,
+          headers: { ...auth, "content-type": "application/json" },
+        })
+      ).status,
+      204,
+    );
+    assert.deepEqual(
+      readFileSync(join(quarantine, `${started.uploadId}-${file.fileId}`)),
+      content,
+    );
+    const done = JSON.parse(
+      (await call("upload_finalize", { upload_id: started.uploadId }))
+        .content[0].text,
+    );
+    assert.ok(done.operationId);
+    assert.equal(
+      JSON.parse((await call("upload_start", input)).content[0].text)
+        .operationId,
+      done.operationId,
+    );
+    assert.equal(
+      (
+        await call("upload_start", {
+          ...input,
+          files: [{ ...input.files[0], path: "other" }],
+        })
+      ).content[0].text,
+      "conflict",
+    );
     const check = await call("subdomain_check", { label: "chosen" });
     assert.deepEqual(JSON.parse(check.content[0].text), {
       hostname: "chosen.sites.example.test",
@@ -703,5 +818,6 @@ test("registration, consent evidence, verification and both statuses", async () 
       });
     } catch {}
     rmSync(dir, { recursive: true, force: true });
+    rmSync(quarantine, { recursive: true, force: true });
   }
 });
