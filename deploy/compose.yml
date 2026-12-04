@@ -60,7 +60,11 @@ services:
       POLICY_RULES_TEXT: ${POLICY_RULES_TEXT:?set POLICY_RULES_TEXT}
       POLICY_DISCLAIMERS_VERSION: ${POLICY_DISCLAIMERS_VERSION:?set POLICY_DISCLAIMERS_VERSION}
       POLICY_DISCLAIMERS_TEXT: ${POLICY_DISCLAIMERS_TEXT:?set POLICY_DISCLAIMERS_TEXT}
-    networks: [ingress, database, egress]
+    networks:
+      ingress:
+        ipv4_address: 172.29.18.3
+      database: {}
+      egress: {}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 5s
@@ -73,7 +77,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
     volumes:
       - quarantine:/srv/quarantine
-    networks: [ingress, database]
+    networks:
+      ingress:
+        ipv4_address: 172.29.18.4
+      database: {}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 5s
