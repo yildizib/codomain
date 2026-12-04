@@ -11,6 +11,8 @@ test("registration, consent evidence, verification and both statuses", async () 
   const dir = mkdtempSync(join(tmpdir(), "codomain-pg-"));
   const port = 25439;
   let app;
+  let mcp;
+  let caddy;
   let email = "";
   let failMail = true;
   const smtp = net.createServer((socket) => {
@@ -137,6 +139,10 @@ test("registration, consent evidence, verification and both statuses", async () 
     );
     execFileSync("node", ["build/migrate.js"], { env });
     app = spawn("node", ["build/main.js"], { env, stdio: "ignore" });
+    mcp = spawn("node", ["build/mcp.js"], {
+      env: { ...env, MCP_PORT: "25442", MCP_LISTEN_HOST: "0.0.0.0" },
+      stdio: "ignore",
+    });
     for (let i = 0; i < 100; i++) {
       try {
         await fetch("http://127.0.0.1:25441/");
@@ -244,6 +250,208 @@ test("registration, consent evidence, verification and both statuses", async () 
     const login = await post("/signin", base);
     assert.equal(login.status, 302);
     const session = login.headers.get("set-cookie").split(";")[0];
+    await client.query(
+      `CREATE FUNCTION reject_credential_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END $$`,
+    );
+    await client.query(
+      "CREATE TRIGGER reject_credential BEFORE INSERT ON credential_history FOR EACH ROW EXECUTE FUNCTION reject_credential_history()",
+    );
+    assert.equal(
+      (await post("/credentials/issue", {}, { cookie: session })).status,
+      500,
+    );
+    assert.equal(
+      Number(
+        (await client.query("SELECT count(*) FROM mcp_credentials")).rows[0]
+          .count,
+      ),
+      0,
+    );
+    await client.query("DROP TRIGGER reject_credential ON credential_history");
+    await client.query("DROP FUNCTION reject_credential_history()");
+    const issue = await post("/credentials/issue", {}, { cookie: session });
+    assert.equal(issue.status, 201);
+    const issuedText = await issue.text();
+    const issuedToken = issuedText.match(/<code>([a-f0-9]{64})<\/code>/)[1];
+    const issuedId = issuedText.match(/Token (\d+) is pending/)[1];
+    const listed = await (
+      await fetch("http://127.0.0.1:25441/credentials", {
+        headers: { cookie: session },
+      })
+    ).text();
+    assert.ok(!listed.includes(issuedToken));
+    const stored = await client.query(
+      "SELECT token_hash,state FROM mcp_credentials WHERE id=$1",
+      [issuedId],
+    );
+    assert.notEqual(stored.rows[0].token_hash, issuedToken);
+    assert.equal(stored.rows[0].state, "Pending");
+    const auth = { Authorization: `Bearer ${issuedToken}` };
+    assert.equal(
+      (
+        await fetch("http://127.0.0.1:25442/mcp", {
+          method: "POST",
+          headers: auth,
+        })
+      ).status,
+      401,
+    );
+    assert.equal(
+      (await post(`/credentials/${issuedId}/activate`, {}, { cookie: session }))
+        .status,
+      302,
+    );
+    const account = (await client.query("SELECT id FROM accounts")).rows[0].id;
+    const own = (
+      await client.query(
+        "INSERT INTO sites(account_id,name) VALUES ($1,'own') RETURNING id",
+        [account],
+      )
+    ).rows[0].id;
+    const foreignAccount = (
+      await client.query(
+        "INSERT INTO accounts(email,password_hash,registration_ip,verified_at) VALUES ('other@example.test','x','192.0.2.2',now()) RETURNING id",
+      )
+    ).rows[0].id;
+    const foreign = (
+      await client.query(
+        "INSERT INTO sites(account_id,name) VALUES ($1,'foreign') RETURNING id",
+        [foreignAccount],
+      )
+    ).rows[0].id;
+    if (process.env.MCP_TEST_CADDY === "1") {
+      caddy = spawn(
+        "docker",
+        [
+          "run",
+          "--rm",
+          "--name",
+          "codomain-f002-test-caddy",
+          "-p",
+          "127.0.0.1:25443:8080",
+          "caddy:2.10.2-alpine",
+          "caddy",
+          "reverse-proxy",
+          "--from",
+          ":8080",
+          "--to",
+          "host.docker.internal:25442",
+        ],
+        { stdio: "ignore" },
+      );
+      for (let i = 0; i < 100; i++) {
+        try {
+          await fetch("http://127.0.0.1:25443/health");
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      }
+    }
+    const {
+      Client: McpClient,
+    } = require("@modelcontextprotocol/sdk/client/index.js");
+    const {
+      StreamableHTTPClientTransport,
+    } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
+    const mcpClient = new McpClient({ name: "test-client", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(
+      new URL(
+        `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 25443 : 25442}/mcp`,
+      ),
+      { requestInit: { headers: auth } },
+    );
+    const connectionCount = async () =>
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM mcp_activity WHERE credential_id=$1 AND action='connection'",
+            [issuedId],
+          )
+        ).rows[0].count,
+      );
+    assert.equal(await connectionCount(), 0);
+    await mcpClient.connect(transport);
+    assert.equal(await connectionCount(), 1);
+    const malformed = await fetch(
+      `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 25443 : 25442}/mcp`,
+      {
+        method: "POST",
+        headers: {
+          ...auth,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 9,
+          method: "initialize",
+          params: {},
+        }),
+      },
+    );
+    assert.match(await malformed.text(), /"error"/);
+    assert.equal(await connectionCount(), 1);
+    assert.ok(
+      (await mcpClient.listTools()).tools.some((t) => t.name === "site_read"),
+    );
+    const read = await mcpClient.callTool({
+      name: "site_read",
+      arguments: { site_id: own },
+    });
+    assert.match(read.content[0].text, /own/);
+    const denied = await mcpClient.callTool({
+      name: "site_read",
+      arguments: { site_id: foreign },
+    });
+    assert.equal(denied.isError, true);
+    assert.equal(await connectionCount(), 1);
+    const siteEvents = await client.query(
+      "SELECT outcome FROM mcp_activity WHERE credential_id=$1 AND action='site_read' ORDER BY id",
+      [issuedId],
+    );
+    assert.deepEqual(siteEvents.rows, [
+      { outcome: "success" },
+      { outcome: "denied" },
+    ]);
+    await client.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [
+      account,
+    ]);
+    await assert.rejects(() => mcpClient.listTools());
+    await client.query("UPDATE accounts SET status='Active' WHERE id=$1", [
+      account,
+    ]);
+    assert.equal(
+      (await post(`/credentials/${issuedId}/revoke`, {}, { cookie: session }))
+        .status,
+      302,
+    );
+    await assert.rejects(() => mcpClient.listTools());
+    assert.equal(
+      (await post(`/credentials/${issuedId}/activate`, {}, { cookie: session }))
+        .status,
+      403,
+    );
+    const credentialHistory = await client.query(
+      "SELECT previous_state,new_state FROM credential_history WHERE credential_id=$1 ORDER BY id",
+      [issuedId],
+    );
+    assert.deepEqual(credentialHistory.rows, [
+      { previous_state: null, new_state: "Pending" },
+      { previous_state: "Pending", new_state: "Active" },
+      { previous_state: "Active", new_state: "Revoked" },
+    ]);
+    const activity = await client.query(
+      "SELECT action,outcome FROM mcp_activity WHERE credential_id=$1",
+      [issuedId],
+    );
+    assert.ok(activity.rows.some((x) => x.action === "connection"));
+    assert.ok(
+      activity.rows.some(
+        (x) => x.action === "site_read" && x.outcome === "denied",
+      ),
+    );
+    await mcpClient.close();
     const dashboard = () =>
       fetch("http://127.0.0.1:25441/dashboard", {
         headers: { cookie: session },
@@ -253,9 +461,36 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.match(await (await dashboard()).text(), /red[^>]*>● Inactive/);
     await client.end();
   } finally {
-    if (app) {
+    if (caddy) {
+      try {
+        execFileSync("docker", ["stop", "codomain-f002-test-caddy"], {
+          stdio: "ignore",
+        });
+      } catch {}
+    }
+    if (mcp && mcp.exitCode === null) {
+      mcp.kill();
+      await Promise.race([
+        new Promise((resolve) => mcp.on("exit", resolve)),
+        new Promise((resolve) =>
+          setTimeout(() => {
+            mcp.kill("SIGKILL");
+            resolve();
+          }, 1000),
+        ),
+      ]);
+    }
+    if (app && app.exitCode === null) {
       app.kill();
-      await new Promise((resolve) => app.on("exit", resolve));
+      await Promise.race([
+        new Promise((resolve) => app.on("exit", resolve)),
+        new Promise((resolve) =>
+          setTimeout(() => {
+            app.kill("SIGKILL");
+            resolve();
+          }, 1000),
+        ),
+      ]);
     }
     smtp.close();
     try {

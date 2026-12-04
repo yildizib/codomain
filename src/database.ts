@@ -63,11 +63,36 @@ export class GlobalIdentifiers1700000000001 implements MigrationInterface {
     await q.query("DROP SEQUENCE global_entity_id_seq");
   }
 }
+export class Credentials1700000000002 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE mcp_credentials (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), token_hash TEXT NOT NULL UNIQUE, state TEXT NOT NULL CHECK (state IN ('Pending','Active','Revoked')), created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+    );
+    await q.query(
+      `CREATE TABLE credential_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), credential_id BIGINT NOT NULL REFERENCES mcp_credentials(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
+    );
+    await q.query(
+      `CREATE TABLE sites (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL)`,
+    );
+    await q.query(
+      `CREATE TABLE mcp_activity (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), credential_id BIGINT NOT NULL REFERENCES mcp_credentials(id), occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), action TEXT NOT NULL, resource TEXT, outcome TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'mcp')`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "DROP TABLE mcp_activity, sites, credential_history, mcp_credentials",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
     url: process.env.DATABASE_URL,
-    migrations: [Registration1700000000000, GlobalIdentifiers1700000000001],
+    migrations: [
+      Registration1700000000000,
+      GlobalIdentifiers1700000000001,
+      Credentials1700000000002,
+    ],
     synchronize: false,
   });
 }

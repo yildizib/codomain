@@ -22,3 +22,5 @@ F-001/T2 · eee9e9b · Reopened after Developer reported a committed but unverif
 
 F-001/T1 · 591019f · Reopened to preserve existing data while enforcing global BIGINT assignment. Developer verified migration, preserved references and global IDs on 363b08b.
 F-001/T2 · 591019f · Reopened to commit the verification transition and history together. Developer verified transactional rollback and concurrent replay on 363b08b.
+
+2026-12-04 · Delivery cleanup. [PR 19](https://github.com/yildizib/codomain/pull/19) merged to develop at dd5cc9a4. The Developer verified the acceptance records survived and removed .worktrees/f-001 and the local and remote feature/account-registration-14 branches.
