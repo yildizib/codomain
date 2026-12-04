@@ -6,6 +6,12 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
 import { isIP } from "net";
 import nodemailer from "nodemailer";
 import { database } from "./database";
+import {
+  allocateSubdomain,
+  checkSubdomainAvailability,
+  suggestSubdomain,
+  SubdomainError,
+} from "./subdomains";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -51,6 +57,9 @@ const esc = (s: unknown) =>
   );
 const layout = (title: string, body: string) =>
   `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)}</title><main><h1>${esc(title)}</h1>${body}</main></html>`;
+function subdomainForm(label = "") {
+  return `<form method="post" action="/subdomains/check"><label>Name <input name="label" value="${esc(label)}" required></label><button>Check availability</button><button formaction="/subdomains/allocate">Allocate</button></form><form method="post" action="/subdomains/suggest"><button>Generate suggestion</button></form>`;
+}
 function passwordHash(password: string) {
   const salt = randomBytes(16).toString("hex");
   return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
@@ -390,6 +399,66 @@ class WebController {
     if (!changed) return res.status(403).send("Forbidden");
     return res.redirect("/credentials");
   }
+  @Get("subdomains") async subdomains(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    return res.send(layout("Subdomains", subdomainForm()));
+  }
+  @Post("subdomains/:action") async subdomainAction(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req);
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    const auth = { kind: "dashboard" as const, sessionHash: digest(raw) };
+    try {
+      const action = req.params.action;
+      if (action === "suggest") {
+        const suggestion = await suggestSubdomain(db, auth);
+        return res.send(
+          layout(
+            "Subdomains",
+            `<p>Suggestion: ${esc(suggestion.hostname)}</p>${subdomainForm(suggestion.label)}`,
+          ),
+        );
+      }
+      const label = req.body.label;
+      if (typeof label !== "string")
+        return res.status(400).send("Invalid name");
+      if (action === "check") {
+        const result = await checkSubdomainAvailability(db, auth, label);
+        return res.send(
+          layout(
+            "Subdomains",
+            `<p>${esc(result.hostname)}: ${result.available ? "Available" : "Unavailable"}</p>${subdomainForm(label)}`,
+          ),
+        );
+      }
+      if (action === "allocate") {
+        const result = await allocateSubdomain(db, auth, label);
+        return res.send(
+          layout(
+            "Subdomains",
+            `<p>Allocated ${esc(result.hostname)}</p>${subdomainForm()}`,
+          ),
+        );
+      }
+      return res.status(404).send("Unknown action");
+    } catch (error) {
+      if (!(error instanceof SubdomainError)) throw error;
+      return res
+        .status(error.code === "forbidden" ? 403 : 400)
+        .send(
+          layout("Subdomains", `<p>${esc(error.code)}</p>${subdomainForm()}`),
+        );
+    }
+  }
   @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
     const raw = cookie(req);
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
@@ -403,7 +472,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a>`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}`,
       ),
     );
   }
