@@ -1,0 +1,19 @@
+# F-004 · Durable MCP uploads tasks
+
+[Feature plan](plan.md) · [Delivery record](teslim-kaydi.md) · [Phase register](../../TASKS.md#phase-1)
+
+Parent item: **F-004**. Start after: [F-002](../F-002-mcp-credentials/plan.md), [F-003](../F-003-platform-subdomains/plan.md). Local K identifiers refer to the feature plan. The following rows are leaf tasks.
+
+| Task | Owner | Local criteria | Depends on | Completion evidence | Status |
+| --- | --- | --- | --- | --- | --- |
+| F-004/T1 | Developer | K1 | Parent prerequisites | Authorize the target site and persist transferred bytes in private quarantine. | Pending |
+| F-004/T2 | Developer | K2 | F-004/T1 | Finalize a durable upload and insert its operation and Worker job together. | Pending |
+| F-004/T3 | Developer | K3 | F-004/T2 | Handle repeated and conflicting request keys including retry on another instance. | Pending |
+| F-004/T4 | Developer | K1–K3 | F-004/T1, F-004/T2, F-004/T3 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
+| F-004/T5 | Tester | K1–K4 | F-004/T4 | Restart with accepted work pending and verify one operation, one job and matching bytes. | Pending |
+| F-004/T6 | Reviewer | K1–K4 | F-004/T4 | Review the candidate changes, dependencies and failure handling. Include the Architect's assessment of this exact commit. | Pending |
+| F-004/T7 | Product Owner | K1–K4 | F-004/T5, F-004/T6 | Decide acceptance against the tested revision and record the reports, criterion outcomes and decision. | Pending |
+
+## Reopened tasks
+
+Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
