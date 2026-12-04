@@ -85,6 +85,15 @@ function cookie(req: Request) {
     .find((x) => x.startsWith("session="))
     ?.slice(8);
 }
+async function dashboardAccount(req: Request) {
+  const raw = cookie(req);
+  if (!raw || !/^[a-f0-9]{64}$/.test(raw)) return undefined;
+  const [account] = await db.query(
+    "SELECT a.id,a.status FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
+    [digest(raw)],
+  );
+  return account;
+}
 @Controller()
 class WebController {
   @Get("health") async health() {
@@ -274,6 +283,113 @@ class WebController {
     });
     return res.redirect("/dashboard");
   }
+  @Get("credentials") async credentials(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const account = await dashboardAccount(req);
+    if (!account) return res.status(401).send("Sign in required");
+    const items = await db.query(
+      "SELECT id,state,created_at FROM mcp_credentials WHERE account_id=$1 ORDER BY id",
+      [account.id],
+    );
+    const controls =
+      account.status === "Active"
+        ? '<form method="post" action="/credentials/issue"><button>Issue token</button></form>'
+        : "";
+    const rows = items
+      .map(
+        (item: { id: string; state: string }) =>
+          `<li>Token ${esc(item.id)}: ${esc(item.state)} ${account.status === "Active" && item.state !== "Revoked" ? `<form method="post" action="/credentials/${esc(item.id)}/${item.state === "Pending" ? "activate" : "revoke"}"><button>${item.state === "Pending" ? "Activate" : "Revoke"}</button></form>${item.state === "Pending" ? `<form method="post" action="/credentials/${esc(item.id)}/revoke"><button>Revoke</button></form>` : ""}` : ""}</li>`,
+      )
+      .join("");
+    return res.send(
+      layout(
+        "MCP credentials",
+        `<p>Connect using Streamable HTTP at ${esc(origin.origin)}/mcp and an Authorization: Bearer token header. Configure this URL and header in your MCP client.</p>${controls}<ul>${rows}</ul>`,
+      ),
+    );
+  }
+  @Post("credentials/issue") async issue(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    const raw = token();
+    const id = await db.transaction(async (manager) => {
+      const [active] = await manager.query(
+        "SELECT id FROM accounts WHERE id=$1 AND verified_at IS NOT NULL AND status='Active' FOR UPDATE",
+        [account.id],
+      );
+      if (!active) return undefined;
+      const [credential] = await manager.query(
+        "INSERT INTO mcp_credentials(account_id,token_hash,state) VALUES ($1,$2,'Pending') RETURNING id",
+        [account.id, digest(raw)],
+      );
+      await manager.query(
+        "INSERT INTO credential_history(credential_id,previous_state,new_state,actor,source) VALUES ($1,NULL,'Pending','customer','dashboard')",
+        [credential.id],
+      );
+      return credential.id;
+    });
+    if (!id) return res.status(403).send("Forbidden");
+    res.set("Cache-Control", "no-store");
+    return res.send(
+      layout(
+        "Token issued",
+        `<p>Copy this token now; it will not be shown again.</p><code>${raw}</code><p>Token ${esc(id)} is pending. Activate it on the credentials page.</p><a href="/credentials">Credentials</a>`,
+      ),
+    );
+  }
+  @Post("credentials/:id/:action") async transition(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const account = await dashboardAccount(req);
+    const { id, action } = req.params;
+    if (
+      !account ||
+      account.status !== "Active" ||
+      typeof id !== "string" ||
+      typeof action !== "string" ||
+      !/^[1-9][0-9]{0,18}$/.test(id) ||
+      !["activate", "revoke"].includes(action)
+    )
+      return res.status(403).send("Forbidden");
+    const changed = await db.transaction(async (manager) => {
+      const [active] = await manager.query(
+        "SELECT id FROM accounts WHERE id=$1 AND verified_at IS NOT NULL AND status='Active' FOR UPDATE",
+        [account.id],
+      );
+      if (!active) return false;
+      const [credential] = await manager.query(
+        "SELECT state FROM mcp_credentials WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
+        [id, account.id],
+      );
+      if (
+        !credential ||
+        credential.state === "Revoked" ||
+        (action === "activate" && credential.state !== "Pending")
+      )
+        return false;
+      const next = action === "activate" ? "Active" : "Revoked";
+      await manager.query(
+        "UPDATE mcp_credentials SET state=$1 WHERE id::text=$2",
+        [next, id],
+      );
+      await manager.query(
+        "INSERT INTO credential_history(credential_id,previous_state,new_state,actor,source) VALUES ($1,$2,$3,'customer','dashboard')",
+        [id, credential.state, next],
+      );
+      return true;
+    });
+    if (!changed) return res.status(403).send("Forbidden");
+    return res.redirect("/credentials");
+  }
   @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
     const raw = cookie(req);
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
@@ -287,7 +403,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a>`,
       ),
     );
   }

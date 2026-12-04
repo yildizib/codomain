@@ -1,15 +1,73 @@
 import "reflect-metadata";
-import { Controller, Get, Module } from "@nestjs/common";
+import { All, Controller, Get, Module, Req, Res } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import { Request, Response } from "express";
+import { createHash } from "crypto";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { z } from "zod";
 import { database } from "./database";
 
 const db = database();
 @Controller()
 class McpController {
-  @Get("health")
-  async health() {
+  @Get("health") async health() {
     await db.query("SELECT 1");
     return { ready: true };
+  }
+  @All("mcp") async handle(@Req() req: Request, @Res() res: Response) {
+    const match = /^Bearer ([a-f0-9]{64})$/.exec(
+      req.headers.authorization || "",
+    );
+    if (!match) return res.status(401).send("Unauthorized");
+    const hash = createHash("sha256").update(match[1]).digest("hex");
+    const [credential] = await db.query(
+      "SELECT c.id,c.account_id FROM mcp_credentials c JOIN accounts a ON a.id=c.account_id WHERE c.token_hash=$1 AND c.state='Active' AND a.status='Active' AND a.verified_at IS NOT NULL",
+      [hash],
+    );
+    if (!credential) return res.status(401).send("Unauthorized");
+    await db.query(
+      "INSERT INTO mcp_activity(account_id,credential_id,action,outcome) VALUES ($1,$2,'connection','success')",
+      [credential.account_id, credential.id],
+    );
+    const server = new McpServer({ name: "codomain", version: "1.0.0" });
+    server.registerTool(
+      "site_read",
+      {
+        description: "Read a site owned by the authenticated account",
+        inputSchema: { site_id: z.string().regex(/^[1-9][0-9]{0,18}$/) },
+      },
+      async ({ site_id }) => {
+        const [site] = await db.query(
+          "SELECT s.id,s.name FROM sites s JOIN accounts a ON a.id=s.account_id JOIN mcp_credentials c ON c.account_id=a.id WHERE s.id::text=$1 AND c.id=$2 AND c.token_hash=$3 AND c.state='Active' AND a.status='Active' AND a.verified_at IS NOT NULL",
+          [site_id, credential.id, hash],
+        );
+        await db.query(
+          "INSERT INTO mcp_activity(account_id,credential_id,action,resource,outcome) VALUES ($1,$2,'site_read',$3,$4)",
+          [
+            credential.account_id,
+            credential.id,
+            site_id,
+            site ? "success" : "denied",
+          ],
+        );
+        return site
+          ? { content: [{ type: "text", text: JSON.stringify(site) }] }
+          : {
+              isError: true,
+              content: [{ type: "text", text: "Site unavailable" }],
+            };
+      },
+    );
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+    });
+    res.on("close", () => {
+      void transport.close();
+      void server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
   }
 }
 @Module({ controllers: [McpController] })
@@ -17,7 +75,10 @@ class McpModule {}
 async function main() {
   await db.initialize();
   const app = await NestFactory.create(McpModule);
-  await app.listen(3001, "0.0.0.0");
+  await app.listen(
+    Number(process.env.MCP_PORT || 3001),
+    process.env.MCP_LISTEN_HOST || "0.0.0.0",
+  );
   process.on("SIGTERM", () => {
     void (async () => {
       await app.close();
