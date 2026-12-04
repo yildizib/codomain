@@ -1,5 +1,5 @@
-/.agents/
-/node_modules/
+.agents/
+node_modules/
 .vscode/
 .idea/
 .DS_Store
