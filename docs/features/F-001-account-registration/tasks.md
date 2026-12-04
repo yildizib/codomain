@@ -6,9 +6,9 @@ Parent item: **F-001**. Implementation starts on the accepted runtime contracts.
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| F-001/T1 | Developer | K1 | ADR-0001, ADR-0006 | Capture explicit policy acceptance, versions, registration IP and timestamps with the account. | Sürüyor · [feature/account-registration-14](https://github.com/yildizib/codomain/issues/14) · worktree <code>.worktrees/f-001</code> |
-| F-001/T2 | Developer | K2 | F-001/T1 | Deliver verification email and gate dashboard sign-in on successful verification. | Pending |
-| F-001/T3 | Developer | K3 | F-001/T2 | Render account status as text and color after sign-in for both account states. | Pending |
+| F-001/T1 | Developer | K1 | ADR-0001, ADR-0006 | Capture explicit policy acceptance, versions, registration IP and timestamps with the account. | Tamamlandı · Developer delivery eee9e9b, PostgreSQL/SMTP integration passed |
+| F-001/T2 | Developer | K2 | F-001/T1 | Deliver verification email and gate dashboard sign-in on successful verification. | Tamamlandı · bc0d2c7 · SMTP 451 retry and verification passed |
+| F-001/T3 | Developer | K3 | F-001/T2 | Render account status as text and color after sign-in for both account states. | Tamamlandı · Developer delivery eee9e9b, PostgreSQL/SMTP integration passed |
 | F-001/T4 | Developer | K1–K3 | F-001/T1, F-001/T2, F-001/T3, T-002 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
 | F-001/T5 | Tester | K1–K4 | F-001/T4 | Compare verified and unverified sign-in and inspect the persisted consent evidence. | Pending |
 | F-001/T6 | Reviewer | K1–K4 | F-001/T4 | Review the candidate changes, dependencies and failure handling. Include the Architect's assessment of this exact commit. | Pending |
@@ -17,3 +17,5 @@ Parent item: **F-001**. Implementation starts on the accepted runtime contracts.
 ## Reopened tasks
 
 Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
+
+F-001/T2 · eee9e9b · Reopened after Developer reported a committed but unverifiable account following transient SMTP failure. Closed on bc0d2c7. The SMTP 451 retry and subsequent verification passed on local PostgreSQL and the test mailbox.
