@@ -6,7 +6,7 @@ Parent item: **T-001**. Start after: None. Local K identifiers refer to the feat
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| T-001/T1 | Architect | K1 | Parent prerequisites | Map the three NestJS processes, shared TypeORM schema, Caddy ingress and persistent volumes. | Pending |
+| T-001/T1 | Architect | K1 | Parent prerequisites | Map the three NestJS processes, shared TypeORM schema, Caddy ingress and persistent volumes. | Sürüyor · [chore/architecture-contracts-15](https://github.com/yildizib/codomain/issues/15) · worktree <code>.worktrees/t-001</code> |
 | T-001/T2 | Architect | K2 | T-001/T1 | Define hostname membership, site-wide versions, per-host availability and history transactions. | Pending |
 | T-001/T3 | Architect | K3 | T-001/T2 | Resolve upload transport, approval binding and platform TLS with the PO and record the ADRs. | Pending |
 | T-001/T4 | Architect | K1–K3 | T-001/T1, T-001/T2, T-001/T3 | Freeze the architecture document revision and map each decision and open question to its owning feature. | Pending |

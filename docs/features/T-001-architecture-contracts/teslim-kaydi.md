@@ -1,6 +1,6 @@
 # Delivery record · T-001
 
-**Item:** Architecture contracts · **Phase:** 1 · **Status:** Pending
+**Item:** Architecture contracts · **Phase:** 1 · **Status:** Sürüyor
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · Planned for Phase 1. Progress: 0 / 7 leaf tasks complete. Next: Architect takes T-001/T1 once the listed prerequisites are satisfied. PO and Architect select the production upload transport, target MCP client and platform certificate strategy before T-002. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+2026-12-04 · Architect started T-001/T1 from cb04507 on [chore/architecture-contracts-15](https://github.com/yildizib/codomain/issues/15) · worktree <code>.worktrees/t-001</code>. Progress: 0 / 7 leaf tasks complete. Next: freeze shared contracts and submit the revision for independent tests and review. No PR yet.
 
 ## Final acceptance
 
