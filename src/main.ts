@@ -1,0 +1,315 @@
+import "reflect-metadata";
+import { Controller, Get, Post, Req, Res, Module } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { Request, Response } from "express";
+import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
+import { isIP } from "net";
+import nodemailer from "nodemailer";
+import { database } from "./database";
+
+const db = database();
+const names = ["terms", "rules", "disclaimers"] as const;
+const required = (key: string) => {
+  const value = process.env[key];
+  if (!value?.trim()) throw new Error(`${key} is required`);
+  return value;
+};
+const policies = names.map((name) => ({
+  name,
+  version: required(`POLICY_${name.toUpperCase()}_VERSION`),
+  text: required(`POLICY_${name.toUpperCase()}_TEXT`),
+}));
+const origin = new URL(required("PUBLIC_ORIGIN"));
+if (
+  origin.pathname !== "/" ||
+  origin.search ||
+  origin.hash ||
+  !["https:", "http:"].includes(origin.protocol) ||
+  (origin.protocol !== "https:" && origin.hostname !== "localhost")
+)
+  throw new Error("PUBLIC_ORIGIN must be an HTTPS origin");
+const proxy = required("TRUSTED_PROXY_IP").replace(/^::ffff:/, "");
+if (!isIP(proxy)) throw new Error("TRUSTED_PROXY_IP must be an IP address");
+const transport = nodemailer.createTransport({
+  host: required("SMTP_HOST"),
+  port: Number(required("SMTP_PORT")),
+  secure: process.env.SMTP_SECURE === "true",
+  auth: process.env.SMTP_USER
+    ? { user: process.env.SMTP_USER, pass: required("SMTP_PASSWORD") }
+    : undefined,
+});
+const sender = required("SMTP_FROM");
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+const token = () => randomBytes(32).toString("hex");
+const esc = (s: unknown) =>
+  String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ]!,
+  );
+const layout = (title: string, body: string) =>
+  `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)}</title><main><h1>${esc(title)}</h1>${body}</main></html>`;
+function passwordHash(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
+}
+function passwordMatches(password: string, stored: string) {
+  const [salt, hash] = stored.split(":");
+  const expected = Buffer.from(hash, "hex");
+  const actual = scryptSync(password, salt, 64);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+function clientIp(req: Request) {
+  const peer = req.socket.remoteAddress?.replace(/^::ffff:/, "");
+  if (peer !== proxy) throw new Error("Untrusted proxy");
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded !== "string")
+    throw new Error("Missing forwarded address");
+  const ip = forwarded
+    .split(",")
+    .at(-1)
+    ?.trim()
+    .replace(/^::ffff:/, "");
+  if (!ip || !isIP(ip)) throw new Error("Invalid forwarded address");
+  return ip;
+}
+function sameOrigin(req: Request) {
+  return req.headers.origin === origin.origin;
+}
+function cookie(req: Request) {
+  return req.headers.cookie
+    ?.split(";")
+    .map((x) => x.trim())
+    .find((x) => x.startsWith("session="))
+    ?.slice(8);
+}
+@Controller()
+class WebController {
+  @Get("health") async health() {
+    await db.query("SELECT 1");
+    return { ready: true };
+  }
+  @Get() home(@Res() res: Response) {
+    res.send(
+      layout(
+        "Welcome",
+        '<a href="/register">Register</a> <a href="/signin">Sign in</a>',
+      ),
+    );
+  }
+  @Get("register") registerForm(@Res() res: Response) {
+    res.send(
+      layout(
+        "Register",
+        `<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" minlength="12" required></label>${policies.map((p) => `<section><h2>${esc(p.name)} (${esc(p.version)})</h2><p>${esc(p.text)}</p><label><input type="checkbox" name="${p.name}" value="${esc(p.version)}" required> I accept</label></section>`).join("")}<button>Register</button></form>`,
+      ),
+    );
+  }
+  @Post("register") async register(@Req() req: Request, @Res() res: Response) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    let ip: string;
+    try {
+      ip = clientIp(req);
+    } catch {
+      return res.status(403).send("Untrusted proxy");
+    }
+    const { email, password } = req.body;
+    if (
+      typeof email !== "string" ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      typeof password !== "string" ||
+      password.length < 12 ||
+      password.length > 256 ||
+      policies.some((p) => req.body[p.name] !== p.version)
+    )
+      return res.status(400).send("Invalid registration or missing consent");
+    const raw = token();
+    try {
+      await db.transaction(async (manager) => {
+        const [account] = await manager.query(
+          "INSERT INTO accounts(email,password_hash,registration_ip,verification_hash,verification_expires_at) VALUES ($1,$2,$3,$4,now()+interval '24 hours') RETURNING id",
+          [email.toLowerCase(), passwordHash(password), ip, digest(raw)],
+        );
+        for (const p of policies)
+          await manager.query(
+            "INSERT INTO policy_consents(account_id,policy,version,policy_text,accepted_at) VALUES ($1,$2,$3,$4,now())",
+            [account.id, p.name, p.version, p.text],
+          );
+        await manager.query(
+          "INSERT INTO account_history(account_id,previous_state,new_state,actor,source) VALUES ($1,NULL,'Active','customer','dashboard')",
+          [account.id],
+        );
+      });
+    } catch {
+      return res.status(400).send("Unable to register");
+    }
+    try {
+      await transport.sendMail({
+        from: sender,
+        to: email,
+        subject: "Verify your email",
+        text: `Verify your email: ${origin.origin}/verify?token=${raw}`,
+      });
+    } catch {
+      return res
+        .status(503)
+        .send(
+          "Email delivery failed. Use the verification resend form to retry.",
+        );
+    }
+    return res.send("Check your email for the verification link.");
+  }
+  @Get("verify") async verify(@Req() req: Request, @Res() res: Response) {
+    const raw = req.query.token;
+    if (typeof raw !== "string" || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(400).send("Invalid verification link");
+    const rows = await db.transaction(async (manager) => {
+      const updated = await manager.query(
+        "WITH changed AS (UPDATE accounts SET verified_at=now(), verification_hash=NULL, verification_expires_at=NULL WHERE verification_hash=$1 AND verification_expires_at>now() AND verified_at IS NULL RETURNING id) SELECT id FROM changed",
+        [digest(raw)],
+      );
+      if (updated.length)
+        await manager.query(
+          "INSERT INTO account_history(account_id,previous_state,new_state,actor,source) VALUES ($1,'Unverified','Verified','customer','dashboard')",
+          [updated[0].id],
+        );
+      return updated;
+    });
+    return res
+      .status(rows.length ? 200 : 400)
+      .send(
+        rows.length
+          ? "Email verified. You can sign in."
+          : "Invalid or expired verification link",
+      );
+  }
+  @Get("resend") resendForm(@Res() res: Response) {
+    return res.send(
+      layout(
+        "Resend verification",
+        '<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" required></label><button>Resend</button></form>',
+      ),
+    );
+  }
+  @Post("resend") async resend(@Req() req: Request, @Res() res: Response) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const { email, password } = req.body;
+    const message =
+      "If the credentials match an unverified account, a verification email will be sent.";
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      email.length > 254 ||
+      password.length > 256
+    )
+      return res.send(message);
+    const [account] = await db.query(
+      "SELECT id, password_hash, verified_at FROM accounts WHERE email=$1",
+      [email.toLowerCase()],
+    );
+    if (
+      account &&
+      !account.verified_at &&
+      passwordMatches(password, account.password_hash)
+    ) {
+      const raw = token();
+      const rows = await db.query(
+        "UPDATE accounts SET verification_hash=$1, verification_expires_at=now()+interval '24 hours' WHERE id=$2 AND verified_at IS NULL RETURNING id",
+        [digest(raw), account.id],
+      );
+      if (rows.length) {
+        try {
+          await transport.sendMail({
+            from: sender,
+            to: email,
+            subject: "Verify your email",
+            text: `Verify your email: ${origin.origin}/verify?token=${raw}`,
+          });
+        } catch {
+          /* A subsequent resend can retry. */
+        }
+      }
+    }
+    return res.send(message);
+  }
+  @Get("signin") signinForm(@Res() res: Response) {
+    res.send(
+      layout(
+        "Sign in",
+        '<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" required></label><button>Sign in</button></form><a href="/resend">Resend verification</a>',
+      ),
+    );
+  }
+  @Post("signin") async signin(@Req() req: Request, @Res() res: Response) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const { email, password } = req.body;
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      password.length > 256
+    )
+      return res.status(400).send("Invalid credentials");
+    const [account] = await db.query("SELECT * FROM accounts WHERE email=$1", [
+      email.toLowerCase(),
+    ]);
+    if (
+      !account ||
+      !passwordMatches(password, account.password_hash) ||
+      !account.verified_at
+    )
+      return res.status(401).send("Invalid credentials or unverified email");
+    const raw = token();
+    await db.query(
+      "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')",
+      [digest(raw), account.id],
+    );
+    res.cookie("session", raw, {
+      httpOnly: true,
+      secure: origin.protocol === "https:",
+      sameSite: "strict",
+      maxAge: 28800000,
+    });
+    return res.redirect("/dashboard");
+  }
+  @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
+    const raw = cookie(req);
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(401).send("Sign in required");
+    const [account] = await db.query(
+      "SELECT a.status FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
+      [digest(raw)],
+    );
+    if (!account) return res.status(401).send("Sign in required");
+    const color = account.status === "Active" ? "green" : "red";
+    return res.send(
+      layout(
+        "Dashboard",
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>`,
+      ),
+    );
+  }
+}
+@Module({ controllers: [WebController] })
+class AppModule {}
+async function main() {
+  await db.initialize();
+  const app = await NestFactory.create(AppModule);
+  app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
+  await app.listen(
+    Number(process.env.PORT || 3000),
+    process.env.LISTEN_HOST || "127.0.0.1",
+  );
+  process.on("SIGTERM", () => {
+    void (async () => {
+      await app.close();
+      await db.destroy();
+    })();
+  });
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

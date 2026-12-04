@@ -1,0 +1,13 @@
+F-001 cb04507..363b08b mapped to HEAD
+src/database.ts 47 / 49 uncovered [19, 20]
+src/main.ts 228 / 247 uncovered [48, 49, 103, 104, 105, 106, 147, 163, 190, 191, 192, 193, 232, 239, 240, 241, 242, 313, 314]
+src/migrate.ts 8 / 10 uncovered [10, 11]
+TOTAL 283 / 306 92.48 %
+T-002 363b08b..HEAD
+src/main.ts 6 / 6 uncovered []
+src/mcp.ts 25 / 25 uncovered []
+src/worker.ts 22 / 24 uncovered [14, 15]
+TOTAL 53 / 55 96.36 %
+T-002 shell: 24/24 executed; PS4 bash traces in this directory; continuation line 26 attributed to command line 25
+Test: npm test, registration, consent evidence, verification and both statuses: PASS
+Counts exclude blank, standalone syntax and comment lines; every remaining added line stays in the denominator, including lines absent from V8 data. V8 data combines npm test and role startup, health, heartbeat, shutdown and startup failure harness.

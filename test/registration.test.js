@@ -1,0 +1,268 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn, execFileSync } = require("node:child_process");
+const { mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const net = require("node:net");
+const { Client } = require("pg");
+
+test("registration, consent evidence, verification and both statuses", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "codomain-pg-"));
+  const port = 25439;
+  let app;
+  let email = "";
+  let failMail = true;
+  const smtp = net.createServer((socket) => {
+    socket.write("220 localhost ESMTP\r\n");
+    let data = false;
+    let buffer = "";
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString();
+      while (buffer.includes("\r\n")) {
+        const i = buffer.indexOf("\r\n");
+        const line = buffer.slice(0, i);
+        buffer = buffer.slice(i + 2);
+        if (data) {
+          if (line === ".") {
+            data = false;
+            socket.write("250 queued\r\n");
+          } else email += line + "\n";
+        } else if (/^(EHLO|HELO)/i.test(line))
+          socket.write("250 localhost\r\n");
+        else if (/^DATA/i.test(line)) {
+          if (failMail) socket.write("451 temporary failure\r\n");
+          else {
+            data = true;
+            socket.write("354 continue\r\n");
+          }
+        } else if (/^QUIT/i.test(line)) socket.end("221 bye\r\n");
+        else socket.write("250 ok\r\n");
+      }
+    });
+  });
+  await new Promise((resolve) => smtp.listen(25440, "127.0.0.1", resolve));
+  const env = {
+    ...process.env,
+    DATABASE_URL: `postgres://localhost:${port}/postgres`,
+    PUBLIC_ORIGIN: "http://localhost:25441",
+    TRUSTED_PROXY_IP: "127.0.0.1",
+    SMTP_HOST: "127.0.0.1",
+    SMTP_PORT: "25440",
+    SMTP_FROM: "test@example.test",
+    PORT: "25441",
+  };
+  for (const p of ["TERMS", "RULES", "DISCLAIMERS"]) {
+    env[`POLICY_${p}_VERSION`] = "v1";
+    env[`POLICY_${p}_TEXT`] = `Test ${p}`;
+  }
+  const post = (path, body, headers = {}) =>
+    fetch(`http://127.0.0.1:25441${path}`, {
+      method: "POST",
+      headers: {
+        origin: env.PUBLIC_ORIGIN,
+        "content-type": "application/x-www-form-urlencoded",
+        ...headers,
+      },
+      body: new URLSearchParams(body),
+      redirect: "manual",
+    });
+  try {
+    execFileSync("initdb", ["-D", dir, "-A", "trust", "--no-locale"], {
+      stdio: "ignore",
+    });
+    execFileSync(
+      "pg_ctl",
+      [
+        "-D",
+        dir,
+        "-o",
+        `-p ${port} -h 127.0.0.1`,
+        "-l",
+        join(dir, "log"),
+        "start",
+      ],
+      { stdio: "ignore" },
+    );
+    const admin = new Client({ connectionString: env.DATABASE_URL });
+    await admin.connect();
+    await admin.query("CREATE DATABASE upgrade_fixture");
+    await admin.end();
+    const upgradeEnv = {
+      ...env,
+      DATABASE_URL: `postgres://localhost:${port}/upgrade_fixture`,
+    };
+    execFileSync(
+      "node",
+      [
+        "-e",
+        `require('reflect-metadata'); const {DataSource}=require('typeorm'); const {Registration1700000000000}=require('./build/database'); (async()=>{const db=new DataSource({type:'postgres',url:process.env.DATABASE_URL,migrations:[Registration1700000000000]});await db.initialize();await db.runMigrations();await db.query("INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('old@example.test','hash','192.0.2.1')");await db.query("INSERT INTO policy_consents VALUES (1,'terms','v1','old terms',now())");await db.query("INSERT INTO account_history(account_id,new_state,actor,source) VALUES (1,'Active','customer','dashboard')");await db.query("INSERT INTO sessions VALUES ('old-session',1,now()+interval '1 day')");await db.destroy()})().catch(e=>{console.error(e);process.exit(1)})`,
+      ],
+      { env: upgradeEnv },
+    );
+    execFileSync("node", ["build/migrate.js"], { env: upgradeEnv });
+    const upgraded = new Client({ connectionString: upgradeEnv.DATABASE_URL });
+    await upgraded.connect();
+    const old = await upgraded.query(
+      "SELECT a.id, a.status, a.registration_ip::text, c.policy, s.token_hash, h.id AS history_id, h.new_state FROM accounts a JOIN policy_consents c ON c.account_id=a.id JOIN sessions s ON s.account_id=a.id JOIN account_history h ON h.account_id=a.id",
+    );
+    assert.deepEqual(
+      { ...old.rows[0] },
+      {
+        id: "1",
+        status: "Active",
+        registration_ip: "192.0.2.1/32",
+        policy: "terms",
+        token_hash: "old-session",
+        history_id: "2",
+        new_state: "Active",
+      },
+    );
+    const newAccount = await upgraded.query(
+      "INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('next@example.test','hash','192.0.2.2') RETURNING id",
+    );
+    const newHistory = await upgraded.query(
+      "INSERT INTO account_history(account_id,new_state,actor,source) VALUES ($1,'Active','customer','dashboard') RETURNING id",
+      [newAccount.rows[0].id],
+    );
+    assert.notEqual(newAccount.rows[0].id, newHistory.rows[0].id);
+    await upgraded.end();
+    execFileSync(
+      "node",
+      [
+        "-e",
+        `require('reflect-metadata');const {database}=require('./build/database');(async()=>{const db=database();await db.initialize();await db.undoLastMigration();await db.runMigrations();await db.destroy()})().catch(e=>{console.error(e);process.exit(1)})`,
+      ],
+      { env: upgradeEnv },
+    );
+    execFileSync("node", ["build/migrate.js"], { env });
+    app = spawn("node", ["build/main.js"], { env, stdio: "ignore" });
+    for (let i = 0; i < 100; i++) {
+      try {
+        await fetch("http://127.0.0.1:25441/");
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+    const base = {
+      email: "user@example.test",
+      password: "long-password-123",
+      terms: "v1",
+      rules: "v1",
+      disclaimers: "v1",
+    };
+    assert.equal((await post("/register", base)).status, 403);
+    const headers = { "x-forwarded-for": "203.0.113.42" };
+    assert.equal(
+      (await post("/register", { ...base, rules: "" }, headers)).status,
+      400,
+    );
+    assert.equal((await post("/register", base, headers)).status, 503);
+    const missing = await (
+      await post("/resend", { ...base, email: "missing@example.test" })
+    ).text();
+    const wrong = await (
+      await post("/resend", { ...base, password: "wrong" })
+    ).text();
+    assert.equal(missing, wrong);
+    failMail = false;
+    const retry = await (await post("/resend", base)).text();
+    assert.equal(retry, missing);
+    assert.equal((await post("/signin", base)).status, 401);
+    const client = new Client({ connectionString: env.DATABASE_URL });
+    await client.connect();
+    const records = await client.query(
+      "SELECT a.registration_ip::text, c.policy,c.version,c.policy_text,c.accepted_at FROM accounts a JOIN policy_consents c ON c.account_id=a.id ORDER BY c.policy",
+    );
+    assert.equal(records.rows.length, 3);
+    assert.equal(records.rows[0].registration_ip, "203.0.113.42/32");
+    assert.ok(
+      records.rows.every(
+        (r) =>
+          r.version === "v1" &&
+          r.policy_text.startsWith("Test ") &&
+          r.accepted_at,
+      ),
+    );
+    const match = email
+      .replace(/=\n/g, "")
+      .replace(/=3D/g, "=")
+      .match(/\/verify\?token=([a-f0-9]{64})/);
+    assert.ok(match, email);
+    await client.query(
+      `CREATE FUNCTION reject_verification_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.new_state = 'Verified' THEN RAISE EXCEPTION 'test failure'; END IF; RETURN NEW; END $$`,
+    );
+    await client.query(
+      "CREATE TRIGGER reject_verification BEFORE INSERT ON account_history FOR EACH ROW EXECUTE FUNCTION reject_verification_history()",
+    );
+    assert.equal(
+      (await fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`)).status,
+      500,
+    );
+    const failedVerification = await client.query(
+      "SELECT verified_at,verification_hash FROM accounts",
+    );
+    assert.equal(failedVerification.rows[0].verified_at, null);
+    assert.ok(failedVerification.rows[0].verification_hash);
+    await client.query("DROP TRIGGER reject_verification ON account_history");
+    await client.query("DROP FUNCTION reject_verification_history()");
+    const verifications = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`),
+      ),
+    );
+    assert.deepEqual(
+      verifications.map((r) => r.status).sort(),
+      [200, 400, 400],
+    );
+    assert.equal(
+      (await fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`)).status,
+      400,
+    );
+    const history = await client.query(
+      "SELECT previous_state,new_state,actor,source FROM account_history ORDER BY id",
+    );
+    assert.deepEqual(history.rows, [
+      {
+        previous_state: null,
+        new_state: "Active",
+        actor: "customer",
+        source: "dashboard",
+      },
+      {
+        previous_state: "Unverified",
+        new_state: "Verified",
+        actor: "customer",
+        source: "dashboard",
+      },
+    ]);
+    const ids = await client.query(
+      "SELECT id FROM accounts UNION ALL SELECT id FROM account_history",
+    );
+    assert.equal(new Set(ids.rows.map((row) => row.id)).size, ids.rows.length);
+    const login = await post("/signin", base);
+    assert.equal(login.status, 302);
+    const session = login.headers.get("set-cookie").split(";")[0];
+    const dashboard = () =>
+      fetch("http://127.0.0.1:25441/dashboard", {
+        headers: { cookie: session },
+      });
+    assert.match(await (await dashboard()).text(), /green[^>]*>● Active/);
+    await client.query("UPDATE accounts SET status='Inactive'");
+    assert.match(await (await dashboard()).text(), /red[^>]*>● Inactive/);
+    await client.end();
+  } finally {
+    if (app) {
+      app.kill();
+      await new Promise((resolve) => app.on("exit", resolve));
+    }
+    smtp.close();
+    try {
+      execFileSync("pg_ctl", ["-D", dir, "stop", "-m", "immediate"], {
+        stdio: "ignore",
+      });
+    } catch {}
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
