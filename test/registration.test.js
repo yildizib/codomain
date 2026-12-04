@@ -53,6 +53,9 @@ test("registration, consent evidence, verification and both statuses", async () 
     SMTP_PORT: "25440",
     SMTP_FROM: "test@example.test",
     PORT: "25441",
+    PLATFORM_BASE_DOMAIN: "sites.example.test",
+    TLS_PERMISSION_HOST: "127.0.0.1",
+    TLS_PERMISSION_PORT: "25448",
   };
   for (const p of ["TERMS", "RULES", "DISCLAIMERS"]) {
     env[`POLICY_${p}_VERSION`] = "v1";
@@ -395,6 +398,207 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.ok(
       (await mcpClient.listTools()).tools.some((t) => t.name === "site_read"),
     );
+    const call = (name, args = {}) =>
+      mcpClient.callTool({ name, arguments: args });
+    const check = await call("subdomain_check", { label: "chosen" });
+    assert.deepEqual(JSON.parse(check.content[0].text), {
+      hostname: "chosen.sites.example.test",
+      available: true,
+    });
+    const suggested = JSON.parse(
+      (await call("subdomain_suggest")).content[0].text,
+    );
+    assert.match(suggested.hostname, /^site-[a-f0-9]+\.sites\.example\.test$/);
+    assert.match(
+      await (
+        await post(
+          "/subdomains/check",
+          { label: "chosen" },
+          { cookie: session },
+        )
+      ).text(),
+      /Available/,
+    );
+    assert.match(
+      await (await post("/subdomains/suggest", {}, { cookie: session })).text(),
+      /Suggestion:/,
+    );
+    const siteForm = await (
+      await fetch("http://127.0.0.1:25441/subdomains", {
+        headers: { cookie: session },
+      })
+    ).text();
+    assert.match(siteForm, /Create a new site/);
+    assert.ok(siteForm.includes(`own (site ${own})`));
+    assert.doesNotMatch(siteForm, /foreign/);
+    const selectedForm = await (
+      await post(
+        "/subdomains/check",
+        { label: "chosen", site_id: own },
+        { cookie: session },
+      )
+    ).text();
+    assert.match(selectedForm, new RegExp(`value="${own}" selected`));
+    const siteCount = async () =>
+      (
+        await client.query(
+          "SELECT count(*)::int AS n FROM sites WHERE account_id=$1",
+          [account],
+        )
+      ).rows[0].n;
+    const beforeSites = await siteCount();
+    await client.query(
+      "UPDATE sessions SET expires_at=now()-interval '1 second' WHERE account_id=$1",
+      [account],
+    );
+    assert.equal(
+      (
+        await post(
+          "/subdomains/allocate",
+          { label: "expired-attempt", site_id: own },
+          { cookie: session },
+        )
+      ).status,
+      403,
+    );
+    await client.query(
+      "UPDATE sessions SET expires_at=now()+interval '1 hour' WHERE account_id=$1",
+      [account],
+    );
+    const foreignAttempt = await post(
+      "/subdomains/allocate",
+      { label: "foreign-attempt", site_id: foreign },
+      { cookie: session },
+    );
+    assert.equal(foreignAttempt.status, 400);
+    assert.match(await foreignAttempt.text(), /site_not_found/);
+    assert.equal(
+      (
+        await post(
+          "/subdomains/allocate",
+          { label: "invalid-attempt", site_id: "not-an-id" },
+          { cookie: session },
+        )
+      ).status,
+      400,
+    );
+    assert.equal(await siteCount(), beforeSites);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT count(*)::int AS n FROM domains WHERE hostname IN ('foreign-attempt.sites.example.test','invalid-attempt.sites.example.test')",
+        )
+      ).rows[0].n,
+      0,
+    );
+    const existingAllocation = await post(
+      "/subdomains/allocate",
+      { label: "existing", site_id: own },
+      { cookie: session },
+    );
+    assert.equal(existingAllocation.status, 201);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT site_id FROM domains WHERE hostname='existing.sites.example.test'",
+        )
+      ).rows[0].site_id,
+      own,
+    );
+    assert.equal(await siteCount(), beforeSites);
+    const allocated = await post(
+      "/subdomains/allocate",
+      { label: "chosen" },
+      { cookie: session },
+    );
+    assert.match(await allocated.text(), /Allocated chosen.sites.example.test/);
+    assert.equal((await fetch("http://127.0.0.1:25441/health")).status, 200);
+    assert.equal(
+      (
+        await fetch(
+          "http://127.0.0.1:25448/tls/permission?domain=chosen.sites.example.test",
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await fetch(
+          "http://127.0.0.1:25448/tls/permission?domain=missing.sites.example.test",
+        )
+      ).status,
+      403,
+    );
+    const newSite = (
+      await client.query(
+        "SELECT d.site_id,s.account_id FROM domains d JOIN sites s ON s.id=d.site_id WHERE d.hostname='chosen.sites.example.test'",
+      )
+    ).rows[0];
+    assert.equal(newSite.account_id, account);
+    assert.notEqual(newSite.site_id, own);
+    assert.equal(await siteCount(), beforeSites + 1);
+    assert.equal(
+      JSON.parse(
+        (await call("subdomain_check", { label: "chosen" })).content[0].text,
+      ).available,
+      false,
+    );
+    assert.equal(
+      (await call("subdomain_allocate", { label: "chosen" })).content[0].text,
+      "unavailable",
+    );
+    const other = JSON.parse(
+      (await call("subdomain_allocate", { label: "other" })).content[0].text,
+    );
+    assert.equal(other.hostname, "other.sites.example.test");
+    assert.equal(
+      (await call("subdomain_allocate", { label: "www" })).content[0].text,
+      "reserved",
+    );
+    assert.equal(
+      (
+        await post(
+          "/subdomains/allocate",
+          { label: "blocked" },
+          { cookie: session, origin: "http://evil.test" },
+        )
+      ).status,
+      403,
+    );
+    await call("subdomain_allocate", { label: "third" });
+    const [webRace, mcpRace] = await Promise.all([
+      post(
+        "/subdomains/allocate",
+        { label: "web-race", site_id: own },
+        { cookie: session },
+      ),
+      call("subdomain_allocate", { label: "mcp-race" }),
+    ]);
+    assert.equal(Number(webRace.status === 201) + Number(!mcpRace.isError), 1);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT count(*)::int AS n FROM domains WHERE account_id=$1",
+          [account],
+        )
+      ).rows[0].n,
+      5,
+    );
+    const raceDomain = (
+      await client.query(
+        "SELECT site_id FROM domains WHERE hostname='web-race.sites.example.test'",
+      )
+    ).rows[0];
+    if (raceDomain) assert.equal(raceDomain.site_id, own);
+    const siteCountAfterRace = await siteCount();
+    const quotaAttempt = await post(
+      "/subdomains/allocate",
+      { label: "quota-attempt", site_id: own },
+      { cookie: session },
+    );
+    assert.equal(quotaAttempt.status, 400);
+    assert.match(await quotaAttempt.text(), /quota/);
+    assert.equal(await siteCount(), siteCountAfterRace);
     const read = await mcpClient.callTool({
       name: "site_read",
       arguments: { site_id: own },

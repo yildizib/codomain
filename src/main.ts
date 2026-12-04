@@ -6,6 +6,13 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
 import { isIP } from "net";
 import nodemailer from "nodemailer";
 import { database } from "./database";
+import {
+  allocateSubdomain,
+  checkSubdomainAvailability,
+  suggestSubdomain,
+  SubdomainError,
+} from "./subdomains";
+import { startTlsPermission } from "./tls-permission";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -51,6 +58,19 @@ const esc = (s: unknown) =>
   );
 const layout = (title: string, body: string) =>
   `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)}</title><main><h1>${esc(title)}</h1>${body}</main></html>`;
+async function subdomainForm(accountId: string, label = "", siteId = "") {
+  const sites: { id: string; name: string }[] = await db.query(
+    "SELECT id,name FROM sites WHERE account_id=$1 ORDER BY id",
+    [accountId],
+  );
+  const options = sites
+    .map(
+      (site) =>
+        `<option value="${esc(site.id)}"${site.id === siteId ? " selected" : ""}>${esc(site.name)} (site ${esc(site.id)})</option>`,
+    )
+    .join("");
+  return `<form method="post" action="/subdomains/check"><label>Name <input name="label" value="${esc(label)}" required></label><label>Site <select name="site_id"><option value="">Create a new site</option>${options}</select></label><button>Check availability</button><button formaction="/subdomains/allocate">Allocate</button><button formaction="/subdomains/suggest" formnovalidate>Generate suggestion</button></form>`;
+}
 function passwordHash(password: string) {
   const salt = randomBytes(16).toString("hex");
   return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
@@ -390,6 +410,85 @@ class WebController {
     if (!changed) return res.status(403).send("Forbidden");
     return res.redirect("/credentials");
   }
+  @Get("subdomains") async subdomains(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    return res.send(layout("Subdomains", await subdomainForm(account.id)));
+  }
+  @Post("subdomains/:action") async subdomainAction(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req);
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    const auth = { kind: "dashboard" as const, sessionHash: digest(raw) };
+    const siteId = req.body.site_id;
+    if (
+      siteId !== undefined &&
+      (typeof siteId !== "string" ||
+        (siteId !== "" && !/^[1-9][0-9]{0,18}$/.test(siteId)))
+    )
+      return res.status(400).send("Invalid site");
+    try {
+      const action = req.params.action;
+      if (action === "suggest") {
+        const suggestion = await suggestSubdomain(db, auth);
+        return res.send(
+          layout(
+            "Subdomains",
+            `<p>Suggestion: ${esc(suggestion.hostname)}</p>${await subdomainForm(account.id, suggestion.label, siteId)}`,
+          ),
+        );
+      }
+      const label = req.body.label;
+      if (typeof label !== "string")
+        return res.status(400).send("Invalid name");
+      if (action === "check") {
+        const result = await checkSubdomainAvailability(db, auth, label);
+        return res.send(
+          layout(
+            "Subdomains",
+            `<p>${esc(result.hostname)}: ${result.available ? "Available" : "Unavailable"}</p>${await subdomainForm(account.id, label, siteId)}`,
+          ),
+        );
+      }
+      if (action === "allocate") {
+        const result = await allocateSubdomain(
+          db,
+          auth,
+          label,
+          siteId || undefined,
+        );
+        return res.send(
+          layout(
+            "Subdomains",
+            `<p>Allocated ${esc(result.hostname)}</p>${await subdomainForm(account.id)}`,
+          ),
+        );
+      }
+      return res.status(404).send("Unknown action");
+    } catch (error) {
+      if (!(error instanceof SubdomainError)) throw error;
+      if (error.code === "forbidden") return res.status(403).send("Forbidden");
+      return res
+        .status(400)
+        .send(
+          layout(
+            "Subdomains",
+            `<p>${esc(error.code)}</p>${await subdomainForm(account.id)}`,
+          ),
+        );
+    }
+  }
   @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
     const raw = cookie(req);
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
@@ -403,7 +502,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a>`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}`,
       ),
     );
   }
@@ -412,6 +511,7 @@ class WebController {
 class AppModule {}
 async function main() {
   await db.initialize();
+  const permission = startTlsPermission(db);
   const app = await NestFactory.create(AppModule);
   app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
   await app.listen(
@@ -420,6 +520,7 @@ async function main() {
   );
   process.on("SIGTERM", () => {
     void (async () => {
+      permission?.close();
       await app.close();
       await db.destroy();
     })();

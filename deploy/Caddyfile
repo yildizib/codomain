@@ -1,5 +1,11 @@
 {
     admin off
+    on_demand_tls {
+        ask http://172.29.18.3:3002/tls/permission
+    }
+    servers {
+        strict_sni_host on
+    }
 }
 {$SERVICE_HOST} {
     handle /mcp* {
@@ -13,5 +19,9 @@
         }
     }
 }
-# Dynamic hosts are not configured until the authoritative hostname permission
-# endpoint and publication routing are implemented. Unknown names fail TLS.
+:443 {
+    tls {
+        on_demand
+    }
+    respond "Not found" 404
+}

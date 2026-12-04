@@ -66,3 +66,12 @@ entry points initialize their database connection; their product features are no
 This deployment is therefore not a completed production service. The fixed
 172.29.18.0/24 ingress subnet must not overlap another Docker network. Keep the
 service host DNS and public ports pointed at the server for ACME validation.
+
+Platform subdomain allocation requires a lowercase `PLATFORM_BASE_DOMAIN`
+(e.g. `sites.example.com`) and `SERVICE_HOST`; both Web and MCP must receive
+identical values. `PLATFORM_RESERVED_LABELS` optionally lists additional
+comma-separated labels; the service hostname and built-in reserved labels cannot
+be allocated. Configure public DNS for platform names and preserve Caddy's
+certificate volume. Caddy requests certificates on demand only after the private
+permission listener verifies an active platform hostname. Newly allocated names
+currently return 404 until publication is implemented.

@@ -8,6 +8,12 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
+import {
+  allocateSubdomain,
+  checkSubdomainAvailability,
+  suggestSubdomain,
+  SubdomainError,
+} from "./subdomains";
 
 const db = database();
 @Controller()
@@ -55,6 +61,59 @@ class McpController {
               content: [{ type: "text", text: "Site unavailable" }],
             };
       },
+    );
+    const auth = {
+      kind: "mcp" as const,
+      credentialId: String(credential.id),
+      tokenHash: hash,
+    };
+    const runSubdomain = async (operation: () => Promise<unknown>) => {
+      try {
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(await operation()) },
+          ],
+        };
+      } catch (error) {
+        if (!(error instanceof SubdomainError)) throw error;
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: error.code }],
+        };
+      }
+    };
+    server.registerTool(
+      "subdomain_check",
+      {
+        description: "Check availability of a platform subdomain name",
+        inputSchema: { label: z.string() },
+      },
+      async ({ label }) =>
+        runSubdomain(() => checkSubdomainAvailability(db, auth, label)),
+    );
+    server.registerTool(
+      "subdomain_suggest",
+      {
+        description: "Generate an available platform subdomain suggestion",
+        inputSchema: {},
+      },
+      async () => runSubdomain(() => suggestSubdomain(db, auth)),
+    );
+    server.registerTool(
+      "subdomain_allocate",
+      {
+        description:
+          "Allocate a platform subdomain to an owned site, or create its first site",
+        inputSchema: {
+          label: z.string(),
+          site_id: z
+            .string()
+            .regex(/^[1-9][0-9]{0,18}$/)
+            .optional(),
+        },
+      },
+      async ({ label, site_id }) =>
+        runSubdomain(() => allocateSubdomain(db, auth, label, site_id)),
     );
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

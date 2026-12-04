@@ -84,6 +84,29 @@ export class Credentials1700000000002 implements MigrationInterface {
     );
   }
 }
+export class PlatformDomains1700000000003 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "CREATE TABLE product_settings (key TEXT PRIMARY KEY, integer_value INTEGER NOT NULL CHECK (integer_value >= 0))",
+    );
+    await q.query(
+      "INSERT INTO product_settings(key,integer_value) VALUES ('platform_subdomain_allowance',5)",
+    );
+    await q.query(
+      "ALTER TABLE sites ADD CONSTRAINT sites_id_account_unique UNIQUE (id,account_id)",
+    );
+    await q.query(
+      `CREATE TABLE domains (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), site_id BIGINT NOT NULL, hostname TEXT NOT NULL UNIQUE CHECK (hostname = lower(hostname)), source TEXT NOT NULL CHECK (source = 'platform'), state TEXT NOT NULL CHECK (state IN ('Active','Inactive')), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), FOREIGN KEY (site_id,account_id) REFERENCES sites(id,account_id))`,
+    );
+    await q.query(
+      `CREATE TABLE domain_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), domain_id BIGINT NOT NULL REFERENCES domains(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL CHECK (source IN ('dashboard','mcp')))`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query("DROP TABLE domain_history, domains, product_settings");
+    await q.query("ALTER TABLE sites DROP CONSTRAINT sites_id_account_unique");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -92,6 +115,7 @@ export function database(): DataSource {
       Registration1700000000000,
       GlobalIdentifiers1700000000001,
       Credentials1700000000002,
+      PlatformDomains1700000000003,
     ],
     synchronize: false,
   });
