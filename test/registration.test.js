@@ -54,6 +54,8 @@ test("registration, consent evidence, verification and both statuses", async () 
     SMTP_FROM: "test@example.test",
     PORT: "25441",
     PLATFORM_BASE_DOMAIN: "sites.example.test",
+    TLS_PERMISSION_HOST: "127.0.0.1",
+    TLS_PERMISSION_PORT: "25448",
   };
   for (const p of ["TERMS", "RULES", "DISCLAIMERS"]) {
     env[`POLICY_${p}_VERSION`] = "v1";

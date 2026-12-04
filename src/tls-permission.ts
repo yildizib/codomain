@@ -55,6 +55,6 @@ export function startTlsPermission(db: DataSource): Server | undefined {
       deny();
     }
   });
-  server.listen(3002, host);
+  server.listen(Number(process.env.TLS_PERMISSION_PORT || 3002), host);
   return server;
 }

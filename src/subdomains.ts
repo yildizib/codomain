@@ -43,6 +43,8 @@ function hostnameFor(label: string): string {
   if (reserved.has(normalized)) throw new SubdomainError("reserved");
   const hostname = `${normalized}.${base}`;
   if (hostname.length > 253) throw new SubdomainError("invalid");
+  if (process.env.SERVICE_HOST?.toLowerCase() === hostname)
+    throw new SubdomainError("reserved");
   return hostname;
 }
 async function authorize(

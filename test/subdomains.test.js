@@ -17,6 +17,7 @@ test("transactional shared subdomain allocation, authorization and history", asy
   process.env.DATABASE_URL = "postgres://localhost:25449/postgres";
   process.env.PLATFORM_BASE_DOMAIN = "Example.Test";
   process.env.PLATFORM_RESERVED_LABELS = "reserved";
+  process.env.SERVICE_HOST = "App.Example.Test";
   let db;
   try {
     execFileSync("initdb", ["-D", dir, "-A", "trust", "--no-locale"], {
@@ -71,6 +72,10 @@ test("transactional shared subdomain allocation, authorization and history", asy
       );
     await assert.rejects(
       () => allocateSubdomain(db, web, "reserved"),
+      (e) => e.code === "reserved",
+    );
+    await assert.rejects(
+      () => allocateSubdomain(db, web, "app"),
       (e) => e.code === "reserved",
     );
     await assert.rejects(
