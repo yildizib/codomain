@@ -1,24 +1,26 @@
 # Delivery record · F-001
 
-**Item:** Account registration · **Phase:** 1 · **Status:** Sürüyor
+**Item:** Account registration · **Phase:** 1 · **Status:** Tamamlandı
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
-| K1 | Capture explicit policy acceptance, versions, registration IP and timestamps with the account. | Pending | UNKNOWN |
-| K2 | Deliver verification email and gate dashboard sign-in on successful verification. | Pending | UNKNOWN |
-| K3 | Render account status as text and color after sign-in for both account states. | Pending | UNKNOWN |
-| K4 | Compare verified and unverified sign-in and inspect the persisted consent evidence. | Pending | UNKNOWN |
+| K1 | Capture explicit policy acceptance, versions, registration IP and timestamps with the account. | [Independent test](test-86e5650.md) · 86e5650 | PASS |
+| K2 | Deliver verification email and gate dashboard sign-in on successful verification. | [Independent test](test-86e5650.md) · 86e5650 | PASS |
+| K3 | Render account status as text and color after sign-in for both account states. | [Independent test](test-86e5650.md) · 86e5650 | PASS |
+| K4 | Compare verified and unverified sign-in and inspect the persisted consent evidence. | [Independent test](test-86e5650.md) · 86e5650 | PASS |
 
 ## Current handoff
 
-2026-12-04 · 3 / 7 leaf tasks complete. Independent [test](test-591019f.md) and [review](review-591019f.md) on 591019f found identity collisions and missing verification history. Developer supplied 363b08b on feature/account-registration-14 (.worktrees/f-001), with upgrade, rollback and concurrent verification regressions passing. T4 awaits the corrected T-002 candidate. [PR 16](https://github.com/yildizib/codomain/pull/16).
+2026-12-04 · 7 / 7 leaf tasks complete. The Product Owner accepted the integrated candidate `86e5650fd05b7d3eedc9a8a42acd007d34e7a673`. [PR 19](https://github.com/yildizib/codomain/pull/19) carries the integrated source to develop. Human review and merge are pending. Preserve task worktrees until the merge is confirmed.
 
 ## Final acceptance
 
-| Required record | Status |
+| Record | Result |
 | --- | --- |
-| Architecture decision and candidate assessment | Pending |
-| Accepted commit and criterion results | Pending |
-| Independent Tester and Reviewer reports | Pending |
-| Product Owner decision, rationale and closure | Pending |
+| Candidate | `86e5650fd05b7d3eedc9a8a42acd007d34e7a673` |
+| Criteria | K1–K4 PASS on the isolated local deployment. [Independent Tester report](test-86e5650.md) |
+| Architecture and verification | [Reviewer report with exact-commit Architect assessment](review-86e5650.md). Build, formatting, lint, named test and changed-line coverage passed. |
+| PO decision | Accepted after T-002 passed on the same candidate. The Tester verified versioned consent, successful retry after mail failure, verified sign-in, both status labels and persisted verification history. The legacy-data migration preserved references and removed global ID collisions. Mail delivery was verified using a controlled SMTP mailbox. |
+
+[Earlier failed candidate](test-591019f.md) · [Feature PR 16](https://github.com/yildizib/codomain/pull/16).
