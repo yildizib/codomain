@@ -48,7 +48,9 @@ Build the image from this checkout and push it to a registry; set `APP_IMAGE`
 to its immutable `repository@sha256:...` digest. Provision the four external
 Docker volumes `codomain_postgres`, `codomain_quarantine`, `codomain_content`,
 and `codomain_caddy_data` once, separately from Compose. Never recreate them
-for an update. Configure the variables required by `deploy/compose.yml` in the
+for an update. Before the first deployment, provision the quarantine and
+content volume roots as writable by the image user (UID 1000); the deployment
+checks access without changing existing ownership. Configure the variables required by `deploy/compose.yml` in the
 operator environment; use an HTTPS `PUBLIC_ORIGIN` matching `SERVICE_HOST`, a
 URL-encoded PostgreSQL password in `DATABASE_URL`, and the same password in
 `POSTGRES_PASSWORD`. Supply real policies and SMTP configuration. Run

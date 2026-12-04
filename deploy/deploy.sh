@@ -20,6 +20,13 @@ for volume in codomain_postgres codomain_quarantine codomain_content codomain_ca
 done
 compose -f compose.yml config --quiet
 compose -f compose.yml pull
+# Do not change volume ownership on an existing deployment.
+for volume in codomain_quarantine codomain_content; do
+  docker run --rm --entrypoint node -v "$volume:/check" "$APP_IMAGE" -e \
+    "require('fs').accessSync('/check', require('fs').constants.W_OK)" || {
+    echo "volume is not writable by the application user: $volume" >&2; exit 1;
+  }
+done
 compose -f compose.yml up -d --wait postgres
 compose -f compose.yml --profile migration run --rm --no-deps migrate
 compose -f compose.yml up -d --wait --remove-orphans
