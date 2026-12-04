@@ -17,3 +17,5 @@ Parent item: **T-001**. Start after: None. Local K identifiers refer to the feat
 ## Reopened tasks
 
 Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
+
+2026-12-04 · Delivery cleanup. [PR 17](https://github.com/yildizib/codomain/pull/17) merged to develop at c049e106. The Developer verified the acceptance records survived and removed .worktrees/t-001 and the local and remote chore/architecture-contracts-15 branches.

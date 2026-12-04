@@ -19,3 +19,5 @@ Parent item: **T-002**. Start after: [T-001](../T-001-architecture-contracts/pla
 Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
 
 T-002/T2, T4 · 591019f · Reopened after the Tester reached ClamAV from Web and Caddy. Reviewer confirmed the egress isolation defect and missing changed-line coverage. Closed on 86e5650 after independent Web/Caddy denial, Worker PONG and changed-line coverage verification.
+
+2026-12-04 · Delivery cleanup. [PR 19](https://github.com/yildizib/codomain/pull/19) merged to develop at dd5cc9a4. The Developer verified the acceptance records survived and removed .worktrees/t-002 and the local and remote feature/production-stack-18 branches.

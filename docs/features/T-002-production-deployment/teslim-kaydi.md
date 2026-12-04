@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · 7 / 7 leaf tasks complete. The Product Owner accepted the integrated candidate `86e5650fd05b7d3eedc9a8a42acd007d34e7a673`. [PR 19](https://github.com/yildizib/codomain/pull/19) carries the integrated source to develop. Human review and merge are pending. Preserve task worktrees until the merge is confirmed.
+2026-12-04 · 7 / 7 leaf tasks complete. [PR 19](https://github.com/yildizib/codomain/pull/19) merged to develop at dd5cc9a4. The issue is closed and the task branches and worktree were removed.
 
 ## Final acceptance
 

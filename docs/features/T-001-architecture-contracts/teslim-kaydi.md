@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · 7 / 7 leaf tasks complete. Product Owner accepted the architecture contracts on candidate `84de69a4bb0923f1f5a15dc0a37dd6ec4de92beb`. Independent checks covered the successful upload and changed-content or target rejection. The agreed contracts are ready for T-002. [PR 17](https://github.com/yildizib/codomain/pull/17) targets develop and awaits human merge. Preserve the worktree until merge.
+2026-12-04 · 7 / 7 leaf tasks complete. [PR 17](https://github.com/yildizib/codomain/pull/17) merged to develop at c049e106. The issue is closed and the task branches and worktree were removed.
 
 ## Final acceptance
 
