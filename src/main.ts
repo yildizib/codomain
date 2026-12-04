@@ -237,7 +237,10 @@ async function main() {
   await db.initialize();
   const app = await NestFactory.create(AppModule);
   app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
-  await app.listen(Number(process.env.PORT || 3000), "127.0.0.1");
+  await app.listen(
+    Number(process.env.PORT || 3000),
+    process.env.LISTEN_HOST || "127.0.0.1",
+  );
 }
 main().catch((e) => {
   console.error(e);

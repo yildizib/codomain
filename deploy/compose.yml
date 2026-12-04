@@ -1,0 +1,104 @@
+name: codomain
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - content:/srv/content:ro
+    environment:
+      SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
+    networks:
+      ingress:
+        ipv4_address: 172.29.18.2
+      egress: {}
+    depends_on:
+      - web
+  postgres:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_DB: codomain
+      POSTGRES_USER: codomain
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codomain -d codomain"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  clamav:
+    image: clamav/clamav:1.4.3
+    networks: [scanning, egress]
+  migrate:
+    image: ${APP_IMAGE:?set APP_IMAGE}
+    command: ["node", "build/migrate.js"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+    networks: [database]
+    profiles: [migration]
+  web:
+    image: ${APP_IMAGE:?set APP_IMAGE}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
+      TRUSTED_PROXY_IP: 172.29.18.2
+      LISTEN_HOST: 0.0.0.0
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:?set SMTP_PORT}
+      SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      POLICY_TERMS_VERSION: ${POLICY_TERMS_VERSION:?set POLICY_TERMS_VERSION}
+      POLICY_TERMS_TEXT: ${POLICY_TERMS_TEXT:?set POLICY_TERMS_TEXT}
+      POLICY_RULES_VERSION: ${POLICY_RULES_VERSION:?set POLICY_RULES_VERSION}
+      POLICY_RULES_TEXT: ${POLICY_RULES_TEXT:?set POLICY_RULES_TEXT}
+      POLICY_DISCLAIMERS_VERSION: ${POLICY_DISCLAIMERS_VERSION:?set POLICY_DISCLAIMERS_VERSION}
+      POLICY_DISCLAIMERS_TEXT: ${POLICY_DISCLAIMERS_TEXT:?set POLICY_DISCLAIMERS_TEXT}
+    networks: [ingress, database, egress]
+  mcp:
+    image: ${APP_IMAGE:?set APP_IMAGE}
+    command: ["node", "build/mcp.js"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+    volumes:
+      - quarantine:/srv/quarantine
+    networks: [database]
+  worker:
+    image: ${APP_IMAGE:?set APP_IMAGE}
+    command: ["node", "build/worker.js"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+    volumes:
+      - quarantine:/srv/quarantine
+      - content:/srv/content
+    networks: [database, scanning]
+volumes:
+  postgres:
+    external: true
+    name: codomain_postgres
+  quarantine:
+    external: true
+    name: codomain_quarantine
+  content:
+    external: true
+    name: codomain_content
+  caddy_data:
+    external: true
+    name: codomain_caddy_data
+networks:
+  ingress:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.29.18.0/24
+  database:
+    internal: true
+  scanning:
+    internal: true
+  egress: {}

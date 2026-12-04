@@ -1,0 +1,19 @@
+{
+    admin off
+    on_demand_tls {
+        ask http://web:3000/internal/tls/allow
+    }
+}
+{$SERVICE_HOST} {
+    reverse_proxy web:3000 {
+        header_up X-Forwarded-For {remote_host}
+    }
+}
+# Dynamic hosts remain denied until the authoritative hostname endpoint and
+# publication routing are implemented. A cached certificate does not route them.
+:443 {
+    tls {
+        on_demand
+    }
+    respond 404
+}

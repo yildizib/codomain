@@ -41,3 +41,26 @@ commit are reported to the customer; verification resend is not implemented.
 
 `npm test` starts an isolated local PostgreSQL instance and an SMTP test server;
 it requires `initdb` and `pg_ctl` on PATH and local socket permission.
+
+## Deployment
+
+Build the image from this checkout and push it to a registry; set `APP_IMAGE`
+to its immutable `repository@sha256:...` digest. Provision the four external
+Docker volumes `codomain_postgres`, `codomain_quarantine`, `codomain_content`,
+and `codomain_caddy_data` once, separately from Compose. Never recreate them
+for an update. Configure the variables required by `deploy/compose.yml` in the
+operator environment; use an HTTPS `PUBLIC_ORIGIN` matching `SERVICE_HOST`, a
+URL-encoded PostgreSQL password in `DATABASE_URL`, and the same password in
+`POSTGRES_PASSWORD`. Supply real policies and SMTP configuration. Run
+`deploy/deploy.sh` from that environment. It checks all volumes and the digest,
+waits for PostgreSQL and runs migrations before starting application services.
+A failed migration stops the rollout; database migrations are not rolled back
+by reverting the image, so take and verify a compatible backup first.
+
+Only Caddy publishes ports. Caddy stores certificates on its external volume.
+Dynamic host certificate issuance currently fails closed until the hostname
+permission endpoint is delivered; no dynamic host is routed. MCP and Worker
+entry points intentionally exit until their feature implementations arrive.
+This deployment is therefore not a completed production service. The fixed
+172.29.18.0/24 ingress subnet must not overlap another Docker network. Keep the
+service host DNS and public ports pointed at the server for ACME validation.
