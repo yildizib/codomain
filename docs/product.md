@@ -1,39 +1,72 @@
 # Codomain product brief
 
-Codomain publishes static websites prepared by a customer's AI assistant. The assistant submits ready-to-serve HTML, CSS, browser JavaScript, images, fonts and other supported assets. The customer reviews the result before publishing it. V1 serves the submitted files directly. Customer build scripts and server-side code are outside its scope.
+Codomain publishes static websites prepared by a customer's AI assistant. The assistant submits ready-to-serve HTML, CSS, browser JavaScript, images, and fonts. The customer previews the site, approves the reviewed content, and publishes it. V1 serves the uploaded files directly.
 
-## Registration and access
+## Accounts and access
 
-The dashboard supports registration, sign-in and password reset. Registration requires explicit acceptance of the Terms and Conditions, additional rules and disclaimers. Reject incomplete acceptance. Record the registration time and IP address, the terms and policies accepted, and the acceptance time. Send a verification email and enable sign-in only after the customer verifies the address.
+Customers register, verify their email, sign in, and reset forgotten passwords through the dashboard. Registration requires explicit acceptance of the Terms and Conditions, additional rules, and disclaimers. Record the registration time, IP address, accepted policy versions, and acceptance time. Sign-in becomes available after email verification.
 
-The dashboard has an MCP configuration page where the customer can generate and activate a token, see connection settings and setup instructions, and revoke the token. Reveal the raw token only at issuance. A revoked token cannot authorize a new operation. Resolve site ownership on the server for every protected request.
+The dashboard shows account status with both a colored indicator and an **Active** or **Inactive** label. Account status and publication status are independent.
 
-## Domains and TLS
+| Capability | Active account | Inactive account |
+| --- | --- | --- |
+| Sign in and view domains, versions, and personal activity history | Allowed | Allowed |
+| Connect through MCP | Allowed with a valid token | Blocked, including existing tokens |
+| Manage domains, versions, and MCP tokens | Allowed | Blocked |
+| Keep an existing site online | Yes | Yes |
+| Take an existing site offline through the dashboard | Allowed | Allowed |
+| Publish or restore a site to live service | Allowed through the approval flow | Blocked |
 
-- Each account can create up to five free subdomains under a common Codomain-owned parent domain. Customers can create them through either the dashboard or MCP. Both entry points enforce the same account limit.
-- Customers can choose a name or request a generated suggestion. Check availability for both paths and enforce uniqueness when allocating the name, including concurrent requests.
-- Custom-domain support is paid. Customers can connect a domain they own or buy a domain through Codomain. For an existing domain, show the DNS record and target to enter at the customer's DNS provider. Customers explicitly indicate if they have configured wildcard routing. Codomain does not offer a customer-facing DNS management service.
-- For a domain purchased through Codomain, arrange routing automatically. The customer does not need manual DNS instructions.
-- Custom domains support HTTPS. Customers can supply their own certificate without an additional SSL charge or buy SSL through Codomain. Wildcard coverage and Let's Encrypt issuance are options for platform subdomains. Certificate scope and issuance strategy are still open.
+Taking a site offline is the inactive customer's one permitted change to hosted content. It affects the selected publication. The domain record, retained versions, and other live sites are preserved.
 
-## From upload to publication
+## MCP connection
 
-1. The assistant connects to MCP and identifies the customer's target site. MCP owns upload acceptance and transfer. One proposed flow opens a session through MCP and transfers file bytes to an authenticated HTTPS upload endpoint.
-2. Store uploaded files in private quarantine. Commit the accepted operation and its durable processing job together. An identical client retry returns the original operation. Reusing a request key with different input produces a conflict.
-3. The Worker validates paths and file boundaries and scans every file with ClamAV. Failed or incomplete scans block preview. On success the Worker seals the exact content so it cannot change during review.
-4. The customer can open a time-limited, revocable preview of the sealed content. Serve customer content on domains isolated from dashboard credentials. MCP obtains explicit human confirmation bound to the specific action and reviewed content. A separate dashboard confirmation is unnecessary.
-5. Approval creates an immutable version of the reviewed content. Publication makes the selected version live. Rollback restores a retained version. A failed publication or rollback preserves the previous live site.
+The dashboard has an MCP configuration page where customers generate, activate, and revoke tokens and read connection instructions. The raw token is displayed only when issued. Each protected request checks account status, token validity, and ownership of the target resource. Revoking a token blocks new operations with that token.
 
-## Dashboard and history
+## Domains and HTTPS
 
-List the customer's free subdomains and custom domains with their preview and published URLs when available. Show version history in the detail view. Retain the latest 50 versions. The retention unit when multiple names point to a site, and the treatment of an older live version at the retention boundary, need a decision.
+Store all hostnames in one `domains` table. A Codomain subdomain, a customer-owned domain, and a customer-owned subdomain each use one record per fully qualified hostname. They share the same lifecycle and history model. The domain source determines provisioning and quota rules.
 
-Show the customer when their MCP client connected and which operations were performed through MCP or the dashboard. Record the time, action and source. Keep account histories private and exclude raw tokens, passwords and preview secrets. Activity-log retention is a separate open decision.
+- **Codomain subdomains.** Each account initially receives an allowance of five free subdomains. Customers can create them through the dashboard or MCP, choose a name, or request a generated suggestion. Both channels check availability and enforce the same account limit and hostname uniqueness during allocation.
+- **Custom domains.** Custom-domain support is paid. Customers can connect a domain they already own or purchase one through Codomain. For an existing domain, show the DNS record and target to configure at the customer's DNS provider. Customers indicate when they use wildcard routing. For a domain purchased through Codomain, routing is configured automatically.
+- **HTTPS.** Customers can supply their own certificate without an additional SSL charge or purchase SSL through Codomain. Platform subdomains also require HTTPS. Wildcard certificate coverage and Let's Encrypt issuance remain under consideration.
+- **Management.** Active customers can deactivate or remove their domain records through either the dashboard or MCP. Record each action in the domain's history.
+
+## Upload, preview, versions, and publication
+
+1. The assistant selects the customer's target site and starts an upload through MCP. MCP owns upload acceptance and transfer. A proposed transport uses an MCP upload session followed by authenticated HTTPS file transfer.
+2. Store uploaded files in private quarantine. Commit the accepted operation and its processing job in one PostgreSQL transaction. An identical retry returns the original operation. Reusing the same request key with different input produces a conflict.
+3. The Worker validates file paths and content boundaries, scans every file with ClamAV, and records the result. Failed or incomplete scans block preview. A successful scan allows the Worker to seal the exact content for review.
+4. The customer opens a time-limited, revocable preview. Customer content is served on domains isolated from dashboard credentials. The MCP client obtains explicit human confirmation for the specific action and reviewed content.
+5. Approval creates an immutable version. Publication makes the selected version live. Rollback restores a retained version. A failed publication or rollback preserves the previous live site.
+
+The dashboard lists domains with available preview and live URLs. The detail view shows version history. Active customers can list and delete older versions through the dashboard or MCP. Inactive customers retain read access through the dashboard. The retention target is the latest **50 versions**.
+
+## Current state and history
+
+Keep the latest state on each account, domain, deployment, version, and publication record. Whenever a state changes, update the main record and append the transition to history **in the same transaction**. Record the entity, previous state, new state, timestamp, actor, and source, such as dashboard, MCP, Worker, or Super Admin. Removal and deletion actions remain visible in history.
+
+Track Worker job ownership separately from product progress. A customer should be able to see that a scan finished successfully, a preview became available, a version was created, or a publication succeeded or failed. A completed scan alone never means a site is live.
+
+Customers can view their authenticated MCP connection times and actions taken through MCP and the dashboard. Activity records include the time, action, source, affected resource, and outcome. Account histories are private. Raw tokens, passwords, and preview secrets must be excluded.
+
+## Super Admin and configuration
+
+Super Admin access is a privileged role. The administration panel lists accounts and shows each customer's status, Codomain subdomain count, custom domain and subdomain counts, retained version count, and total disk usage. An administrator can activate or deactivate an account or an individual domain. Administrative changes record the administrator's identity and the state transition.
+
+Store system-wide product settings in PostgreSQL. The first setting is the free Codomain subdomain allowance per account, initially **5**. Super Admin can edit and save the value. Record its previous value, new value, timestamp, and administrator together with the update.
+
+Each relevant application instance subscribes to configuration changes at startup and loads the current settings into memory. Normal requests use that in-memory copy. After a successful save, PostgreSQL notifies running instances to refresh their settings. An instance reloads the latest values after reconnecting so a missed notification cannot leave its cache stale. Dashboard and MCP use the same quota, with allocation enforced transactionally for concurrent requests.
 
 ## MVP operation
 
-Run Dashboard, MCP Server and Worker as separate processes. Start with Docker Compose on one VPS. Keep MCP upload state in PostgreSQL and use configured filesystem paths accessible to the processes that need them. Multiple MCP instances should be able to handle the same account's requests. Kubernetes is a later deployment option.
+Run Dashboard, MCP Server, and Worker as separate processes under Docker Compose on one VPS. Keep upload state in PostgreSQL and use configured filesystem paths accessible to the processes that need them. Multiple MCP instances can handle requests for the same account.
 
-PostgreSQL is the durable job queue. No separate message broker or outbox-to-broker delivery is required. Workers claim eligible jobs with `FOR UPDATE SKIP LOCKED`, record a time-limited lease and commit before scanning or processing files. Recover expired claims. Retried work must not duplicate versions or publication effects. Use positive global BIGINT identifiers internally and serialize identifiers as decimal strings at JSON boundaries.
+PostgreSQL also provides the durable job queue. Workers claim eligible rows with `FOR UPDATE SKIP LOCKED`, record a time-limited lease, and commit before scanning or processing files. Another Worker can reclaim an expired lease. A stale Worker cannot complete a job after ownership changes. Retries must preserve completed work and avoid duplicate versions or publication effects. Use global positive `BIGINT` identifiers internally and decimal strings at JSON boundaries.
 
-Framework and web-server choices require a separate decision. Node.js with NestJS and Caddy on the VPS were discussed as ways to simplify deployment. Hosted site generation is a possible later feature.
+## Open decisions
+
+- Define the unit for the 50-version retention limit when several domains point to one site, and how deletion or retention applies to an older version that is still live.
+- Define when a removed hostname can be allocated again and how a reduced subdomain allowance affects accounts already above the new limit.
+- Define which files count toward disk usage and how long activity and state histories are retained.
+- Select the production upload protocol, platform certificate strategy, application framework, and web server. Node.js with NestJS and Caddy are candidates. Kubernetes is a later deployment option.
