@@ -428,7 +428,7 @@ test("registration, consent evidence, verification and both statuses", async () 
         .content[0].text,
       "incomplete",
     );
-    const transferUrl = `http://127.0.0.1:25442/mcp/uploads/${started.uploadId}/files/${file.fileId}`;
+    const transferUrl = `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 25443 : 25442}/mcp/uploads/${started.uploadId}/files/${file.fileId}`;
     assert.equal(
       (
         await call("upload_start", {
