@@ -6,7 +6,7 @@ Parent item: **F-006**. Start after: [F-005](../F-005-scanning-and-preview/plan.
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| F-006/T1 | Developer | K1 | Parent prerequisites | Obtain explicit confirmation for the intended action and sealed content in the target MCP client. | Pending |
+| F-006/T1 | Developer | K1 | Parent prerequisites | Open the dashboard from Codex and obtain explicit confirmation from the signed-in owner for the action, target and sealed content. | Pending |
 | F-006/T2 | Developer | K2 | F-006/T1 | Create the immutable version on approval and commit publication state and history. | Pending |
 | F-006/T3 | Developer | K3 | F-006/T2 | Resolve the live hostname through Caddy to the selected durable version. | Pending |
 | F-006/T4 | Developer | K1–K3 | F-006/T1, F-006/T2, F-006/T3 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
