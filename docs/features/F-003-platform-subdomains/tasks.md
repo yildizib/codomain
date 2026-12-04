@@ -6,13 +6,14 @@ Parent item: **F-003**. Start after: [F-001](../F-001-account-registration/plan.
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| F-003/T1 | Developer | K1 | Parent prerequisites | Store unique full hostnames and associate them with the owning site and account. | Pending |
-| F-003/T2 | Developer | K2 | F-003/T1 | Allocate against the account allowance transactionally across competing requests. | Pending |
-| F-003/T3 | Developer | K3 | F-003/T2 | Expose name choice, generated suggestions and availability through dashboard and MCP. | Pending |
-| F-003/T4 | Developer | K1–K3 | F-003/T1, F-003/T2, F-003/T3 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
+| F-003/T1 | Allocator Developer · feature/platform-subdomains-22 · .worktrees/f-003 | K1 | Parent prerequisites | Store unique full hostnames and associate them with the owning site and account. | Sürüyor |
+| F-003/T2 | Allocator Developer · feature/platform-subdomains-22 · .worktrees/f-003 | K2 | F-003/T1 | Allocate against the account allowance transactionally across competing requests. | Sürüyor |
+| F-003/T3 | Channel Developer · feature/subdomain-channels-22 · .worktrees/f-003-channels | K3 | Approved allocator contract | Expose name choice, generated suggestions and availability through dashboard and MCP. | Sürüyor |
+| F-003/T4 | Developer | K1–K3 | F-003/T1, F-003/T2, F-003/T3, F-003/T8 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
 | F-003/T5 | Tester | K1–K4 | F-003/T4 | Race allocation across channels for one remaining slot and for the same hostname. | Pending |
 | F-003/T6 | Reviewer | K1–K4 | F-003/T4 | Review the candidate changes, dependencies and failure handling. Include the Architect's assessment of this exact commit. | Pending |
 | F-003/T7 | Product Owner | K1–K4 | F-003/T5, F-003/T6 | Decide acceptance against the tested revision and record the reports, criterion outcomes and decision. | Pending |
+| F-003/T8 | TLS Developer · feature/platform-tls-22 · .worktrees/f-003-tls | K1, K4 · ADR-0008 | Approved schema contract | Verify private eligibility lookup, per-host TLS and denial for unavailable domains. | Sürüyor |
 
 ## Reopened tasks
 

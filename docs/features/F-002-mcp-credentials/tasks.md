@@ -19,3 +19,5 @@ Parent item: **F-002**. Start after: [F-001](../F-001-account-registration/plan.
 Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
 
 F-002/T2 · 102ff74 · Reopened because one SDK connection produced three connection-success events and an invalid request produced another. Verify a single successful initialization event. Closed on 41dc7d6. Independent database reads showed exactly one connection after successful initialization, ordinary calls and a rejected initialization.
+
+2026-12-04 · [PR 21](https://github.com/yildizib/codomain/pull/21) merged into develop at fd73d28 with accepted code from 41dc7d6. Issue 20 closed. The Developer removed both feature and correction worktrees and local branches and verified the remote issue branch was removed.
