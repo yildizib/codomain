@@ -28,3 +28,5 @@ A pinned update finds the existing production volumes and preserves seeded rows 
 Prove volume reuse with seeded data here. F-008 and T-006 verify application-level rollback after restart. [ADR-0001](../../architecture/adr/0001-application-runtime-and-postgresql.md) · [ADR-0003](../../architecture/adr/0003-durable-uploads-and-reviewed-artifacts.md) · [ADR-0004](../../architecture/adr/0004-private-services-and-persistent-deployment.md) · [ADR-0006](../../architecture/adr/0006-shared-access-rules-and-activity.md)
 
 **Open before implementation:** T-001 supplies network, storage and platform TLS contracts.
+
+The [upload and approval contract](../../architecture/adr/0007-mcp-upload-and-dashboard-approval.md) and [platform TLS contract](../../architecture/adr/0008-platform-hostname-certificates.md) govern this delivery.
