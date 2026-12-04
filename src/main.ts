@@ -166,10 +166,18 @@ class WebController {
     const raw = req.query.token;
     if (typeof raw !== "string" || !/^[a-f0-9]{64}$/.test(raw))
       return res.status(400).send("Invalid verification link");
-    const rows = await db.query(
-      "UPDATE accounts SET verified_at=now(), verification_hash=NULL, verification_expires_at=NULL WHERE verification_hash=$1 AND verification_expires_at>now() RETURNING id",
-      [digest(raw)],
-    );
+    const rows = await db.transaction(async (manager) => {
+      const updated = await manager.query(
+        "WITH changed AS (UPDATE accounts SET verified_at=now(), verification_hash=NULL, verification_expires_at=NULL WHERE verification_hash=$1 AND verification_expires_at>now() AND verified_at IS NULL RETURNING id) SELECT id FROM changed",
+        [digest(raw)],
+      );
+      if (updated.length)
+        await manager.query(
+          "INSERT INTO account_history(account_id,previous_state,new_state,actor,source) VALUES ($1,'Unverified','Verified','customer','dashboard')",
+          [updated[0].id],
+        );
+      return updated;
+    });
     return res
       .status(rows.length ? 200 : 400)
       .send(

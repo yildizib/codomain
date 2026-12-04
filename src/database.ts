@@ -21,11 +21,53 @@ export class Registration1700000000000 implements MigrationInterface {
     );
   }
 }
+export class GlobalIdentifiers1700000000001 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "LOCK TABLE accounts, account_history IN ACCESS EXCLUSIVE MODE",
+    );
+    await q.query("CREATE SEQUENCE global_entity_id_seq AS BIGINT MINVALUE 1");
+    await q.query(
+      `SELECT setval('global_entity_id_seq', GREATEST(COALESCE((SELECT MAX(id) FROM accounts), 0), COALESCE((SELECT MAX(id) FROM account_history), 0)) + 1, false)`,
+    );
+    await q.query("ALTER TABLE accounts ALTER COLUMN id DROP IDENTITY");
+    await q.query("ALTER TABLE account_history ALTER COLUMN id DROP IDENTITY");
+    await q.query(
+      "UPDATE account_history h SET id = nextval('global_entity_id_seq') WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.id = h.id)",
+    );
+    await q.query(
+      "ALTER TABLE accounts ALTER COLUMN id SET DEFAULT nextval('global_entity_id_seq')",
+    );
+    await q.query(
+      "ALTER TABLE account_history ALTER COLUMN id SET DEFAULT nextval('global_entity_id_seq')",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "LOCK TABLE accounts, account_history IN ACCESS EXCLUSIVE MODE",
+    );
+    await q.query("ALTER TABLE accounts ALTER COLUMN id DROP DEFAULT");
+    await q.query("ALTER TABLE account_history ALTER COLUMN id DROP DEFAULT");
+    await q.query(
+      "ALTER TABLE accounts ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY",
+    );
+    await q.query(
+      "ALTER TABLE account_history ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY",
+    );
+    await q.query(
+      `SELECT setval(pg_get_serial_sequence('accounts','id'), COALESCE((SELECT MAX(id) FROM accounts), 0) + 1, false)`,
+    );
+    await q.query(
+      `SELECT setval(pg_get_serial_sequence('account_history','id'), COALESCE((SELECT MAX(id) FROM account_history), 0) + 1, false)`,
+    );
+    await q.query("DROP SEQUENCE global_entity_id_seq");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
     url: process.env.DATABASE_URL,
-    migrations: [Registration1700000000000],
+    migrations: [Registration1700000000000, GlobalIdentifiers1700000000001],
     synchronize: false,
   });
 }

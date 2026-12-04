@@ -14,7 +14,7 @@ services:
     networks:
       ingress:
         ipv4_address: 172.29.18.2
-      egress: {}
+      caddy_egress: {}
     depends_on:
       - web
   postgres:
@@ -33,7 +33,7 @@ services:
       retries: 30
   clamav:
     image: clamav/clamav:1.4.3
-    networks: [scanning, egress]
+    networks: [scanning, clamav_egress]
   migrate:
     image: ${APP_IMAGE:?set APP_IMAGE}
     command: ["node", "build/migrate.js"]
@@ -64,7 +64,7 @@ services:
       ingress:
         ipv4_address: 172.29.18.3
       database: {}
-      egress: {}
+      web_egress: {}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 5s
@@ -118,4 +118,6 @@ networks:
     internal: true
   scanning:
     internal: true
-  egress: {}
+  caddy_egress: {}
+  web_egress: {}
+  clamav_egress: {}

@@ -84,6 +84,57 @@ test("registration, consent evidence, verification and both statuses", async () 
       ],
       { stdio: "ignore" },
     );
+    const admin = new Client({ connectionString: env.DATABASE_URL });
+    await admin.connect();
+    await admin.query("CREATE DATABASE upgrade_fixture");
+    await admin.end();
+    const upgradeEnv = {
+      ...env,
+      DATABASE_URL: `postgres://localhost:${port}/upgrade_fixture`,
+    };
+    execFileSync(
+      "node",
+      [
+        "-e",
+        `require('reflect-metadata'); const {DataSource}=require('typeorm'); const {Registration1700000000000}=require('./build/database'); (async()=>{const db=new DataSource({type:'postgres',url:process.env.DATABASE_URL,migrations:[Registration1700000000000]});await db.initialize();await db.runMigrations();await db.query("INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('old@example.test','hash','192.0.2.1')");await db.query("INSERT INTO policy_consents VALUES (1,'terms','v1','old terms',now())");await db.query("INSERT INTO account_history(account_id,new_state,actor,source) VALUES (1,'Active','customer','dashboard')");await db.query("INSERT INTO sessions VALUES ('old-session',1,now()+interval '1 day')");await db.destroy()})().catch(e=>{console.error(e);process.exit(1)})`,
+      ],
+      { env: upgradeEnv },
+    );
+    execFileSync("node", ["build/migrate.js"], { env: upgradeEnv });
+    const upgraded = new Client({ connectionString: upgradeEnv.DATABASE_URL });
+    await upgraded.connect();
+    const old = await upgraded.query(
+      "SELECT a.id, a.status, a.registration_ip::text, c.policy, s.token_hash, h.id AS history_id, h.new_state FROM accounts a JOIN policy_consents c ON c.account_id=a.id JOIN sessions s ON s.account_id=a.id JOIN account_history h ON h.account_id=a.id",
+    );
+    assert.deepEqual(
+      { ...old.rows[0] },
+      {
+        id: "1",
+        status: "Active",
+        registration_ip: "192.0.2.1/32",
+        policy: "terms",
+        token_hash: "old-session",
+        history_id: "2",
+        new_state: "Active",
+      },
+    );
+    const newAccount = await upgraded.query(
+      "INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('next@example.test','hash','192.0.2.2') RETURNING id",
+    );
+    const newHistory = await upgraded.query(
+      "INSERT INTO account_history(account_id,new_state,actor,source) VALUES ($1,'Active','customer','dashboard') RETURNING id",
+      [newAccount.rows[0].id],
+    );
+    assert.notEqual(newAccount.rows[0].id, newHistory.rows[0].id);
+    await upgraded.end();
+    execFileSync(
+      "node",
+      [
+        "-e",
+        `require('reflect-metadata');const {database}=require('./build/database');(async()=>{const db=database();await db.initialize();await db.undoLastMigration();await db.runMigrations();await db.destroy()})().catch(e=>{console.error(e);process.exit(1)})`,
+      ],
+      { env: upgradeEnv },
+    );
     execFileSync("node", ["build/migrate.js"], { env });
     app = spawn("node", ["build/main.js"], { env, stdio: "ignore" });
     for (let i = 0; i < 100; i++) {
@@ -139,10 +190,57 @@ test("registration, consent evidence, verification and both statuses", async () 
       .replace(/=3D/g, "=")
       .match(/\/verify\?token=([a-f0-9]{64})/);
     assert.ok(match, email);
+    await client.query(
+      `CREATE FUNCTION reject_verification_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.new_state = 'Verified' THEN RAISE EXCEPTION 'test failure'; END IF; RETURN NEW; END $$`,
+    );
+    await client.query(
+      "CREATE TRIGGER reject_verification BEFORE INSERT ON account_history FOR EACH ROW EXECUTE FUNCTION reject_verification_history()",
+    );
     assert.equal(
       (await fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`)).status,
-      200,
+      500,
     );
+    const failedVerification = await client.query(
+      "SELECT verified_at,verification_hash FROM accounts",
+    );
+    assert.equal(failedVerification.rows[0].verified_at, null);
+    assert.ok(failedVerification.rows[0].verification_hash);
+    await client.query("DROP TRIGGER reject_verification ON account_history");
+    await client.query("DROP FUNCTION reject_verification_history()");
+    const verifications = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`),
+      ),
+    );
+    assert.deepEqual(
+      verifications.map((r) => r.status).sort(),
+      [200, 400, 400],
+    );
+    assert.equal(
+      (await fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`)).status,
+      400,
+    );
+    const history = await client.query(
+      "SELECT previous_state,new_state,actor,source FROM account_history ORDER BY id",
+    );
+    assert.deepEqual(history.rows, [
+      {
+        previous_state: null,
+        new_state: "Active",
+        actor: "customer",
+        source: "dashboard",
+      },
+      {
+        previous_state: "Unverified",
+        new_state: "Verified",
+        actor: "customer",
+        source: "dashboard",
+      },
+    ]);
+    const ids = await client.query(
+      "SELECT id FROM accounts UNION ALL SELECT id FROM account_history",
+    );
+    assert.equal(new Set(ids.rows.map((row) => row.id)).size, ids.rows.length);
     const login = await post("/signin", base);
     assert.equal(login.status, 302);
     const session = login.headers.get("set-cookie").split(";")[0];

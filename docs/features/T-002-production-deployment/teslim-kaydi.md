@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · 0 / 7 leaf tasks complete. [Issue 18](https://github.com/yildizib/codomain/issues/18). Developer owns T1–T4 on feature/production-stack-18 in .worktrees/t-002, starting from the Web entry point in eee9e9b. Integrate the SMTP retry fix from bc0d2c7. [Architecture acceptance](https://github.com/yildizib/codomain/pull/17) covers the selected contracts. Next: verify the deployment paths on isolated resources.
+2026-12-04 · 1 / 7 leaf tasks complete. On 591019f the [Tester](test-591019f.md) verified the local upgrade and failure gates, found excessive ClamAV access and left clean installation open. [Review](review-591019f.md) also requires changed-line coverage. Developer owns T2–T4 on feature/production-stack-18 in .worktrees/t-002. The first QA environment was cleaned up after evidence capture. Next: isolate outbound networks, integrate F-001 changes, verify a fresh install and repeat independent checks. [PR 19](https://github.com/yildizib/codomain/pull/19).
 
 ## Final acceptance
 
