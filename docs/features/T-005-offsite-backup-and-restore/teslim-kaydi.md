@@ -16,6 +16,8 @@
 
 2026-12-05 · The user requested fresh testing of [PR #31](https://github.com/yildizib/codomain/pull/31) after PR #29 merged, then authorized staged-verifier merge, issue #30 closure and cleanup. Progress on the new base is 1 / 15 while T3a–T3c are reopened. Developer `t005_validator` owns integration in `.worktrees/t-005`. The previous staged-verifier proof remains linked above. Next: pin the integrated candidate, then independently review and test it before scoped acceptance. Full backup and restore still await the operating policy and an authorized recovery environment.
 
+2026-12-05 · Progress after staged integration: 6 / 15 leaf tasks complete. PR #31 merged into `develop` at `97c58bc4843405cddd968f935efde60b0fa3dd70` on reviewed and tested head `490f266deb6e9565b4145cd7d0deecab540e76cb`. Issue #30 is closed. The task worktree and its local and remote branch were removed after archiving. T1b and the authorized recovery environment remain pending for full T-005. [Closure and cleanup record](https://github.com/yildizib/codomain/issues/30#issuecomment-7433426137).
+
 ## Developer evidence
 
 For `584c065a520d7ccb1ffd3fa59b3966721e3c7176`, the Developer reported `npm run build`, `npm run lint` including unused checks, and `npm run format:check` PASS. `node --test test/verify-backup.test.js` passed 14 cases. `npm test` passed 24 tests with the optional existing ClamAV test skipped. Targeted c8 measured 127 of 127 executable lines and 84.74% branches in the staged verifier. See the [CLI contract](staged-verifier.md).
@@ -24,8 +26,8 @@ For `584c065a520d7ccb1ffd3fa59b3966721e3c7176`, the Developer reported `npm run 
 
 | Required record | Status |
 | --- | --- |
-| Architecture decision and candidate assessment | [Compatible on `584c065`](review-584c065.md) for the staged verifier under ADR-0005. One TypeScript operations command satisfies the scope without a new service or class hierarchy. |
-| Accepted commit and criterion results | Staged verifier milestone verified at `584c065a520d7ccb1ffd3fa59b3966721e3c7176`. Full T-005 criteria remain open. |
-| Independent Tester and Reviewer reports | [Tester](test-584c065.md) and [Reviewer with Architect assessment](review-584c065.md) cover the same staged verifier candidate. Full integrated reports remain pending. |
-| Repository CI | Draft PR #31 showed no candidate checks. T8 remains gated on full integrated Tester PASS. |
-| Product Owner decision, rationale and closure | T3a–T3c verified and ready for integration once the backup and restore prerequisites are met. Issue and full acceptance remain open. |
+| Architecture decision and candidate assessment | The Architect confirmed compatibility with ADR-0005 on `490f266`. [Delivery evidence](https://github.com/yildizib/codomain/issues/30#issuecomment-7433426137). |
+| Accepted commit and criterion results | Staged verifier accepted at `490f266deb6e9565b4145cd7d0deecab540e76cb`. Full T-005 K1–K4 remain UNKNOWN. |
+| Independent Tester and Reviewer reports | [Integrated review and test evidence](https://github.com/yildizib/codomain/issues/30#issuecomment-7433426137) covers `490f266`. Earlier evidence remains in the [Tester](test-584c065.md) and [Reviewer](review-584c065.md) records. |
+| Repository CI | PR #31 had no mandatory application CI for staged integration. T8 remains gated on full integrated Tester PASS. |
+| Product Owner decision, rationale and closure | Accepted the staged verifier after candidate review, build and independent tests. PR #31 merged, issue #30 closed and its worktree and branches were removed. Full acceptance remains open. |

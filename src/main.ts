@@ -21,6 +21,7 @@ import {
 } from "./subdomains";
 import { startTlsPermission } from "./tls-permission";
 import { startLiveServer } from "./live";
+import { siteStatus } from "./site-status";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -634,6 +635,52 @@ class WebController {
     if (!changed) return res.status(409).send("Approval unavailable");
     return res.redirect(`/approvals/${approvalId}`);
   }
+  @Get("sites/:id") async siteDetail(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const account = await dashboardAccount(req);
+    if (!account) return res.status(401).send("Sign in required");
+    const detail = await siteStatus(db, account.id, String(req.params.id));
+    if (!detail) return res.status(404).send("Not found");
+    res.set("Cache-Control", "no-store");
+    const hosts = detail.hosts
+      .map(
+        (h: any) =>
+          `<li>${esc(h.hostname)}: domain ${esc(h.state)}, publication ${esc(h.publication_state || "None")}${h.live ? ` <a href="https://${esc(h.hostname)}/">Open live site</a>` : ""}</li>`,
+      )
+      .join("");
+    const operations = detail.operations
+      .map(
+        (o: any) =>
+          `<li>Scan ${esc(o.id)}: ${esc(o.state)}${o.artifact_id ? `; artifact ${esc(o.artifact_id)}` : ""}${o.state === "Ready" && o.artifact_id && account.status === "Active" && process.env.PREVIEW_BASE_DOMAIN ? ` <form method="post" action="/previews/issue"><input type="hidden" name="artifact_id" value="${esc(o.artifact_id)}"><button>Create preview</button></form>` : ""}</li>`,
+      )
+      .join("");
+    const previews = detail.previews
+      .map(
+        (p: any) =>
+          `<li>Preview ${esc(p.id)} for artifact ${esc(p.artifact_id)}: ${p.revoked_at ? "Revoked" : new Date(p.expires_at).getTime() <= Date.now() ? "Expired" : "Active"}; expires ${esc(p.expires_at)}</li>`,
+      )
+      .join("");
+    const versions = detail.versions
+      .map(
+        (v: any) =>
+          `<li>Version ${esc(v.id)}; artifact ${esc(v.artifact_id)}${v.id === detail.site.current_version_id ? " (selected)" : ""}; ${esc(v.created_at)}</li>`,
+      )
+      .join("");
+    const history = detail.history
+      .map(
+        (h: any) =>
+          `<li>${esc(h.occurred_at)}: ${esc(h.kind)} ${esc(h.subject)} — ${esc(h.outcome)}</li>`,
+      )
+      .join("");
+    return res.send(
+      layout(
+        `Site: ${detail.site.name}`,
+        `<p><a href="/dashboard">Dashboard</a></p><h2>Hosts</h2><ul>${hosts}</ul><h2>Scans and artifacts</h2><ul>${operations}</ul><h2>Previews</h2><ul>${previews}</ul><h2>Versions</h2><ul>${versions}</ul><h2>History</h2><ul>${history}</ul>`,
+      ),
+    );
+  }
   @Post("publications/:id/offline") async publicationOffline(
     @Req() req: Request,
     @Res() res: Response,
@@ -655,10 +702,20 @@ class WebController {
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
       return res.status(401).send("Sign in required");
     const [account] = await db.query(
-      "SELECT a.status FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
+      "SELECT a.id,a.status FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
       [digest(raw)],
     );
     if (!account) return res.status(401).send("Sign in required");
+    const sites: { id: string; name: string }[] = await db.query(
+      "SELECT id,name FROM sites WHERE account_id=$1 ORDER BY id",
+      [account.id],
+    );
+    const siteLinks = sites
+      .map(
+        (site) =>
+          `<li><a href="/sites/${esc(site.id)}">${esc(site.name)}</a></li>`,
+      )
+      .join("");
     const color = account.status === "Active" ? "green" : "red";
     const artifacts =
       account.status === "Active" && process.env.PREVIEW_BASE_DOMAIN
@@ -683,7 +740,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a><h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }

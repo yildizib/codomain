@@ -16,6 +16,8 @@
 
 2026-12-05 · The independent local retest used the real ClamAV Worker to seal HTML and CSS, and the product MCP approval/apply workflow created a live publication through Caddy. Preview, manifest and live HTML/CSS SHA-256 values matched. Codex’s embedded browser rendered the live publication and observed its CSS with normal certificate validation using the operator-installed mkcert root. The preceding fixture startup had ended with failed Worker operations; the retest passed after confirming ClamAV readiness. The public DNS-01 validation returned NXDOMAIN. Public CA and external ingress evidence remain open in F-006/T10.
 
+2026-12-05 · Progress after integration: 9 / 10 leaf tasks complete. PR #29 merged into `develop` at `a2b3e8fd7945c33e760db33eb9f9d6d88ac12c55`. The merge tree matches PR head `90204645864798e81bc4689abb94ad9bc75a249a`. Issue #28 is closed. The publication and routing worktrees and their local and remote branches were removed after archiving. [Closure and cleanup record](https://github.com/yildizib/codomain/issues/28#issuecomment-7433372445).
+
 ## Developer evidence
 
 For `a4113ccd03bff660d7c5a50a7faae7774223d1b8`, T4 reported `npm run build`, `npm run lint`, and `npm run format:check` PASS. `npm test` produced 12 passes and one optional ClamAV skip. The focused registration, publication and live tests exercised 428 of 468 changed executable lines (91.45%) according to c8. `PUBLICATION_TEST_CADDY=1 node --test test/publication.test.js` passed over PostgreSQL-backed Caddy HTTPS using a trusted fixture certificate and dedicated test configuration. The transport tests covered the dashboard decision and MCP request/apply. Preview/live hash comparison, public HTTPS and external deployment remain pending independent evidence.
