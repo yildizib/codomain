@@ -7,6 +7,12 @@ import { isIP } from "net";
 import nodemailer from "nodemailer";
 import { database } from "./database";
 import {
+  issuePreview,
+  revokePreview,
+  startPreviewServer,
+  listPreviewArtifacts,
+} from "./preview";
+import {
   allocateSubdomain,
   checkSubdomainAvailability,
   suggestSubdomain,
@@ -489,6 +495,44 @@ class WebController {
         );
     }
   }
+  @Post("previews/issue") async previewIssue(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req);
+    if (
+      !raw ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      typeof req.body.artifact_id !== "string"
+    )
+      return res.status(403).send("Forbidden");
+    const result = await issuePreview(db, digest(raw), req.body.artifact_id);
+    if (!result) return res.status(403).send("Forbidden");
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    return res.send(
+      layout(
+        "Preview",
+        `<p>Preview ${esc(result.id)}</p><a rel="noreferrer" href="${esc(result.url)}">Open preview</a><form method="post" action="/previews/revoke"><input type="hidden" name="preview_id" value="${esc(result.id)}"><button>Revoke preview</button></form>`,
+      ),
+    );
+  }
+  @Post("previews/revoke") async previewRevoke(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req);
+    if (
+      !raw ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      typeof req.body.preview_id !== "string" ||
+      !(await revokePreview(db, digest(raw), req.body.preview_id))
+    )
+      return res.status(403).send("Forbidden");
+    return res.send("Preview revoked");
+  }
   @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
     const raw = cookie(req);
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
@@ -499,10 +543,20 @@ class WebController {
     );
     if (!account) return res.status(401).send("Sign in required");
     const color = account.status === "Active" ? "green" : "red";
+    const artifacts =
+      account.status === "Active" && process.env.PREVIEW_BASE_DOMAIN
+        ? await listPreviewArtifacts(db, digest(raw))
+        : [];
+    const previews = artifacts
+      .map(
+        (item) =>
+          `<li>${esc(item.site_name)} (site ${esc(item.site_id)}, upload ${esc(item.operation_id)}) <form method="post" action="/previews/issue"><input type="hidden" name="artifact_id" value="${esc(item.artifact_id)}"><button>Create preview</button></form></li>`,
+      )
+      .join("");
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }
@@ -512,6 +566,7 @@ class AppModule {}
 async function main() {
   await db.initialize();
   const permission = startTlsPermission(db);
+  const preview = startPreviewServer(db);
   const app = await NestFactory.create(AppModule);
   app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
   await app.listen(
@@ -521,6 +576,7 @@ async function main() {
   process.on("SIGTERM", () => {
     void (async () => {
       permission?.close();
+      preview?.close();
       await app.close();
       await db.destroy();
     })();

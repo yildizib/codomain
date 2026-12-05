@@ -11,6 +11,7 @@ services:
       - content:/srv/content:ro
     environment:
       SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
+      PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
     networks:
       ingress:
         ipv4_address: 172.29.18.2
@@ -33,6 +34,8 @@ services:
       retries: 30
   clamav:
     image: clamav/clamav:1.4.3
+    volumes:
+      - ./clamd.conf:/etc/clamav/clamd.conf:ro
     networks: [scanning, clamav_egress]
   migrate:
     image: ${APP_IMAGE:?set APP_IMAGE}
@@ -48,6 +51,10 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
       TRUSTED_PROXY_IP: 172.29.18.2
       TLS_PERMISSION_HOST: 172.29.18.3
+      PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
+      PREVIEW_LISTEN_HOST: 172.29.18.3
+      PREVIEW_TTL_SECONDS: ${PREVIEW_TTL_SECONDS:-3600}
+      CONTENT_ROOT: /srv/content
       PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:?set PLATFORM_BASE_DOMAIN}
       PLATFORM_RESERVED_LABELS: ${PLATFORM_RESERVED_LABELS:-}
       SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
@@ -64,6 +71,8 @@ services:
       POLICY_RULES_TEXT: ${POLICY_RULES_TEXT:?set POLICY_RULES_TEXT}
       POLICY_DISCLAIMERS_VERSION: ${POLICY_DISCLAIMERS_VERSION:?set POLICY_DISCLAIMERS_VERSION}
       POLICY_DISCLAIMERS_TEXT: ${POLICY_DISCLAIMERS_TEXT:?set POLICY_DISCLAIMERS_TEXT}
+    volumes:
+      - content:/srv/content:ro
     networks:
       ingress:
         ipv4_address: 172.29.18.3
@@ -100,10 +109,17 @@ services:
     command: ["node", "build/worker.js"]
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      QUARANTINE_ROOT: /srv/quarantine
+      CONTENT_ROOT: /srv/content
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: 3310
     volumes:
       - quarantine:/srv/quarantine
       - content:/srv/content
     networks: [database, scanning]
+    depends_on:
+      clamav:
+        condition: service_healthy
 volumes:
   postgres:
     external: true

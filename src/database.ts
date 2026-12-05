@@ -131,6 +131,81 @@ export class DurableUploads1700000000004 implements MigrationInterface {
     );
   }
 }
+export class ScanPreview1700000000005 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE upload_jobs DROP CONSTRAINT upload_jobs_state_check",
+    );
+    await q.query(
+      "ALTER TABLE upload_jobs ADD CONSTRAINT upload_jobs_state_check CHECK (state IN ('Pending','Processing','Complete','Failed'))",
+    );
+    await q.query(
+      "ALTER TABLE upload_jobs ADD COLUMN lease_token UUID, ADD COLUMN lease_expires_at TIMESTAMPTZ",
+    );
+    await q.query(
+      "ALTER TABLE upload_operations DROP CONSTRAINT upload_operations_state_check",
+    );
+    await q.query(
+      "ALTER TABLE upload_operations ADD CONSTRAINT upload_operations_state_check CHECK (state IN ('Pending','Scanning','Ready','Failed'))",
+    );
+    await q.query(
+      `CREATE TABLE operation_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), operation_id BIGINT NOT NULL REFERENCES upload_operations(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
+    );
+    await q.query("LOCK TABLE upload_operations IN SHARE ROW EXCLUSIVE MODE");
+    await q.query(
+      `CREATE FUNCTION record_upload_operation_creation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO operation_history(operation_id,previous_state,new_state,occurred_at,actor,source) VALUES (NEW.id,NULL,NEW.state,NEW.created_at,'customer','mcp'); RETURN NEW; END $$`,
+    );
+    await q.query(
+      "CREATE TRIGGER record_upload_operation_creation AFTER INSERT ON upload_operations FOR EACH ROW EXECUTE FUNCTION record_upload_operation_creation()",
+    );
+    await q.query(
+      "INSERT INTO operation_history(operation_id,previous_state,new_state,occurred_at,actor,source) SELECT id,NULL,'Pending',created_at,'customer','mcp' FROM upload_operations",
+    );
+    await q.query(
+      `CREATE TABLE sealed_artifacts (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), operation_id BIGINT NOT NULL UNIQUE REFERENCES upload_operations(id), storage_key TEXT NOT NULL UNIQUE, manifest JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+    );
+    await q.query(
+      `CREATE TABLE previews (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), artifact_id BIGINT NOT NULL REFERENCES sealed_artifacts(id), host_label TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+    );
+    await q.query(
+      `CREATE TABLE preview_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), preview_id BIGINT NOT NULL REFERENCES previews(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "DROP TRIGGER record_upload_operation_creation ON upload_operations",
+    );
+    await q.query("DROP FUNCTION record_upload_operation_creation()");
+    await q.query(
+      "DROP TABLE preview_history, previews, sealed_artifacts, operation_history",
+    );
+    await q.query(
+      "ALTER TABLE upload_jobs DROP COLUMN lease_token, DROP COLUMN lease_expires_at",
+    );
+    await q.query(
+      "ALTER TABLE upload_jobs DROP CONSTRAINT upload_jobs_state_check",
+    );
+    await q.query(
+      "ALTER TABLE upload_jobs ADD CONSTRAINT upload_jobs_state_check CHECK (state='Pending')",
+    );
+    await q.query(
+      "ALTER TABLE upload_operations DROP CONSTRAINT upload_operations_state_check",
+    );
+    await q.query(
+      "ALTER TABLE upload_operations ADD CONSTRAINT upload_operations_state_check CHECK (state='Pending')",
+    );
+  }
+}
+export class ScanAttempts1700000000006 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE scan_attempts (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), job_id BIGINT NOT NULL REFERENCES upload_jobs(id), lease_token UUID NOT NULL, storage_key UUID NOT NULL UNIQUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), cleanup_checked_at TIMESTAMPTZ, UNIQUE(job_id,lease_token))`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query("DROP TABLE scan_attempts");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -141,6 +216,8 @@ export function database(): DataSource {
       Credentials1700000000002,
       PlatformDomains1700000000003,
       DurableUploads1700000000004,
+      ScanPreview1700000000005,
+      ScanAttempts1700000000006,
     ],
     synchronize: false,
   });

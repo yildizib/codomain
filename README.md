@@ -62,8 +62,9 @@ by reverting the image, so take and verify a compatible backup first.
 Only Caddy publishes ports. Caddy stores certificates on its external volume.
 The private permission listener gates on-demand certificates for active platform
 hostnames; these hosts return 404 until publication is implemented. MCP supports
-credentials, subdomain allocation and durable uploads. Worker processing, scanning,
-preview and publication are not yet implemented, so this is not a completed
+credentials, subdomain allocation and durable uploads. The Worker validates and
+scans uploads, seals clean artifacts, and the dashboard can issue revocable previews.
+Approval and publication are not yet implemented, so this is not a completed
 production service. The fixed 172.29.18.0/24 ingress subnet must not overlap another
 Docker network. Keep service and platform DNS and public ports pointed at the
 server for ACME validation.
@@ -85,3 +86,11 @@ and accept the file bytes in a PUT request. A manifest accepts 1–1000 unique
 relative paths, each up to 512 MiB, with lowercase SHA-256 and exact byte size.
 The request key is 1–128 ASCII letters, digits, `.`, `_`, `:` or `-`. No upload
 is accepted until every file is durable and the operation and job commit.
+
+Preview deployment requires `PREVIEW_BASE_DOMAIN` on a separate registrable
+domain from both the service and platform domains. Each preview receives its own
+hostname and expires after `PREVIEW_TTL_SECONDS` (default 3600). Caddy and the
+private permission listener must be reachable as configured; preview hosts need
+DNS and certificate validation. Worker Compose waits for healthy ClamAV and uses
+`deploy/clamd.conf` to treat encrypted and limit-exceeding content as scan failures.
+A scan failure leaves the operation failed with no preview.
