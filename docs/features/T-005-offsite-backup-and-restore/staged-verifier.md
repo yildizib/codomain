@@ -1,0 +1,5 @@
+# Staged backup integrity check
+
+Build with `npm run build`, then run `node build/verify-backup.js <private-stage>`. The decrypted staging directory must be controlled exclusively by the operator and remain immutable for the entire check. The command reads files and returns zero only when the staged inventory and bytes match; it does not restore data or validate database references.
+
+The stage contains `manifest.json` and exactly four directories: `postgres`, `quarantine`, `content`, and `https`. Empty directories are required where a role has no payload. Manifest version 1 is a JSON object with `schemaVersion: 1` and an `entries` array. Each entry has `role`, slash-separated relative `path`, nonnegative safe integer `bytes`, and lowercase SHA-256 hexadecimal `sha256`. Every regular payload file must have exactly one entry. PostgreSQL has exactly one nonempty dump. Paths cannot contain empty, dot, dot-dot, backslash or NUL components. Symlinks and special filesystem entries are rejected.
