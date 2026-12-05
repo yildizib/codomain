@@ -20,3 +20,5 @@ Parent item: **F-004**. Start after: [F-002](../F-002-mcp-credentials/plan.md), 
 Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
 
 2026-12-04 · User paused all execution. See [current handoff](teslim-kaydi.md#current-handoff) before resuming.
+
+2026-12-05 · [PR 25](https://github.com/yildizib/codomain/pull/25) merged to develop at 5e18a27; issue 24 closed. Integration and storage worktrees and branches removed. The dirty channel worktree and branch were preserved after automatic approval review rejected reverting modified and removing untracked sources.

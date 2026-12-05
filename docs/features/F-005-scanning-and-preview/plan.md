@@ -26,3 +26,5 @@ A clean manifest opens a preview on its isolated origin. An incomplete scan, out
 ## Architecture and sequencing
 
 Fence Worker completion by lease ownership and record sealed content before publishing a preview reference. [ADR-0001](../../architecture/adr/0001-application-runtime-and-postgresql.md) · [ADR-0002](../../architecture/adr/0002-site-versions-and-hostname-state.md) · [ADR-0003](../../architecture/adr/0003-durable-uploads-and-reviewed-artifacts.md) · [ADR-0004](../../architecture/adr/0004-private-services-and-persistent-deployment.md)
+
+On 2026-12-05 the Architect and Product Owner agreed that lease ownership is separate from scan progress. A stale worker cannot commit a result. Store sealed bytes and the manifest before committing their reference. Authorize every preview asset request on a separate preview origin, with expiry and owner revocation. Local ClamAV and trusted Caddy HTTPS provide feature evidence. Public DNS, public CA issuance and VPS ingress remain Phase 1 exit checks. Site version creation and live publication belong to F-006.

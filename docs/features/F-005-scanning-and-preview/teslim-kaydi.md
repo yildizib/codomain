@@ -1,6 +1,6 @@
 # Delivery record · F-005
 
-**Item:** Scanning and preview · **Phase:** 1 · **Status:** Pending
+**Item:** Scanning and preview · **Phase:** 1 · **Status:** Sürüyor
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-04 · Planned for Phase 1. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-005/T1 once the listed prerequisites are satisfied. See the feature plan for the acceptance scenario. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+2026-12-05 · 0 / 7 leaf tasks complete. Three Developers started from merged F-004 revision 5e18a27. See [task assignments](tasks.md) and [issue 26](https://github.com/yildizib/codomain/issues/26). Next: integrate worker, scanner/storage and preview deliveries into a fixed candidate.
 
 ## Final acceptance
 
