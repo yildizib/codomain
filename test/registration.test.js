@@ -412,6 +412,134 @@ test("registration, consent evidence, verification and both statuses", async () 
     );
     const call = (name, args = {}) =>
       mcpClient.callTool({ name, arguments: args });
+    // Exercise the actual MCP-to-dashboard approval boundary on PostgreSQL.
+    await client.query(
+      "UPDATE product_settings SET integer_value=6 WHERE key='platform_subdomain_allowance'",
+    );
+    const [publicationDomain] = (
+      await client.query(
+        "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'publication.sites.example.test','platform','Active') RETURNING id",
+        [account, own],
+      )
+    ).rows;
+    const [publicationUpload] = (
+      await client.query(
+        "INSERT INTO upload_sessions(account_id,site_id,request_key,manifest_hash,state) VALUES ($1,$2,'publication-fixture','fixture','Accepted') RETURNING id",
+        [account, own],
+      )
+    ).rows;
+    const [publicationOperation] = (
+      await client.query(
+        "INSERT INTO upload_operations(upload_id,state) VALUES ($1,'Ready') RETURNING id",
+        [publicationUpload.id],
+      )
+    ).rows;
+    const [publicationArtifact] = (
+      await client.query(
+        "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'publication-fixture',$2::jsonb) RETURNING id",
+        [
+          publicationOperation.id,
+          JSON.stringify([
+            {
+              path: "index.html",
+              fileId: "1",
+              size: 5,
+              sha256: "a".repeat(64),
+            },
+          ]),
+        ],
+      )
+    ).rows;
+    const requested = JSON.parse(
+      (
+        await call("publication_request", {
+          site_id: own,
+          artifact_id: publicationArtifact.id,
+          request_key: "publication-request",
+        })
+      ).content[0].text,
+    );
+    assert.equal(
+      requested.dashboardUrl,
+      `https://codomain.example.test/approvals/${requested.approvalId}`,
+    );
+    assert.equal(
+      (
+        await call("publication_apply", {
+          approval_id: requested.approvalId,
+          site_id: own,
+          artifact_id: publicationArtifact.id,
+        })
+      ).content[0].text,
+      "not_approved",
+    );
+    const approvalUrl = `http://127.0.0.1:26441/approvals/${requested.approvalId}`;
+    assert.equal((await fetch(approvalUrl)).status, 403);
+    const review = await fetch(approvalUrl, { headers: { cookie: session } });
+    assert.equal(review.status, 200);
+    const reviewBody = await review.text();
+    assert.match(reviewBody, /publication\.sites\.example\.test/);
+    assert.match(reviewBody, new RegExp(`Artifact: ${publicationArtifact.id}`));
+    assert.equal(
+      (
+        await client.query(
+          "SELECT state FROM publication_approvals WHERE id=$1",
+          [requested.approvalId],
+        )
+      ).rows[0].state,
+      "Pending",
+    );
+    assert.equal(
+      (
+        await post(
+          `/approvals/${requested.approvalId}/decision`,
+          { decision: "Approved" },
+          { cookie: session, origin: "https://wrong.example" },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          `/approvals/${requested.approvalId}/decision`,
+          { decision: "Approved" },
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
+    const applied = JSON.parse(
+      (
+        await call("publication_apply", {
+          approval_id: requested.approvalId,
+          site_id: own,
+          artifact_id: publicationArtifact.id,
+        })
+      ).content[0].text,
+    );
+    assert.ok(applied.versionId);
+    assert.deepEqual(
+      JSON.parse(
+        (
+          await call("publication_apply", {
+            approval_id: requested.approvalId,
+            site_id: own,
+            artifact_id: publicationArtifact.id,
+          })
+        ).content[0].text,
+      ),
+      applied,
+    );
+    assert.equal(
+      (
+        await client.query(
+          "SELECT state FROM publications WHERE domain_id=$1",
+          [publicationDomain.id],
+        )
+      ).rows[0].state,
+      "Online",
+    );
     const content = Buffer.from('{"message":"streamed json"}');
     const digest = createHash("sha256").update(content).digest("hex");
     const input = {
@@ -1042,7 +1170,7 @@ test("registration, consent evidence, verification and both statuses", async () 
           [account],
         )
       ).rows[0].n,
-      5,
+      6,
     );
     const raceDomain = (
       await client.query(

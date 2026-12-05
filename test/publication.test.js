@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { mkdtempSync, rmSync } = require("node:fs");
+const { mkdtempSync, rmSync, mkdirSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { database } = require("../build/database");
@@ -13,7 +13,8 @@ const {
 test("approval binds targets and artifact and applies exactly once", async () => {
   const dir = mkdtempSync(join(tmpdir(), "codomain-publication-"));
   process.env.DATABASE_URL = "postgres://localhost:25468/postgres";
-  let db;
+  let db, live, caddyDir;
+  const caddyName = `codomain-f006-caddy-${process.pid}`;
   try {
     execFileSync("initdb", ["-D", dir, "-A", "trust", "--no-locale"], {
       stdio: "ignore",
@@ -59,10 +60,12 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       [upload.id],
     );
     const [artifact] = await db.query(
-      "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'storage',$2::jsonb) RETURNING id",
+      "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',$2::jsonb) RETURNING id",
       [
         operation.id,
-        JSON.stringify([{ path: "index.html", sha256: "b".repeat(64) }]),
+        JSON.stringify([
+          { path: "index.html", fileId: "1", size: 5, sha256: "b".repeat(64) },
+        ]),
       ],
     );
     const first = await requestPublication(
@@ -137,6 +140,113 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       )[0].state,
       "Online",
     );
+    // Real PostgreSQL lookup and trusted local TLS through Caddy, when requested.
+    if (process.env.PUBLICATION_TEST_CADDY === "1") {
+      const { startLiveServer } = require("../build/live");
+      const contentRoot = join(dir, "content");
+      mkdirSync(join(contentRoot, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(contentRoot, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "1"),
+        "hello",
+      );
+      process.env.CONTENT_ROOT = contentRoot;
+      process.env.LIVE_LISTEN_HOST = "0.0.0.0";
+      process.env.LIVE_PORT = "25470";
+      live = startLiveServer(db);
+      await new Promise((resolve) => live.once("listening", resolve));
+      caddyDir = mkdtempSync(join(process.cwd(), ".f006-caddy-"));
+      execFileSync(
+        "openssl",
+        [
+          "req",
+          "-x509",
+          "-newkey",
+          "rsa:2048",
+          "-nodes",
+          "-keyout",
+          join(caddyDir, "key.pem"),
+          "-out",
+          join(caddyDir, "cert.pem"),
+          "-days",
+          "1",
+          "-subj",
+          "/CN=a.example.test",
+          "-addext",
+          "subjectAltName=DNS:a.example.test",
+        ],
+        { stdio: "ignore" },
+      );
+      writeFileSync(
+        join(caddyDir, "Caddyfile"),
+        "{\n admin off\n}\na.example.test:443 {\n tls /fixture/cert.pem /fixture/key.pem\n reverse_proxy host.docker.internal:25470\n}\n",
+      );
+      execFileSync(
+        "docker",
+        [
+          "run",
+          "-d",
+          "--name",
+          caddyName,
+          "-p",
+          "127.0.0.1:25469:443",
+          "-v",
+          `${caddyDir}:/fixture:ro`,
+          "caddy:2.10.2-alpine",
+          "caddy",
+          "run",
+          "--config",
+          "/fixture/Caddyfile",
+        ],
+        { stdio: "ignore" },
+      );
+      const curl = () =>
+        new Promise((resolve, reject) => {
+          require("node:child_process").execFile(
+            "curl",
+            [
+              "--silent",
+              "--show-error",
+              "--fail",
+              "--noproxy",
+              "*",
+              "--cacert",
+              join(caddyDir, "cert.pem"),
+              "--resolve",
+              "a.example.test:25469:127.0.0.1",
+              "https://a.example.test:25469/",
+            ],
+            { timeout: 2000 },
+            (error, stdout) => (error ? reject(error) : resolve(stdout)),
+          );
+        });
+      let output;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        try {
+          output = await curl();
+          break;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }
+      if (!output)
+        console.error(
+          require("node:child_process").spawnSync(
+            "docker",
+            ["logs", caddyName],
+            { encoding: "utf8" },
+          ).stderr,
+        );
+      assert.equal(output, "hello");
+      await db.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [
+        account.id,
+      ]);
+      assert.equal(await curl(), "hello");
+      await db.query("UPDATE accounts SET status='Active' WHERE id=$1", [
+        account.id,
+      ]);
+    }
     await db.query("UPDATE mcp_credentials SET state='Revoked' WHERE id=$1", [
       credential.id,
     ]);
@@ -145,6 +255,13 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       (e) => e.code === "forbidden",
     );
   } finally {
+    if (process.env.PUBLICATION_TEST_CADDY === "1") {
+      try {
+        execFileSync("docker", ["rm", "-f", caddyName], { stdio: "ignore" });
+      } catch {}
+    }
+    if (caddyDir) rmSync(caddyDir, { recursive: true, force: true });
+    if (live) await new Promise((resolve) => live.close(resolve));
     if (db?.isInitialized) await db.destroy();
     try {
       execFileSync("pg_ctl", ["-D", dir, "-m", "immediate", "stop"], {
