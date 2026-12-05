@@ -196,6 +196,16 @@ export class ScanPreview1700000000005 implements MigrationInterface {
     );
   }
 }
+export class ScanAttempts1700000000006 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE scan_attempts (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), job_id BIGINT NOT NULL REFERENCES upload_jobs(id), lease_token UUID NOT NULL, storage_key UUID NOT NULL UNIQUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), cleanup_checked_at TIMESTAMPTZ, UNIQUE(job_id,lease_token))`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query("DROP TABLE scan_attempts");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -207,6 +217,7 @@ export function database(): DataSource {
       PlatformDomains1700000000003,
       DurableUploads1700000000004,
       ScanPreview1700000000005,
+      ScanAttempts1700000000006,
     ],
     synchronize: false,
   });

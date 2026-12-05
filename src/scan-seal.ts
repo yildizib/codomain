@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "crypto";
+import { createHash } from "crypto";
 import { constants } from "fs";
 import { mkdir, open, rm } from "fs/promises";
 import { connect } from "net";
@@ -63,6 +63,7 @@ export async function scanAndSeal(
     uploadId: string;
     operationId: string;
     leaseToken: string;
+    storageKey: string;
     files: SealFile[];
   },
   options: {
@@ -76,6 +77,7 @@ export async function scanAndSeal(
     !id.test(input.uploadId) ||
     !id.test(input.operationId) ||
     !uuid.test(input.leaseToken) ||
+    !uuid.test(input.storageKey) ||
     !Array.isArray(input.files) ||
     !input.files.length ||
     input.files.length > 1000
@@ -107,7 +109,7 @@ export async function scanAndSeal(
     options.contentRoot,
     constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
   );
-  const storageKey = randomUUID();
+  const storageKey = input.storageKey;
   const directory = join(options.contentRoot, storageKey);
   let made = false;
   try {

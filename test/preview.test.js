@@ -77,6 +77,10 @@ test("preview origin isolation, expiry, revocation and nested asset checks", asy
     assert.equal(opening.status, 303);
     assert.equal(opening.headers.get("location"), "/");
     assert.equal(opening.headers.get("referrer-policy"), "no-referrer");
+    assert.match(
+      opening.headers.get("content-security-policy"),
+      /(?:^|;)\s*worker-src 'none'(?:;|$)/,
+    );
     assert.equal(opening.headers.get("cache-control"), "no-store");
     const cookie = opening.headers.get("set-cookie");
     assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);

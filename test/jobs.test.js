@@ -1,13 +1,21 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { mkdtempSync, rmSync } = require("node:fs");
+const { mkdtempSync, rmSync, mkdirSync, existsSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { database } = require("../build/database");
-const { claimJob, renewJob, completeJob, failJob } = require("../build/jobs");
+const {
+  claimJob,
+  renewJob,
+  completeJob,
+  failJob,
+  beginScanAttempt,
+  reconcileScanAttempts,
+} = require("../build/jobs");
 test("lease claim, reclaim, fencing and atomic operation transitions", async () => {
   const dir = mkdtempSync(join(tmpdir(), "codomain-f005-jobs-"));
+  const content = mkdtempSync(join(tmpdir(), "codomain-f005-content-"));
   const old = process.env.DATABASE_URL;
   process.env.DATABASE_URL = "postgres://localhost:25469/postgres";
   let db;
@@ -31,6 +39,7 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
     db = database();
     await db.initialize();
     await db.runMigrations({ transaction: "all" });
+    await db.undoLastMigration();
     await db.undoLastMigration();
     const [legacyAccount] = await db.query(
       "INSERT INTO accounts(email,password_hash,registration_ip,verified_at) VALUES ('legacy@example.test','hash','192.0.2.1',now()) RETURNING id",
@@ -97,6 +106,10 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
     const pair = await Promise.all([claimJob(db, 30), claimJob(db, 30)]);
     assert.equal(pair.filter(Boolean).length, 1);
     const oldClaim = pair.find(Boolean);
+    const oldKey = await beginScanAttempt(db, oldClaim);
+    assert.equal(await beginScanAttempt(db, oldClaim), oldKey);
+    mkdirSync(join(content, oldKey));
+    assert.equal(await reconcileScanAttempts(db, content), 0);
     assert.equal(await renewJob(db, oldClaim, 30), true);
     await db.query(
       "UPDATE upload_jobs SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
@@ -104,8 +117,13 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
     );
     let fresh = await claimJob(db, 30);
     assert.notEqual(fresh.leaseToken, oldClaim.leaseToken);
+    const freshKey = await beginScanAttempt(db, fresh);
+    mkdirSync(join(content, freshKey));
+    assert.equal(await reconcileScanAttempts(db, content), 1);
+    assert.equal(existsSync(join(content, oldKey)), false);
+    assert.equal(existsSync(join(content, freshKey)), true);
     const sealed = {
-      storageKey: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      storageKey: freshKey,
       manifest: [
         {
           path: "index.html",
@@ -156,7 +174,57 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
     );
     await db.query("DROP TRIGGER delay_artifact ON sealed_artifacts");
     fresh = await claimJob(db, 30);
-    assert.equal(await completeJob(db, fresh, sealed), true);
+    sealed.storageKey = await beginScanAttempt(db, fresh);
+    mkdirSync(join(content, sealed.storageKey));
+    assert.equal(await reconcileScanAttempts(db, content, 1), 1);
+    assert.equal(existsSync(join(content, freshKey)), false);
+    assert.equal(existsSync(join(content, sealed.storageKey)), true);
+    await assert.rejects(() => reconcileScanAttempts(db, content, 0), /batch/);
+    // Simulate a lost response after the database has committed the artifact.
+    const ambiguousDb = {
+      transaction: async (fn) => {
+        await db.transaction(fn);
+        throw new Error("commit response lost");
+      },
+    };
+    await assert.rejects(
+      () => completeJob(ambiguousDb, fresh, sealed),
+      /commit response lost/,
+    );
+    assert.equal(
+      Number(
+        (
+          await db.query(
+            "SELECT count(*) FROM sealed_artifacts WHERE storage_key=$1",
+            [sealed.storageKey],
+          )
+        )[0].count,
+      ),
+      1,
+    );
+    // An unavailable database cannot authorize deletion; the committed reference protects the winner.
+    await assert.rejects(() =>
+      reconcileScanAttempts(
+        {
+          transaction: async () => {
+            throw new Error("DB unavailable");
+          },
+        },
+        content,
+      ),
+    );
+    assert.equal(existsSync(join(content, sealed.storageKey)), true);
+    await reconcileScanAttempts(db, content);
+    assert.equal(existsSync(join(content, sealed.storageKey)), true);
+    // A stale worker may create its directory after an earlier cleanup; the retained row is retried.
+    mkdirSync(join(content, oldKey));
+    await db.query(
+      "UPDATE scan_attempts SET cleanup_checked_at=clock_timestamp()-interval '2 minutes' WHERE storage_key=$1",
+      [oldKey],
+    );
+    await reconcileScanAttempts(db, content);
+    assert.equal(existsSync(join(content, oldKey)), false);
+    assert.equal(existsSync(join(content, sealed.storageKey)), true);
     assert.equal(await completeJob(db, fresh, sealed), false);
     assert.equal(
       (
@@ -214,6 +282,7 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
       });
     } catch {}
     rmSync(dir, { recursive: true, force: true });
+    rmSync(content, { recursive: true, force: true });
     if (old === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = old;
   }

@@ -29,6 +29,7 @@ test("sealing requires exact bytes, safe paths and a clean complete scan", async
     uploadId: "1",
     operationId: "2",
     leaseToken: randomUUID(),
+    storageKey: randomUUID(),
     files: [{ id: "3", path: "index.html", size: data.length, sha256: hash }],
   };
   const options = {
@@ -40,6 +41,7 @@ test("sealing requires exact bytes, safe paths and a clean complete scan", async
   try {
     await fs.writeFile(join(quarantineRoot, "1-3"), data);
     const sealed = await scanAndSeal(input, options);
+    input.storageKey = randomUUID();
     assert.deepEqual(
       await fs.readFile(join(contentRoot, sealed.storageKey, "3")),
       data,

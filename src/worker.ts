@@ -2,7 +2,14 @@ import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { database } from "./database";
-import { claimJob, completeJob, failJob, renewJob } from "./jobs";
+import {
+  beginScanAttempt,
+  claimJob,
+  completeJob,
+  failJob,
+  reconcileScanAttempts,
+  renewJob,
+} from "./jobs";
 import { scanAndSeal } from "./scan-seal";
 
 @Module({})
@@ -34,6 +41,9 @@ async function main() {
   });
   try {
     while (!stopping) {
+      await reconcileScanAttempts(db, contentRoot).catch((error) =>
+        console.error("Attempt reconciliation failed", error),
+      );
       const claim = await claimJob(db, leaseSeconds);
       if (!claim) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -53,12 +63,17 @@ async function main() {
         Math.max(1000, Math.floor((leaseSeconds * 1000) / 3)),
       );
       try {
-        const sealed = await scanAndSeal(claim, {
-          quarantineRoot,
-          contentRoot,
-          clamHost,
-          clamPort,
-        });
+        const storageKey = await beginScanAttempt(db, claim);
+        if (!storageKey) continue;
+        const sealed = await scanAndSeal(
+          { ...claim, storageKey },
+          {
+            quarantineRoot,
+            contentRoot,
+            clamHost,
+            clamPort,
+          },
+        );
         await completeJob(db, claim, sealed);
       } catch (error) {
         console.error("Scan or seal failed", error);

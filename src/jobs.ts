@@ -103,6 +103,11 @@ export async function completeJob(
         [claim.jobId, claim.operationId, claim.leaseToken],
       );
       if (!job) return false;
+      const [attempt] = await manager.query(
+        "SELECT id FROM scan_attempts WHERE job_id=$1 AND lease_token=$2 AND storage_key=$3",
+        [job.id, claim.leaseToken, sealed.storageKey],
+      );
+      if (!attempt) throw new Error("Scan attempt not registered");
       await manager.query(
         "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,$2,$3)",
         [claim.operationId, sealed.storageKey, JSON.stringify(sealed.manifest)],
@@ -157,4 +162,66 @@ export async function failJob(
     if (error instanceof LeaseLost) return false;
     throw error;
   }
+}
+
+/** Reserve a unique namespace while the claim is still current. */
+export async function beginScanAttempt(
+  db: DataSource,
+  claim: JobClaim,
+): Promise<string | undefined> {
+  return db.transaction(async (manager) => {
+    const [job] = await manager.query(
+      "SELECT id FROM upload_jobs WHERE id=$1 AND operation_id=$2 AND state='Processing' AND lease_token=$3 AND lease_expires_at>clock_timestamp() FOR UPDATE",
+      [claim.jobId, claim.operationId, claim.leaseToken],
+    );
+    if (!job) return undefined;
+    const key = randomUUID();
+    const [attempt] = await manager.query(
+      "INSERT INTO scan_attempts(job_id,lease_token,storage_key) VALUES ($1,$2,$3) ON CONFLICT(job_id,lease_token) DO UPDATE SET job_id=EXCLUDED.job_id RETURNING storage_key",
+      [job.id, claim.leaseToken, key],
+    );
+    return attempt.storage_key;
+  });
+}
+
+/** Recheck abandoned attempts in bounded batches; retained rows catch late stale writers. */
+export async function reconcileScanAttempts(
+  db: DataSource,
+  contentRoot: string,
+  limit = 20,
+): Promise<number> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+    throw new Error("Invalid reconciliation batch");
+  const { rm } = await import("fs/promises");
+  const { join } = await import("path");
+  return db.transaction(async (manager) => {
+    const rows = await manager.query(
+      `SELECT a.id,a.storage_key,a.job_id,a.lease_token FROM scan_attempts a JOIN upload_jobs j ON j.id=a.job_id WHERE NOT EXISTS (SELECT 1 FROM sealed_artifacts s WHERE s.storage_key=a.storage_key::text) AND (j.state<>'Processing' OR j.lease_token IS DISTINCT FROM a.lease_token OR j.lease_expires_at IS NULL OR j.lease_expires_at<=clock_timestamp()) AND (a.cleanup_checked_at IS NULL OR a.cleanup_checked_at<clock_timestamp()-interval '1 minute') ORDER BY a.cleanup_checked_at NULLS FIRST,a.id LIMIT $1 FOR UPDATE OF j SKIP LOCKED`,
+      [limit],
+    );
+    let removed = 0;
+    for (const row of rows) {
+      const [current] = await manager.query(
+        "SELECT EXISTS(SELECT 1 FROM sealed_artifacts WHERE storage_key=$1) AS referenced, (state='Processing' AND lease_token=$2 AND lease_expires_at>clock_timestamp()) AS active FROM upload_jobs WHERE id=$3",
+        [row.storage_key, row.lease_token, row.job_id],
+      );
+      if (!current || current.referenced || current.active) continue;
+      if (
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(
+          row.storage_key,
+        )
+      )
+        throw new Error("Invalid attempt namespace");
+      await rm(join(contentRoot, row.storage_key), {
+        recursive: true,
+        force: true,
+      });
+      await manager.query(
+        "UPDATE scan_attempts SET cleanup_checked_at=clock_timestamp() WHERE id=$1",
+        [row.id],
+      );
+      removed++;
+    }
+    return removed;
+  });
 }
