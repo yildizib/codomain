@@ -1,0 +1,196 @@
+import { createHash, randomBytes } from "crypto";
+import { createServer, Server } from "http";
+import { open } from "fs/promises";
+import { constants } from "fs";
+import { join, extname } from "path";
+import { parse } from "tldts";
+import { DataSource } from "typeorm";
+
+const id = /^[1-9][0-9]{0,18}$/;
+const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const hash = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+export function previewBase(): string {
+  const base = process.env.PREVIEW_BASE_DOMAIN;
+  const service = process.env.SERVICE_HOST;
+  const platform = process.env.PLATFORM_BASE_DOMAIN;
+  if (
+    !base ||
+    !service ||
+    !platform ||
+    [base, service, platform].some(
+      (x) =>
+        x !== x.toLowerCase() ||
+        x.length > 253 ||
+        !x.split(".").every((part) => label.test(part)),
+    )
+  )
+    throw new Error("Invalid preview domain configuration");
+  const domains = [base, service, platform].map((x) =>
+    parse(x, { allowPrivateDomains: true }),
+  );
+  if (
+    domains.some((x) => !x.domain || (!x.isIcann && !x.isPrivate)) ||
+    domains[0].domain === domains[1].domain ||
+    domains[0].domain === domains[2].domain
+  )
+    throw new Error("Preview must use a separate registrable domain");
+  return base;
+}
+export async function issuePreview(
+  db: DataSource,
+  sessionHash: string,
+  artifactId: string,
+) {
+  if (!id.test(artifactId)) return undefined;
+  const base = previewBase();
+  const secret = randomBytes(32).toString("hex");
+  const host = randomBytes(16).toString("hex");
+  const row = await db.transaction(async (manager) => {
+    const [account] = await manager.query(
+      "SELECT a.id FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.status='Active' AND a.verified_at IS NOT NULL FOR UPDATE OF a,s",
+      [sessionHash],
+    );
+    if (!account) return undefined;
+    const [artifact] = await manager.query(
+      "SELECT sa.id FROM sealed_artifacts sa JOIN upload_operations o ON o.id=sa.operation_id JOIN upload_sessions u ON u.id=o.upload_id JOIN sites s ON s.id=u.site_id AND s.account_id=u.account_id WHERE sa.id::text=$1 AND u.account_id=$2 AND o.state='Ready'",
+      [artifactId, account.id],
+    );
+    if (!artifact) return undefined;
+    const [preview] = await manager.query(
+      "INSERT INTO previews(artifact_id,host_label,token_hash,expires_at) VALUES ($1,$2,$3,now()+interval '1 hour') RETURNING id",
+      [artifactId, host, hash(secret)],
+    );
+    return preview;
+  });
+  return row
+    ? { id: row.id as string, url: `https://${host}.${base}/open/${secret}` }
+    : undefined;
+}
+export async function revokePreview(
+  db: DataSource,
+  sessionHash: string,
+  previewId: string,
+) {
+  if (!id.test(previewId)) return false;
+  return db.transaction(async (manager) => {
+    const [account] = await manager.query(
+      "SELECT a.id FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.status='Active' AND a.verified_at IS NOT NULL FOR UPDATE OF a,s",
+      [sessionHash],
+    );
+    if (!account) return false;
+    const rows = await manager.query(
+      "WITH changed AS (UPDATE previews p SET revoked_at=now() FROM sealed_artifacts sa JOIN upload_operations o ON o.id=sa.operation_id JOIN upload_sessions u ON u.id=o.upload_id JOIN sites s ON s.id=u.site_id AND s.account_id=u.account_id WHERE p.id::text=$1 AND p.artifact_id=sa.id AND u.account_id=$2 AND p.revoked_at IS NULL RETURNING p.id) SELECT id FROM changed",
+      [previewId, account.id],
+    );
+    return rows.length > 0;
+  });
+}
+export function startPreviewServer(db: DataSource): Server | undefined {
+  if (!process.env.PREVIEW_BASE_DOMAIN && !process.env.PREVIEW_LISTEN_HOST)
+    return undefined;
+  const base = previewBase();
+  const root = process.env.CONTENT_ROOT;
+  const host = process.env.PREVIEW_LISTEN_HOST;
+  if (!root || !host) throw new Error("Invalid preview listener configuration");
+  const server = createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+    );
+    const deny = () => {
+      res.statusCode = 404;
+      res.end("Not found");
+    };
+    const hostname = (req.headers.host || "").split(":")[0].toLowerCase();
+    const match = new RegExp(
+      `^([a-f0-9]{32})\\.${base.replace(/\./g, "\\.")}$`,
+    ).exec(hostname);
+    if (!match || req.method !== "GET") return deny();
+    const url = new URL(req.url || "/", "https://preview.invalid");
+    const opening = /^\/open\/([a-f0-9]{64})$/.exec(url.pathname);
+    const cookie = req.headers.cookie
+      ?.split(";")
+      .map((x) => x.trim())
+      .find((x) => x.startsWith("__Host-preview="))
+      ?.slice(15);
+    const token = opening?.[1] || cookie;
+    if (!token || !/^[a-f0-9]{64}$/.test(token)) return deny();
+    try {
+      const [record] = await db.query(
+        "SELECT sa.storage_key,sa.manifest FROM previews p JOIN sealed_artifacts sa ON sa.id=p.artifact_id WHERE p.host_label=$1 AND p.token_hash=$2 AND p.revoked_at IS NULL AND p.expires_at>now()",
+        [match[1], hash(token)],
+      );
+      if (!record) return deny();
+      if (opening) {
+        res.setHeader(
+          "Set-Cookie",
+          `__Host-preview=${token}; Path=/; Secure; HttpOnly; SameSite=Strict`,
+        );
+        res.writeHead(303, { Location: "/" });
+        res.end();
+        return;
+      }
+      let path: string;
+      try {
+        path = decodeURIComponent(url.pathname.slice(1) || "index.html");
+      } catch {
+        return deny();
+      }
+      const files = record.manifest as {
+        path: string;
+        fileId: string;
+        size: number;
+      }[];
+      const file = Array.isArray(files)
+        ? files.find((f) => f.path === path)
+        : undefined;
+      if (
+        !file ||
+        !id.test(file.fileId) ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(
+          record.storage_key,
+        )
+      )
+        return deny();
+      const handle = await open(
+        join(root, record.storage_key, file.fileId),
+        constants.O_RDONLY | constants.O_NOFOLLOW,
+      );
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || stat.size !== file.size) return deny();
+        const types: Record<string, string> = {
+          ".html": "text/html; charset=utf-8",
+          ".css": "text/css; charset=utf-8",
+          ".js": "text/javascript; charset=utf-8",
+          ".json": "application/json",
+          ".png": "image/png",
+          ".jpg": "image/jpeg",
+          ".jpeg": "image/jpeg",
+          ".svg": "image/svg+xml",
+          ".webp": "image/webp",
+        };
+        res.setHeader(
+          "Content-Type",
+          types[extname(path).toLowerCase()] || "application/octet-stream",
+        );
+        const stream = handle.createReadStream({ autoClose: false });
+        await new Promise<void>((resolve, reject) => {
+          stream.on("error", reject);
+          res.on("close", resolve);
+          stream.pipe(res);
+        });
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      return deny();
+    }
+  });
+  server.listen(Number(process.env.PREVIEW_PORT || 3003), host);
+  return server;
+}

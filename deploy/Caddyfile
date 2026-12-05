@@ -23,5 +23,11 @@
     tls {
         on_demand
     }
-    respond "Not found" 404
+    @preview host *.{$PREVIEW_BASE_DOMAIN}
+    handle @preview {
+        reverse_proxy 172.29.18.3:3003
+    }
+    handle {
+        respond "Not found" 404
+    }
 }
