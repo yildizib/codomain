@@ -264,6 +264,10 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.equal(new Set(ids.rows.map((row) => row.id)).size, ids.rows.length);
     const login = await post("/signin", base);
     assert.equal(login.status, 302);
+    assert.match(
+      login.headers.get("set-cookie"),
+      /^__Host-session=.*; Path=\/;.*HttpOnly; Secure; SameSite=Strict/,
+    );
     const session = login.headers.get("set-cookie").split(";")[0];
     await client.query(
       `CREATE FUNCTION reject_credential_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END $$`,
@@ -539,6 +543,169 @@ test("registration, consent evidence, verification and both statuses", async () 
       ).content[0].text,
     );
     assert.ok(done.operationId);
+    // Exercise the actual MCP-to-dashboard approval boundary on PostgreSQL.
+    await client.query(
+      "UPDATE product_settings SET integer_value=6 WHERE key='platform_subdomain_allowance'",
+    );
+    const [publicationDomain] = (
+      await client.query(
+        "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'publication.sites.example.test','platform','Active') RETURNING id",
+        [account, own],
+      )
+    ).rows;
+    assert.equal(
+      (
+        await call("publication_request", {
+          site_id: own,
+          operation_id: done.operationId,
+          request_key: "not-ready",
+        })
+      ).content[0].text,
+      "not_found",
+    );
+    assert.equal(
+      (
+        await call("publication_request", {
+          site_id: foreign,
+          operation_id: done.operationId,
+          request_key: "foreign-publication",
+        })
+      ).content[0].text,
+      "not_found",
+    );
+    await client.query(
+      "UPDATE upload_operations SET state='Ready' WHERE id=$1",
+      [done.operationId],
+    );
+    const [publicationArtifact] = (
+      await client.query(
+        "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'publication-fixture',$2::jsonb) RETURNING id",
+        [
+          done.operationId,
+          JSON.stringify([
+            {
+              path: "index.html",
+              fileId: "1",
+              size: 5,
+              sha256: "a".repeat(64),
+            },
+          ]),
+        ],
+      )
+    ).rows;
+    const requested = JSON.parse(
+      (
+        await call("publication_request", {
+          site_id: own,
+          operation_id: done.operationId,
+          request_key: "publication-request",
+        })
+      ).content[0].text,
+    );
+    assert.equal(
+      requested.dashboardUrl,
+      `https://codomain.example.test/approvals/${requested.approvalId}`,
+    );
+    assert.equal(
+      (
+        await call("publication_apply", {
+          approval_id: requested.approvalId,
+          site_id: own,
+          operation_id: done.operationId,
+        })
+      ).content[0].text,
+      "not_approved",
+    );
+    const approvalUrl = `http://127.0.0.1:26441/approvals/${requested.approvalId}`;
+    assert.equal((await fetch(approvalUrl)).status, 403);
+    const review = await fetch(approvalUrl, { headers: { cookie: session } });
+    assert.equal(review.status, 200);
+    assert.equal(review.headers.get("x-frame-options"), "DENY");
+    assert.match(
+      review.headers.get("content-security-policy"),
+      /frame-ancestors/,
+    );
+    const reviewBody = await review.text();
+    assert.match(reviewBody, /publication\.sites\.example\.test/);
+    assert.match(reviewBody, new RegExp(`Artifact: ${publicationArtifact.id}`));
+    assert.equal(
+      (
+        await client.query(
+          "SELECT state FROM publication_approvals WHERE id=$1",
+          [requested.approvalId],
+        )
+      ).rows[0].state,
+      "Pending",
+    );
+    assert.equal(
+      (
+        await post(
+          `/approvals/${requested.approvalId}/decision`,
+          { decision: "Approved" },
+          { cookie: session, origin: "https://wrong.example" },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          `/approvals/${requested.approvalId}/decision`,
+          { decision: "Approved" },
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
+    const applied = JSON.parse(
+      (
+        await call("publication_apply", {
+          approval_id: requested.approvalId,
+          site_id: own,
+          operation_id: done.operationId,
+        })
+      ).content[0].text,
+    );
+    assert.ok(applied.versionId);
+    assert.deepEqual(
+      JSON.parse(
+        (
+          await call("publication_apply", {
+            approval_id: requested.approvalId,
+            site_id: own,
+            operation_id: done.operationId,
+          })
+        ).content[0].text,
+      ),
+      applied,
+    );
+    assert.deepEqual(
+      (
+        await client.query(
+          "SELECT previous_state,new_state,source FROM approval_history WHERE approval_id=$1 ORDER BY id",
+          [requested.approvalId],
+        )
+      ).rows,
+      [
+        { previous_state: null, new_state: "Pending", source: "mcp" },
+        {
+          previous_state: "Pending",
+          new_state: "Approved",
+          source: "dashboard",
+        },
+        { previous_state: "Approved", new_state: "Consumed", source: "mcp" },
+      ],
+    );
+    assert.equal(
+      (
+        await client.query(
+          "SELECT state FROM publications WHERE domain_id=$1",
+          [publicationDomain.id],
+        )
+      ).rows[0].state,
+      "Online",
+    );
+
     await secondClient.close();
     mcpSecond.kill();
     await new Promise((resolve) => mcpSecond.on("exit", resolve));
@@ -1042,7 +1209,7 @@ test("registration, consent evidence, verification and both statuses", async () 
           [account],
         )
       ).rows[0].n,
-      5,
+      6,
     );
     const raceDomain = (
       await client.query(
