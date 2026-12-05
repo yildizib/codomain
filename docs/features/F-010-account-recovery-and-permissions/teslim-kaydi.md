@@ -50,6 +50,6 @@ After extracting enrollment under the recovery boundary, the full 32-pass suite,
 | --- | --- |
 | Architecture decision and candidate assessment | Exact source `29e47c9` conforms to [ADR-0011](../../architecture/adr/0011-dashboard-password-recovery.md). The controller handles HTTP and the recovery module owns proof, mail and transactions. |
 | Accepted commit and criterion results | Tested source `29e47c98eca479a4c91c2e14815bd7a06013ac08`. K1–K4 passed. |
-| Independent Tester and Reviewer reports | Evidence in [issue #38](https://github.com/yildizib/codomain/issues/38) covers same-source review, synthetic SMTP, independent PostgreSQL reads and local HTTP. Ordinary suite 32 PASS with one opt-in real ClamAV skip. |
+| Independent Tester and Reviewer reports | [Exact-source acceptance evidence](https://github.com/yildizib/codomain/issues/38#issuecomment-7434407076) covers the Reviewer, Architect and Tester results, synthetic SMTP, independent PostgreSQL reads and local HTTP. Ordinary suite 32 PASS with one opt-in real ClamAV skip. |
 | Repository CI | Inapplicable. No tracked application workflow or required develop rule. |
 | Product Owner decision, rationale and closure | Accepted after independent checks of exact mailbox ownership, password and session atomicity, denial without persisted changes and inactive site availability. [Integration and cleanup record](https://github.com/yildizib/codomain/issues/38). |
