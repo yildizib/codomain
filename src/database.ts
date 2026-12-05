@@ -316,6 +316,28 @@ export class VerifiedRecoveryMailbox1700000000012 implements MigrationInterface 
     );
   }
 }
+export class CustomerActivity1700000000013 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(`CREATE TABLE customer_activity_observations (
+      id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'),
+      account_id BIGINT NOT NULL REFERENCES accounts(id),
+      credential_id BIGINT REFERENCES mcp_credentials(id),
+      occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+      action TEXT NOT NULL CHECK (action IN ('connection','site_read','version_list','version_remove','publication_request','publication_apply','subdomain_check','subdomain_suggest','subdomain_allocate','upload_start','upload_finalize','upload_transfer','signin','recovery_mailbox_confirm','password_reset','credential_issue','credential_activate','credential_revoke','preview_issue','preview_revoke','approval_preview','approval_decision','publication_offline')),
+      source TEXT NOT NULL CHECK (source IN ('dashboard','mcp')),
+      outcome TEXT NOT NULL CHECK (outcome IN ('success','denied','failed','replayed')),
+      resource_type TEXT CHECK (resource_type IN ('site','version','upload','operation','domain','approval')),
+      resource_id BIGINT,
+      CHECK ((resource_type IS NULL) = (resource_id IS NULL))
+    )`);
+    await q.query(
+      "CREATE INDEX customer_activity_account_time ON customer_activity_observations(account_id, occurred_at DESC, id DESC)",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query("DROP TABLE customer_activity_observations");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -334,6 +356,7 @@ export function database(): DataSource {
       VersionRetention1700000000010,
       PasswordRecovery1700000000011,
       VerifiedRecoveryMailbox1700000000012,
+      CustomerActivity1700000000013,
     ],
     synchronize: false,
   });

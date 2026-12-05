@@ -8,6 +8,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
+import { observeActivity } from "./activity";
 import { listVersions, removeVersion } from "./version-retention";
 import {
   requestPublication,
@@ -86,8 +87,25 @@ class McpController {
         req,
       );
       await markUploadSlotReady(db, identity.auth, uploadId, fileId);
+      await observeActivity(
+        db,
+        identity.credential.account_id,
+        "mcp",
+        "upload_transfer",
+        "success",
+        identity.credential.id,
+        { type: "upload", id: uploadId },
+      );
       return res.status(204).send();
     } catch (error) {
+      await observeActivity(
+        db,
+        identity.credential.account_id,
+        "mcp",
+        "upload_transfer",
+        "failed",
+        identity.credential.id,
+      );
       if (error instanceof UploadError)
         return res
           .status(
@@ -106,6 +124,18 @@ class McpController {
     if (!identity) return res.status(401).send("Unauthorized");
     const { credential } = identity;
     const hash = identity.auth.tokenHash;
+    const observe = (
+      action: Parameters<typeof observeActivity>[3],
+      outcome: Parameters<typeof observeActivity>[4],
+    ) =>
+      observeActivity(
+        db,
+        credential.account_id,
+        "mcp",
+        action,
+        outcome,
+        credential.id,
+      );
     const server = new McpServer({ name: "codomain", version: "1.0.0" });
     server.registerTool(
       "site_read",
@@ -118,14 +148,14 @@ class McpController {
           "SELECT s.id,s.name FROM sites s JOIN accounts a ON a.id=s.account_id JOIN mcp_credentials c ON c.account_id=a.id WHERE s.id::text=$1 AND c.id=$2 AND c.token_hash=$3 AND c.state='Active' AND a.status='Active' AND a.verified_at IS NOT NULL",
           [site_id, credential.id, hash],
         );
-        await db.query(
-          "INSERT INTO mcp_activity(account_id,credential_id,action,resource,outcome) VALUES ($1,$2,'site_read',$3,$4)",
-          [
-            credential.account_id,
-            credential.id,
-            site_id,
-            site ? "success" : "denied",
-          ],
+        await observeActivity(
+          db,
+          credential.account_id,
+          "mcp",
+          "site_read",
+          site ? "success" : "denied",
+          credential.id,
+          site ? { type: "site", id: String(site.id) } : undefined,
         );
         return site
           ? { content: [{ type: "text", text: JSON.stringify(site) }] }
@@ -140,7 +170,11 @@ class McpController {
       credentialId: String(credential.id),
       tokenHash: hash,
     };
-    const runPublication = async (operation: () => Promise<unknown>) => {
+    const runPublication = async (
+      action: Parameters<typeof observeActivity>[3],
+      operation: () => Promise<unknown>,
+      verifiedSite?: string,
+    ) => {
       try {
         const result = await operation();
         if (result && typeof result === "object" && "failure" in result) {
@@ -149,11 +183,22 @@ class McpController {
             content: [{ type: "text" as const, text: String(result.failure) }],
           };
         }
+        if (action === "version_list" && verifiedSite)
+          await observeActivity(
+            db,
+            credential.account_id,
+            "mcp",
+            action,
+            "success",
+            credential.id,
+            { type: "site", id: verifiedSite },
+          );
         return {
           content: [{ type: "text" as const, text: JSON.stringify(result) }],
         };
       } catch (error) {
         if (!(error instanceof PublicationError)) throw error;
+        await observe(action, "denied");
         return {
           isError: true,
           content: [{ type: "text" as const, text: error.code }],
@@ -168,7 +213,11 @@ class McpController {
         inputSchema: { site_id: z.string().regex(identifier) },
       },
       async ({ site_id }) =>
-        runPublication(() => listVersions(db, auth, site_id)),
+        runPublication(
+          "version_list",
+          () => listVersions(db, auth, site_id),
+          site_id,
+        ),
     );
     server.registerTool(
       "version_remove",
@@ -180,7 +229,9 @@ class McpController {
         },
       },
       async ({ site_id, version_id }) =>
-        runPublication(() => removeVersion(db, auth, site_id, version_id)),
+        runPublication("version_remove", () =>
+          removeVersion(db, auth, site_id, version_id),
+        ),
     );
     server.registerTool(
       "publication_request",
@@ -201,7 +252,7 @@ class McpController {
         action,
         target_version_id,
       }) =>
-        runPublication(async () => {
+        runPublication("publication_request", async () => {
           const result = await requestPublication(
             db,
             identity.auth,
@@ -236,7 +287,7 @@ class McpController {
         action,
         target_version_id,
       }) =>
-        runPublication(() =>
+        runPublication("publication_apply", () =>
           applyPublication(
             db,
             identity.auth,
@@ -248,15 +299,19 @@ class McpController {
           ),
         ),
     );
-    const runSubdomain = async (operation: () => Promise<unknown>) => {
+    const runSubdomain = async (
+      action: Parameters<typeof observeActivity>[3],
+      operation: () => Promise<unknown>,
+    ) => {
       try {
+        const result = await operation();
+        if (action !== "subdomain_allocate") await observe(action, "success");
         return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(await operation()) },
-          ],
+          content: [{ type: "text" as const, text: JSON.stringify(result) }],
         };
       } catch (error) {
         if (!(error instanceof SubdomainError)) throw error;
+        await observe(action, "denied");
         return {
           isError: true,
           content: [{ type: "text" as const, text: error.code }],
@@ -270,7 +325,9 @@ class McpController {
         inputSchema: { label: z.string() },
       },
       async ({ label }) =>
-        runSubdomain(() => checkSubdomainAvailability(db, auth, label)),
+        runSubdomain("subdomain_check", () =>
+          checkSubdomainAvailability(db, auth, label),
+        ),
     );
     server.registerTool(
       "subdomain_suggest",
@@ -278,7 +335,8 @@ class McpController {
         description: "Generate an available platform subdomain suggestion",
         inputSchema: {},
       },
-      async () => runSubdomain(() => suggestSubdomain(db, auth)),
+      async () =>
+        runSubdomain("subdomain_suggest", () => suggestSubdomain(db, auth)),
     );
     server.registerTool(
       "subdomain_allocate",
@@ -294,9 +352,14 @@ class McpController {
         },
       },
       async ({ label, site_id }) =>
-        runSubdomain(() => allocateSubdomain(db, auth, label, site_id)),
+        runSubdomain("subdomain_allocate", () =>
+          allocateSubdomain(db, auth, label, site_id),
+        ),
     );
-    const runUpload = async (operation: () => Promise<unknown>) => {
+    const runUpload = async (
+      action: Parameters<typeof observeActivity>[3],
+      operation: () => Promise<unknown>,
+    ) => {
       try {
         return {
           content: [
@@ -305,6 +368,7 @@ class McpController {
         };
       } catch (error) {
         if (!(error instanceof UploadError)) throw error;
+        await observe(action, "denied");
         return {
           isError: true,
           content: [{ type: "text" as const, text: error.code }],
@@ -329,7 +393,7 @@ class McpController {
         },
       },
       async ({ site_id, request_key, files }) =>
-        runUpload(async () => {
+        runUpload("upload_start", async () => {
           const result = await startUpload(db, identity.auth, {
             siteId: site_id,
             requestKey: request_key,
@@ -354,7 +418,9 @@ class McpController {
         inputSchema: { upload_id: z.string().regex(identifier) },
       },
       async ({ upload_id }) =>
-        runUpload(() => finalizeUpload(db, identity.auth, upload_id)),
+        runUpload("upload_finalize", () =>
+          finalizeUpload(db, identity.auth, upload_id),
+        ),
     );
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -371,10 +437,7 @@ class McpController {
         message.id === req.body.id &&
         (typeof req.body.id === "string" || typeof req.body.id === "number")
       ) {
-        await db.query(
-          "INSERT INTO mcp_activity(account_id,credential_id,action,outcome) VALUES ($1,$2,'connection','success')",
-          [credential.account_id, credential.id],
-        );
+        await observe("connection", "success");
       }
       return send(message, options);
     };

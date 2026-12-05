@@ -18,4 +18,4 @@ Commit every state transition and its history entry together. Track authenticate
 
 ## Consequences
 
-The first account, token, hostname and publication tasks need the shared policies and event contract before the customer activity and administration screens are delivered. Retention periods and disk accounting remain open.
+The first account, token, hostname and publication tasks need the shared policies and event contract before the customer activity and administration screens are delivered. [ADR 0012](0012-account-private-activity-history.md) defines the customer activity projection and retains history without automatic expiration for its first release. Time-based expiration and disk accounting remain open.

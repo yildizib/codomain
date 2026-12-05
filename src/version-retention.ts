@@ -1,6 +1,7 @@
 import { DataSource, EntityManager } from "typeorm";
 import { UploadAuth } from "./uploads";
 import { PublicationError, authorize } from "./publication";
+import { observeReplay } from "./activity";
 
 const id = /^[1-9][0-9]{0,18}$/;
 export async function lockSite(
@@ -82,7 +83,18 @@ export async function removeVersion(
       [versionId, siteId],
     );
     if (!version) throw new PublicationError("not_found");
-    if (version.removed_at) return { removed: true };
+    if (version.removed_at) {
+      await observeReplay(
+        m,
+        accountId,
+        "credentialId" in auth ? auth.credentialId : null,
+        "sessionHash" in auth ? "dashboard" : "mcp",
+        "version_remove",
+        "version",
+        versionId,
+      );
+      return { removed: true };
+    }
     const [instant] = await m.query("SELECT clock_timestamp()::text AS at");
     const [pin] = await m.query(
       "SELECT 1 FROM publication_approvals a WHERE a.site_id::text=$1 AND a.account_id=$2 AND a.target_version_id::text=$3 AND a.action='Rollback' AND a.state IN ('Pending','Approved') AND a.expires_at>$4 AND NOT EXISTS (SELECT 1 FROM publication_failures f WHERE f.approval_id=a.id) LIMIT 1",

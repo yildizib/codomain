@@ -1,3 +1,4 @@
+import { observeReplay } from "./activity";
 import { createHash } from "crypto";
 import { DataSource, EntityManager } from "typeorm";
 import { UploadAuth } from "./uploads";
@@ -174,6 +175,15 @@ export async function requestPublication(
         JSON.stringify(existing.domain_ids) !== JSON.stringify(current.ids)
       )
         throw new PublicationError("conflict");
+      await observeReplay(
+        m,
+        accountId,
+        auth.credentialId,
+        "mcp",
+        "publication_request",
+        "approval",
+        String(existing.id),
+      );
       return { id: String(existing.id) };
     }
     const [row] = await m.query(
@@ -233,8 +243,18 @@ export async function applyPublication(
       [approvalId, accountId, siteId],
     );
     if (failure) return { failure: failure.reason };
-    if (approval.state === "Consumed")
+    if (approval.state === "Consumed") {
+      await observeReplay(
+        m,
+        accountId,
+        auth.credentialId,
+        "mcp",
+        "publication_apply",
+        "approval",
+        String(approval.id),
+      );
       return { versionId: String(approval.version_id) };
+    }
     if (approval.state !== "Approved" || !approval.valid)
       throw new PublicationError("not_approved");
     await m.query("SAVEPOINT publication_switch");
@@ -349,6 +369,16 @@ export async function offlinePublication(
       await m.query(
         "INSERT INTO publication_history(approval_id,domain_id,version_id,actor,source,previous_state,new_state,previous_version_id) VALUES (NULL,$1,$2,$3,'dashboard','Online','Offline',$2)",
         [domainId, domain.current_version_id, account.id],
+      );
+    else
+      await observeReplay(
+        m,
+        account.id,
+        null,
+        "dashboard",
+        "publication_offline",
+        "domain",
+        domainId,
       );
     return true;
   });
