@@ -250,6 +250,28 @@ export class PublicationTransitions1700000000008 implements MigrationInterface {
     await q.query("DROP TABLE approval_history");
   }
 }
+export class RollbackOutcomes1700000000009 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE publication_approvals DROP CONSTRAINT publication_approvals_action_check, ADD CONSTRAINT publication_approvals_action_check CHECK (action IN ('Publish','Rollback')), ADD COLUMN target_version_id BIGINT REFERENCES site_versions(id)",
+    );
+    await q.query(
+      "ALTER TABLE publication_history ALTER COLUMN approval_id DROP NOT NULL",
+    );
+    await q.query(
+      "CREATE TABLE publication_failures (approval_id BIGINT PRIMARY KEY REFERENCES publication_approvals(id), account_id BIGINT NOT NULL REFERENCES accounts(id), site_id BIGINT NOT NULL, reason TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), FOREIGN KEY (site_id,account_id) REFERENCES sites(id,account_id))",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query("DROP TABLE publication_failures");
+    await q.query(
+      "ALTER TABLE publication_history ALTER COLUMN approval_id SET NOT NULL",
+    );
+    await q.query(
+      "ALTER TABLE publication_approvals DROP COLUMN target_version_id, DROP CONSTRAINT publication_approvals_action_check, ADD CONSTRAINT publication_approvals_action_check CHECK (action='Publish')",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -264,6 +286,7 @@ export function database(): DataSource {
       ScanAttempts1700000000006,
       ApprovedPublication1700000000007,
       PublicationTransitions1700000000008,
+      RollbackOutcomes1700000000009,
     ],
     synchronize: false,
   });
