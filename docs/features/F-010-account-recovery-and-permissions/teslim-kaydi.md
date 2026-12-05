@@ -1,6 +1,6 @@
 # Delivery record · F-010
 
-**Item:** Account recovery and permissions · **Phase:** 3 · **Status:** Pending
+**Item:** Account recovery and permissions · **Phase:** 3 · **Status:** Sürüyor · [Issue #38](https://github.com/yildizib/codomain/issues/38)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-3) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -13,6 +13,16 @@
 ## Current handoff
 
 2026-12-04 · Planned for Phase 3. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-010/T1 once the listed prerequisites are satisfied. See the feature plan for the acceptance scenario. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+
+2026-12-05 · Progress: 0 / 10 leaf tasks complete. F-009 and the other feature prerequisites are integrated. The Product Owner accepted verified dashboard recovery for either account status with atomic session invalidation and the existing permission matrix. Architect is recording ADR-0011 on `codex/feature/account-recovery-38` in `.worktrees/f-010`, based on `1d14c4f187c79d62ea3d0d6fc1577a93fa38fd86`.
+
+2026-12-05 · Progress: 1 / 10 leaf tasks complete. [ADR-0011](../../architecture/adr/0011-dashboard-password-recovery.md) is accepted. Developer `f010_developer` owns T1–T4 in the same worktree. Next is implementation and a frozen test candidate.
+
+2026-12-05 · Progress: 5 / 10 leaf tasks complete. Developer checks passed dashboard recovery, session races and inactive-account publication behavior. Exact Reviewer and Architect assessment precedes independent testing.
+
+## Developer evidence
+
+Build, lint, format and five focused tests passed. The ordinary suite passed 29 tests and skipped the opt-in real ClamAV case. c8 maps 131 of 138 changed executable production lines. Isolated real PostgreSQL and loopback SMTP exercised canonical recovery links, matching public replies, SMTP error and retry, multiple or expired submissions, and the old-signin race. The inactive-owner fixture preserved the existing credential and selected version and served the sibling's old bytes over local HTTP after taking the selected publication offline.
 
 ## Final acceptance
 

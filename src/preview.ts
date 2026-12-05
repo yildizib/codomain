@@ -76,10 +76,23 @@ export async function issuePreview(
   const secret = randomBytes(32).toString("hex");
   const host = randomBytes(16).toString("hex");
   const row = await db.transaction(async (manager) => {
-    const [account] = await manager.query(
-      "SELECT a.id FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.status='Active' AND a.verified_at IS NOT NULL FOR UPDATE OF a,s",
+    const [owner] = await manager.query(
+      "SELECT account_id FROM sessions WHERE token_hash=$1",
       [sessionHash],
     );
+    const [account] = owner
+      ? await manager.query(
+          "SELECT id FROM accounts WHERE id=$1 AND status='Active' AND verified_at IS NOT NULL FOR UPDATE",
+          [owner.account_id],
+        )
+      : [];
+    const [session] = account
+      ? await manager.query(
+          "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
+          [sessionHash, account.id],
+        )
+      : [];
+    if (!session) return undefined;
     if (!account) return undefined;
     const [artifact] = await manager.query(
       "SELECT sa.id FROM sealed_artifacts sa JOIN upload_operations o ON o.id=sa.operation_id JOIN upload_sessions u ON u.id=o.upload_id JOIN sites s ON s.id=u.site_id AND s.account_id=u.account_id WHERE sa.id::text=$1 AND u.account_id=$2 AND o.state='Ready'",
@@ -107,10 +120,23 @@ export async function revokePreview(
 ) {
   if (!id.test(previewId)) return false;
   return db.transaction(async (manager) => {
-    const [account] = await manager.query(
-      "SELECT a.id FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.status='Active' AND a.verified_at IS NOT NULL FOR UPDATE OF a,s",
+    const [owner] = await manager.query(
+      "SELECT account_id FROM sessions WHERE token_hash=$1",
       [sessionHash],
     );
+    const [account] = owner
+      ? await manager.query(
+          "SELECT id FROM accounts WHERE id=$1 AND status='Active' AND verified_at IS NOT NULL FOR UPDATE",
+          [owner.account_id],
+        )
+      : [];
+    const [session] = account
+      ? await manager.query(
+          "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
+          [sessionHash, account.id],
+        )
+      : [];
+    if (!session) return false;
     if (!account) return false;
     const rows = await manager.query(
       "WITH changed AS (UPDATE previews p SET revoked_at=now() FROM sealed_artifacts sa JOIN upload_operations o ON o.id=sa.operation_id JOIN upload_sessions u ON u.id=o.upload_id JOIN sites s ON s.id=u.site_id AND s.account_id=u.account_id WHERE p.id::text=$1 AND p.artifact_id=sa.id AND u.account_id=$2 AND p.revoked_at IS NULL RETURNING p.id) SELECT id FROM changed",

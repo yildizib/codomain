@@ -49,6 +49,9 @@ if (
 const proxy = required("TRUSTED_PROXY_IP").replace(/^::ffff:/, "");
 if (!isIP(proxy)) throw new Error("TRUSTED_PROXY_IP must be an IP address");
 const transport = nodemailer.createTransport({
+  connectionTimeout: 5000,
+  greetingTimeout: 5000,
+  socketTimeout: 5000,
   host: required("SMTP_HOST"),
   port: Number(required("SMTP_PORT")),
   secure: process.env.SMTP_SECURE === "true",
@@ -279,7 +282,7 @@ class WebController {
     res.send(
       layout(
         "Sign in",
-        '<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" required></label><button>Sign in</button></form><a href="/resend">Resend verification</a>',
+        '<form method="post"><label>Email <input name="email" type="email" required></label><label>Password <input name="password" type="password" required></label><button>Sign in</button></form><a href="/resend">Resend verification</a> <a href="/recovery">Forgot password?</a>',
       ),
     );
   }
@@ -302,10 +305,25 @@ class WebController {
     )
       return res.status(401).send("Invalid credentials or unverified email");
     const raw = token();
-    await db.query(
-      "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')",
-      [digest(raw), account.id],
-    );
+    const created = await db.transaction(async (manager) => {
+      const [locked] = await manager.query(
+        "SELECT password_hash,verified_at FROM accounts WHERE id=$1 FOR UPDATE",
+        [account.id],
+      );
+      if (
+        !locked ||
+        !locked.verified_at ||
+        locked.password_hash !== account.password_hash
+      )
+        return false;
+      await manager.query(
+        "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,clock_timestamp()+interval '8 hours')",
+        [digest(raw), account.id],
+      );
+      return true;
+    });
+    if (!created)
+      return res.status(401).send("Invalid credentials or unverified email");
     res.cookie("__Host-session", raw, {
       path: "/",
       httpOnly: true,
@@ -314,6 +332,100 @@ class WebController {
       maxAge: 28800000,
     });
     return res.redirect("/dashboard");
+  }
+  @Get("recovery") recoveryForm(@Res() res: Response) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    return res.send(
+      layout(
+        "Recover password",
+        '<form method="post"><label>Email <input name="email" type="email" required></label><button>Send recovery link</button></form>',
+      ),
+    );
+  }
+  @Post("recovery") async recovery(@Req() req: Request, @Res() res: Response) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const message = "If the account is eligible, a recovery link will be sent.";
+    const email = req.body.email;
+    if (typeof email !== "string" || email.length > 254)
+      return res.send(message);
+    const raw = token();
+    const hash = digest(raw);
+    const rows = await db.query(
+      "WITH changed AS (UPDATE accounts SET recovery_hash=$1,recovery_expires_at=clock_timestamp()+interval '1 hour',recovery_requested_at=clock_timestamp() WHERE email=$2 AND verified_at IS NOT NULL AND (recovery_requested_at IS NULL OR recovery_requested_at<=clock_timestamp()-interval '1 minute') RETURNING id,email) SELECT id,email FROM changed",
+      [hash, email.toLowerCase()],
+    );
+    res.send(message);
+    if (rows.length) {
+      void transport
+        .sendMail({
+          from: sender,
+          to: rows[0].email,
+          subject: "Reset your password",
+          text: `Reset your password: ${origin.origin}/reset?token=${raw}`,
+        })
+        .catch(async () => {
+          try {
+            await db.query(
+              "UPDATE accounts SET recovery_hash=NULL,recovery_expires_at=NULL WHERE id=$1 AND recovery_hash=$2",
+              [rows[0].id, hash],
+            );
+          } catch {
+            /* A later request can retry after the cooldown. */
+          }
+        });
+    }
+  }
+  @Get("reset") resetForm(@Req() req: Request, @Res() res: Response) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    const raw = req.query.token;
+    if (typeof raw !== "string" || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(400).send("Invalid recovery link");
+    return res.send(
+      layout(
+        "Reset password",
+        `<form method="post" action="/reset"><input type="hidden" name="token" value="${esc(raw)}"><label>New password <input name="password" type="password" minlength="12" maxlength="256" required></label><button>Reset password</button></form>`,
+      ),
+    );
+  }
+  @Post("reset") async reset(@Req() req: Request, @Res() res: Response) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const { token: raw, password } = req.body;
+    if (
+      typeof raw !== "string" ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      typeof password !== "string" ||
+      password.length < 12 ||
+      password.length > 256
+    )
+      return res.status(400).send("Invalid recovery link or password");
+    const hash = digest(raw);
+    const next = passwordHash(password);
+    const changed = await db.transaction(async (manager) => {
+      const [candidate] = await manager.query(
+        "SELECT id FROM accounts WHERE recovery_hash=$1",
+        [hash],
+      );
+      if (!candidate) return false;
+      const [account] = await manager.query(
+        "SELECT id FROM accounts WHERE id=$1 FOR UPDATE",
+        [candidate.id],
+      );
+      if (!account) return false;
+      const rows = await manager.query(
+        "WITH changed AS (UPDATE accounts SET password_hash=$1,recovery_hash=NULL,recovery_expires_at=NULL WHERE id=$2 AND verified_at IS NOT NULL AND recovery_hash=$3 AND recovery_expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
+        [next, account.id, hash],
+      );
+      if (!rows.length) return false;
+      await manager.query("DELETE FROM sessions WHERE account_id=$1", [
+        account.id,
+      ]);
+      return true;
+    });
+    return changed
+      ? res.send("Password changed. You can sign in.")
+      : res.status(400).send("Invalid or expired recovery link");
   }
   @Get("credentials") async credentials(
     @Req() req: Request,
@@ -357,6 +469,11 @@ class WebController {
         [account.id],
       );
       if (!active) return undefined;
+      const [session] = await manager.query(
+        "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
+        [digest(cookie(req)!), account.id],
+      );
+      if (!session) return undefined;
       const [credential] = await manager.query(
         "INSERT INTO mcp_credentials(account_id,token_hash,state) VALUES ($1,$2,'Pending') RETURNING id",
         [account.id, digest(raw)],
@@ -398,6 +515,11 @@ class WebController {
         [account.id],
       );
       if (!active) return false;
+      const [session] = await manager.query(
+        "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
+        [digest(cookie(req)!), account.id],
+      );
+      if (!session) return false;
       const [credential] = await manager.query(
         "SELECT state FROM mcp_credentials WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
         [id, account.id],
@@ -512,6 +634,9 @@ class WebController {
       !/^[a-f0-9]{64}$/.test(raw) ||
       typeof req.body.artifact_id !== "string"
     )
+      return res.status(403).send("Forbidden");
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
       return res.status(403).send("Forbidden");
     const result = await issuePreview(db, digest(raw), req.body.artifact_id);
     if (!result) return res.status(403).send("Forbidden");

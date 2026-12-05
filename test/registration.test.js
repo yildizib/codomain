@@ -1,7 +1,13 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn, execFileSync } = require("node:child_process");
-const { mkdtempSync, rmSync, readFileSync, writeFileSync } = require("node:fs");
+const {
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+} = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const net = require("node:net");
@@ -56,6 +62,9 @@ test("registration, consent evidence, verification and both statuses", async () 
     SMTP_PORT: "26440",
     SMTP_FROM: "test@example.test",
     PORT: "26441",
+    LIVE_LISTEN_HOST: "127.0.0.1",
+    LIVE_PORT: "26449",
+    CONTENT_ROOT: quarantine,
     PLATFORM_BASE_DOMAIN: "sites.example.test",
     TLS_PERMISSION_HOST: "127.0.0.1",
     TLS_PERMISSION_PORT: "26448",
@@ -579,7 +588,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     );
     const [publicationArtifact] = (
       await client.query(
-        "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'publication-fixture',$2::jsonb) RETURNING id",
+        "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',$2::jsonb) RETURNING id",
         [
           done.operationId,
           JSON.stringify([
@@ -593,6 +602,11 @@ test("registration, consent evidence, verification and both statuses", async () 
         ],
       )
     ).rows;
+    mkdirSync(join(quarantine, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
+    writeFileSync(
+      join(quarantine, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "1"),
+      "hello",
+    );
     const requested = JSON.parse(
       (
         await call("publication_request", {
@@ -850,6 +864,112 @@ test("registration, consent evidence, verification and both statuses", async () 
       ).status,
       302,
     );
+    const sibling = (
+      await client.query(
+        "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'sibling-f010.sites.example.test','platform','Active') RETURNING id",
+        [account, own],
+      )
+    ).rows[0];
+    await client.query(
+      "INSERT INTO publications(domain_id,site_id,state) VALUES ($1,$2,'Online')",
+      [sibling.id, own],
+    );
+    await client.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [
+      account,
+    ]);
+    assert.equal(
+      (
+        await fetch(`http://127.0.0.1:26441/sites/${own}`, {
+          headers: { cookie: session },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await post("/credentials/issue", {}, { cookie: session })).status,
+      403,
+    );
+    assert.equal(
+      (await post(`/credentials/${issuedId}/revoke`, {}, { cookie: session }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          "/subdomains/allocate",
+          { label: "inactive-f010" },
+          { cookie: session },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          "/previews/issue",
+          { artifact_id: publicationArtifact.id },
+          { cookie: session },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          `/approvals/${stale.approvalId}/decision`,
+          { decision: "Approved" },
+          { cookie: session },
+        )
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await post(
+          `/sites/${own}/versions/${applied.versionId}/remove`,
+          {},
+          { cookie: session },
+        )
+      ).status,
+      403,
+    );
+    await assert.rejects(() => mcpClient.listTools());
+    const live = (host) =>
+      new Promise((resolve, reject) => {
+        require("node:http")
+          .get(
+            { host: "127.0.0.1", port: 26449, path: "/", headers: { host } },
+            (res) => {
+              const chunks = [];
+              res.on("data", (chunk) => chunks.push(chunk));
+              res.on("end", () =>
+                resolve({
+                  status: res.statusCode,
+                  body: Buffer.concat(chunks),
+                }),
+              );
+            },
+          )
+          .on("error", reject);
+      });
+    const liveRecord = await client.query(
+      "SELECT sa.storage_key FROM domains d JOIN sites s ON s.id=d.site_id AND s.account_id=d.account_id JOIN publications p ON p.domain_id=d.id AND p.site_id=s.id AND p.state='Online' JOIN site_versions v ON v.id=s.current_version_id AND v.site_id=s.id JOIN sealed_artifacts sa ON sa.id=v.artifact_id JOIN upload_operations o ON o.id=sa.operation_id AND o.state='Ready' JOIN upload_sessions u ON u.id=o.upload_id AND u.site_id=s.id AND u.account_id=s.account_id WHERE d.hostname=$1 AND d.source='platform' AND d.state='Active'",
+      ["sibling-f010.sites.example.test"],
+    );
+    assert.equal(liveRecord.rows.length, 1);
+    assert.equal(
+      liveRecord.rows[0].storage_key,
+      "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    );
+    assert.equal(
+      readFileSync(
+        join(quarantine, liveRecord.rows[0].storage_key, "1"),
+      ).toString(),
+      "hello",
+    );
+    const siblingBefore = (await live("sibling-f010.sites.example.test")).body;
+    assert.equal(Buffer.from(siblingBefore).toString(), "hello");
     assert.equal(
       (
         await post(
@@ -879,6 +999,33 @@ test("registration, consent evidence, verification and both statuses", async () 
       ).rows[0].state,
       "Offline",
     );
+    assert.equal(
+      (
+        await client.query(
+          "SELECT state FROM publications WHERE domain_id=$1",
+          [sibling.id],
+        )
+      ).rows[0].state,
+      "Online",
+    );
+    assert.equal(
+      (
+        await client.query("SELECT current_version_id FROM sites WHERE id=$1", [
+          own,
+        ])
+      ).rows[0].current_version_id,
+      applied.versionId,
+    );
+    assert.equal((await live("publication.sites.example.test")).status, 404);
+    const siblingAfter = (await live("sibling-f010.sites.example.test")).body;
+    assert.ok(Buffer.from(siblingBefore).equals(Buffer.from(siblingAfter)));
+    await client.query("UPDATE accounts SET status='Active' WHERE id=$1", [
+      account,
+    ]);
+    await client.query("DELETE FROM publications WHERE domain_id=$1", [
+      sibling.id,
+    ]);
+    await client.query("DELETE FROM domains WHERE id=$1", [sibling.id]);
     const [emptySite] = (
       await client.query(
         "INSERT INTO sites(account_id,name) VALUES ($1,'never live') RETURNING id",

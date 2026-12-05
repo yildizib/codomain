@@ -1,0 +1,27 @@
+# ADR 0011: Dashboard password recovery
+
+**Status:** Accepted
+
+## Context
+
+Verified customers can sign in regardless of account status under [ADR 0006](0006-shared-access-rules-and-activity.md). Customers who lose their password need to recover dashboard access through the mailbox already associated with their account. Web already uses a configured public dashboard origin and SMTP transport for verification. PostgreSQL stores account credentials and dashboard sessions.
+
+## Options considered
+
+- Extend the existing dashboard and SMTP configuration or introduce a separate identity or mail provider.
+- Keep a single expiring reset token per account or maintain multiple outstanding tokens in a separate recovery store.
+- Invalidate dashboard sessions transactionally when replacing the password or leave them usable until normal expiry.
+
+## Decision
+
+Web accepts signed-out reset requests for verified customers in either account status. It returns the same public response for an eligible request, an unknown or unverified address, a request inside the account cooldown, and a delivery failure. Deliver through the existing configured SMTP transport to the account's stored address. Build the link from the configured public dashboard origin. Opening a link presents a form without changing credentials. Password replacement requires a same-origin submission and uses the existing registration password limits and password hashing.
+
+Store one current reset token digest and its expiry per account. Generate the token with cryptographic randomness and admit issuance under a short, persisted per-account cooldown. An admitted issuance replaces the previous token atomically. Attempt bounded delivery outside the request response and database transaction. A later request can retry after a delivery failure. Any cleanup following a failure must match the failed token digest so it cannot clear a newer token. Keep raw reset tokens out of persistence and application logs.
+
+Lock the owning account and verify the digest and expiry with the database clock after acquiring the lock. Commit the password replacement, token consumption, and deletion of the account's dashboard sessions together. A repeated, expired, or superseded token cannot replace the password. A rejected password leaves an otherwise usable token available. The customer signs in with the replacement password after completion.
+
+Sign-in verifies the credential used to create the session while holding the same account lock. Dashboard writes that rely on a session lock the owning account before checking that the session still exists and is valid. A write that acquires the lock after recovery must reject the invalidated session. Recovery does not alter account status, email verification, policy consents or MCP credentials. The active and inactive rules for existing MCP credentials and the selected-publication offline action continue to follow [ADR 0006](0006-shared-access-rules-and-activity.md).
+
+## Consequences
+
+Password recovery is delivered through the existing Web and PostgreSQL boundaries. A Web restart or SMTP outage can interrupt an in-flight delivery. A customer can request another link once the cooldown permits it. A successfully used reset link invalidates dashboard sessions across Web instances. Recovery pages use no-store and no-referrer directives to limit credential exposure.

@@ -292,6 +292,18 @@ export class VersionRetention1700000000010 implements MigrationInterface {
     );
   }
 }
+export class PasswordRecovery1700000000011 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE accounts ADD COLUMN recovery_hash TEXT, ADD COLUMN recovery_expires_at TIMESTAMPTZ, ADD COLUMN recovery_requested_at TIMESTAMPTZ",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE accounts DROP COLUMN recovery_hash, DROP COLUMN recovery_expires_at, DROP COLUMN recovery_requested_at",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -308,6 +320,7 @@ export function database(): DataSource {
       PublicationTransitions1700000000008,
       RollbackOutcomes1700000000009,
       VersionRetention1700000000010,
+      PasswordRecovery1700000000011,
     ],
     synchronize: false,
   });
