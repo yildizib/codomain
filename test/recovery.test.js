@@ -25,6 +25,7 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
     env[`POLICY_${p}_TEXT`] = "Test";
   }
   let mail = "",
+    recipients = [],
     fail = false,
     app,
     client;
@@ -45,7 +46,10 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
           } else mail += line + "\n";
         } else if (/^(EHLO|HELO)/i.test(line))
           socket.write("250 localhost\r\n");
-        else if (/^DATA/i.test(line)) {
+        else if (/^RCPT TO:/i.test(line)) {
+          recipients.push(line);
+          socket.write("250 ok\r\n");
+        } else if (/^DATA/i.test(line)) {
           if (fail) socket.write("451 failure\r\n");
           else {
             data = true;
@@ -99,7 +103,7 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
     const old = `salt:${scryptSync("old-password-123", "salt", 64).toString("hex")}`;
     const account = (
       await client.query(
-        "INSERT INTO accounts(email,password_hash,registration_ip,verified_at,status) VALUES ('owner@example.test',$1,'127.0.0.1',now(),'Active') RETURNING id",
+        "INSERT INTO accounts(email,password_hash,registration_ip,verified_at,status,recovery_recipient) VALUES ('owner@example.test',$1,'127.0.0.1',now(),'Active','OwNeR@example.test') RETURNING id",
         [old],
       )
     ).rows[0].id;
@@ -115,6 +119,257 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
         return false;
       }
     });
+    // Registration and resend bind the exact SMTP mailbox to the latest proof.
+    const signup = {
+      email: "MiXeD@example.test",
+      password: "old-password-123",
+      terms: "v1",
+      rules: "v1",
+      disclaimers: "v1",
+    };
+    assert.equal(
+      (await post("/register", signup, { "x-forwarded-for": "192.0.2.20" }))
+        .status,
+      201,
+    );
+    assert.ok(recipients.at(-1).includes("MiXeD@example.test"));
+    const signupToken = mail
+      .replace(/=\n/g, "")
+      .replace(/=3D/g, "=")
+      .match(/\/verify\?token=([a-f0-9]{64})/)[1];
+    mail = "";
+    await post("/resend", { ...signup, email: "mIXed@example.test" });
+    assert.ok(recipients.at(-1).includes("mIXed@example.test"));
+    const resendToken = mail
+      .replace(/=\n/g, "")
+      .replace(/=3D/g, "=")
+      .match(/\/verify\?token=([a-f0-9]{64})/)[1];
+    assert.equal(
+      (await fetch(`http://127.0.0.1:26541/verify?token=${signupToken}`))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await post("/recovery/confirm", { token: resendToken })).status,
+      400,
+    );
+    assert.equal(
+      (await fetch(`http://127.0.0.1:26541/verify?token=${resendToken}`))
+        .status,
+      200,
+    );
+    assert.ok(
+      (
+        await client.query(
+          "SELECT recovery_recipient FROM accounts WHERE email='mixed@example.test'",
+        )
+      ).rows[0].recovery_recipient === "mIXed@example.test",
+    );
+    mail = "";
+    recipients = [];
+    await post("/recovery", { email: "mixed@example.test" });
+    await wait(() => mail.includes("Subject: Reset your password"));
+    assert.ok(recipients.at(-1).includes("mIXed@example.test"));
+
+    // A previously issued signup proof may verify without inventing a recipient.
+    const oldSignup = "a".repeat(64);
+    await client.query(
+      "INSERT INTO accounts(email,password_hash,registration_ip,verification_hash,verification_expires_at) VALUES ('old-signup@example.test',$1,'127.0.0.1',$2,clock_timestamp()+interval '1 hour')",
+      [old, hash(oldSignup)],
+    );
+    assert.equal(
+      (await fetch(`http://127.0.0.1:26541/verify?token=${oldSignup}`)).status,
+      200,
+    );
+    const historical = (
+      await client.query(
+        "SELECT verified_at,recovery_recipient FROM accounts WHERE email='old-signup@example.test'",
+      )
+    ).rows[0];
+    assert.ok(historical.verified_at && historical.recovery_recipient === null);
+
+    // A legacy verified account needs authenticated proof before any recovery mail.
+    const legacy = (
+      await client.query(
+        "INSERT INTO accounts(email,password_hash,registration_ip,verified_at,status) VALUES ('legacy@example.test',$1,'127.0.0.1',now(),'Inactive') RETURNING id,verified_at",
+        [old],
+      )
+    ).rows[0];
+    mail = "";
+    recipients = [];
+    const neutralLegacy = await (
+      await post("/recovery", { email: "legacy@example.test" })
+    ).text();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(recipients.length, 0);
+    assert.ok(
+      (
+        await client.query("SELECT recovery_hash FROM accounts WHERE id=$1", [
+          legacy.id,
+        ])
+      ).rows[0].recovery_hash === null,
+    );
+    assert.equal(
+      (
+        await post("/recovery/enroll", {
+          email: "Legacy@example.test",
+          password: "old-password-123",
+        })
+      ).status,
+      403,
+    );
+    const legacySignin = await post("/signin", {
+      email: "legacy@example.test",
+      password: "old-password-123",
+    });
+    assert.equal(legacySignin.status, 302);
+    const legacyCookie = legacySignin.headers.get("set-cookie").split(";")[0];
+    assert.equal(
+      (
+        await fetch("http://127.0.0.1:26541/recovery/enroll", {
+          headers: { cookie: legacyCookie },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await post(
+          "/recovery/enroll",
+          { email: "other@example.test", password: "old-password-123" },
+          { cookie: legacyCookie },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          "/recovery/enroll",
+          { email: "Legacy@example.test", password: "wrong-password-123" },
+          { cookie: legacyCookie },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          "/recovery/enroll",
+          { email: "Legacy@example.test", password: "old-password-123" },
+          { cookie: legacyCookie },
+        )
+      ).status,
+      201,
+    );
+    assert.ok(recipients.at(-1).includes("Legacy@example.test"));
+    const oldEnrollment = mail
+      .replace(/=\n/g, "")
+      .replace(/=3D/g, "=")
+      .match(/\/recovery\/confirm\?token=([a-f0-9]{64})/)[1];
+    mail = "";
+    assert.equal(
+      (
+        await post(
+          "/recovery/enroll",
+          { email: "LeGacy@example.test", password: "old-password-123" },
+          { cookie: legacyCookie },
+        )
+      ).status,
+      201,
+    );
+    assert.ok(recipients.at(-1).includes("LeGacy@example.test"));
+    const enrollment = mail
+      .replace(/=\n/g, "")
+      .replace(/=3D/g, "=")
+      .match(/\/recovery\/confirm\?token=([a-f0-9]{64})/)[1];
+    assert.equal(
+      (await fetch(`http://127.0.0.1:26541/verify?token=${enrollment}`)).status,
+      400,
+    );
+    assert.equal(
+      (await post("/recovery/confirm", { token: oldEnrollment })).status,
+      400,
+    );
+    assert.equal(
+      (
+        await fetch(
+          `http://127.0.0.1:26541/recovery/confirm?token=${enrollment}`,
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await post(
+          "/recovery/confirm",
+          { token: enrollment },
+          { origin: "http://evil.test" },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await post("/recovery/confirm", { token: enrollment })).status,
+      201,
+    );
+    assert.equal(
+      (await post("/recovery/confirm", { token: enrollment })).status,
+      400,
+    );
+    const legacyAfter = (
+      await client.query(
+        "SELECT recovery_recipient,verified_at,status FROM accounts WHERE id=$1",
+        [legacy.id],
+      )
+    ).rows[0];
+    assert.ok(
+      legacyAfter.recovery_recipient === "LeGacy@example.test" &&
+        +legacyAfter.verified_at === +legacy.verified_at &&
+        legacyAfter.status === "Inactive",
+    );
+    assert.equal(
+      (
+        await post(
+          "/recovery/enroll",
+          { email: "legacy@example.test", password: "old-password-123" },
+          { cookie: legacyCookie },
+        )
+      ).status,
+      403,
+    );
+    mail = "";
+    recipients = [];
+    assert.equal(
+      await (await post("/recovery", { email: "legacy@example.test" })).text(),
+      neutralLegacy,
+    );
+    await wait(() => mail.includes("Subject: Reset your password"));
+    assert.ok(recipients.at(-1).includes("LeGacy@example.test"));
+    const legacyReset = mail
+      .replace(/=\n/g, "")
+      .replace(/=3D/g, "=")
+      .match(/\/reset\?token=([a-f0-9]{64})/)[1];
+    assert.equal(
+      (
+        await post("/reset", {
+          token: legacyReset,
+          password: "new-password-123",
+        })
+      ).status,
+      201,
+    );
+    assert.equal(
+      (
+        await post("/signin", {
+          email: "legacy@example.test",
+          password: "new-password-123",
+        })
+      ).status,
+      302,
+    );
+    mail = "";
+    recipients = [];
     const activeSignin = await post("/signin", {
       email: "owner@example.test",
       password: "old-password-123",
@@ -180,6 +435,7 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
       if (!row.present) throw Error("delivery not pending or failed");
       return false;
     });
+    assert.ok(recipients.at(-1).includes("OwNeR@example.test"));
     const first = mail
       .replace(/=\n/g, "")
       .replace(/=3D/g, "=")

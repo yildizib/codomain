@@ -24,11 +24,17 @@
 
 2026-12-05 · Progress after correction: 5 / 10 leaf tasks complete. Developer verified uniform reply while account database work waited, rejection before hashing for invalid or stale recovery tokens, registration mail configuration and fresh session expiry at allocation. Reviewer and Architect assess the corrected candidate before independent testing.
 
+2026-12-05 · Progress after reopening the mailbox-boundary issue: 3 / 10 leaf tasks complete. The Architect cleared the earlier defects on `c90fab683db675021cd4c316ad3c0d4a4eaca719` and required proof of the exact SMTP recipient rather than the normalized login key. The Product Owner approved authenticated mailbox enrollment for legacy accounts lacking that proof. Existing account status and sign-in continue under the same rules.
+
+2026-12-05 · Progress after mailbox correction: 5 / 10 leaf tasks complete. The Developer verified recipient proof across signup, resend, legacy enrollment and recovery. The corrected candidate returns to Reviewer and Architect before independent acceptance.
+
 ## Developer evidence
 
 Build, lint, format and five focused tests passed. The ordinary suite passed 29 tests and skipped the opt-in real ClamAV case. c8 maps 131 of 138 changed executable production lines. Isolated real PostgreSQL and loopback SMTP exercised canonical recovery links, matching public replies, SMTP error and retry, multiple or expired submissions, and the old-signin race. The inactive-owner fixture preserved the existing credential and selected version and served the sibling's old bytes over local HTTP after taking the selected publication offline.
 
 The isolated recovery module passed nine focused tests. The ordinary suite passed 32 tests with one opt-in ClamAV skip. Reproducible c8 mapping covered 167/173 changed executable lines. Registration and recovery use separate delivery bounds with the same configured SMTP. An expired dashboard session produced no allocation writes after lock wait, and a fresh one succeeded.
+
+With exact mailbox binding, build, lint, format and the ordinary 32-pass suite passed again with the same optional ClamAV skip. Nine focused tests passed and the changed executable line mapping was 288/297. Synthetic SMTP envelope checks preserved the case of the verified recipient, rejected stale and wrong-purpose proofs and withheld recovery before legacy enrollment. The populated migration preserved existing verification and the subsequent authenticated enrollment and recovery used the proved mailbox.
 
 ## Final acceptance
 

@@ -31,6 +31,8 @@ The Architect recommended reusing the configured canonical dashboard origin, SMT
 
 The recovery service prepares and sends mail after the uniform response, with its own delivery time bounds so existing registration mail handling remains intact. Confirm an eligible token before asynchronous hashing and recheck it with database time after locking. Protected dashboard writes also use current database time for session validation after locking.
 
+Bind recovery delivery to the actual mailbox address proven by email verification. Preserve the delivery address's spelling separately from the normalized account lookup key. An existing verified account without that persisted proof keeps its current sign-in and abilities. From its authenticated dashboard, the owner can confirm the recovery mailbox using their current password and a mailbox link. Recovery mail becomes available when confirmation binds the exact address. This setup preserves the account's identity and existing verification.
+
 Preserve the standing capability policy, verification, consent state and MCP credentials. Serialize sign-in and sensitive dashboard mutations with recovery when issuing or validating sessions. Confirm the existing account-status checks through both channels and preserve the offline exception for one selected owned publication. The account activity UI remains in F-011.
 
 [ADR-0001](../../architecture/adr/0001-application-runtime-and-postgresql.md) · [ADR-0002](../../architecture/adr/0002-site-versions-and-hostname-state.md) · [ADR-0006](../../architecture/adr/0006-shared-access-rules-and-activity.md) · [ADR-0011](../../architecture/adr/0011-dashboard-password-recovery.md) · [Issue #38](https://github.com/yildizib/codomain/issues/38)

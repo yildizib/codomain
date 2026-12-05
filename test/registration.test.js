@@ -113,7 +113,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       "node",
       [
         "-e",
-        `require('reflect-metadata'); const {DataSource}=require('typeorm'); const {Registration1700000000000}=require('./build/database'); (async()=>{const db=new DataSource({type:'postgres',url:process.env.DATABASE_URL,migrations:[Registration1700000000000]});await db.initialize();await db.runMigrations();await db.query("INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('old@example.test','hash','192.0.2.1')");await db.query("INSERT INTO policy_consents VALUES (1,'terms','v1','old terms',now())");await db.query("INSERT INTO account_history(account_id,new_state,actor,source) VALUES (1,'Active','customer','dashboard')");await db.query("INSERT INTO sessions VALUES ('old-session',1,now()+interval '1 day')");await db.destroy()})().catch(e=>{console.error(e);process.exit(1)})`,
+        `require('reflect-metadata'); const {DataSource}=require('typeorm'); const {Registration1700000000000}=require('./build/database'); (async()=>{const db=new DataSource({type:'postgres',url:process.env.DATABASE_URL,migrations:[Registration1700000000000]});await db.initialize();await db.runMigrations();await db.query("INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('old@example.test','hash','192.0.2.1')");await db.query("INSERT INTO accounts(email,password_hash,registration_ip,verified_at,status) VALUES ('legacy-verified@example.test','hash','192.0.2.3','2020-01-01T00:00:00Z','Inactive')");await db.query("INSERT INTO policy_consents VALUES (1,'terms','v1','old terms',now())");await db.query("INSERT INTO account_history(account_id,new_state,actor,source) VALUES (1,'Active','customer','dashboard')");await db.query("INSERT INTO sessions VALUES ('old-session',1,now()+interval '1 day')");await db.destroy()})().catch(e=>{console.error(e);process.exit(1)})`,
       ],
       { env: upgradeEnv },
     );
@@ -131,10 +131,22 @@ test("registration, consent evidence, verification and both statuses", async () 
         registration_ip: "192.0.2.1/32",
         policy: "terms",
         token_hash: "old-session",
-        history_id: "2",
+        history_id: "3",
         new_state: "Active",
       },
     );
+    const legacyVerified = (
+      await upgraded.query(
+        "SELECT verified_at,status,recovery_recipient,verification_recipient FROM accounts WHERE email='legacy-verified@example.test'",
+      )
+    ).rows[0];
+    assert.equal(legacyVerified.status, "Inactive");
+    assert.equal(
+      legacyVerified.verified_at.toISOString(),
+      "2020-01-01T00:00:00.000Z",
+    );
+    assert.equal(legacyVerified.recovery_recipient, null);
+    assert.equal(legacyVerified.verification_recipient, null);
     const newAccount = await upgraded.query(
       "INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('next@example.test','hash','192.0.2.2') RETURNING id",
     );

@@ -36,14 +36,14 @@ export class Recovery {
     const raw = randomBytes(32).toString("hex");
     const hash = digest(raw);
     const rows = await this.db.query(
-      "WITH changed AS (UPDATE accounts SET recovery_hash=$1,recovery_expires_at=clock_timestamp()+interval '1 hour',recovery_requested_at=clock_timestamp() WHERE email=$2 AND verified_at IS NOT NULL AND (recovery_requested_at IS NULL OR recovery_requested_at<=clock_timestamp()-interval '1 minute') RETURNING id,email) SELECT id,email FROM changed",
+      "WITH changed AS (UPDATE accounts SET recovery_hash=$1,recovery_expires_at=clock_timestamp()+interval '1 hour',recovery_requested_at=clock_timestamp() WHERE email=$2 AND verified_at IS NOT NULL AND recovery_recipient IS NOT NULL AND (recovery_requested_at IS NULL OR recovery_requested_at<=clock_timestamp()-interval '1 minute') RETURNING id,recovery_recipient) SELECT id,recovery_recipient FROM changed",
       [hash, email.toLowerCase()],
     );
     if (!rows.length) return;
     try {
       await this.transport.sendMail({
         from: this.sender,
-        to: rows[0].email,
+        to: rows[0].recovery_recipient,
         subject: "Reset your password",
         text: `Reset your password: ${this.origin}/reset?token=${raw}`,
       });

@@ -59,7 +59,7 @@ test("scheduled issuance returns while lookup or delivery is pending and handles
   assert.equal(recovery.schedule("owner@example.test"), undefined);
   await new Promise(setImmediate);
   assert.equal(started, false);
-  resolveQuery([{ id: "1", email: "owner@example.test" }]);
+  resolveQuery([{ id: "1", recovery_recipient: "owner@example.test" }]);
   await new Promise(setImmediate);
   assert.equal(started, true);
   resolveMail();

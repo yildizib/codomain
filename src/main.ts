@@ -61,6 +61,11 @@ const transports = mailTransports(smtpOptions);
 const transport = transports.verification;
 const sender = required("SMTP_FROM");
 const recovery = new Recovery(db, transports.recovery, sender, origin.origin);
+const validMailbox = (s: string) =>
+  s.length <= 254 &&
+  /^[^\s@,<>"()\[\]\\:;]+@[^\s@,<>"()\[\]\\:;]+\.[^\s@,<>"()\[\]\\:;]+$/.test(
+    s,
+  );
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("hex");
 const esc = (s: unknown) =>
@@ -162,8 +167,7 @@ class WebController {
     const { email, password } = req.body;
     if (
       typeof email !== "string" ||
-      email.length > 254 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !validMailbox(email) ||
       typeof password !== "string" ||
       password.length < 12 ||
       password.length > 256 ||
@@ -174,8 +178,8 @@ class WebController {
     try {
       await db.transaction(async (manager) => {
         const [account] = await manager.query(
-          "INSERT INTO accounts(email,password_hash,registration_ip,verification_hash,verification_expires_at) VALUES ($1,$2,$3,$4,now()+interval '24 hours') RETURNING id",
-          [email.toLowerCase(), passwordHash(password), ip, digest(raw)],
+          "INSERT INTO accounts(email,password_hash,registration_ip,verification_hash,verification_expires_at,verification_recipient) VALUES ($1,$2,$3,$4,now()+interval '24 hours',$5) RETURNING id",
+          [email.toLowerCase(), passwordHash(password), ip, digest(raw), email],
         );
         for (const p of policies)
           await manager.query(
@@ -211,14 +215,24 @@ class WebController {
     if (typeof raw !== "string" || !/^[a-f0-9]{64}$/.test(raw))
       return res.status(400).send("Invalid verification link");
     const rows = await db.transaction(async (manager) => {
-      const updated = await manager.query(
-        "WITH changed AS (UPDATE accounts SET verified_at=now(), verification_hash=NULL, verification_expires_at=NULL WHERE verification_hash=$1 AND verification_expires_at>now() AND verified_at IS NULL RETURNING id) SELECT id FROM changed",
+      const [candidate] = await manager.query(
+        "SELECT id FROM accounts WHERE verification_hash=$1 AND verified_at IS NULL",
         [digest(raw)],
+      );
+      if (!candidate) return [];
+      const [account] = await manager.query(
+        "SELECT id FROM accounts WHERE id=$1 FOR UPDATE",
+        [candidate.id],
+      );
+      if (!account) return [];
+      const updated = await manager.query(
+        "WITH changed AS (UPDATE accounts SET verified_at=clock_timestamp(), recovery_recipient=verification_recipient, verification_recipient=NULL, verification_hash=NULL, verification_expires_at=NULL WHERE id=$1 AND verification_hash=$2 AND verification_expires_at>clock_timestamp() AND verified_at IS NULL RETURNING id) SELECT id FROM changed",
+        [account.id, digest(raw)],
       );
       if (updated.length)
         await manager.query(
           "INSERT INTO account_history(account_id,previous_state,new_state,actor,source) VALUES ($1,'Unverified','Verified','customer','dashboard')",
-          [updated[0].id],
+          [account.id],
         );
       return updated;
     });
@@ -246,7 +260,7 @@ class WebController {
     if (
       typeof email !== "string" ||
       typeof password !== "string" ||
-      email.length > 254 ||
+      !validMailbox(email) ||
       password.length > 256
     )
       return res.send(message);
@@ -261,8 +275,8 @@ class WebController {
     ) {
       const raw = token();
       const rows = await db.query(
-        "UPDATE accounts SET verification_hash=$1, verification_expires_at=now()+interval '24 hours' WHERE id=$2 AND verified_at IS NULL RETURNING id",
-        [digest(raw), account.id],
+        "WITH changed AS (UPDATE accounts SET verification_hash=$1, verification_expires_at=clock_timestamp()+interval '24 hours', verification_recipient=$3 WHERE id=$2 AND verified_at IS NULL AND password_hash=$4 RETURNING id) SELECT id FROM changed",
+        [digest(raw), account.id, email, account.password_hash],
       );
       if (rows.length) {
         try {
@@ -333,6 +347,120 @@ class WebController {
       maxAge: 28800000,
     });
     return res.redirect("/dashboard");
+  }
+  @Get("recovery/enroll") async enrollForm(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    const account = await dashboardAccount(req);
+    if (!account) return res.status(401).send("Sign in required");
+    return res.send(
+      layout(
+        "Verify recovery mailbox",
+        '<form method="post"><label>Email <input type="email" name="email" required></label><label>Current password <input type="password" name="password" required></label><button>Send verification</button></form>',
+      ),
+    );
+  }
+  @Post("recovery/enroll") async enroll(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const rawSession = cookie(req);
+    const { email, password } = req.body;
+    if (
+      !rawSession ||
+      !/^[a-f0-9]{64}$/.test(rawSession) ||
+      typeof email !== "string" ||
+      !validMailbox(email) ||
+      typeof password !== "string" ||
+      password.length > 256
+    )
+      return res.status(403).send("Forbidden");
+    const [candidate] = await db.query(
+      "SELECT a.id,a.password_hash FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND a.email=$2 AND a.verified_at IS NOT NULL AND a.recovery_recipient IS NULL",
+      [digest(rawSession), email.toLowerCase()],
+    );
+    if (!candidate || !passwordMatches(password, candidate.password_hash))
+      return res.status(403).send("Forbidden");
+    const raw = token();
+    const admitted = await db.transaction(async (manager) => {
+      const [account] = await manager.query(
+        "SELECT id FROM accounts WHERE id=$1 AND email=$2 AND password_hash=$3 AND verified_at IS NOT NULL AND recovery_recipient IS NULL FOR UPDATE",
+        [candidate.id, email.toLowerCase(), candidate.password_hash],
+      );
+      if (!account) return false;
+      const [session] = await manager.query(
+        "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
+        [digest(rawSession), account.id],
+      );
+      if (!session) return false;
+      await manager.query(
+        "UPDATE accounts SET verification_hash=$1,verification_expires_at=clock_timestamp()+interval '24 hours',verification_recipient=$2 WHERE id=$3",
+        [digest(raw), email, account.id],
+      );
+      return true;
+    });
+    if (!admitted) return res.status(403).send("Forbidden");
+    try {
+      await transports.recovery.sendMail({
+        from: sender,
+        to: email,
+        subject: "Verify your recovery mailbox",
+        text: `Verify your recovery mailbox: ${origin.origin}/recovery/confirm?token=${raw}`,
+      });
+    } catch {
+      return res.status(503).send("Email delivery failed. Please retry.");
+    }
+    return res.send("Check your email to confirm your recovery mailbox.");
+  }
+  @Get("recovery/confirm") confirmEnrollmentForm(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    const raw = req.query.token;
+    if (typeof raw !== "string" || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(400).send("Invalid verification link");
+    return res.send(
+      layout(
+        "Confirm recovery mailbox",
+        `<form method="post"><input type="hidden" name="token" value="${esc(raw)}"><button>Confirm mailbox</button></form>`,
+      ),
+    );
+  }
+  @Post("recovery/confirm") async confirmEnrollment(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = req.body.token;
+    if (typeof raw !== "string" || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(400).send("Invalid verification link");
+    const hash = digest(raw);
+    const confirmed = await db.transaction(async (manager) => {
+      const [candidate] = await manager.query(
+        "SELECT id FROM accounts WHERE verification_hash=$1 AND verified_at IS NOT NULL AND recovery_recipient IS NULL",
+        [hash],
+      );
+      if (!candidate) return false;
+      const [account] = await manager.query(
+        "SELECT id FROM accounts WHERE id=$1 FOR UPDATE",
+        [candidate.id],
+      );
+      if (!account) return false;
+      const rows = await manager.query(
+        "WITH changed AS (UPDATE accounts SET recovery_recipient=verification_recipient,verification_recipient=NULL,verification_hash=NULL,verification_expires_at=NULL WHERE id=$1 AND verified_at IS NOT NULL AND recovery_recipient IS NULL AND verification_recipient IS NOT NULL AND verification_hash=$2 AND verification_expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
+        [account.id, hash],
+      );
+      return rows.length > 0;
+    });
+    return confirmed
+      ? res.send("Recovery mailbox confirmed.")
+      : res.status(400).send("Invalid or expired verification link");
   }
   @Get("recovery") recoveryForm(@Res() res: Response) {
     res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
@@ -843,7 +971,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a><h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> <a href="/recovery/enroll">Verify recovery mailbox</a><h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }
