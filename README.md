@@ -75,3 +75,12 @@ be allocated. Configure public DNS for platform names and preserve Caddy's
 certificate volume. Caddy requests certificates on demand only after the private
 permission listener verifies an active platform hostname. Newly allocated names
 currently return 404 until publication is implemented.
+
+For MCP uploads, `PUBLIC_ORIGIN` is the externally reachable HTTPS origin and
+`QUARANTINE_ROOT` is the pre-provisioned private, durable directory shared by
+MCP instances. Compose sets the latter to `/srv/quarantine`. Upload start and
+finalize use MCP; transfer URLs require the same account's active bearer token
+and accept the file bytes in a PUT request. A manifest accepts 1–1000 unique
+relative paths, each up to 512 MiB, with lowercase SHA-256 and exact byte size.
+The request key is 1–128 ASCII letters, digits, `.`, `_`, `:` or `-`. No upload
+is accepted until every file is durable and the operation and job commit.
