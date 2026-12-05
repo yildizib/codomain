@@ -98,9 +98,14 @@ export async function decidePublication(
       [sessionHash, account.id],
     );
     if (!session || !["Approved", "Denied"].includes(decision)) return false;
+    const [approval] = await m.query(
+      "SELECT id FROM publication_approvals WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
+      [approvalId, account.id],
+    );
+    if (!approval) return false;
     const rows = await m.query(
-      "WITH changed AS (UPDATE publication_approvals SET state=$1,decided_by=$2,decided_at=clock_timestamp() WHERE id::text=$3 AND account_id=$2 AND state='Pending' AND expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
-      [decision, account.id, approvalId],
+      "WITH changed AS (UPDATE publication_approvals SET state=$1,decided_by=$2,decided_at=clock_timestamp() WHERE id::text=$3 AND account_id=$2 AND state='Pending' AND expires_at>clock_timestamp() AND EXISTS (SELECT 1 FROM sessions WHERE token_hash=$4 AND account_id=$2 AND expires_at>clock_timestamp()) RETURNING id) SELECT id FROM changed",
+      [decision, account.id, approvalId, sessionHash],
     );
     if (!rows.length) return false;
     await history(

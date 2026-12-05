@@ -234,6 +234,59 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       () => applyPublication(db, auth, expired.id, site.id, operation.id),
       (e) => e.code === "not_approved",
     );
+    const waiting = await requestPublication(
+      db,
+      auth,
+      site.id,
+      operation.id,
+      "waiting-session",
+    );
+    await db.query(
+      "UPDATE sessions SET expires_at=clock_timestamp()+interval '2 seconds' WHERE token_hash=$1",
+      [sessionHash],
+    );
+    const locker = db.createQueryRunner();
+    await locker.connect();
+    await locker.startTransaction();
+    try {
+      await locker.query(
+        "SELECT id FROM publication_approvals WHERE id=$1 FOR UPDATE",
+        [waiting.id],
+      );
+      const decision = decidePublication(
+        db,
+        sessionHash,
+        waiting.id,
+        "Approved",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2200));
+      await locker.commitTransaction();
+      assert.equal(await decision, false);
+    } finally {
+      if (locker.isTransactionActive) await locker.rollbackTransaction();
+      await locker.release();
+    }
+    assert.equal(
+      (
+        await db.query("SELECT state FROM publication_approvals WHERE id=$1", [
+          waiting.id,
+        ])
+      )[0].state,
+      "Pending",
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT new_state FROM approval_history WHERE approval_id=$1 ORDER BY id",
+          [waiting.id],
+        )
+      ).map((x) => x.new_state),
+      ["Pending"],
+    );
+    await db.query(
+      "UPDATE sessions SET expires_at=clock_timestamp()+interval '1 hour' WHERE token_hash=$1",
+      [sessionHash],
+    );
     // Real PostgreSQL lookup and trusted local TLS through Caddy, when requested.
     if (process.env.PUBLICATION_TEST_CADDY === "1") {
       const { startLiveServer } = require("../build/live");
