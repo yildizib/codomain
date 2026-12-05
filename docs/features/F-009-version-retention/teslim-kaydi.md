@@ -1,14 +1,14 @@
 # Delivery record · F-009
 
-**Item:** Version retention · **Phase:** 2 · **Status:** Sürüyor · [Issue #36](https://github.com/yildizib/codomain/issues/36)
+**Item:** Version retention · **Phase:** 2 · **Status:** Accepted for develop integration · [Issue #36](https://github.com/yildizib/codomain/issues/36)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-2) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
-| K1 | Resolve counting and deletion of older live versions with the PO. | Pending | UNKNOWN |
-| K2 | Deliver account-scoped listing and deletion in both dashboard and MCP. | Pending | UNKNOWN |
-| K3 | Apply site-wide pruning and protect referenced content during publication or rollback. | Pending | UNKNOWN |
-| K4 | Exercise the 50-to-51 boundary and deletion of a selected live version under the approved rule. | Pending | UNKNOWN |
+| K1 | Count the newest 50 retained versions per site and protect the selected version and valid unresolved rollback targets. | `3d33f0f`: boundary, protection, and pin release on the next successful write passed. | PASS |
+| K2 | Allow eligible active-owner listing and deletion. Preserve verified inactive dashboard read access and deny cross-account writes. | `3d33f0f`: dashboard and MCP tests and independent before/after reads for denied writes passed. | PASS |
+| K3 | Prune atomically and preserve history and referenced content. | `3d33f0f`: populated migration, rollback, fault and retry kept expected persisted state, live bytes and earlier preview bytes. | PASS |
+| K4 | Exercise the exact 50-to-51 transition, shared site, protection and interruption. | `3d33f0f`: both queued orders passed and offlining both linked hostnames preserved the selected pointer and deletion guard. | PASS |
 
 ## Current handoff
 
@@ -30,6 +30,8 @@
 
 2026-12-05 · Progress after the stronger atomicity regression: 4 / 9 leaf tasks complete. A separate PostgreSQL connection confirmed identical version, selection, publication, approval and audit records on a pruning fault. The ordinary suite and source coverage passed again. Re-review precedes independent acceptance.
 
+2026-12-05 · Progress after acceptance: 8 / 9 leaf tasks complete. Reviewer, Architect and independent Tester cleared `3d33f0f29ff7a145ba6425782914003e471b9b8c`. Application CI is inapplicable. Developer owns integration and task cleanup, with the outcome recorded in [issue #36](https://github.com/yildizib/codomain/issues/36).
+
 ## Developer evidence
 
 Build, lint and format passed. The ordinary c8 regression run passed 28 tests and skipped the opt-in real ClamAV case. Reproducible source mapping covered 155 of 155 changed executable lines. Focused PostgreSQL, dashboard and MCP fixtures covered populated migration, version 51, pinning an older rollback target, listing and retention across linked hostnames, identical retries, refusal of protected and foreign removal, and preserved live bytes after an eligible deletion.
@@ -40,7 +42,8 @@ The corrected source passed the same build and 28-test regression run, with the 
 
 | Required record | Status |
 | --- | --- |
-| Architecture decision and candidate assessment | Pending |
-| Accepted commit and criterion results | Pending |
-| Independent Tester and Reviewer reports | Pending |
-| Product Owner decision, rationale and closure | Pending |
+| Architecture decision and candidate assessment | The exact tested source `3d33f0f` complies with [ADR-0010](../../architecture/adr/0010-site-version-retention.md). The dashboard delegates writes to the shared retention transaction. |
+| Accepted commit and criterion results | K1–K4 passed on `3d33f0f29ff7a145ba6425782914003e471b9b8c`. |
+| Independent Tester and Reviewer reports | [Issue #36](https://github.com/yildizib/codomain/issues/36) records the exact-candidate reports, raw Developer evidence and independent results. Ordinary suite 28 PASS, one opt-in real ClamAV skip. Tester supplemental raw output is in the run transcript. |
+| Repository CI | Inapplicable. No tracked application workflow or required develop rule. |
+| Product Owner decision, rationale and closure | Accepted after independent verification of scoped deletion, the 50-to-51 boundary, released pin timing and unchanged database state and old live bytes after a pruning error. Successful retry served different new bytes. [Integration and cleanup record](https://github.com/yildizib/codomain/issues/36). |

@@ -10,13 +10,13 @@ Parent item: **F-009**. Start after: [F-007](../F-007-site-status-and-history/pl
 | F-009/T2 | f009_developer | K2 | F-009/T1 | Dashboard and MCP role checks, selected deletion refusal and repeated eligible deletion passed. Branch `codex/feature/version-retention-36`, worktree `.worktrees/f-009`. | Tamamlandı |
 | F-009/T3 | f009_developer | K3 | F-009/T2 | Independent connection verified exact equality of version IDs, removal metadata, selections, publication states, approvals and audit records across a forced pruning error. | Tamamlandı |
 | F-009/T4 | f009_developer | K1–K4 | F-009/T1, F-009/T2, F-009/T3 | Build, lint, format, both ordinary and c8 regression runs with 28 passes, and 155/155 changed-line mapping passed. [Developer evidence](teslim-kaydi.md#developer-evidence). | Tamamlandı |
-| F-009/T6 | f009_reviewer | K1–K4 | F-009/T4 | Re-review the strengthened assertions on the exact candidate with the Architect's assessment. | Sürüyor |
-| F-009/T5 | Tester | K1–K4 | F-009/T6 | Independently exercise the 50-to-51 boundary, access, protected deletion, rollback and persisted/live state. | Bekliyor |
-| F-009/T8 | Developer | K1–K4 | F-009/T5 | Record mandatory CI on the tested candidate, or why CI is inapplicable. | Bekliyor |
-| F-009/T7 | Product Owner | K1–K4 | F-009/T8 | Decide acceptance using the exact tested candidate and record criterion outcomes and reports. | Bekliyor |
-| F-009/T9 | Developer | K1–K4 | F-009/T7 | Integrate the accepted source, close [issue #36](https://github.com/yildizib/codomain/issues/36) and record task branch and worktree cleanup. | Bekliyor |
+| F-009/T6 | f009_reviewer | K1–K4 | F-009/T4 | The Reviewer and Architect cleared `3d33f0f` against ADR-0010. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-009/T5 | f009_tester | K1–K4 | F-009/T6 | Independent test passed the boundary, owner rules, issued preview preservation, selected guard with both hosts offline, and distinct bytes after a pruning rollback and retry. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-009/T8 | Product Owner | K1–K4 | F-009/T5 | No application workflow or required rule for develop applied. | Tamamlandı |
+| F-009/T7 | Product Owner | K1–K4 | F-009/T8 | Accepted `3d33f0f` after exact same-source review and K1–K4 PASS. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-009/T9 | f009_developer | K1–K4 | F-009/T7 | Integrate the accepted source, close [issue #36](https://github.com/yildizib/codomain/issues/36) and record task branch and worktree cleanup there. | Sürüyor |
 
 ## Reopened tasks
 
-- F-009/T3, T4 and T6 · `ba7f5f4` allowed incomplete immutable removal records under PostgreSQL CHECK semantics. The review also required boundary, pin release, lock-time expiry, rollback-triggered pruning and rollback on a pruning fault. The revised constraint and PostgreSQL regressions passed Developer verification. Re-review is in progress. [Evidence](teslim-kaydi.md#developer-evidence).
-- F-009/T3, T4 and T6 · On `a48d9cd`, review confirmed the constraint and focused lifecycle coverage. The remaining publication fault assertion checked the retained count. Developer verification of the replacement passed exact version and removal metadata equality and unchanged publication, approval and audit state. Re-review is in progress.
+- F-009/T3, T4 and T6 · `ba7f5f4` allowed incomplete immutable removal records under PostgreSQL CHECK semantics. The review also required boundary, pin release, lock-time expiry and pruning atomicity coverage. The revised constraint and PostgreSQL regressions passed on the accepted source `3d33f0f`. [Evidence](teslim-kaydi.md#developer-evidence).
+- F-009/T3, T4 and T6 · On `a48d9cd`, the publication fault assertion checked the retained count. Exact version and removal metadata equality, unchanged publication, approval and audit state, and independently checked live bytes passed on `3d33f0f`. [Acceptance](teslim-kaydi.md#final-acceptance).
