@@ -6,7 +6,12 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
 import { isIP } from "net";
 import nodemailer from "nodemailer";
 import { database } from "./database";
-import { issuePreview, revokePreview, startPreviewServer } from "./preview";
+import {
+  issuePreview,
+  revokePreview,
+  startPreviewServer,
+  listPreviewArtifacts,
+} from "./preview";
 import {
   allocateSubdomain,
   checkSubdomainAvailability,
@@ -538,10 +543,20 @@ class WebController {
     );
     if (!account) return res.status(401).send("Sign in required");
     const color = account.status === "Active" ? "green" : "red";
+    const artifacts =
+      account.status === "Active" && process.env.PREVIEW_BASE_DOMAIN
+        ? await listPreviewArtifacts(db, digest(raw))
+        : [];
+    const previews = artifacts
+      .map(
+        (item) =>
+          `<li>${esc(item.site_name)} (site ${esc(item.site_id)}, upload ${esc(item.operation_id)}) <form method="post" action="/previews/issue"><input type="hidden" name="artifact_id" value="${esc(item.artifact_id)}"><button>Create preview</button></form></li>`,
+      )
+      .join("");
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a><form method="post" action="/previews/issue"><label>Sealed artifact ID <input name="artifact_id" required></label><button>Create preview</button></form>' : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }

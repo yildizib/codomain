@@ -37,6 +37,34 @@ export function previewBase(): string {
     throw new Error("Preview must use a separate registrable domain");
   return base;
 }
+export function previewTtlSeconds(): number {
+  const raw = process.env.PREVIEW_TTL_SECONDS ?? "3600";
+  if (!/^[0-9]+$/.test(raw)) throw new Error("Invalid PREVIEW_TTL_SECONDS");
+  const value = Number(raw);
+  if (
+    !Number.isSafeInteger(value) ||
+    value <= 0 ||
+    value > Math.floor((8640000000000000 - Date.now()) / 1000)
+  )
+    throw new Error("Invalid PREVIEW_TTL_SECONDS");
+  return value;
+}
+export async function listPreviewArtifacts(
+  db: DataSource,
+  sessionHash: string,
+): Promise<
+  {
+    artifact_id: string;
+    site_id: string;
+    site_name: string;
+    operation_id: string;
+  }[]
+> {
+  return db.query(
+    "SELECT sa.id AS artifact_id, s.id AS site_id, s.name AS site_name, o.id AS operation_id FROM sessions sess JOIN accounts a ON a.id=sess.account_id JOIN sites s ON s.account_id=a.id JOIN upload_sessions u ON u.site_id=s.id AND u.account_id=a.id JOIN upload_operations o ON o.upload_id=u.id AND o.state='Ready' JOIN sealed_artifacts sa ON sa.operation_id=o.id WHERE sess.token_hash=$1 AND sess.expires_at>now() AND a.status='Active' AND a.verified_at IS NOT NULL ORDER BY sa.id DESC",
+    [sessionHash],
+  );
+}
 export async function issuePreview(
   db: DataSource,
   sessionHash: string,
@@ -44,6 +72,7 @@ export async function issuePreview(
 ) {
   if (!id.test(artifactId)) return undefined;
   const base = previewBase();
+  const ttl = previewTtlSeconds();
   const secret = randomBytes(32).toString("hex");
   const host = randomBytes(16).toString("hex");
   const row = await db.transaction(async (manager) => {
@@ -58,8 +87,12 @@ export async function issuePreview(
     );
     if (!artifact) return undefined;
     const [preview] = await manager.query(
-      "INSERT INTO previews(artifact_id,host_label,token_hash,expires_at) VALUES ($1,$2,$3,now()+interval '1 hour') RETURNING id",
-      [artifactId, host, hash(secret)],
+      "INSERT INTO previews(artifact_id,host_label,token_hash,expires_at) VALUES ($1,$2,$3,now()+($4 * interval '1 second')) RETURNING id",
+      [artifactId, host, hash(secret), ttl],
+    );
+    await manager.query(
+      "INSERT INTO preview_history(preview_id,previous_state,new_state,actor,source) VALUES ($1,NULL,'Active','customer','dashboard')",
+      [preview.id],
     );
     return preview;
   });
@@ -83,13 +116,19 @@ export async function revokePreview(
       "WITH changed AS (UPDATE previews p SET revoked_at=now() FROM sealed_artifacts sa JOIN upload_operations o ON o.id=sa.operation_id JOIN upload_sessions u ON u.id=o.upload_id JOIN sites s ON s.id=u.site_id AND s.account_id=u.account_id WHERE p.id::text=$1 AND p.artifact_id=sa.id AND u.account_id=$2 AND p.revoked_at IS NULL RETURNING p.id) SELECT id FROM changed",
       [previewId, account.id],
     );
-    return rows.length > 0;
+    if (!rows.length) return false;
+    await manager.query(
+      "INSERT INTO preview_history(preview_id,previous_state,new_state,actor,source) VALUES ($1,'Active','Revoked','customer','dashboard')",
+      [previewId],
+    );
+    return true;
   });
 }
 export function startPreviewServer(db: DataSource): Server | undefined {
   if (!process.env.PREVIEW_BASE_DOMAIN && !process.env.PREVIEW_LISTEN_HOST)
     return undefined;
   const base = previewBase();
+  previewTtlSeconds();
   const root = process.env.CONTENT_ROOT;
   const host = process.env.PREVIEW_LISTEN_HOST;
   if (!root || !host) throw new Error("Invalid preview listener configuration");

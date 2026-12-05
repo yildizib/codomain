@@ -199,13 +199,19 @@ test("preview origin isolation, expiry, revocation and nested asset checks", asy
 });
 
 test("verified owner issues and revokes previews transactionally", async () => {
-  const { execFileSync } = require("node:child_process");
+  const { execFileSync, spawn } = require("node:child_process");
   const { DataSource } = require("typeorm");
-  const { issuePreview, revokePreview } = require("../build/preview");
+  const {
+    issuePreview,
+    revokePreview,
+    listPreviewArtifacts,
+    previewTtlSeconds,
+  } = require("../build/preview");
   const dir = mkdtempSync(join(tmpdir(), "codomain-preview-pg-"));
   process.env.PREVIEW_BASE_DOMAIN = "preview.example.net";
   process.env.SERVICE_HOST = "service.example.com";
   process.env.PLATFORM_BASE_DOMAIN = "sites.example.com";
+  let app;
   const db = new DataSource({
     type: "postgres",
     url: "postgres://localhost:28439/postgres",
@@ -229,14 +235,86 @@ test("verified owner issues and revokes previews transactionally", async () => {
     );
     await db.initialize();
     await db.query(
-      `CREATE TABLE accounts(id bigint primary key,status text,verified_at timestamptz); CREATE TABLE sessions(token_hash text primary key,account_id bigint references accounts(id),expires_at timestamptz); CREATE TABLE sites(id bigint primary key,account_id bigint); CREATE TABLE upload_sessions(id bigint primary key,account_id bigint,site_id bigint); CREATE TABLE upload_operations(id bigint primary key,upload_id bigint,state text); CREATE TABLE sealed_artifacts(id bigint primary key,operation_id bigint); CREATE TABLE previews(id bigint generated always as identity primary key,artifact_id bigint,host_label text unique,token_hash text,expires_at timestamptz,revoked_at timestamptz);`,
+      `CREATE TABLE accounts(id bigint primary key,status text,verified_at timestamptz); CREATE TABLE sessions(token_hash text primary key,account_id bigint references accounts(id),expires_at timestamptz); CREATE TABLE sites(id bigint primary key,account_id bigint,name text); CREATE TABLE upload_sessions(id bigint primary key,account_id bigint,site_id bigint); CREATE TABLE upload_operations(id bigint primary key,upload_id bigint,state text); CREATE TABLE sealed_artifacts(id bigint primary key,operation_id bigint); CREATE TABLE previews(id bigint generated always as identity primary key,artifact_id bigint,host_label text unique,token_hash text,expires_at timestamptz,revoked_at timestamptz,created_at timestamptz default now()); CREATE TABLE preview_history(id bigint generated always as identity primary key,preview_id bigint references previews(id),previous_state text,new_state text,actor text,source text);`,
     );
     await db.query(
-      `INSERT INTO accounts VALUES (1,'Active',now()),(2,'Active',now()),(3,'Inactive',now()),(4,'Active',null); INSERT INTO sessions VALUES ('owner',1,now()+interval '1 hour'),('foreign',2,now()+interval '1 hour'),('inactive',3,now()+interval '1 hour'),('unverified',4,now()+interval '1 hour'),('expired',1,now()-interval '1 hour'); INSERT INTO sites VALUES (5,1); INSERT INTO upload_sessions VALUES (6,1,5); INSERT INTO upload_operations VALUES (7,6,'Ready'),(8,6,'Pending'); INSERT INTO sealed_artifacts VALUES (9,7),(10,8);`,
+      `INSERT INTO accounts VALUES (1,'Active',now()),(2,'Active',now()),(3,'Inactive',now()),(4,'Active',null); INSERT INTO sessions VALUES ('owner',1,now()+interval '1 hour'),('foreign',2,now()+interval '1 hour'),('inactive',3,now()+interval '1 hour'),('unverified',4,now()+interval '1 hour'),('expired',1,now()-interval '1 hour'); INSERT INTO sites VALUES (5,1,'owner site'); INSERT INTO upload_sessions VALUES (6,1,5); INSERT INTO upload_operations VALUES (7,6,'Ready'),(8,6,'Pending'); INSERT INTO sealed_artifacts VALUES (9,7),(10,8);`,
     );
     for (const session of ["foreign", "inactive", "unverified", "expired"])
       assert.equal(await issuePreview(db, session, "9"), undefined);
     assert.equal(await issuePreview(db, "owner", "10"), undefined);
+    const sessionTokens = ["1", "2", "3"].map((x) => x.repeat(64));
+    for (let i = 0; i < sessionTokens.length; i++)
+      await db.query(
+        "INSERT INTO sessions VALUES ($1,$2,now()+interval '1 hour')",
+        [createHash("sha256").update(sessionTokens[i]).digest("hex"), i + 1],
+      );
+    const appEnv = {
+      ...process.env,
+      DATABASE_URL: "postgres://localhost:28439/postgres",
+      PUBLIC_ORIGIN: "http://localhost:28446",
+      TRUSTED_PROXY_IP: "127.0.0.1",
+      PORT: "28446",
+      LISTEN_HOST: "127.0.0.1",
+      TLS_PERMISSION_HOST: "127.0.0.1",
+      TLS_PERMISSION_PORT: "28447",
+      PREVIEW_LISTEN_HOST: "127.0.0.1",
+      PREVIEW_PORT: "28448",
+      CONTENT_ROOT: dir,
+      SMTP_HOST: "127.0.0.1",
+      SMTP_PORT: "25",
+      SMTP_FROM: "test@example.com",
+      POLICY_TERMS_VERSION: "v1",
+      POLICY_TERMS_TEXT: "terms",
+      POLICY_RULES_VERSION: "v1",
+      POLICY_RULES_TEXT: "rules",
+      POLICY_DISCLAIMERS_VERSION: "v1",
+      POLICY_DISCLAIMERS_TEXT: "disclaimers",
+    };
+    app = spawn("node", ["build/main.js"], { env: appEnv, stdio: "ignore" });
+    let ready = false;
+    for (let i = 0; i < 100; i++) {
+      try {
+        if ((await fetch("http://127.0.0.1:28446/health")).status === 200) {
+          ready = true;
+          break;
+        }
+      } catch {}
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(ready);
+    const dashboard = async (token) =>
+      (
+        await fetch("http://127.0.0.1:28446/dashboard", {
+          headers: { cookie: `session=${token}` },
+        })
+      ).text();
+    const ownedDashboard = await dashboard(sessionTokens[0]);
+    assert.match(ownedDashboard, /owner site/);
+    assert.match(ownedDashboard, /name="artifact_id" value="9"/);
+    assert.doesNotMatch(ownedDashboard, /value="10"/);
+    assert.doesNotMatch(await dashboard(sessionTokens[1]), /owner site/);
+    assert.doesNotMatch(await dashboard(sessionTokens[2]), /owner site/);
+    const items = await listPreviewArtifacts(db, "owner");
+    assert.deepEqual(items, [
+      {
+        artifact_id: "9",
+        site_id: "5",
+        site_name: "owner site",
+        operation_id: "7",
+      },
+    ]);
+    for (const session of ["foreign", "inactive", "unverified", "expired"])
+      assert.deepEqual(await listPreviewArtifacts(db, session), []);
+    process.env.PREVIEW_TTL_SECONDS = "120";
+    assert.equal(previewTtlSeconds(), 120);
+    for (const invalid of ["0", "8640000000001", "1.5", "bad"]) {
+      process.env.PREVIEW_TTL_SECONDS = invalid;
+      assert.throws(() => previewTtlSeconds());
+    }
+    process.env.PREVIEW_TTL_SECONDS = "1";
+    assert.equal(previewTtlSeconds(), 1);
+    process.env.PREVIEW_TTL_SECONDS = "120";
     const first = await issuePreview(db, "owner", "9");
     const second = await issuePreview(db, "owner", "9");
     assert.notEqual(new URL(first.url).hostname, new URL(second.url).hostname);
@@ -246,10 +324,63 @@ test("verified owner issues and revokes previews transactionally", async () => {
       [first.id],
     );
     assert.notEqual(stored.token_hash, secret);
+    const [expiry] = await db.query(
+      "SELECT EXTRACT(EPOCH FROM (expires_at-created_at))::int AS seconds FROM previews WHERE id=$1",
+      [first.id],
+    );
+    assert.equal(expiry.seconds, 120);
+    await db.query(
+      "CREATE FUNCTION fail_preview_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'history failure'; END $$; CREATE TRIGGER fail_history BEFORE INSERT ON preview_history FOR EACH ROW EXECUTE FUNCTION fail_preview_history()",
+    );
+    await assert.rejects(() => revokePreview(db, "owner", first.id));
+    assert.equal(
+      (
+        await db.query("SELECT revoked_at FROM previews WHERE id=$1", [
+          first.id,
+        ])
+      )[0].revoked_at,
+      null,
+    );
+    const before = (
+      await db.query("SELECT count(*)::int AS n FROM previews")
+    )[0].n;
+    await assert.rejects(() => issuePreview(db, "owner", "9"));
+    assert.equal(
+      (await db.query("SELECT count(*)::int AS n FROM previews"))[0].n,
+      before,
+    );
+    await db.query(
+      "DROP TRIGGER fail_history ON preview_history; DROP FUNCTION fail_preview_history()",
+    );
     assert.equal(await revokePreview(db, "foreign", first.id), false);
     assert.equal(await revokePreview(db, "owner", first.id), true);
     assert.equal(await revokePreview(db, "owner", first.id), false);
+    assert.deepEqual(
+      await db.query(
+        "SELECT previous_state,new_state,actor,source FROM preview_history WHERE preview_id=$1 ORDER BY id",
+        [first.id],
+      ),
+      [
+        {
+          previous_state: null,
+          new_state: "Active",
+          actor: "customer",
+          source: "dashboard",
+        },
+        {
+          previous_state: "Active",
+          new_state: "Revoked",
+          actor: "customer",
+          source: "dashboard",
+        },
+      ],
+    );
+    delete process.env.PREVIEW_TTL_SECONDS;
   } finally {
+    if (app && app.exitCode === null) {
+      app.kill();
+      await new Promise((resolve) => app.on("exit", resolve));
+    }
     if (db.isInitialized) await db.destroy();
     try {
       execFileSync("pg_ctl", ["-D", dir, "stop", "-m", "immediate"], {
