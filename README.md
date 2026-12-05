@@ -60,12 +60,13 @@ A failed migration stops the rollout; database migrations are not rolled back
 by reverting the image, so take and verify a compatible backup first.
 
 Only Caddy publishes ports. Caddy stores certificates on its external volume.
-Dynamic host certificate issuance currently fails closed until the hostname
-permission endpoint is delivered; no dynamic host is routed. MCP and Worker
-entry points initialize their database connection; their product features are not yet implemented.
-This deployment is therefore not a completed production service. The fixed
-172.29.18.0/24 ingress subnet must not overlap another Docker network. Keep the
-service host DNS and public ports pointed at the server for ACME validation.
+The private permission listener gates on-demand certificates for active platform
+hostnames; these hosts return 404 until publication is implemented. MCP supports
+credentials, subdomain allocation and durable uploads. Worker processing, scanning,
+preview and publication are not yet implemented, so this is not a completed
+production service. The fixed 172.29.18.0/24 ingress subnet must not overlap another
+Docker network. Keep service and platform DNS and public ports pointed at the
+server for ACME validation.
 
 Platform subdomain allocation requires a lowercase `PLATFORM_BASE_DOMAIN`
 (e.g. `sites.example.com`) and `SERVICE_HOST`; both Web and MCP must receive
