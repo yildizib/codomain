@@ -177,6 +177,7 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
         "SELECT previous_state,new_state FROM operation_history ORDER BY id",
       ),
       [
+        { previous_state: null, new_state: "Pending" },
         { previous_state: "Pending", new_state: "Scanning" },
         { previous_state: "Scanning", new_state: "Ready" },
       ],

@@ -151,6 +151,13 @@ export class ScanPreview1700000000005 implements MigrationInterface {
     await q.query(
       `CREATE TABLE operation_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), operation_id BIGINT NOT NULL REFERENCES upload_operations(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
     );
+    await q.query("LOCK TABLE upload_operations IN SHARE ROW EXCLUSIVE MODE");
+    await q.query(
+      `CREATE FUNCTION record_upload_operation_creation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO operation_history(operation_id,previous_state,new_state,occurred_at,actor,source) VALUES (NEW.id,NULL,NEW.state,NEW.created_at,'customer','mcp'); RETURN NEW; END $$`,
+    );
+    await q.query(
+      "CREATE TRIGGER record_upload_operation_creation AFTER INSERT ON upload_operations FOR EACH ROW EXECUTE FUNCTION record_upload_operation_creation()",
+    );
     await q.query(
       "INSERT INTO operation_history(operation_id,previous_state,new_state,occurred_at,actor,source) SELECT id,NULL,'Pending',created_at,'customer','mcp' FROM upload_operations",
     );
@@ -160,9 +167,18 @@ export class ScanPreview1700000000005 implements MigrationInterface {
     await q.query(
       `CREATE TABLE previews (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), artifact_id BIGINT NOT NULL REFERENCES sealed_artifacts(id), host_label TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
     );
+    await q.query(
+      `CREATE TABLE preview_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), preview_id BIGINT NOT NULL REFERENCES previews(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
+    );
   }
   async down(q: QueryRunner): Promise<void> {
-    await q.query("DROP TABLE previews, sealed_artifacts, operation_history");
+    await q.query(
+      "DROP TRIGGER record_upload_operation_creation ON upload_operations",
+    );
+    await q.query("DROP FUNCTION record_upload_operation_creation()");
+    await q.query(
+      "DROP TABLE preview_history, previews, sealed_artifacts, operation_history",
+    );
     await q.query(
       "ALTER TABLE upload_jobs DROP COLUMN lease_token, DROP COLUMN lease_expires_at",
     );
