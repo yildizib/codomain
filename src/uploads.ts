@@ -1,3 +1,4 @@
+import { observeReplay } from "./activity";
 import { createHash } from "crypto";
 import { DataSource, EntityManager } from "typeorm";
 
@@ -129,6 +130,14 @@ export async function startUpload(
     );
     if (upload && upload.manifest_hash !== hash)
       throw new UploadError("conflict");
+    if (upload)
+      await observeReplay(
+        manager,
+        accountId,
+        auth.credentialId,
+        "mcp",
+        "upload_start",
+      );
     if (!upload) {
       [upload] = await manager.query(
         "INSERT INTO upload_sessions(account_id,site_id,request_key,manifest_hash,state) VALUES ($1,$2,$3,$4,'Open') RETURNING id",
@@ -209,7 +218,16 @@ export async function finalizeUpload(
       "SELECT id FROM upload_operations WHERE upload_id=$1",
       [upload.id],
     );
-    if (existing) return { operationId: existing.id };
+    if (existing) {
+      await observeReplay(
+        manager,
+        account,
+        auth.credentialId,
+        "mcp",
+        "upload_finalize",
+      );
+      return { operationId: existing.id };
+    }
     const [unready] = await manager.query(
       "SELECT 1 FROM upload_files WHERE upload_id=$1 AND NOT ready LIMIT 1",
       [upload.id],

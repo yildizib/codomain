@@ -25,6 +25,7 @@ import { siteStatus } from "./site-status";
 import { removeVersion } from "./version-retention";
 import { PublicationError } from "./publication";
 import { Recovery, passwordMatches } from "./recovery";
+import { activityPage, observeActivity } from "./activity";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -128,6 +129,11 @@ async function dashboardAccount(req: Request) {
   );
   return account;
 }
+const observeDashboard = (
+  accountId: string,
+  action: Parameters<typeof observeActivity>[3],
+  outcome: Parameters<typeof observeActivity>[4],
+) => observeActivity(db, accountId, "dashboard", action, outcome);
 @Controller()
 class WebController {
   @Get("health") async health() {
@@ -329,6 +335,10 @@ class WebController {
         "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,clock_timestamp()+interval '8 hours')",
         [digest(raw), account.id],
       );
+      await manager.query(
+        "INSERT INTO customer_activity_observations(account_id,action,source,outcome) VALUES ($1,'signin','dashboard','success')",
+        [account.id],
+      );
       return true;
     });
     if (!created)
@@ -510,7 +520,10 @@ class WebController {
       );
       return credential.id;
     });
-    if (!id) return res.status(403).send("Forbidden");
+    if (!id) {
+      await observeDashboard(account.id, "credential_issue", "denied");
+      return res.status(403).send("Forbidden");
+    }
     res.set("Cache-Control", "no-store");
     return res.send(
       layout(
@@ -533,8 +546,15 @@ class WebController {
       typeof action !== "string" ||
       !/^[1-9][0-9]{0,18}$/.test(id) ||
       !["activate", "revoke"].includes(action)
-    )
+    ) {
+      if (account && (action === "activate" || action === "revoke"))
+        await observeDashboard(
+          account.id,
+          action === "activate" ? "credential_activate" : "credential_revoke",
+          "denied",
+        );
       return res.status(403).send("Forbidden");
+    }
     const changed = await db.transaction(async (manager) => {
       const [active] = await manager.query(
         "SELECT id FROM accounts WHERE id=$1 AND verified_at IS NOT NULL AND status='Active' FOR UPDATE",
@@ -567,7 +587,14 @@ class WebController {
       );
       return true;
     });
-    if (!changed) return res.status(403).send("Forbidden");
+    if (!changed) {
+      await observeDashboard(
+        account.id,
+        action === "activate" ? "credential_activate" : "credential_revoke",
+        "denied",
+      );
+      return res.status(403).send("Forbidden");
+    }
     return res.redirect("/credentials");
   }
   @Get("subdomains") async subdomains(
@@ -602,6 +629,7 @@ class WebController {
       const action = req.params.action;
       if (action === "suggest") {
         const suggestion = await suggestSubdomain(db, auth);
+        await observeDashboard(account.id, "subdomain_suggest", "success");
         return res.send(
           layout(
             "Subdomains",
@@ -614,6 +642,7 @@ class WebController {
         return res.status(400).send("Invalid name");
       if (action === "check") {
         const result = await checkSubdomainAvailability(db, auth, label);
+        await observeDashboard(account.id, "subdomain_check", "success");
         return res.send(
           layout(
             "Subdomains",
@@ -638,6 +667,15 @@ class WebController {
       return res.status(404).send("Unknown action");
     } catch (error) {
       if (!(error instanceof SubdomainError)) throw error;
+      if (["check", "suggest", "allocate"].includes(String(req.params.action)))
+        await observeDashboard(
+          account.id,
+          `subdomain_${req.params.action}` as
+            | "subdomain_check"
+            | "subdomain_suggest"
+            | "subdomain_allocate",
+          "denied",
+        );
       if (error.code === "forbidden") return res.status(403).send("Forbidden");
       return res
         .status(400)
@@ -665,7 +703,10 @@ class WebController {
     if (!account || account.status !== "Active")
       return res.status(403).send("Forbidden");
     const result = await issuePreview(db, digest(raw), req.body.artifact_id);
-    if (!result) return res.status(403).send("Forbidden");
+    if (!result) {
+      await observeDashboard(account.id, "preview_issue", "denied");
+      return res.status(403).send("Forbidden");
+    }
     res.set("Cache-Control", "no-store");
     res.set("Referrer-Policy", "no-referrer");
     return res.send(
@@ -686,8 +727,12 @@ class WebController {
       !/^[a-f0-9]{64}$/.test(raw) ||
       typeof req.body.preview_id !== "string" ||
       !(await revokePreview(db, digest(raw), req.body.preview_id))
-    )
+    ) {
+      const account = await dashboardAccount(req);
+      if (account)
+        await observeDashboard(account.id, "preview_revoke", "denied");
       return res.status(403).send("Forbidden");
+    }
     return res.send("Preview revoked");
   }
   @Get("approvals/:id") async approval(
@@ -747,13 +792,19 @@ class WebController {
       "SELECT artifact_id FROM publication_approvals WHERE id::text=$1 AND account_id=$2",
       [id, account.id],
     );
-    if (!approval) return res.status(404).send("Not found");
+    if (!approval) {
+      await observeDashboard(account.id, "approval_preview", "denied");
+      return res.status(404).send("Not found");
+    }
     const preview = await issuePreview(
       db,
       digest(raw),
       String(approval.artifact_id),
     );
-    if (!preview) return res.status(403).send("Forbidden");
+    if (!preview) {
+      await observeDashboard(account.id, "approval_preview", "denied");
+      return res.status(403).send("Forbidden");
+    }
     res.set("Cache-Control", "no-store");
     res.set("Referrer-Policy", "no-referrer");
     return res.send(
@@ -785,7 +836,12 @@ class WebController {
       approvalId,
       decision,
     );
-    if (!changed) return res.status(409).send("Approval unavailable");
+    if (!changed) {
+      const account = await dashboardAccount(req);
+      if (account)
+        await observeDashboard(account.id, "approval_decision", "denied");
+      return res.status(409).send("Approval unavailable");
+    }
     return res.redirect(`/approvals/${approvalId}`);
   }
   @Get("sites/:id") async siteDetail(
@@ -854,6 +910,9 @@ class WebController {
       return res.redirect(`/sites/${siteId}`);
     } catch (error) {
       if (!(error instanceof PublicationError)) throw error;
+      const account = await dashboardAccount(req);
+      if (account)
+        await observeDashboard(account.id, "version_remove", "denied");
       return res
         .status(error.code === "protected" ? 409 : 403)
         .send(error.code);
@@ -871,9 +930,51 @@ class WebController {
       !/^[a-f0-9]{64}$/.test(raw) ||
       typeof domainId !== "string" ||
       !(await offlinePublication(db, digest(raw), domainId))
-    )
+    ) {
+      const account = await dashboardAccount(req);
+      if (account)
+        await observeDashboard(account.id, "publication_offline", "denied");
       return res.status(403).send("Forbidden");
+    }
     return res.redirect("/dashboard");
+  }
+  @Get("activity") async activity(@Req() req: Request, @Res() res: Response) {
+    res.set("Cache-Control", "private, no-store");
+    const account = await dashboardAccount(req);
+    if (!account) return res.status(401).send("Sign in required");
+    if (req.query.cursor !== undefined && typeof req.query.cursor !== "string")
+      return res.status(400).send("Invalid cursor");
+    let page;
+    try {
+      page = await activityPage(
+        db,
+        account.id,
+        req.query.cursor as string | undefined,
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message === "Invalid cursor")
+        return res.status(400).send("Invalid cursor");
+      throw error;
+    }
+    const entries = page.items
+      .map(
+        (item: {
+          time: string;
+          action: string;
+          source: string;
+          outcome: string;
+          resource_type: string | null;
+          resource_id: string | null;
+        }) =>
+          `<li><time>${esc(item.time)}</time> ${esc(item.source)}: ${esc(item.action)} — ${esc(item.outcome)}${item.resource_type && item.resource_id ? ` (${esc(item.resource_type)} ${esc(item.resource_id)})` : ""}</li>`,
+      )
+      .join("");
+    return res.send(
+      layout(
+        "Activity",
+        `<p><a href="/dashboard">Dashboard</a></p><ul>${entries}</ul>${page.next ? `<a href="/activity?cursor=${encodeURIComponent(page.next)}">Older activity</a>` : ""}`,
+      ),
+    );
   }
   @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
     const raw = cookie(req);
@@ -918,7 +1019,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }

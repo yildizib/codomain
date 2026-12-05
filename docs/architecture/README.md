@@ -10,7 +10,7 @@ The [MVP plan](../PLAN.md) defines phase exits and acceptance. The [task registe
 | Web | NestJS process for the customer and Super Admin dashboards, dashboard password recovery and their operations. |
 | MCP | NestJS process for assistant connections, authorization and durable upload acceptance. Another instance can continue an accepted operation. |
 | Worker | NestJS process that claims durable jobs, validates files, invokes ClamAV and seals clean content for preview. |
-| PostgreSQL | Account, site and hostname state, upload operations and leases, version references, publication state, transition history and product configuration. One gated TypeORM migration job owns production schema changes. |
+| PostgreSQL | Account, site and hostname state, upload operations and leases, version references, publication state, transition history, activity observations and product configuration. One gated TypeORM migration job owns production schema changes. |
 | Persistent storage | Private quarantine, sealed site content, PostgreSQL data and Caddy data on fixed-name external volumes. |
 
 Web, MCP and Worker run as separate NestJS entry points from one versioned application image. Caddy reaches Web and MCP on private networks. MCP writes quarantine files, the Worker reads quarantine and writes sealed artifacts, and Caddy has read-only access to content for previews and live sites. ClamAV is private to the scanning path. Caddy checks certificate eligibility through a private Web route.
@@ -21,6 +21,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 4. Web and MCP share per-site version retention. PostgreSQL tracks the latest 50 retained versions and preserves older versions that are selected or bound to an unresolved, unexpired rollback. Version removals remain in site history, and sealed content stays in persistent storage.
 5. Caddy uses per-host ACME for allocated, active Codomain platform hostnames. Certificate eligibility and publication availability follow their respective domain and publication state.
 6. On deployment, the application processes reuse their persistent storage. Off-VPS recovery restores PostgreSQL, files and HTTPS data from one validated backup set.
+7. Web reads the customer activity timeline from PostgreSQL using the account bound to the dashboard session. The timeline reads existing state history and typed activity observations and remains available to verified Inactive customers.
 
 ## Decision index
 
@@ -37,6 +38,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | [0009](adr/0009-approved-rollback-and-publication-outcomes.md) | Approved rollback and publication outcomes | Accepted |
 | [0010](adr/0010-site-version-retention.md) | Site version retention | Accepted |
 | [0011](adr/0011-dashboard-password-recovery.md) | Dashboard password recovery | Accepted |
+| [0012](adr/0012-account-private-activity-history.md) | Account-private activity history | Accepted |
 
 ## Decisions by work group
 
@@ -47,7 +49,8 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Upload, preview, first publication and process recovery (F-004–F-006, T-003) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0007](adr/0007-mcp-upload-and-dashboard-approval.md) and [0008](adr/0008-platform-hostname-certificates.md) |
 | Site status, updates and retention (F-007–F-009) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md) and [0010](adr/0010-site-version-retention.md) |
 | Account recovery and permissions (F-010) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) and [0011](adr/0011-dashboard-password-recovery.md) |
-| Activity, administration and quota (F-011–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) |
+| Customer activity (F-011) | [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md), [0010](adr/0010-site-version-retention.md) and [0012](adr/0012-account-private-activity-history.md) |
+| Administration and quota (F-012–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) |
 | Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md) |
 | Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md). T-004 reviews all accepted decisions against the integrated candidate. |
 
@@ -56,7 +59,8 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Before | Decision |
 | --- | --- |
 | T-005 | Off-VPS backup destination, retention, maximum data loss and recovery time. |
-| F-011 through F-013 | History retention, disk accounting, hostname reuse and behavior after a reduction in the default quota. |
+| F-012 through F-013 | Disk accounting, hostname reuse and behavior after a reduction in the default quota. |
+| Future history expiration | Agree an expiration policy before adding automatic deletion. [ADR 0012](adr/0012-account-private-activity-history.md) retains history without an automatic expiry for F-011. |
 | F-014 through F-016 | Domain and SSL providers and wildcard support. |
 
 The [delivery plan](../PLAN.md#decisions-before-implementation) records the implementation gates.

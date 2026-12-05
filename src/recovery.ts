@@ -128,6 +128,11 @@ export class Recovery {
         "WITH changed AS (UPDATE accounts SET recovery_recipient=verification_recipient,verification_recipient=NULL,verification_hash=NULL,verification_expires_at=NULL WHERE id=$1 AND verified_at IS NOT NULL AND recovery_recipient IS NULL AND verification_recipient IS NOT NULL AND verification_hash=$2 AND verification_expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
         [account.id, hash],
       );
+      if (rows.length)
+        await manager.query(
+          "INSERT INTO customer_activity_observations(account_id,action,source,outcome) VALUES ($1,'recovery_mailbox_confirm','dashboard','success')",
+          [account.id],
+        );
       return rows.length > 0;
     });
   }
@@ -154,6 +159,10 @@ export class Recovery {
       await manager.query("DELETE FROM sessions WHERE account_id=$1", [
         account.id,
       ]);
+      await manager.query(
+        "INSERT INTO customer_activity_observations(account_id,action,source,outcome) VALUES ($1,'password_reset','dashboard','success')",
+        [account.id],
+      );
       return true;
     });
   }

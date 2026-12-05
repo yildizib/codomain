@@ -405,7 +405,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       Number(
         (
           await client.query(
-            "SELECT count(*) FROM mcp_activity WHERE credential_id=$1 AND action='connection'",
+            "SELECT count(*) FROM customer_activity_observations WHERE credential_id=$1 AND action='connection'",
             [issuedId],
           )
         ).rows[0].count,
@@ -755,6 +755,41 @@ test("registration, consent evidence, verification and both statuses", async () 
         })
       ).isError,
       undefined,
+    );
+    const replayRows = await client.query(
+      "SELECT outcome,resource_id::text FROM customer_activity_observations WHERE account_id=$1 AND action='version_remove' AND outcome='replayed' AND resource_id=$2",
+      [account, removableVersion.id],
+    );
+    assert.equal(replayRows.rows.length, 1);
+    await client.query(
+      `CREATE FUNCTION fail_activity_replay_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='version_remove' AND NEW.outcome='replayed' THEN RAISE EXCEPTION 'test observation failure'; END IF; RETURN NEW; END $$`,
+    );
+    await client.query(
+      "CREATE TRIGGER fail_activity_replay_test BEFORE INSERT ON customer_activity_observations FOR EACH ROW EXECUTE FUNCTION fail_activity_replay_test()",
+    );
+    const replayAfterObservationFailure = await call("version_remove", {
+      site_id: own,
+      version_id: removableVersion.id,
+    });
+    assert.equal(replayAfterObservationFailure.isError, undefined);
+    assert.deepEqual(
+      JSON.parse(replayAfterObservationFailure.content[0].text),
+      { removed: true },
+    );
+    await client.query(
+      "DROP TRIGGER fail_activity_replay_test ON customer_activity_observations",
+    );
+    await client.query("DROP FUNCTION fail_activity_replay_test()");
+    assert.equal(
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM customer_activity_observations WHERE account_id=$1 AND action='version_remove' AND outcome='replayed' AND resource_id=$2",
+            [account, removableVersion.id],
+          )
+        ).rows[0].count,
+      ),
+      1,
     );
     assert.equal(
       (
@@ -1669,16 +1704,44 @@ test("registration, consent evidence, verification and both statuses", async () 
       process.env.CODOMAIN_TEST_CODEX === "1" ? 4 : 3,
     );
     const siteEvents = await client.query(
-      "SELECT outcome FROM mcp_activity WHERE credential_id=$1 AND action='site_read' ORDER BY id",
+      "SELECT outcome,resource_id::text AS resource FROM customer_activity_observations WHERE credential_id=$1 AND action='site_read' ORDER BY id",
       [issuedId],
     );
     assert.deepEqual(siteEvents.rows, [
-      { outcome: "success" },
-      { outcome: "denied" },
+      { outcome: "success", resource: own },
+      { outcome: "denied", resource: null },
     ]);
+    const activityCount = async () =>
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM customer_activity_observations WHERE account_id=$1",
+            [account],
+          )
+        ).rows[0].count,
+      );
+    const beforeActivity = await activityCount();
+    const activityResponse = await fetch("http://127.0.0.1:26441/activity", {
+      headers: { cookie: session },
+    });
+    assert.equal(activityResponse.status, 200);
+    assert.match(activityResponse.headers.get("cache-control"), /no-store/);
+    const activityBody = await activityResponse.text();
+    assert.match(activityBody, /site_read/);
+    assert.equal(activityBody.includes(issuedToken), false);
+    assert.equal(activityBody.includes("long-password-123"), false);
+    assert.doesNotMatch(activityBody, /https?:\/\/[^" ]*preview/);
+    assert.doesNotMatch(activityBody, new RegExp(`site ${foreign}\\)`));
+    assert.equal(await activityCount(), beforeActivity);
     await client.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [
       account,
     ]);
+    const inactiveActivity = await fetch("http://127.0.0.1:26441/activity", {
+      headers: { cookie: session },
+    });
+    assert.equal(inactiveActivity.status, 200);
+    assert.match(inactiveActivity.headers.get("cache-control"), /no-store/);
+    assert.equal(await activityCount(), beforeActivity);
     await assert.rejects(() => call("version_list", { site_id: own }));
     await assert.rejects(() =>
       call("version_remove", { site_id: own, version_id: applied.versionId }),
@@ -1708,7 +1771,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       { previous_state: "Active", new_state: "Revoked" },
     ]);
     const activity = await client.query(
-      "SELECT action,outcome FROM mcp_activity WHERE credential_id=$1",
+      "SELECT action,outcome FROM customer_activity_observations WHERE credential_id=$1",
       [issuedId],
     );
     assert.ok(activity.rows.some((x) => x.action === "connection"));
