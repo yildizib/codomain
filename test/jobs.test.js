@@ -65,7 +65,7 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
     const fresh = await claimJob(db, 30);
     assert.notEqual(fresh.leaseToken, oldClaim.leaseToken);
     const sealed = {
-      storageKey: "a".repeat(32),
+      storageKey: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       manifest: [
         {
           path: "index.html",

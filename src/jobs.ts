@@ -26,7 +26,7 @@ export async function claimJob(
     throw new Error("Invalid lease duration");
   return db.transaction(async (manager) => {
     const [job] = await manager.query(
-      "SELECT j.id,j.operation_id,o.upload_id,o.state AS operation_state FROM upload_jobs j JOIN upload_operations o ON o.id=j.operation_id WHERE j.state='Pending' OR (j.state='Processing' AND j.lease_expires_at <= clock_timestamp()) ORDER BY j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1",
+      "SELECT j.id,j.operation_id,o.upload_id,o.state AS operation_state FROM upload_jobs j JOIN upload_operations o ON o.id=j.operation_id WHERE ((j.state='Pending' AND o.state='Pending') OR (j.state='Processing' AND o.state='Scanning' AND j.lease_expires_at <= clock_timestamp())) ORDER BY j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1",
     );
     if (!job) return undefined;
     const token = randomUUID();
@@ -80,7 +80,9 @@ export async function completeJob(
   sealed: { storageKey: string; manifest: SealedFile[] },
 ): Promise<boolean> {
   if (
-    !/^[a-f0-9]{32,128}$/.test(sealed.storageKey) ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(
+      sealed.storageKey,
+    ) ||
     sealed.manifest.length !== claim.files.length ||
     claim.files.some(
       (f) =>

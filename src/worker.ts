@@ -2,26 +2,75 @@ import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { database } from "./database";
+import { claimJob, completeJob, failJob, renewJob } from "./jobs";
+import { scanAndSeal } from "./scan-seal";
 
 @Module({})
 class WorkerModule {}
 async function main() {
+  const quarantineRoot = process.env.QUARANTINE_ROOT;
+  const contentRoot = process.env.CONTENT_ROOT;
+  const clamHost = process.env.CLAMAV_HOST;
+  const clamPort = Number(process.env.CLAMAV_PORT || 3310);
+  const leaseSeconds = Number(process.env.WORKER_LEASE_SECONDS || 300);
+  if (
+    !quarantineRoot ||
+    !contentRoot ||
+    !clamHost ||
+    !Number.isInteger(clamPort) ||
+    clamPort < 1 ||
+    clamPort > 65535 ||
+    !Number.isInteger(leaseSeconds) ||
+    leaseSeconds < 3 ||
+    leaseSeconds > 3600
+  )
+    throw new Error("Invalid worker configuration");
   const db = database();
   await db.initialize();
   const app = await NestFactory.createApplicationContext(WorkerModule);
-  const heartbeat = setInterval(() => {
-    void db.query("SELECT 1").catch((error) => {
-      console.error(error);
-      process.exit(1);
-    });
-  }, 30000);
+  let stopping = false;
   process.on("SIGTERM", () => {
-    clearInterval(heartbeat);
-    void (async () => {
-      await app.close();
-      await db.destroy();
-    })();
+    stopping = true;
   });
+  try {
+    while (!stopping) {
+      const claim = await claimJob(db, leaseSeconds);
+      if (!claim) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        continue;
+      }
+      let renewing = false;
+      const heartbeat = setInterval(
+        () => {
+          if (renewing) return;
+          renewing = true;
+          void renewJob(db, claim, leaseSeconds)
+            .catch((error) => console.error("Lease renewal failed", error))
+            .finally(() => {
+              renewing = false;
+            });
+        },
+        Math.max(1000, Math.floor((leaseSeconds * 1000) / 3)),
+      );
+      try {
+        const sealed = await scanAndSeal(claim, {
+          quarantineRoot,
+          contentRoot,
+          clamHost,
+          clamPort,
+        });
+        await completeJob(db, claim, sealed);
+      } catch (error) {
+        console.error("Scan or seal failed", error);
+        await failJob(db, claim);
+      } finally {
+        clearInterval(heartbeat);
+      }
+    }
+  } finally {
+    await app.close();
+    await db.destroy();
+  }
 }
 main().catch((error) => {
   console.error(error);
