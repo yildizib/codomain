@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn, execFileSync } = require("node:child_process");
-const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
+const { mkdtempSync, rmSync, readFileSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const net = require("node:net");
@@ -11,7 +11,7 @@ const { Client } = require("pg");
 test("registration, consent evidence, verification and both statuses", async () => {
   const dir = mkdtempSync(join(tmpdir(), "codomain-pg-"));
   const quarantine = mkdtempSync(join(tmpdir(), "codomain-quarantine-"));
-  const port = 25439;
+  const port = 26439;
   let app;
   let mcp;
   let mcpSecond;
@@ -46,26 +46,26 @@ test("registration, consent evidence, verification and both statuses", async () 
       }
     });
   });
-  await new Promise((resolve) => smtp.listen(25440, "127.0.0.1", resolve));
+  await new Promise((resolve) => smtp.listen(26440, "127.0.0.1", resolve));
   const env = {
     ...process.env,
     DATABASE_URL: `postgres://localhost:${port}/postgres`,
-    PUBLIC_ORIGIN: "http://localhost:25441",
+    PUBLIC_ORIGIN: "http://localhost:26441",
     TRUSTED_PROXY_IP: "127.0.0.1",
     SMTP_HOST: "127.0.0.1",
-    SMTP_PORT: "25440",
+    SMTP_PORT: "26440",
     SMTP_FROM: "test@example.test",
-    PORT: "25441",
+    PORT: "26441",
     PLATFORM_BASE_DOMAIN: "sites.example.test",
     TLS_PERMISSION_HOST: "127.0.0.1",
-    TLS_PERMISSION_PORT: "25448",
+    TLS_PERMISSION_PORT: "26448",
   };
   for (const p of ["TERMS", "RULES", "DISCLAIMERS"]) {
     env[`POLICY_${p}_VERSION`] = "v1";
     env[`POLICY_${p}_TEXT`] = `Test ${p}`;
   }
   const post = (path, body, headers = {}) =>
-    fetch(`http://127.0.0.1:25441${path}`, {
+    fetch(`http://127.0.0.1:26441${path}`, {
       method: "POST",
       headers: {
         origin: env.PUBLIC_ORIGIN,
@@ -148,16 +148,19 @@ test("registration, consent evidence, verification and both statuses", async () 
     mcp = spawn("node", ["build/mcp.js"], {
       env: {
         ...env,
-        PUBLIC_ORIGIN: "https://codomain.example.test",
+        PUBLIC_ORIGIN:
+          process.env.CODOMAIN_TEST_CODEX === "1"
+            ? "https://codomain-test:26443"
+            : "https://codomain.example.test",
         QUARANTINE_ROOT: quarantine,
-        MCP_PORT: "25442",
+        MCP_PORT: "26442",
         MCP_LISTEN_HOST: "0.0.0.0",
       },
       stdio: "ignore",
     });
     for (let i = 0; i < 100; i++) {
       try {
-        await fetch("http://127.0.0.1:25441/");
+        await fetch("http://127.0.0.1:26441/");
         break;
       } catch {
         await new Promise((r) => setTimeout(r, 50));
@@ -215,7 +218,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       "CREATE TRIGGER reject_verification BEFORE INSERT ON account_history FOR EACH ROW EXECUTE FUNCTION reject_verification_history()",
     );
     assert.equal(
-      (await fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`)).status,
+      (await fetch(`http://127.0.0.1:26441/verify?token=${match[1]}`)).status,
       500,
     );
     const failedVerification = await client.query(
@@ -227,7 +230,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     await client.query("DROP FUNCTION reject_verification_history()");
     const verifications = await Promise.all(
       Array.from({ length: 3 }, () =>
-        fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`),
+        fetch(`http://127.0.0.1:26441/verify?token=${match[1]}`),
       ),
     );
     assert.deepEqual(
@@ -235,7 +238,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       [200, 400, 400],
     );
     assert.equal(
-      (await fetch(`http://127.0.0.1:25441/verify?token=${match[1]}`)).status,
+      (await fetch(`http://127.0.0.1:26441/verify?token=${match[1]}`)).status,
       400,
     );
     const history = await client.query(
@@ -287,7 +290,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     const issuedToken = issuedText.match(/<code>([a-f0-9]{64})<\/code>/)[1];
     const issuedId = issuedText.match(/Token (\d+) is pending/)[1];
     const listed = await (
-      await fetch("http://127.0.0.1:25441/credentials", {
+      await fetch("http://127.0.0.1:26441/credentials", {
         headers: { cookie: session },
       })
     ).text();
@@ -301,7 +304,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     const auth = { Authorization: `Bearer ${issuedToken}` };
     assert.equal(
       (
-        await fetch("http://127.0.0.1:25442/mcp", {
+        await fetch("http://127.0.0.1:26442/mcp", {
           method: "POST",
           headers: auth,
         })
@@ -340,20 +343,20 @@ test("registration, consent evidence, verification and both statuses", async () 
           "--name",
           "codomain-f002-test-caddy",
           "-p",
-          "127.0.0.1:25443:8080",
+          "127.0.0.1:26443:8080",
           "caddy:2.10.2-alpine",
           "caddy",
           "reverse-proxy",
           "--from",
           ":8080",
           "--to",
-          "host.docker.internal:25442",
+          "host.docker.internal:26442",
         ],
         { stdio: "ignore" },
       );
       for (let i = 0; i < 100; i++) {
         try {
-          await fetch("http://127.0.0.1:25443/health");
+          await fetch("http://127.0.0.1:26443/health");
           break;
         } catch {
           await new Promise((r) => setTimeout(r, 50));
@@ -369,7 +372,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     const mcpClient = new McpClient({ name: "test-client", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(
       new URL(
-        `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 25443 : 25442}/mcp`,
+        `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 26443 : 26442}/mcp`,
       ),
       { requestInit: { headers: auth } },
     );
@@ -386,7 +389,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     await mcpClient.connect(transport);
     assert.equal(await connectionCount(), 1);
     const malformed = await fetch(
-      `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 25443 : 25442}/mcp`,
+      `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 26443 : 26442}/mcp`,
       {
         method: "POST",
         headers: {
@@ -422,14 +425,14 @@ test("registration, consent evidence, verification and both statuses", async () 
     const file = started.files[0];
     assert.equal(
       file.url,
-      `https://codomain.example.test/mcp/uploads/${started.uploadId}/files/${file.fileId}`,
+      `${process.env.CODOMAIN_TEST_CODEX === "1" ? "https://codomain-test:26443" : "https://codomain.example.test"}/mcp/uploads/${started.uploadId}/files/${file.fileId}`,
     );
     assert.equal(
       (await call("upload_finalize", { upload_id: started.uploadId }))
         .content[0].text,
       "incomplete",
     );
-    const transferUrl = `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 25443 : 25442}/mcp/uploads/${started.uploadId}/files/${file.fileId}`;
+    const transferUrl = `http://127.0.0.1:${process.env.MCP_TEST_CADDY === "1" ? 26443 : 26442}/mcp/uploads/${started.uploadId}/files/${file.fileId}`;
     assert.equal(
       (
         await call("upload_start", {
@@ -501,7 +504,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       ...env,
       PUBLIC_ORIGIN: "https://codomain.example.test",
       QUARANTINE_ROOT: quarantine,
-      MCP_PORT: "25444",
+      MCP_PORT: "26444",
       MCP_LISTEN_HOST: "127.0.0.1",
     };
     const startSecond = async () => {
@@ -511,7 +514,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       });
       for (let i = 0; i < 100; i++) {
         try {
-          if ((await fetch("http://127.0.0.1:25444/health")).ok) return;
+          if ((await fetch("http://127.0.0.1:26444/health")).ok) return;
         } catch {}
         await new Promise((r) => setTimeout(r, 50));
       }
@@ -523,7 +526,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       version: "1.0.0",
     });
     await secondClient.connect(
-      new StreamableHTTPClientTransport(new URL("http://127.0.0.1:25444/mcp"), {
+      new StreamableHTTPClientTransport(new URL("http://127.0.0.1:26444/mcp"), {
         requestInit: { headers: auth },
       }),
     );
@@ -545,7 +548,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       version: "1.0.0",
     });
     await secondClient.connect(
-      new StreamableHTTPClientTransport(new URL("http://127.0.0.1:25444/mcp"), {
+      new StreamableHTTPClientTransport(new URL("http://127.0.0.1:26444/mcp"), {
         requestInit: { headers: auth },
       }),
     );
@@ -595,6 +598,268 @@ test("registration, consent evidence, verification and both statuses", async () 
       ).content[0].text,
       "conflict",
     );
+    if (process.env.CODOMAIN_TEST_CODEX === "1") {
+      const codexHome = mkdtempSync(join(process.cwd(), ".codomain-codex-"));
+      const caddyName = `codomain-f004-t8-${process.pid}`;
+      const networkName = `${caddyName}-network`;
+      try {
+        execFileSync(
+          "openssl",
+          [
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            join(codexHome, "ca-key.pem"),
+            "-out",
+            join(codexHome, "ca.pem"),
+            "-days",
+            "1",
+            "-subj",
+            "/CN=127.0.0.1",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1,DNS:codomain-test",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+          ],
+          { stdio: "ignore" },
+        );
+        execFileSync(
+          "openssl",
+          [
+            "req",
+            "-new",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            join(codexHome, "key.pem"),
+            "-out",
+            join(codexHome, "server.csr"),
+            "-subj",
+            "/CN=codomain-test",
+          ],
+          { stdio: "ignore" },
+        );
+        writeFileSync(
+          join(codexHome, "extensions.cnf"),
+          "subjectAltName=IP:127.0.0.1,DNS:codomain-test\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n",
+        );
+        execFileSync(
+          "openssl",
+          [
+            "x509",
+            "-req",
+            "-in",
+            join(codexHome, "server.csr"),
+            "-CA",
+            join(codexHome, "ca.pem"),
+            "-CAkey",
+            join(codexHome, "ca-key.pem"),
+            "-CAcreateserial",
+            "-out",
+            join(codexHome, "cert.pem"),
+            "-days",
+            "1",
+            "-extfile",
+            join(codexHome, "extensions.cnf"),
+          ],
+          { stdio: "ignore" },
+        );
+        writeFileSync(
+          join(codexHome, "Caddyfile"),
+          `:26443 {\n tls /tls/cert.pem /tls/key.pem\n reverse_proxy host.docker.internal:26442\n}\n`,
+        );
+        execFileSync("docker", ["network", "create", networkName], {
+          stdio: "ignore",
+        });
+        execFileSync(
+          "docker",
+          [
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            caddyName,
+            "-p",
+            "127.0.0.1:26443:26443",
+            "--network",
+            networkName,
+            "--network-alias",
+            "codomain-test",
+            "-v",
+            `${codexHome}:/tls:ro`,
+            "caddy:2.10.2-alpine",
+            "caddy",
+            "run",
+            "--config",
+            "/tls/Caddyfile",
+          ],
+          { stdio: "ignore" },
+        );
+        const ca = readFileSync(join(codexHome, "ca.pem"));
+        const httpsRequest = (url, options = {}, body) =>
+          new Promise((resolve, reject) => {
+            const req = require("node:https").request(
+              url,
+              {
+                ...options,
+                ca,
+                lookup: (_host, opts, cb) =>
+                  opts.all
+                    ? cb(null, [{ address: "127.0.0.1", family: 4 }])
+                    : cb(null, "127.0.0.1", 4),
+              },
+              (res) => {
+                res.resume();
+                resolve(res.statusCode);
+              },
+            );
+            req.on("error", reject);
+            req.end(body);
+          });
+        let ready = false;
+        for (let i = 0; i < 100; i++) {
+          try {
+            if (
+              (await httpsRequest("https://127.0.0.1:26443/health")) === 200
+            ) {
+              ready = true;
+              break;
+            }
+          } catch {}
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        assert.ok(ready, "Caddy HTTPS did not become ready");
+        writeFileSync(
+          join(codexHome, "config.toml"),
+          `[mcp_servers.codomain]\nurl = "https://codomain-test:26443/mcp"\nbearer_token_env_var = "CODOMAIN_TEST_TOKEN"\n`,
+        );
+        const codex = spawn(
+          "docker",
+          [
+            "run",
+            "--rm",
+            "-i",
+            "--network",
+            networkName,
+            "--name",
+            `${caddyName}-codex`,
+            "-v",
+            `${codexHome}:/test`,
+            "-v",
+            `${process.env.CODOMAIN_CODEX_LINUX_BIN}:/codex:ro`,
+            "-v",
+            `${codexHome}/ca.pem:/etc/ssl/certs/ca-certificates.crt:ro`,
+            "-e",
+            "CODOMAIN_TEST_TOKEN",
+            "-e",
+            "HOME=/test",
+            "-e",
+            "CODEX_HOME=/test",
+            "-e",
+            "SSL_CERT_FILE=/test/ca.pem",
+            "node:22.14.0-alpine",
+            "/codex/codex",
+            "app-server",
+          ],
+          {
+            env: {
+              PATH: process.env.PATH,
+              HOME: codexHome,
+              DOCKER_HOST: process.env.CODOMAIN_TEST_DOCKER_HOST,
+              CODOMAIN_TEST_TOKEN: issuedToken,
+            },
+            stdio: ["pipe", "pipe", "ignore"],
+          },
+        );
+        const readline = require("node:readline");
+        const lines = readline.createInterface({ input: codex.stdout });
+        const pending = new Map();
+        lines.on("line", (line) => {
+          const message = JSON.parse(line);
+          if (message.id && pending.has(message.id)) {
+            pending.get(message.id)(message);
+            pending.delete(message.id);
+          }
+        });
+        let seq = 0;
+        const rpc = (method, params) =>
+          new Promise((resolve, reject) => {
+            const id = ++seq;
+            const timeout = setTimeout(
+              () => reject(new Error(`Timeout: ${method}`)),
+              20000,
+            );
+            pending.set(id, (result) => {
+              clearTimeout(timeout);
+              resolve(result);
+            });
+            codex.stdin.write(JSON.stringify({ id, method, params }) + "\n");
+          });
+        try {
+          const initialized = await rpc("initialize", {
+            clientInfo: { name: "codomain-test", version: "1" },
+            capabilities: { experimentalApi: true },
+          });
+          assert.ok(initialized.result, JSON.stringify(initialized));
+          codex.stdin.write(JSON.stringify({ method: "initialized" }) + "\n");
+          const thread = await rpc("thread/start", {
+            cwd: "/test",
+            ephemeral: true,
+          });
+          assert.ok(thread.result, JSON.stringify(thread));
+          const result = await rpc("mcpServer/tool/call", {
+            threadId: thread.result.thread.id,
+            server: "codomain",
+            tool: "upload_start",
+            arguments: { ...input, request_key: "codex-client" },
+          });
+          assert.ok(result.result, JSON.stringify(result));
+          const codexStart = JSON.parse(result.result.content[0].text);
+          const codexFile = codexStart.files[0];
+          assert.equal(
+            codexFile.url,
+            `https://codomain-test:26443/mcp/uploads/${codexStart.uploadId}/files/${codexFile.fileId}`,
+          );
+          assert.equal(
+            await httpsRequest(
+              codexFile.url,
+              { method: "PUT", headers: auth },
+              content,
+            ),
+            204,
+          );
+          const finalized = await rpc("mcpServer/tool/call", {
+            threadId: thread.result.thread.id,
+            server: "codomain",
+            tool: "upload_finalize",
+            arguments: { upload_id: codexStart.uploadId },
+          });
+          assert.ok(JSON.parse(finalized.result.content[0].text).operationId);
+        } finally {
+          codex.kill();
+          lines.close();
+          try {
+            execFileSync("docker", ["kill", `${caddyName}-codex`], {
+              stdio: "ignore",
+            });
+          } catch {}
+        }
+      } finally {
+        try {
+          execFileSync("docker", ["kill", caddyName], { stdio: "ignore" });
+        } catch {}
+        try {
+          execFileSync("docker", ["network", "rm", networkName], {
+            stdio: "ignore",
+          });
+        } catch {}
+        rmSync(codexHome, { recursive: true, force: true });
+      }
+    }
     const check = await call("subdomain_check", { label: "chosen" });
     assert.deepEqual(JSON.parse(check.content[0].text), {
       hostname: "chosen.sites.example.test",
@@ -619,7 +884,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       /Suggestion:/,
     );
     const siteForm = await (
-      await fetch("http://127.0.0.1:25441/subdomains", {
+      await fetch("http://127.0.0.1:26441/subdomains", {
         headers: { cookie: session },
       })
     ).text();
@@ -707,11 +972,11 @@ test("registration, consent evidence, verification and both statuses", async () 
       { cookie: session },
     );
     assert.match(await allocated.text(), /Allocated chosen.sites.example.test/);
-    assert.equal((await fetch("http://127.0.0.1:25441/health")).status, 200);
+    assert.equal((await fetch("http://127.0.0.1:26441/health")).status, 200);
     assert.equal(
       (
         await fetch(
-          "http://127.0.0.1:25448/tls/permission?domain=chosen.sites.example.test",
+          "http://127.0.0.1:26448/tls/permission?domain=chosen.sites.example.test",
         )
       ).status,
       200,
@@ -719,7 +984,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.equal(
       (
         await fetch(
-          "http://127.0.0.1:25448/tls/permission?domain=missing.sites.example.test",
+          "http://127.0.0.1:26448/tls/permission?domain=missing.sites.example.test",
         )
       ).status,
       403,
@@ -804,7 +1069,10 @@ test("registration, consent evidence, verification and both statuses", async () 
       arguments: { site_id: foreign },
     });
     assert.equal(denied.isError, true);
-    assert.equal(await connectionCount(), 3);
+    assert.equal(
+      await connectionCount(),
+      process.env.CODOMAIN_TEST_CODEX === "1" ? 4 : 3,
+    );
     const siteEvents = await client.query(
       "SELECT outcome FROM mcp_activity WHERE credential_id=$1 AND action='site_read' ORDER BY id",
       [issuedId],
@@ -852,7 +1120,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     );
     await mcpClient.close();
     const dashboard = () =>
-      fetch("http://127.0.0.1:25441/dashboard", {
+      fetch("http://127.0.0.1:26441/dashboard", {
         headers: { cookie: session },
       });
     assert.match(await (await dashboard()).text(), /green[^>]*>● Active/);
