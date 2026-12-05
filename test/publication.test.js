@@ -392,6 +392,25 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       )[0].current_version_id,
       secondVersion.versionId,
     );
+    const [neverPublished] = await db.query(
+      "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'c.example.test','platform','Active') RETURNING id",
+      [account.id, site.id],
+    );
+    const beforeNoops = (
+      await db.query("SELECT count(*)::int n FROM publication_history")
+    )[0].n;
+    assert.equal(
+      await offlinePublication(db, sessionHash, domains[1].domain_id),
+      true,
+    );
+    assert.equal(
+      await offlinePublication(db, sessionHash, neverPublished.id),
+      true,
+    );
+    assert.equal(
+      (await db.query("SELECT count(*)::int n FROM publication_history"))[0].n,
+      beforeNoops,
+    );
     const rollback = await requestPublication(
       db,
       auth,
@@ -442,6 +461,118 @@ test("approval binds targets and artifact and applies exactly once", async () =>
         )
       )[0].n,
       2,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT count(*)::int n FROM publications WHERE domain_id=$1",
+          [neverPublished.id],
+        )
+      )[0].n,
+      0,
+    );
+    const transient = await requestPublication(
+      db,
+      auth,
+      site.id,
+      operationB.id,
+      "transient",
+      "Rollback",
+      secondVersion.versionId,
+    );
+    assert.equal(
+      await decidePublication(db, sessionHash, transient.id, "Approved"),
+      true,
+    );
+    const observer = db.createQueryRunner();
+    await observer.connect();
+    const snapshot = async () => ({
+      site: await observer.query(
+        "SELECT current_version_id FROM sites WHERE id=$1",
+        [site.id],
+      ),
+      versions: await observer.query(
+        "SELECT id,artifact_id FROM site_versions WHERE site_id=$1 ORDER BY id",
+        [site.id],
+      ),
+      publications: await observer.query(
+        "SELECT domain_id,state FROM publications WHERE site_id=$1 ORDER BY domain_id",
+        [site.id],
+      ),
+      history: await observer.query(
+        "SELECT * FROM publication_history ORDER BY id",
+      ),
+      approval: await observer.query(
+        "SELECT state,version_id FROM publication_approvals WHERE id=$1",
+        [transient.id],
+      ),
+      failures: await observer.query(
+        "SELECT * FROM publication_failures WHERE approval_id=$1",
+        [transient.id],
+      ),
+    });
+    const beforeTransient = await snapshot();
+    await db.query(
+      "CREATE FUNCTION fixture_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture transient fault'; END $$",
+    );
+    await db.query(
+      "CREATE TRIGGER fixture_fault BEFORE INSERT ON publication_history FOR EACH ROW EXECUTE FUNCTION fixture_fault()",
+    );
+    await assert.rejects(
+      () =>
+        applyPublication(
+          db,
+          auth,
+          transient.id,
+          site.id,
+          operationB.id,
+          "Rollback",
+          secondVersion.versionId,
+        ),
+      /fixture transient fault/,
+    );
+    assert.deepEqual(await snapshot(), beforeTransient);
+    await db.query("DROP TRIGGER fixture_fault ON publication_history");
+    await db.query("DROP FUNCTION fixture_fault()");
+    assert.ok(
+      (
+        await applyPublication(
+          db,
+          auth,
+          transient.id,
+          site.id,
+          operationB.id,
+          "Rollback",
+          secondVersion.versionId,
+        )
+      ).versionId,
+    );
+    await observer.release();
+    // Restore the first retained version for the following fixture.
+    const restore = await requestPublication(
+      db,
+      auth,
+      site.id,
+      operation.id,
+      "restore-after-transient",
+      "Rollback",
+      a.versionId,
+    );
+    assert.equal(
+      await decidePublication(db, sessionHash, restore.id, "Approved"),
+      true,
+    );
+    assert.deepEqual(
+      await applyPublication(
+        db,
+        auth,
+        restore.id,
+        site.id,
+        operation.id,
+        "Rollback",
+        a.versionId,
+      ),
+      { versionId: a.versionId },
     );
     // The trigger delays after provisional site and history writes so the original
     // approval expires before the final guarded write; it is fixture-only.

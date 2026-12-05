@@ -141,10 +141,15 @@ class McpController {
     };
     const runPublication = async (operation: () => Promise<unknown>) => {
       try {
+        const result = await operation();
+        if (result && typeof result === "object" && "failure" in result) {
+          return {
+            isError: true,
+            content: [{ type: "text" as const, text: String(result.failure) }],
+          };
+        }
         return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(await operation()) },
-          ],
+          content: [{ type: "text" as const, text: JSON.stringify(result) }],
         };
       } catch (error) {
         if (!(error instanceof PublicationError)) throw error;

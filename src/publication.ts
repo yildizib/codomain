@@ -32,6 +32,7 @@ async function binding(
   accountId: string,
   siteId: string,
   artifactId: string,
+  action: "Publish" | "Rollback",
 ) {
   const [artifact] = await m.query(
     "SELECT sa.manifest FROM sealed_artifacts sa JOIN upload_operations o ON o.id=sa.operation_id AND o.state='Ready' JOIN upload_sessions u ON u.id=o.upload_id JOIN sites s ON s.id=u.site_id AND s.account_id=u.account_id WHERE sa.id::text=$1 AND s.id::text=$2 AND s.account_id=$3",
@@ -39,8 +40,8 @@ async function binding(
   );
   if (!artifact) throw new PublicationError("not_found");
   const domains = await m.query(
-    "SELECT d.id::text AS id FROM domains d LEFT JOIN publications p ON p.domain_id=d.id AND p.site_id=d.site_id WHERE d.site_id::text=$1 AND d.account_id=$2 AND d.state='Active' AND (p.domain_id IS NULL OR p.state='Online') ORDER BY d.id",
-    [siteId, accountId],
+    "SELECT d.id::text AS id FROM domains d LEFT JOIN publications p ON p.domain_id=d.id AND p.site_id=d.site_id WHERE d.site_id::text=$1 AND d.account_id=$2 AND d.state='Active' AND (p.state='Online' OR ($3='Publish' AND p.domain_id IS NULL)) ORDER BY d.id",
+    [siteId, accountId, action],
   );
   if (!domains.length) throw new PublicationError("no_targets");
   return {
@@ -148,7 +149,7 @@ export async function requestPublication(
       );
       if (!target) throw new PublicationError("not_found");
     }
-    const current = await binding(m, accountId, siteId, artifactId);
+    const current = await binding(m, accountId, siteId, artifactId, action);
     const [existing] = await m.query(
       "SELECT * FROM publication_approvals WHERE account_id=$1 AND request_key=$2",
       [accountId, key],
@@ -229,7 +230,7 @@ export async function applyPublication(
       throw new PublicationError("not_approved");
     await m.query("SAVEPOINT publication_switch");
     try {
-      const current = await binding(m, accountId, siteId, artifactId);
+      const current = await binding(m, accountId, siteId, artifactId, action);
       if (action === "Rollback") {
         const [target] = await m.query(
           "SELECT id FROM site_versions WHERE id::text=$1 AND site_id::text=$2 AND artifact_id::text=$3",
@@ -331,7 +332,7 @@ export async function offlinePublication(
     );
     if (!domain) return false;
     const [changed] = await m.query(
-      "UPDATE publications SET state='Offline' WHERE domain_id::text=$1 AND site_id=$2 AND state='Online' RETURNING domain_id",
+      "WITH changed AS (UPDATE publications SET state='Offline' WHERE domain_id::text=$1 AND site_id=$2 AND state='Online' RETURNING domain_id) SELECT domain_id FROM changed",
       [domainId, domain.site_id],
     );
     if (changed)

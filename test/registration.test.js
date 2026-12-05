@@ -751,6 +751,33 @@ test("registration, consent evidence, verification and both statuses", async () 
       ),
       applied,
     );
+    const [neverPublished] = (
+      await client.query(
+        "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'never.sites.example.test','platform','Active') RETURNING id",
+        [account, own],
+      )
+    ).rows;
+    const stale = JSON.parse(
+      (
+        await call("publication_request", {
+          site_id: own,
+          operation_id: done.operationId,
+          request_key: "stale-ui",
+          action: "Rollback",
+          target_version_id: applied.versionId,
+        })
+      ).content[0].text,
+    );
+    assert.equal(
+      (
+        await post(
+          `/approvals/${stale.approvalId}/decision`,
+          { decision: "Approved" },
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
     assert.equal(
       (
         await post(
@@ -780,6 +807,102 @@ test("registration, consent evidence, verification and both statuses", async () 
       ).rows[0].state,
       "Offline",
     );
+    const [emptySite] = (
+      await client.query(
+        "INSERT INTO sites(account_id,name) VALUES ($1,'never live') RETURNING id",
+        [account],
+      )
+    ).rows;
+    const [emptyDomain] = (
+      await client.query(
+        "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'empty.sites.example.test','platform','Active') RETURNING id",
+        [account, emptySite.id],
+      )
+    ).rows;
+    const historyCount = Number(
+      (await client.query("SELECT count(*) FROM publication_history")).rows[0]
+        .count,
+    );
+    assert.equal(
+      (
+        await post(
+          `/publications/${publicationDomain.id}/offline`,
+          {},
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
+    assert.equal(
+      (
+        await post(
+          `/publications/${neverPublished.id}/offline`,
+          {},
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
+    assert.equal(
+      Number(
+        (await client.query("SELECT count(*) FROM publication_history")).rows[0]
+          .count,
+      ),
+      historyCount,
+    );
+    assert.equal(
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM publications WHERE domain_id=$1",
+            [neverPublished.id],
+          )
+        ).rows[0].count,
+      ),
+      0,
+    );
+    assert.equal(
+      (
+        await post(
+          `/publications/${emptyDomain.id}/offline`,
+          {},
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
+    assert.equal(
+      Number(
+        (await client.query("SELECT count(*) FROM publication_history")).rows[0]
+          .count,
+      ),
+      historyCount,
+    );
+    await client.query("DELETE FROM domains WHERE id=$1", [emptyDomain.id]);
+    await client.query("DELETE FROM sites WHERE id=$1", [emptySite.id]);
+    const staleArgs = {
+      approval_id: stale.approvalId,
+      site_id: own,
+      operation_id: done.operationId,
+      action: "Rollback",
+      target_version_id: applied.versionId,
+    };
+    const failure = await call("publication_apply", staleArgs);
+    assert.equal(failure.isError, true);
+    assert.equal(failure.content[0].text, "binding_changed");
+    assert.deepEqual(await call("publication_apply", staleArgs), failure);
+    assert.equal(
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM publication_failures WHERE approval_id=$1",
+            [stale.approvalId],
+          )
+        ).rows[0].count,
+      ),
+      1,
+    );
+    await client.query("DELETE FROM domains WHERE id=$1", [neverPublished.id]);
     await secondClient.close();
     mcpSecond.kill();
     await new Promise((resolve) => mcpSecond.on("exit", resolve));

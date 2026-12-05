@@ -20,11 +20,17 @@
 
 2026-12-05 · Progress: 4 / 9 leaf tasks complete. The integrated Developer checks passed. The candidate advances to review with the Architect before independent acceptance testing.
 
+2026-12-05 · Progress after reopening T1–T4: 0 / 9 leaf tasks complete. On `c06338b3977a6e707aab9bdde5d76b0bbd7235d3`, the Reviewer and Architect found that rollback could publish a never-published sibling and offline retries could record false transitions. The Reviewer also requested evidence that a transient interruption rolls back provisional writes and the original apply can be retried. The Developer owns the revised candidate.
+
+2026-12-05 · Progress after correction: 4 / 9 leaf tasks complete. The Developer corrected the binding, offline no-op and MCP result handling. T6 re-review precedes independent testing.
+
 ## Developer evidence
 
 The PostgreSQL fixtures exercised authorization, migration of an existing approval and history record, rollback without recreating a retained version, host availability, both write orderings, and expiry following provisional writes. The local TLS fixture exercised HTTPS routing through Caddy and retained the correct response after taking a sibling hostname offline.
 
 The full instrumented suite passed 26 tests and skipped one opt-in real ClamAV case. The separate local Caddy HTTPS case passed. Build, lint, format and whitespace checks passed. c8 mapped all 218 changed executable production lines to executed statements.
+
+On the corrected source, the ordinary test suite passed 26 cases and skipped the opt-in real ClamAV case. The local Caddy HTTPS case and legacy migration fixture passed. A PostgreSQL fixture raised an SQL error after provisional writes. An independent connection observed the previous state and no added definitive failure record. The identical apply then succeeded. A terminal MCP rejection returned the same error on retry with one durable failure record. Build, lint, format and whitespace checks passed. Reproducible c8 source mapping covered 230/230 changed executable lines.
 
 ## Final acceptance
 
