@@ -31,6 +31,46 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
     db = database();
     await db.initialize();
     await db.runMigrations({ transaction: "all" });
+    await db.undoLastMigration();
+    const [legacyAccount] = await db.query(
+      "INSERT INTO accounts(email,password_hash,registration_ip,verified_at) VALUES ('legacy@example.test','hash','192.0.2.1',now()) RETURNING id",
+    );
+    const [legacySite] = await db.query(
+      "INSERT INTO sites(account_id,name) VALUES ($1,'legacy') RETURNING id",
+      [legacyAccount.id],
+    );
+    const [legacyUpload] = await db.query(
+      "INSERT INTO upload_sessions(account_id,site_id,request_key,manifest_hash,state) VALUES ($1,$2,'legacy','hash','Accepted') RETURNING id",
+      [legacyAccount.id, legacySite.id],
+    );
+    const [legacyOperation] = await db.query(
+      "INSERT INTO upload_operations(upload_id,state) VALUES ($1,'Pending') RETURNING id",
+      [legacyUpload.id],
+    );
+    await db.query(
+      "INSERT INTO upload_jobs(operation_id,state) VALUES ($1,'Pending')",
+      [legacyOperation.id],
+    );
+    await db.runMigrations({ transaction: "all" });
+    assert.deepEqual(
+      await db.query(
+        "SELECT previous_state,new_state FROM operation_history WHERE operation_id=$1",
+        [legacyOperation.id],
+      ),
+      [{ previous_state: null, new_state: "Pending" }],
+    );
+    await db.query("DELETE FROM operation_history WHERE operation_id=$1", [
+      legacyOperation.id,
+    ]);
+    await db.query("DELETE FROM upload_jobs WHERE operation_id=$1", [
+      legacyOperation.id,
+    ]);
+    await db.query("DELETE FROM upload_operations WHERE id=$1", [
+      legacyOperation.id,
+    ]);
+    await db.query("DELETE FROM upload_sessions WHERE id=$1", [
+      legacyUpload.id,
+    ]);
     const [account] = await db.query(
       "INSERT INTO accounts(email,password_hash,registration_ip,verified_at) VALUES ('a@example.test','hash','192.0.2.1',now()) RETURNING id",
     );
@@ -62,7 +102,7 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
       "UPDATE upload_jobs SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
       [oldClaim.jobId],
     );
-    const fresh = await claimJob(db, 30);
+    let fresh = await claimJob(db, 30);
     assert.notEqual(fresh.leaseToken, oldClaim.leaseToken);
     const sealed = {
       storageKey: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -97,6 +137,25 @@ test("lease claim, reclaim, fencing and atomic operation transitions", async () 
       "Scanning",
     );
     await db.query("DROP TRIGGER reject_artifact ON sealed_artifacts");
+    await db.query(
+      `CREATE FUNCTION delay_artifact() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$`,
+    );
+    await db.query(
+      "CREATE TRIGGER delay_artifact BEFORE INSERT ON sealed_artifacts FOR EACH ROW EXECUTE FUNCTION delay_artifact()",
+    );
+    await db.query(
+      "UPDATE upload_jobs SET lease_expires_at=clock_timestamp()+interval '0.5 seconds' WHERE id=$1",
+      [fresh.jobId],
+    );
+    assert.equal(await completeJob(db, fresh, sealed), false);
+    assert.equal(
+      Number(
+        (await db.query("SELECT count(*) FROM sealed_artifacts"))[0].count,
+      ),
+      0,
+    );
+    await db.query("DROP TRIGGER delay_artifact ON sealed_artifacts");
+    fresh = await claimJob(db, 30);
     assert.equal(await completeJob(db, fresh, sealed), true);
     assert.equal(await completeJob(db, fresh, sealed), false);
     assert.equal(

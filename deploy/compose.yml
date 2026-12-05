@@ -116,6 +116,9 @@ services:
       - quarantine:/srv/quarantine
       - content:/srv/content
     networks: [database, scanning]
+    depends_on:
+      clamav:
+        condition: service_healthy
 volumes:
   postgres:
     external: true

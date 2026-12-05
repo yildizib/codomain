@@ -152,6 +152,9 @@ export class ScanPreview1700000000005 implements MigrationInterface {
       `CREATE TABLE operation_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), operation_id BIGINT NOT NULL REFERENCES upload_operations(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
     );
     await q.query(
+      "INSERT INTO operation_history(operation_id,previous_state,new_state,occurred_at,actor,source) SELECT id,NULL,'Pending',created_at,'customer','mcp' FROM upload_operations",
+    );
+    await q.query(
       `CREATE TABLE sealed_artifacts (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), operation_id BIGINT NOT NULL UNIQUE REFERENCES upload_operations(id), storage_key TEXT NOT NULL UNIQUE, manifest JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
     );
     await q.query(

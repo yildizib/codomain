@@ -28,7 +28,8 @@ test(
     const pg = mkdtempSync(join(tmpdir(), "codomain-f005-worker-pg-"));
     const old = process.env.DATABASE_URL;
     process.env.DATABASE_URL = "postgres://localhost:25470/postgres";
-    let db, worker;
+    let db, worker, previewServer;
+    const caddyName = `codomain-f005-e2e-caddy-${process.pid}`;
     const container = `codomain-f005-clam-${process.pid}`;
     const hash = (x) => createHash("sha256").update(x).digest("hex");
     try {
@@ -177,7 +178,7 @@ test(
         ["Ready", "Failed", "Failed"],
       );
       const artifacts = await db.query(
-        "SELECT operation_id,storage_key,manifest FROM sealed_artifacts",
+        "SELECT id,operation_id,storage_key,manifest FROM sealed_artifacts",
       );
       assert.equal(artifacts.length, 1);
       assert.equal(
@@ -188,6 +189,117 @@ test(
         )[0].state,
         "Failed",
       );
+      await db.query(
+        "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ('preview-owner',$1,now()+interval '1 hour')",
+        [account.id],
+      );
+      Object.assign(process.env, {
+        PREVIEW_BASE_DOMAIN: "preview.example.net",
+        SERVICE_HOST: "service.example.com",
+        PLATFORM_BASE_DOMAIN: "sites.example.com",
+        CONTENT_ROOT: join(dir, "content"),
+        PREVIEW_LISTEN_HOST: "0.0.0.0",
+        PREVIEW_PORT: "25472",
+      });
+      const {
+        issuePreview,
+        revokePreview,
+        startPreviewServer,
+      } = require("../build/preview");
+      const preview = await issuePreview(db, "preview-owner", artifacts[0].id);
+      assert.ok(preview);
+      previewServer = startPreviewServer(db);
+      await new Promise((resolve) => previewServer.once("listening", resolve));
+      const previewHost = new URL(preview.url).hostname;
+      execFileSync(
+        "openssl",
+        [
+          "req",
+          "-x509",
+          "-newkey",
+          "rsa:2048",
+          "-nodes",
+          "-keyout",
+          join(dir, "key.pem"),
+          "-out",
+          join(dir, "cert.pem"),
+          "-days",
+          "1",
+          "-subj",
+          `/CN=${previewHost}`,
+          "-addext",
+          `subjectAltName=DNS:${previewHost}`,
+        ],
+        { stdio: "ignore" },
+      );
+      writeFileSync(
+        join(dir, "Caddyfile"),
+        `:8443 {\n tls /qa/cert.pem /qa/key.pem\n reverse_proxy host.docker.internal:25472\n}\n`,
+      );
+      execFileSync(
+        "docker",
+        [
+          "run",
+          "-d",
+          "--rm",
+          "--name",
+          caddyName,
+          "-p",
+          "127.0.0.1:25473:8443",
+          "-v",
+          `${dir}:/qa:ro`,
+          "caddy:2.10.2-alpine",
+          "caddy",
+          "run",
+          "--config",
+          "/qa/Caddyfile",
+        ],
+        { stdio: "ignore" },
+      );
+      const ca = readFileSync(join(dir, "cert.pem"));
+      const get = (path, cookie) =>
+        new Promise((resolve, reject) => {
+          const req = require("node:https").get(
+            {
+              hostname: previewHost,
+              port: 25473,
+              path,
+              ca,
+              lookup: (_n, opts, cb) =>
+                opts.all
+                  ? cb(null, [{ address: "127.0.0.1", family: 4 }])
+                  : cb(null, "127.0.0.1", 4),
+              headers: cookie ? { cookie } : {},
+            },
+            (res) => {
+              const chunks = [];
+              res.on("data", (c) => chunks.push(c));
+              res.on("end", () =>
+                resolve({
+                  status: res.statusCode,
+                  headers: res.headers,
+                  body: Buffer.concat(chunks).toString(),
+                }),
+              );
+            },
+          );
+          req.on("error", reject);
+        });
+      let open;
+      for (let i = 0; i < 100; i++) {
+        try {
+          open = await get(new URL(preview.url).pathname);
+          break;
+        } catch {}
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.equal(open.status, 303);
+      const cookie = open.headers["set-cookie"][0];
+      assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);
+      assert.doesNotMatch(cookie, /Domain=/i);
+      assert.equal((await get("/", cookie)).body, "hello");
+      assert.equal(await revokePreview(db, "preview-owner", preview.id), true);
+      assert.equal((await get("/", cookie)).status, 404);
       assert.equal(artifacts[0].operation_id, clean.operation.operationId);
       assert.deepEqual(
         readFileSync(
@@ -209,6 +321,11 @@ test(
         "Failed",
       );
     } finally {
+      try {
+        execFileSync("docker", ["stop", caddyName], { stdio: "ignore" });
+      } catch {}
+      if (previewServer)
+        await new Promise((resolve) => previewServer.close(resolve));
       if (worker && worker.exitCode === null) {
         worker.kill();
         await Promise.race([
