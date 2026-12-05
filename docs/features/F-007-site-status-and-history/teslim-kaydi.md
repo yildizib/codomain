@@ -16,9 +16,15 @@
 
 2026-12-05 · Progress: 4 / 9 leaf tasks complete. The Developer delivered the owner dashboard up to local K4. Next is candidate review with the Architect, then independent local verification. The final K4 case needs the failed publication switch in [F-008/#33](https://github.com/yildizib/codomain/issues/33).
 
+2026-12-05 · Progress after reopening T4: 3 / 9 leaf tasks complete. Reviewer blocked candidate `864a63113bd7ff732fb4c8ec634217242683864c` because the site-status fixture shared a port with the worker-crash fixture in the ordinary parallel suite. The Architect found the product source compatible with the agreed local design. The candidate returns to the Developer for fixture isolation and fresh verification.
+
+2026-12-05 · Progress after fixture correction: 4 / 9 leaf tasks complete. The Developer isolated the endpoints and the ordinary parallel regression suite finished with both affected cases passing. The next step is re-review, followed by independent local verification.
+
 ## Developer evidence
 
 Build, lint, format, and four focused HTTP, database and link cases passed. The serial regression run passed 27 tests. The opt-in real ClamAV test was skipped. The Developer isolated a test port collision found in the initial concurrent run.
+
+After correcting the fixture, the default parallel `npm test` passed 27 tests with no failures and the same opt-in ClamAV skip. Site status and worker crash completed in that run.
 
 ## Final acceptance
 

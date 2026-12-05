@@ -2,6 +2,19 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync, spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
+const net = require("node:net");
+
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) =>
+    server.once("error", reject).listen(0, "127.0.0.1", resolve),
+  );
+  const port = server.address().port;
+  await new Promise((resolve, reject) =>
+    server.close((error) => (error ? reject(error) : resolve())),
+  );
+  return port;
+}
 const { mkdtempSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
@@ -10,7 +23,13 @@ const { siteStatus } = require("../build/site-status");
 
 test("owned snapshot keeps failed scans, numeric history and per-host eligibility", async () => {
   const dir = mkdtempSync(join(tmpdir(), "codomain-status-"));
-  process.env.DATABASE_URL = "postgres://localhost:25579/postgres";
+  const [pgPort, appPort, tlsPort, previewPort] = await Promise.all([
+    freePort(),
+    freePort(),
+    freePort(),
+    freePort(),
+  ]);
+  process.env.DATABASE_URL = `postgres://localhost:${pgPort}/postgres`;
   let db,
     app,
     started = false;
@@ -24,7 +43,7 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
         "-D",
         dir,
         "-o",
-        "-p 25579 -h 127.0.0.1",
+        `-p ${pgPort} -h 127.0.0.1`,
         "-l",
         join(dir, "log"),
         "start",
@@ -102,18 +121,18 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
     );
     const env = {
       ...process.env,
-      PUBLIC_ORIGIN: "http://localhost:25480",
+      PUBLIC_ORIGIN: `http://localhost:${appPort}`,
       TRUSTED_PROXY_IP: "127.0.0.1",
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT: "25",
       SMTP_FROM: "test@example.test",
-      PORT: "25480",
+      PORT: String(appPort),
       PLATFORM_BASE_DOMAIN: "sites.example.com",
       TLS_PERMISSION_HOST: "127.0.0.1",
-      TLS_PERMISSION_PORT: "25482",
+      TLS_PERMISSION_PORT: String(tlsPort),
       PREVIEW_BASE_DOMAIN: "previews.example.org",
       PREVIEW_LISTEN_HOST: "127.0.0.1",
-      PREVIEW_PORT: "25481",
+      PREVIEW_PORT: String(previewPort),
       CONTENT_ROOT: dir,
       SERVICE_HOST: "app.example.net",
     };
@@ -121,19 +140,30 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
       env[`POLICY_${name}_VERSION`] = "v1";
       env[`POLICY_${name}_TEXT`] = "text";
     }
-    app = spawn("node", ["build/main.js"], { env, stdio: "ignore" });
+    let appLog = "";
+    app = spawn("node", ["build/main.js"], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    app.stdout.on("data", (chunk) => {
+      appLog += chunk;
+    });
+    app.stderr.on("data", (chunk) => {
+      appLog += chunk;
+    });
     let response;
     for (let i = 0; i < 100; i++) {
+      if (app.exitCode !== null) throw new Error(`App exited: ${appLog}`);
       try {
-        response = await fetch("http://127.0.0.1:25480/health");
+        response = await fetch(`http://127.0.0.1:${appPort}/health`);
         break;
       } catch {
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
     }
-    assert.ok(response?.ok);
+    assert.ok(response?.ok, `App did not become ready: ${appLog}`);
     const get = (path) =>
-      fetch(`http://127.0.0.1:25480${path}`, {
+      fetch(`http://127.0.0.1:${appPort}${path}`, {
         headers: { cookie: `__Host-session=${raw}` },
       });
     const page = await get(`/sites/${s.id}`);
@@ -156,8 +186,11 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
     assert.equal((await siteStatus(db, a.id, s.id)).hosts[0].live, false);
   } finally {
     if (app && app.exitCode === null) {
+      const stopped = new Promise((resolve) => app.once("exit", resolve));
       app.kill();
-      await new Promise((resolve) => app.once("exit", resolve));
+      const timer = setTimeout(() => app.kill("SIGKILL"), 3000);
+      await stopped;
+      clearTimeout(timer);
     }
     if (db?.isInitialized) await db.destroy();
     if (started)
