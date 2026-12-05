@@ -14,7 +14,7 @@ Parent item: **F-006**. Start after: [F-005](../F-005-scanning-and-preview/plan.
 | F-006/T5 | f006_tester | K1–K4 local | F-006/T6 | [Tester report](test-000b309.md) and [embedded browser retest](teslim-kaydi.md#current-handoff) verified the Worker, Caddy, approval flow and matching live bytes on `000b309`. | Tamamlandı |
 | F-006/T8 | Developer | K1–K4 local | F-006/T5 | CI inapplicable. The candidate has no application workflow and `develop` has no required application check. | Tamamlandı |
 | F-006/T7 | Product Owner | K1–K4 local | F-006/T8 | [Acceptance record](teslim-kaydi.md#final-acceptance) records the user-authorized `develop` merge on local evidence. | Tamamlandı |
-| F-006/T9 | f006_publication | K1–K4 local | F-006/T7 | Merge [PR #29](https://github.com/yildizib/codomain/pull/29), close [issue #28](https://github.com/yildizib/codomain/issues/28) and preserve the cleanup result on the issue. | Sürüyor |
+| F-006/T9 | f006_publication | K1–K4 local | F-006/T7 | [PR #29](https://github.com/yildizib/codomain/pull/29) merged into `develop` at `a2b3e8f`. Issue #28 closed. Both task worktrees and both local and remote branch refs were removed after archiving. [Closure record](https://github.com/yildizib/codomain/issues/28#issuecomment-7433372445). | Tamamlandı |
 | F-006/T10 | Tester | K4 public | Authorized public test environment | Verify public DNS and CA, Caddy-managed TLS, matching bytes and ingress from a separate machine. Coordinate the external ingress evidence with [T-006](../T-006-clean-vps-recovery-verification/plan.md). | Engelli |
 
 ## Reopened tasks

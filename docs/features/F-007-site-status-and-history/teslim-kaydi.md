@@ -1,6 +1,6 @@
 # Delivery record · F-007
 
-**Item:** Site status and history · **Phase:** 2 · **Status:** Pending
+**Item:** Site status and history · **Phase:** 2 · **Status:** Sürüyor · [Issue #32](https://github.com/yildizib/codomain/issues/32)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-2) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -12,7 +12,13 @@
 
 ## Current handoff
 
-2026-12-04 · Planned for Phase 2. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-007/T1 once the listed prerequisites are satisfied. See the feature plan for the acceptance scenario. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+2026-12-05 · Progress: 0 / 9 leaf tasks complete. Architect recommended the existing owner dashboard and preview issuance mechanism with a coherent site-state reader. Existing ADRs cover the design. The PO accepted this scope. F-006 and the T-005 staged verifier are integrated; their pending external and recovery evidence stays in the respective records. Developer `f007_developer` owns T1–T4 on `codex/feature/site-status-history-32` at `.worktrees/f-007`, based on `97c58bc4843405cddd968f935efde60b0fa3dd70`. Next: develop the scoped dashboard view and freeze the candidate for review and independent local tests. Final integrated K4 depends on F-008.
+
+2026-12-05 · Progress: 4 / 9 leaf tasks complete. The Developer delivered the owner dashboard up to local K4. Next is candidate review with the Architect, then independent local verification. The final K4 case needs the failed publication switch in [F-008/#33](https://github.com/yildizib/codomain/issues/33).
+
+## Developer evidence
+
+Build, lint, format, and four focused HTTP, database and link cases passed. The serial regression run passed 27 tests. The opt-in real ClamAV test was skipped. The Developer isolated a test port collision found in the initial concurrent run.
 
 ## Final acceptance
 
