@@ -1,0 +1,160 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { database } = require("../build/database");
+const { claimJob, renewJob, completeJob, failJob } = require("../build/jobs");
+test("lease claim, reclaim, fencing and atomic operation transitions", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "codomain-f005-jobs-"));
+  const old = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = "postgres://localhost:25469/postgres";
+  let db;
+  try {
+    execFileSync("initdb", ["-D", dir, "-A", "trust", "--no-locale"], {
+      stdio: "ignore",
+    });
+    execFileSync(
+      "pg_ctl",
+      [
+        "-D",
+        dir,
+        "-o",
+        "-p 25469 -h 127.0.0.1",
+        "-l",
+        join(dir, "log"),
+        "start",
+      ],
+      { stdio: "ignore" },
+    );
+    db = database();
+    await db.initialize();
+    await db.runMigrations({ transaction: "all" });
+    const [account] = await db.query(
+      "INSERT INTO accounts(email,password_hash,registration_ip,verified_at) VALUES ('a@example.test','hash','192.0.2.1',now()) RETURNING id",
+    );
+    const [site] = await db.query(
+      "INSERT INTO sites(account_id,name) VALUES ($1,'site') RETURNING id",
+      [account.id],
+    );
+    const [upload] = await db.query(
+      "INSERT INTO upload_sessions(account_id,site_id,request_key,manifest_hash,state) VALUES ($1,$2,'key','hash','Accepted') RETURNING id",
+      [account.id, site.id],
+    );
+    const [file] = await db.query(
+      "INSERT INTO upload_files(upload_id,path,size,sha256,ready) VALUES ($1,'index.html',3,$2,true) RETURNING id",
+      [upload.id, "a".repeat(64)],
+    );
+    const [op] = await db.query(
+      "INSERT INTO upload_operations(upload_id,state) VALUES ($1,'Pending') RETURNING id",
+      [upload.id],
+    );
+    await db.query(
+      "INSERT INTO upload_jobs(operation_id,state) VALUES ($1,'Pending')",
+      [op.id],
+    );
+    const pair = await Promise.all([claimJob(db, 30), claimJob(db, 30)]);
+    assert.equal(pair.filter(Boolean).length, 1);
+    const oldClaim = pair.find(Boolean);
+    assert.equal(await renewJob(db, oldClaim, 30), true);
+    await db.query(
+      "UPDATE upload_jobs SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+      [oldClaim.jobId],
+    );
+    const fresh = await claimJob(db, 30);
+    assert.notEqual(fresh.leaseToken, oldClaim.leaseToken);
+    const sealed = {
+      storageKey: "a".repeat(32),
+      manifest: [
+        {
+          path: "index.html",
+          size: 3,
+          sha256: "a".repeat(64),
+          fileId: file.id,
+        },
+      ],
+    };
+    assert.equal(await renewJob(db, oldClaim, 30), false);
+    assert.equal(await completeJob(db, oldClaim, sealed), false);
+    assert.equal(await failJob(db, oldClaim), false);
+    await assert.rejects(() =>
+      completeJob(db, fresh, { ...sealed, manifest: [] }),
+    );
+    await db.query(
+      `CREATE FUNCTION reject_artifact() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test'; END $$`,
+    );
+    await db.query(
+      "CREATE TRIGGER reject_artifact BEFORE INSERT ON sealed_artifacts FOR EACH ROW EXECUTE FUNCTION reject_artifact()",
+    );
+    await assert.rejects(() => completeJob(db, fresh, sealed));
+    assert.equal(
+      (
+        await db.query("SELECT state FROM upload_operations WHERE id=$1", [
+          op.id,
+        ])
+      )[0].state,
+      "Scanning",
+    );
+    await db.query("DROP TRIGGER reject_artifact ON sealed_artifacts");
+    assert.equal(await completeJob(db, fresh, sealed), true);
+    assert.equal(await completeJob(db, fresh, sealed), false);
+    assert.equal(
+      (
+        await db.query("SELECT state FROM upload_operations WHERE id=$1", [
+          op.id,
+        ])
+      )[0].state,
+      "Ready",
+    );
+    assert.equal(
+      Number(
+        (await db.query("SELECT count(*) FROM sealed_artifacts"))[0].count,
+      ),
+      1,
+    );
+    assert.deepEqual(
+      await db.query(
+        "SELECT previous_state,new_state FROM operation_history ORDER BY id",
+      ),
+      [
+        { previous_state: "Pending", new_state: "Scanning" },
+        { previous_state: "Scanning", new_state: "Ready" },
+      ],
+    );
+    assert.equal(await claimJob(db, 30), undefined);
+    const [u2] = await db.query(
+      "INSERT INTO upload_sessions(account_id,site_id,request_key,manifest_hash,state) VALUES ($1,$2,'key2','hash','Accepted') RETURNING id",
+      [account.id, site.id],
+    );
+    const [o2] = await db.query(
+      "INSERT INTO upload_operations(upload_id,state) VALUES ($1,'Pending') RETURNING id",
+      [u2.id],
+    );
+    await db.query(
+      "INSERT INTO upload_jobs(operation_id,state) VALUES ($1,'Pending')",
+      [o2.id],
+    );
+    const failure = await claimJob(db, 30);
+    assert.equal(await failJob(db, failure), true);
+    assert.equal(
+      (
+        await db.query("SELECT state FROM upload_operations WHERE id=$1", [
+          o2.id,
+        ])
+      )[0].state,
+      "Failed",
+    );
+    assert.equal(await failJob(db, failure), false);
+  } finally {
+    if (db?.isInitialized) await db.destroy();
+    try {
+      execFileSync("pg_ctl", ["-D", dir, "stop", "-m", "immediate"], {
+        stdio: "ignore",
+      });
+    } catch {}
+    rmSync(dir, { recursive: true, force: true });
+    if (old === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = old;
+  }
+});
