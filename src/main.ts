@@ -19,6 +19,7 @@ import {
   SubdomainError,
 } from "./subdomains";
 import { startTlsPermission } from "./tls-permission";
+import { startLiveServer } from "./live";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -679,6 +680,7 @@ async function main() {
   await db.initialize();
   const permission = startTlsPermission(db);
   const preview = startPreviewServer(db);
+  const live = startLiveServer(db);
   const app = await NestFactory.create(AppModule);
   app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
   await app.listen(
@@ -689,6 +691,7 @@ async function main() {
     void (async () => {
       permission?.close();
       preview?.close();
+      live?.close();
       await app.close();
       await db.destroy();
     })();
