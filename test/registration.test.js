@@ -862,7 +862,15 @@ test("registration, consent evidence, verification and both statuses", async () 
   } finally {
     if (mcpSecond && mcpSecond.exitCode === null) {
       mcpSecond.kill();
-      await new Promise((resolve) => mcpSecond.on("exit", resolve));
+      await Promise.race([
+        new Promise((resolve) => mcpSecond.on("exit", resolve)),
+        new Promise((resolve) =>
+          setTimeout(() => {
+            mcpSecond.kill("SIGKILL");
+            resolve();
+          }, 1000),
+        ),
+      ]);
     }
     if (caddy) {
       try {
