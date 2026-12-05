@@ -244,6 +244,7 @@ test("verified owner issues and revokes previews transactionally", async () => {
     await db.query(
       `INSERT INTO accounts VALUES (1,'Active',now()),(2,'Active',now()),(3,'Inactive',now()),(4,'Active',null); INSERT INTO sessions VALUES ('owner',1,now()+interval '1 hour'),('foreign',2,now()+interval '1 hour'),('inactive',3,now()+interval '1 hour'),('unverified',4,now()+interval '1 hour'),('expired',1,now()-interval '1 hour'); INSERT INTO sites VALUES (5,1,'owner site'); INSERT INTO upload_sessions VALUES (6,1,5); INSERT INTO upload_operations VALUES (7,6,'Ready'),(8,6,'Pending'); INSERT INTO sealed_artifacts VALUES (9,7),(10,8);`,
     );
+    await db.query("ALTER TABLE accounts ADD COLUMN recovery_recipient text");
     for (const session of ["foreign", "inactive", "unverified", "expired"])
       assert.equal(await issuePreview(db, session, "9"), undefined);
     assert.equal(await issuePreview(db, "owner", "10"), undefined);

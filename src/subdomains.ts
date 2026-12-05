@@ -73,7 +73,7 @@ async function authorize(
   if (!account) throw new SubdomainError("forbidden");
   if (auth.kind === "dashboard") {
     const [session] = await manager.query(
-      "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>now() FOR UPDATE",
+      "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
       [auth.sessionHash, accountId],
     );
     if (!session) throw new SubdomainError("forbidden");

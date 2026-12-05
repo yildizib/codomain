@@ -7,7 +7,7 @@ The [MVP plan](../PLAN.md) defines phase exits and acceptance. The [task registe
 | Component | Responsibility |
 | --- | --- |
 | Caddy | Publishes TCP ports 80 and 443 for dashboard, MCP, HTTPS uploads, authorized previews and live sites. Manages platform certificates. The administration interface stays private. |
-| Web | NestJS process for the customer and Super Admin dashboards and their operations. |
+| Web | NestJS process for the customer and Super Admin dashboards, dashboard password recovery and their operations. |
 | MCP | NestJS process for assistant connections, authorization and durable upload acceptance. Another instance can continue an accepted operation. |
 | Worker | NestJS process that claims durable jobs, validates files, invokes ClamAV and seals clean content for preview. |
 | PostgreSQL | Account, site and hostname state, upload operations and leases, version references, publication state, transition history and product configuration. One gated TypeORM migration job owns production schema changes. |
@@ -15,7 +15,7 @@ The [MVP plan](../PLAN.md) defines phase exits and acceptance. The [task registe
 
 Web, MCP and Worker run as separate NestJS entry points from one versioned application image. Caddy reaches Web and MCP on private networks. MCP writes quarantine files, the Worker reads quarantine and writes sealed artifacts, and Caddy has read-only access to content for previews and live sites. ClamAV is private to the scanning path. Caddy checks certificate eligibility through a private Web route.
 
-1. Web manages customer access and MCP credentials. Web and MCP share account, site and hostname rules. PostgreSQL enforces transactional hostname allocation and quota.
+1. Web manages customer access and MCP credentials. It uses the configured SMTP transport to deliver dashboard password reset links. PostgreSQL commits password replacement, reset token consumption and dashboard session invalidation together. Web and MCP share account, site and hostname rules. PostgreSQL enforces transactional hostname allocation and quota.
 2. Codex starts the upload through MCP and sends bytes over authenticated HTTPS. MCP persists submitted files in quarantine before committing the accepted upload operation and Worker job together. The Worker validates and scans the files, then persists a sealed artifact before exposing its preview reference.
 3. The customer reviews the artifact on an isolated, expiring and revocable preview. An MCP request opens the approval flow in the authenticated dashboard, where the customer confirms the artifact, action and exact target set, including the retained version for rollback. Publication or rollback selects the site's immutable live version while each hostname retains independent online state. PostgreSQL records successful transitions and definitive application failures for owner-visible site history.
 4. Web and MCP share per-site version retention. PostgreSQL tracks the latest 50 retained versions and preserves older versions that are selected or bound to an unresolved, unexpired rollback. Version removals remain in site history, and sealed content stays in persistent storage.
@@ -36,6 +36,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | [0008](adr/0008-platform-hostname-certificates.md) | Platform hostname certificates | Accepted |
 | [0009](adr/0009-approved-rollback-and-publication-outcomes.md) | Approved rollback and publication outcomes | Accepted |
 | [0010](adr/0010-site-version-retention.md) | Site version retention | Accepted |
+| [0011](adr/0011-dashboard-password-recovery.md) | Dashboard password recovery | Accepted |
 
 ## Decisions by work group
 
@@ -45,7 +46,8 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Account, credentials and platform hostname (F-001–F-003) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) and [0008](adr/0008-platform-hostname-certificates.md) |
 | Upload, preview, first publication and process recovery (F-004–F-006, T-003) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0007](adr/0007-mcp-upload-and-dashboard-approval.md) and [0008](adr/0008-platform-hostname-certificates.md) |
 | Site status, updates and retention (F-007–F-009) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md) and [0010](adr/0010-site-version-retention.md) |
-| Account recovery, activity, administration and quota (F-010–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) |
+| Account recovery and permissions (F-010) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) and [0011](adr/0011-dashboard-password-recovery.md) |
+| Activity, administration and quota (F-011–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) |
 | Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md) |
 | Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md). T-004 reviews all accepted decisions against the integrated candidate. |
 
