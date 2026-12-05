@@ -20,9 +20,15 @@
 
 2026-12-05 · Progress: 5 / 10 leaf tasks complete. Developer checks passed dashboard recovery, session races and inactive-account publication behavior. Exact Reviewer and Architect assessment precedes independent testing.
 
+2026-12-05 · Progress after reopening: 2 / 10 leaf tasks complete. The review of `664d2b1fab0ae511500b7411bcf34d51e8f3ac5b` blocked on response isolation, password hashing and post-lock session expiry. The Architect approved a focused recovery service with bounded mail delivery and preserved registration behavior. The Developer owns the corrected candidate on the same worktree.
+
+2026-12-05 · Progress after correction: 5 / 10 leaf tasks complete. Developer verified uniform reply while account database work waited, rejection before hashing for invalid or stale recovery tokens, registration mail configuration and fresh session expiry at allocation. Reviewer and Architect assess the corrected candidate before independent testing.
+
 ## Developer evidence
 
 Build, lint, format and five focused tests passed. The ordinary suite passed 29 tests and skipped the opt-in real ClamAV case. c8 maps 131 of 138 changed executable production lines. Isolated real PostgreSQL and loopback SMTP exercised canonical recovery links, matching public replies, SMTP error and retry, multiple or expired submissions, and the old-signin race. The inactive-owner fixture preserved the existing credential and selected version and served the sibling's old bytes over local HTTP after taking the selected publication offline.
+
+The isolated recovery module passed nine focused tests. The ordinary suite passed 32 tests with one opt-in ClamAV skip. Reproducible c8 mapping covered 167/173 changed executable lines. Registration and recovery use separate delivery bounds with the same configured SMTP. An expired dashboard session produced no allocation writes after lock wait, and a fresh one succeeded.
 
 ## Final acceptance
 

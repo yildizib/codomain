@@ -149,10 +149,26 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
       ).text(),
       missing,
     );
-    assert.equal(
-      await (await post("/recovery", { email: "owner@example.test" })).text(),
-      missing,
-    );
+    const requestLock = new Client({ connectionString: env.DATABASE_URL });
+    await requestLock.connect();
+    await requestLock.query("BEGIN");
+    await requestLock.query("SELECT id FROM accounts WHERE id=$1 FOR UPDATE", [
+      account,
+    ]);
+    const lockedResponse = await Promise.race([
+      post("/recovery", { email: "owner@example.test" }).then((response) =>
+        response.text(),
+      ),
+      new Promise((_, reject) =>
+        setTimeout(
+          () => reject(Error("response waited for account lock")),
+          700,
+        ),
+      ),
+    ]);
+    assert.equal(lockedResponse, missing);
+    await requestLock.query("COMMIT");
+    await requestLock.end();
     await wait(async () => {
       if (mail) return true;
       const row = (
@@ -245,11 +261,12 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
     );
     await wait(
       async () =>
-        !(
-          await client.query("SELECT recovery_hash FROM accounts WHERE id=$1", [
-            account,
-          ])
-        ).rows[0].recovery_hash,
+        (
+          await client.query(
+            "SELECT recovery_hash IS NULL AND recovery_requested_at IS NOT NULL AS failed FROM accounts WHERE id=$1",
+            [account],
+          )
+        ).rows[0].failed,
     );
     fail = false;
     await client.query(

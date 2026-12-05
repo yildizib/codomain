@@ -61,6 +61,37 @@ test("transactional shared subdomain allocation, authorization and history", asy
     const web = { kind: "dashboard", sessionHash: "session-a" },
       other = { kind: "dashboard", sessionHash: "session-b" },
       mcp = { kind: "mcp", credentialId: cred, tokenHash: "token-a" };
+    const gate = db.createQueryRunner();
+    await gate.connect();
+    await db.query(
+      "UPDATE sessions SET expires_at=clock_timestamp()+interval '300 milliseconds' WHERE token_hash='session-b'",
+    );
+    await gate.startTransaction();
+    await gate.query("SELECT id FROM accounts WHERE id=$1 FOR UPDATE", [b]);
+    const beforeDenied = (
+      await db.query(
+        "SELECT (SELECT count(*) FROM domains) AS domains,(SELECT count(*) FROM domain_history) AS history",
+      )
+    )[0];
+    const pending = allocateSubdomain(db, other, "expired-while-locked");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await gate.commitTransaction();
+    await gate.release();
+    await assert.rejects(
+      () => pending,
+      (e) => e.code === "forbidden",
+    );
+    const afterDenied = (
+      await db.query(
+        "SELECT (SELECT count(*) FROM domains) AS domains,(SELECT count(*) FROM domain_history) AS history",
+      )
+    )[0];
+    assert.deepEqual(afterDenied, beforeDenied);
+    await db.query(
+      "UPDATE sessions SET expires_at=clock_timestamp()+interval '1 hour' WHERE token_hash='session-b'",
+    );
+    const fresh = await allocateSubdomain(db, other, "fresh-after-expiry");
+    assert.equal(fresh.hostname, "fresh-after-expiry.example.test");
     assert.equal(
       (await checkSubdomainAvailability(db, web, "Choice")).hostname,
       "choice.example.test",
