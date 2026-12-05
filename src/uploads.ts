@@ -220,10 +220,6 @@ export async function finalizeUpload(
       [upload.id],
     );
     await manager.query(
-      "INSERT INTO operation_history(operation_id,previous_state,new_state,actor,source) VALUES ($1,NULL,'Pending','customer','mcp')",
-      [operation.id],
-    );
-    await manager.query(
       "INSERT INTO upload_jobs(operation_id,state) VALUES ($1,'Pending')",
       [operation.id],
     );
