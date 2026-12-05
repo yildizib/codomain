@@ -496,10 +496,35 @@ test("retention migrates existing data, protects pins and preserves history", as
       );
     assert.equal(await liveBytes(), "old bytes");
     const atomicPub = await approved(atomic, "atomic-publish");
-    const before = await db.query(
-      "SELECT current_version_id FROM sites WHERE id=$1",
-      [atomic.site],
-    );
+    const observer = db.createQueryRunner();
+    await observer.connect();
+    const snapshot = async () => ({
+      site: await observer.query(
+        "SELECT current_version_id FROM sites WHERE id=$1",
+        [atomic.site],
+      ),
+      versions: await observer.query(
+        "SELECT id,site_id,artifact_id,created_at,removed_at,removal_actor,removal_source,removal_reason FROM site_versions WHERE site_id=$1 ORDER BY id",
+        [atomic.site],
+      ),
+      publications: await observer.query(
+        "SELECT p.domain_id,p.site_id,p.state FROM publications p WHERE p.site_id=$1 ORDER BY p.domain_id",
+        [atomic.site],
+      ),
+      approval: await observer.query(
+        "SELECT * FROM publication_approvals WHERE id=$1",
+        [atomicPub.id],
+      ),
+      history: await observer.query(
+        "SELECT h.* FROM publication_history h JOIN domains d ON d.id=h.domain_id WHERE d.site_id=$1 ORDER BY h.id",
+        [atomic.site],
+      ),
+      approvalHistory: await observer.query(
+        "SELECT h.* FROM approval_history h JOIN publication_approvals a ON a.id=h.approval_id WHERE a.site_id=$1 ORDER BY h.id",
+        [atomic.site],
+      ),
+    });
+    const before = await snapshot();
     await db.query(
       `CREATE FUNCTION f009_abort_prune() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.site_id = ${atomic.site} AND NEW.removal_reason='automatic' THEN RAISE EXCEPTION 'test abort'; END IF; RETURN NEW; END $$`,
     );
@@ -511,30 +536,8 @@ test("retention migrates existing data, protects pins and preserves history", as
       /test abort/,
     );
     assert.equal(await liveBytes(), "old bytes");
-    assert.deepEqual(
-      await db.query("SELECT current_version_id FROM sites WHERE id=$1", [
-        atomic.site,
-      ]),
-      before,
-    );
-    assert.equal((await listVersions(db, auth, atomic.site)).length, 51);
-    assert.equal(
-      (
-        await db.query("SELECT state FROM publication_approvals WHERE id=$1", [
-          atomicPub.id,
-        ])
-      )[0].state,
-      "Approved",
-    );
-    assert.equal(
-      (
-        await db.query(
-          "SELECT count(*)::int n FROM publication_history WHERE approval_id=$1",
-          [atomicPub.id],
-        )
-      )[0].n,
-      0,
-    );
+    assert.deepEqual(await snapshot(), before);
+    await observer.release();
     await db.query("DROP TRIGGER f009_abort_prune ON site_versions");
     await db.query("DROP FUNCTION f009_abort_prune()");
     await applyPublication(db, auth, atomicPub.id, atomic.site, atomic.op);

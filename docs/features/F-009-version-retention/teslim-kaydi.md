@@ -26,6 +26,10 @@
 
 2026-12-05 · Progress after correction: 4 / 9 leaf tasks complete. The revised constraint and all Developer regression cases passed. The corrected candidate returns to the Reviewer and Architect.
 
+2026-12-05 · Progress after second reopening: 2 / 9 leaf tasks complete. On `a48d9cd`, the Reviewer requested a full retained-version identity and metadata comparison for the publication fault fixture. The Developer owns the additional test assertion. Independent acceptance will measure distinct live bytes and exact state across the same fault.
+
+2026-12-05 · Progress after the stronger atomicity regression: 4 / 9 leaf tasks complete. A separate PostgreSQL connection confirmed identical version, selection, publication, approval and audit records on a pruning fault. The ordinary suite and source coverage passed again. Re-review precedes independent acceptance.
+
 ## Developer evidence
 
 Build, lint and format passed. The ordinary c8 regression run passed 28 tests and skipped the opt-in real ClamAV case. Reproducible source mapping covered 155 of 155 changed executable lines. Focused PostgreSQL, dashboard and MCP fixtures covered populated migration, version 51, pinning an older rollback target, listing and retention across linked hostnames, identical retries, refusal of protected and foreign removal, and preserved live bytes after an eligible deletion.
