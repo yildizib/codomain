@@ -206,6 +206,20 @@ export class ScanAttempts1700000000006 implements MigrationInterface {
     await q.query("DROP TABLE scan_attempts");
   }
 }
+export class ApprovedPublication1700000000007 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(`CREATE TABLE site_versions (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), site_id BIGINT NOT NULL REFERENCES sites(id), artifact_id BIGINT NOT NULL REFERENCES sealed_artifacts(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(id,site_id))`);
+    await q.query(`ALTER TABLE sites ADD COLUMN current_version_id BIGINT, ADD CONSTRAINT sites_current_version_site_fk FOREIGN KEY (current_version_id,id) REFERENCES site_versions(id,site_id)`);
+    await q.query(`CREATE TABLE publications (domain_id BIGINT PRIMARY KEY REFERENCES domains(id), site_id BIGINT NOT NULL REFERENCES sites(id), state TEXT NOT NULL CHECK (state IN ('Online','Offline')))`);
+    await q.query(`CREATE TABLE publication_approvals (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), site_id BIGINT NOT NULL, artifact_id BIGINT NOT NULL REFERENCES sealed_artifacts(id), artifact_digest TEXT NOT NULL, action TEXT NOT NULL CHECK (action='Publish'), domain_ids JSONB NOT NULL, request_key TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, state TEXT NOT NULL CHECK (state IN ('Pending','Approved','Denied','Consumed')), decided_by BIGINT REFERENCES accounts(id), decided_at TIMESTAMPTZ, version_id BIGINT REFERENCES site_versions(id), UNIQUE(account_id,request_key), FOREIGN KEY (site_id,account_id) REFERENCES sites(id,account_id))`);
+    await q.query(`CREATE TABLE publication_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), approval_id BIGINT NOT NULL REFERENCES publication_approvals(id), domain_id BIGINT NOT NULL REFERENCES domains(id), version_id BIGINT NOT NULL REFERENCES site_versions(id), occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, source TEXT NOT NULL)`);
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query('DROP TABLE publication_history, publication_approvals, publications');
+    await q.query('ALTER TABLE sites DROP CONSTRAINT sites_current_version_site_fk, DROP COLUMN current_version_id');
+    await q.query('DROP TABLE site_versions');
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -218,6 +232,7 @@ export function database(): DataSource {
       DurableUploads1700000000004,
       ScanPreview1700000000005,
       ScanAttempts1700000000006,
+      ApprovedPublication1700000000007,
     ],
     synchronize: false,
   });
