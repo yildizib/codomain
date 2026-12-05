@@ -290,7 +290,7 @@ test("verified owner issues and revokes previews transactionally", async () => {
     const dashboard = async (token) =>
       (
         await fetch("http://127.0.0.1:28446/dashboard", {
-          headers: { cookie: `session=${token}` },
+          headers: { cookie: `__Host-session=${token}` },
         })
       ).text();
     const ownedDashboard = await dashboard(sessionTokens[0]);

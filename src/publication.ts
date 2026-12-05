@@ -99,7 +99,7 @@ export async function decidePublication(
     );
     if (!session || !["Approved", "Denied"].includes(decision)) return false;
     const rows = await m.query(
-      "UPDATE publication_approvals SET state=$1,decided_by=$2,decided_at=clock_timestamp() WHERE id::text=$3 AND account_id=$2 AND state='Pending' AND expires_at>clock_timestamp() RETURNING id",
+      "WITH changed AS (UPDATE publication_approvals SET state=$1,decided_by=$2,decided_at=clock_timestamp() WHERE id::text=$3 AND account_id=$2 AND state='Pending' AND expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
       [decision, account.id, approvalId],
     );
     if (!rows.length) return false;
@@ -193,7 +193,7 @@ export async function applyPublication(
     )
       throw new PublicationError("conflict");
     const [fresh] = await m.query(
-      "UPDATE publication_approvals SET state='Consumed' WHERE id::text=$1 AND state='Approved' AND expires_at>clock_timestamp() RETURNING id",
+      "WITH changed AS (UPDATE publication_approvals SET state='Consumed' WHERE id::text=$1 AND state='Approved' AND expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
       [approvalId],
     );
     if (!fresh) throw new PublicationError("not_approved");
@@ -231,7 +231,7 @@ export async function applyPublication(
       );
     }
     const [consumed] = await m.query(
-      "UPDATE publication_approvals SET version_id=$1 WHERE id::text=$2 AND state='Consumed' AND expires_at>clock_timestamp() RETURNING id",
+      "WITH changed AS (UPDATE publication_approvals SET version_id=$1 WHERE id::text=$2 AND state='Consumed' AND expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
       [version.id, approvalId],
     );
     if (!consumed) throw new PublicationError("not_approved");
