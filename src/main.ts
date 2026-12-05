@@ -533,6 +533,118 @@ class WebController {
       return res.status(403).send("Forbidden");
     return res.send("Preview revoked");
   }
+  @Get("approvals/:id") async approval(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const account = await dashboardAccount(req);
+    const id = req.params.id;
+    if (
+      !account ||
+      account.status !== "Active" ||
+      typeof id !== "string" ||
+      !/^[1-9][0-9]{0,18}$/.test(id)
+    )
+      return res.status(403).send("Forbidden");
+    const [approval] = await db.query(
+      "SELECT p.*,s.name AS site_name FROM publication_approvals p JOIN sites s ON s.id=p.site_id AND s.account_id=p.account_id WHERE p.id::text=$1 AND p.account_id=$2",
+      [id, account.id],
+    );
+    if (!approval) return res.status(404).send("Not found");
+    const hosts = await db.query(
+      "SELECT id::text,hostname FROM domains WHERE id::text = ANY($1::text[]) AND site_id=$2 ORDER BY id",
+      [approval.domain_ids, approval.site_id],
+    );
+    const controls =
+      approval.state === "Pending"
+        ? `<form method="post" action="/approvals/${esc(id)}/decision"><button name="decision" value="Approved">Approve publication</button><button name="decision" value="Denied">Deny</button></form>`
+        : "";
+    res.set("Cache-Control", "no-store");
+    return res.send(
+      layout(
+        "Publication approval",
+        `<p>Action: ${esc(approval.action)}</p><p>Site: ${esc(approval.site_name)} (${esc(approval.site_id)})</p><p>Artifact: ${esc(approval.artifact_id)}; digest: ${esc(approval.artifact_digest)}</p><p>Expires: ${esc(approval.expires_at)}; status: ${esc(approval.state)}</p><ul>${hosts.map((h: { id: string; hostname: string }) => `<li>${esc(h.hostname)} (${esc(h.id)})</li>`).join("")}</ul><form method="post" action="/approvals/${esc(id)}/preview"><button>Open protected preview</button></form>${controls}`,
+      ),
+    );
+  }
+  @Post("approvals/:id/preview") async approvalPreview(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req),
+      id = req.params.id;
+    if (
+      !raw ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      typeof id !== "string" ||
+      !/^[1-9][0-9]{0,18}$/.test(id)
+    )
+      return res.status(403).send("Forbidden");
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    const [approval] = await db.query(
+      "SELECT artifact_id FROM publication_approvals WHERE id::text=$1 AND account_id=$2",
+      [id, account.id],
+    );
+    if (!approval) return res.status(404).send("Not found");
+    const preview = await issuePreview(
+      db,
+      digest(raw),
+      String(approval.artifact_id),
+    );
+    if (!preview) return res.status(403).send("Forbidden");
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    return res.send(
+      layout(
+        "Protected preview",
+        `<a rel="noreferrer" href="${esc(preview.url)}">Open preview</a><p><a href="/approvals/${esc(id)}">Return to approval</a></p>`,
+      ),
+    );
+  }
+  @Post("approvals/:id/decision") async approvalDecision(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req),
+      approvalId = req.params.id,
+      decision = req.body.decision;
+    if (
+      !raw ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      typeof approvalId !== "string" ||
+      !/^[1-9][0-9]{0,18}$/.test(approvalId) ||
+      !["Approved", "Denied"].includes(decision)
+    )
+      return res.status(403).send("Forbidden");
+    const changed = await db.transaction(async (m) => {
+      const [owner] = await m.query(
+        "SELECT account_id FROM sessions WHERE token_hash=$1 AND expires_at>now()",
+        [digest(raw)],
+      );
+      if (!owner) return false;
+      const [account] = await m.query(
+        "SELECT id FROM accounts WHERE id=$1 AND status='Active' AND verified_at IS NOT NULL FOR UPDATE",
+        [owner.account_id],
+      );
+      if (!account) return false;
+      const [session] = await m.query(
+        "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>now() FOR UPDATE",
+        [digest(raw), account.id],
+      );
+      if (!session) return false;
+      const rows = await m.query(
+        "UPDATE publication_approvals SET state=$1,decided_by=$2,decided_at=now() WHERE id::text=$3 AND account_id=$2 AND state='Pending' AND expires_at>now() RETURNING id",
+        [decision, account.id, approvalId],
+      );
+      return rows.length > 0;
+    });
+    if (!changed) return res.status(409).send("Approval unavailable");
+    return res.redirect(`/approvals/${approvalId}`);
+  }
   @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
     const raw = cookie(req);
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
