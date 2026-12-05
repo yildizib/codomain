@@ -1,6 +1,6 @@
 # Delivery record · F-008
 
-**Item:** Updates rollback and offline control · **Phase:** 2 · **Status:** Pending
+**Item:** Updates rollback and offline control · **Phase:** 2 · **Status:** Sürüyor · [Issue #33](https://github.com/yildizib/codomain/issues/33)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-2) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -13,6 +13,18 @@
 ## Current handoff
 
 2026-12-04 · Planned for Phase 2. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-008/T1 once the listed prerequisites are satisfied. See the feature plan for the acceptance scenario. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+
+2026-12-05 · Progress: 0 / 9 leaf tasks complete. F-006 is integrated. The Architect and Product Owner agreed on rollback approval binding, independent offline state and durable outcomes for definitive switch failures. Branch `codex/feature/rollback-offline-33`, worktree `.worktrees/f-008`, base `97c58bc4843405cddd968f935efde60b0fa3dd70`. The Architect will record the new application contract. This delivery can proceed independently of F-007 final acceptance.
+
+2026-12-05 · Progress: 3 / 9 leaf tasks complete. The Developer implemented T1–T3 under [ADR-0009](../../architecture/adr/0009-approved-rollback-and-publication-outcomes.md). The pre-candidate fixture exercised legacy database migration and local Caddy HTTPS. Next: freeze ordinary test and coverage results for review.
+
+2026-12-05 · Progress: 4 / 9 leaf tasks complete. The integrated Developer checks passed. The candidate advances to review with the Architect before independent acceptance testing.
+
+## Developer evidence
+
+The PostgreSQL fixtures exercised authorization, migration of an existing approval and history record, rollback without recreating a retained version, host availability, both write orderings, and expiry following provisional writes. The local TLS fixture exercised HTTPS routing through Caddy and retained the correct response after taking a sibling hostname offline.
+
+The full instrumented suite passed 26 tests and skipped one opt-in real ClamAV case. The separate local Caddy HTTPS case passed. Build, lint, format and whitespace checks passed. c8 mapped all 218 changed executable production lines to executed statements.
 
 ## Final acceptance
 

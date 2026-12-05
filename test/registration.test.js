@@ -706,6 +706,80 @@ test("registration, consent evidence, verification and both statuses", async () 
       "Online",
     );
 
+    const rollbackRequest = JSON.parse(
+      (
+        await call("publication_request", {
+          site_id: own,
+          operation_id: done.operationId,
+          request_key: "rollback-ui",
+          action: "Rollback",
+          target_version_id: applied.versionId,
+        })
+      ).content[0].text,
+    );
+    const rollbackReview = await fetch(
+      `http://127.0.0.1:26441/approvals/${rollbackRequest.approvalId}`,
+      { headers: { cookie: session } },
+    );
+    const rollbackBody = await rollbackReview.text();
+    assert.match(rollbackBody, /Action: Rollback/);
+    assert.match(
+      rollbackBody,
+      new RegExp(`Target version: ${applied.versionId}`),
+    );
+    assert.equal(
+      (
+        await post(
+          `/approvals/${rollbackRequest.approvalId}/decision`,
+          { decision: "Approved" },
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
+    assert.deepEqual(
+      JSON.parse(
+        (
+          await call("publication_apply", {
+            approval_id: rollbackRequest.approvalId,
+            site_id: own,
+            operation_id: done.operationId,
+            action: "Rollback",
+            target_version_id: applied.versionId,
+          })
+        ).content[0].text,
+      ),
+      applied,
+    );
+    assert.equal(
+      (
+        await post(
+          `/publications/${publicationDomain.id}/offline`,
+          {},
+          { cookie: session, origin: "https://wrong.example" },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          `/publications/${publicationDomain.id}/offline`,
+          {},
+          { cookie: session },
+        )
+      ).status,
+      302,
+    );
+    assert.equal(
+      (
+        await client.query(
+          "SELECT state FROM publications WHERE domain_id=$1",
+          [publicationDomain.id],
+        )
+      ).rows[0].state,
+      "Offline",
+    );
     await secondClient.close();
     mcpSecond.kill();
     await new Promise((resolve) => mcpSecond.on("exit", resolve));
