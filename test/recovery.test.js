@@ -224,6 +224,13 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
     });
     assert.equal(legacySignin.status, 302);
     const legacyCookie = legacySignin.headers.get("set-cookie").split(";")[0];
+    const legacyDashboardBefore = await (
+      await fetch("http://127.0.0.1:26541/dashboard", {
+        headers: { cookie: legacyCookie },
+      })
+    ).text();
+    assert.match(legacyDashboardBefore, /href="\/recovery\/enroll"/);
+
     assert.equal(
       (
         await fetch("http://127.0.0.1:26541/recovery/enroll", {
@@ -317,6 +324,18 @@ test("recovery is private, single use and invalidates sessions atomically", asyn
       (await post("/recovery/confirm", { token: enrollment })).status,
       400,
     );
+    const legacyDashboardAfter = await (
+      await fetch("http://127.0.0.1:26541/dashboard", {
+        headers: { cookie: legacyCookie },
+      })
+    ).text();
+    assert.doesNotMatch(legacyDashboardAfter, /href="\/recovery\/enroll"/);
+    const completedForm = await fetch(
+      "http://127.0.0.1:26541/recovery/enroll",
+      { headers: { cookie: legacyCookie }, redirect: "manual" },
+    );
+    assert.equal(completedForm.status, 302);
+    assert.equal(completedForm.headers.get("location"), "/dashboard");
     const legacyAfter = (
       await client.query(
         "SELECT recovery_recipient,verified_at,status FROM accounts WHERE id=$1",

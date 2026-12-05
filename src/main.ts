@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { Controller, Get, Post, Req, Res, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Request, Response } from "express";
-import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
+import { randomBytes, scryptSync, createHash } from "crypto";
 import { isIP } from "net";
 import { mailTransports } from "./mail";
 import { database } from "./database";
@@ -24,7 +24,7 @@ import { startLiveServer } from "./live";
 import { siteStatus } from "./site-status";
 import { removeVersion } from "./version-retention";
 import { PublicationError } from "./publication";
-import { Recovery } from "./recovery";
+import { Recovery, passwordMatches } from "./recovery";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -95,12 +95,6 @@ function passwordHash(password: string) {
   const salt = randomBytes(16).toString("hex");
   return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
 }
-function passwordMatches(password: string, stored: string) {
-  const [salt, hash] = stored.split(":");
-  const expected = Buffer.from(hash, "hex");
-  const actual = scryptSync(password, salt, 64);
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
-}
 function clientIp(req: Request) {
   const peer = req.socket.remoteAddress?.replace(/^::ffff:/, "");
   if (peer !== proxy) throw new Error("Untrusted proxy");
@@ -129,7 +123,7 @@ async function dashboardAccount(req: Request) {
   const raw = cookie(req);
   if (!raw || !/^[a-f0-9]{64}$/.test(raw)) return undefined;
   const [account] = await db.query(
-    "SELECT a.id,a.status FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
+    "SELECT a.id,a.status,a.recovery_recipient FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
     [digest(raw)],
   );
   return account;
@@ -355,6 +349,7 @@ class WebController {
     res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
     const account = await dashboardAccount(req);
     if (!account) return res.status(401).send("Sign in required");
+    if (account.recovery_recipient !== null) return res.redirect("/dashboard");
     return res.send(
       layout(
         "Verify recovery mailbox",
@@ -379,41 +374,10 @@ class WebController {
       password.length > 256
     )
       return res.status(403).send("Forbidden");
-    const [candidate] = await db.query(
-      "SELECT a.id,a.password_hash FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND a.email=$2 AND a.verified_at IS NOT NULL AND a.recovery_recipient IS NULL",
-      [digest(rawSession), email.toLowerCase()],
-    );
-    if (!candidate || !passwordMatches(password, candidate.password_hash))
-      return res.status(403).send("Forbidden");
-    const raw = token();
-    const admitted = await db.transaction(async (manager) => {
-      const [account] = await manager.query(
-        "SELECT id FROM accounts WHERE id=$1 AND email=$2 AND password_hash=$3 AND verified_at IS NOT NULL AND recovery_recipient IS NULL FOR UPDATE",
-        [candidate.id, email.toLowerCase(), candidate.password_hash],
-      );
-      if (!account) return false;
-      const [session] = await manager.query(
-        "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
-        [digest(rawSession), account.id],
-      );
-      if (!session) return false;
-      await manager.query(
-        "UPDATE accounts SET verification_hash=$1,verification_expires_at=clock_timestamp()+interval '24 hours',verification_recipient=$2 WHERE id=$3",
-        [digest(raw), email, account.id],
-      );
-      return true;
-    });
-    if (!admitted) return res.status(403).send("Forbidden");
-    try {
-      await transports.recovery.sendMail({
-        from: sender,
-        to: email,
-        subject: "Verify your recovery mailbox",
-        text: `Verify your recovery mailbox: ${origin.origin}/recovery/confirm?token=${raw}`,
-      });
-    } catch {
+    const result = await recovery.enroll(digest(rawSession), email, password);
+    if (result === "forbidden") return res.status(403).send("Forbidden");
+    if (result === "delivery-failed")
       return res.status(503).send("Email delivery failed. Please retry.");
-    }
     return res.send("Check your email to confirm your recovery mailbox.");
   }
   @Get("recovery/confirm") confirmEnrollmentForm(
@@ -440,24 +404,7 @@ class WebController {
     const raw = req.body.token;
     if (typeof raw !== "string" || !/^[a-f0-9]{64}$/.test(raw))
       return res.status(400).send("Invalid verification link");
-    const hash = digest(raw);
-    const confirmed = await db.transaction(async (manager) => {
-      const [candidate] = await manager.query(
-        "SELECT id FROM accounts WHERE verification_hash=$1 AND verified_at IS NOT NULL AND recovery_recipient IS NULL",
-        [hash],
-      );
-      if (!candidate) return false;
-      const [account] = await manager.query(
-        "SELECT id FROM accounts WHERE id=$1 FOR UPDATE",
-        [candidate.id],
-      );
-      if (!account) return false;
-      const rows = await manager.query(
-        "WITH changed AS (UPDATE accounts SET recovery_recipient=verification_recipient,verification_recipient=NULL,verification_hash=NULL,verification_expires_at=NULL WHERE id=$1 AND verified_at IS NOT NULL AND recovery_recipient IS NULL AND verification_recipient IS NOT NULL AND verification_hash=$2 AND verification_expires_at>clock_timestamp() RETURNING id) SELECT id FROM changed",
-        [account.id, hash],
-      );
-      return rows.length > 0;
-    });
+    const confirmed = await recovery.confirmEnrollment(raw);
     return confirmed
       ? res.send("Recovery mailbox confirmed.")
       : res.status(400).send("Invalid or expired verification link");
@@ -933,7 +880,7 @@ class WebController {
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
       return res.status(401).send("Sign in required");
     const [account] = await db.query(
-      "SELECT a.id,a.status FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
+      "SELECT a.id,a.status,a.recovery_recipient FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
       [digest(raw)],
     );
     if (!account) return res.status(401).send("Sign in required");
@@ -971,7 +918,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> <a href="/recovery/enroll">Verify recovery mailbox</a><h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }
