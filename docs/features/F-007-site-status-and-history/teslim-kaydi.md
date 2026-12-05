@@ -20,11 +20,19 @@
 
 2026-12-05 · Progress after fixture correction: 4 / 9 leaf tasks complete. The Developer isolated the endpoints and the ordinary parallel regression suite finished with both affected cases passing. The next step is re-review, followed by independent local verification.
 
+2026-12-05 · On `9d966d2f465652478a354857a9c7b95928ab3ddd`, the Reviewer and Architect cleared the correction. The Tester passed K1–K3 and the local K4 case based on a synthetic failed scan and a separate read of persisted state and served bytes. The ordinary suite independently passed 27 tests with one opt-in ClamAV skip. [Draft PR #34](https://github.com/yildizib/codomain/pull/34) records the local evidence.
+
+2026-12-05 · Combined progress: 1 / 10 leaf tasks complete with T2–T6 reopened. F-008 merged into `develop` at `81221f943ec27a5f093921eb48aaf4f2bb3b9a25`. The Developer is integrating its confirmed transition and failure records in the existing F-007 worktree before exact combined review and test.
+
+2026-12-05 · Combined progress: 4 / 10 leaf tasks complete. The Developer verified the combined site snapshot and F-008 failure display. Exact review and independent acceptance are next.
+
 ## Developer evidence
 
 Build, lint, format, and four focused HTTP, database and link cases passed. The serial regression run passed 27 tests. The opt-in real ClamAV test was skipped. The Developer isolated a test port collision found in the initial concurrent run.
 
 After correcting the fixture, the default parallel `npm test` passed 27 tests with no failures and the same opt-in ClamAV skip. Site status and worker crash completed in that run.
+
+On the F-008 base, build, lint, format and whitespace checks passed. The ordinary suite passed 27 cases with one opt-in ClamAV skip. Four focused cases and the changed-line mapping covered 104/104 changed executable lines. The local PostgreSQL and live HTTP fixture kept the prior online bytes and inactive host states after an actual rejected rollback. The owner dashboard displayed a single error after retry and showed distinct publish, rollback and offline history.
 
 ## Final acceptance
 

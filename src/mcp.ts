@@ -141,10 +141,15 @@ class McpController {
     };
     const runPublication = async (operation: () => Promise<unknown>) => {
       try {
+        const result = await operation();
+        if (result && typeof result === "object" && "failure" in result) {
+          return {
+            isError: true,
+            content: [{ type: "text" as const, text: String(result.failure) }],
+          };
+        }
         return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(await operation()) },
-          ],
+          content: [{ type: "text" as const, text: JSON.stringify(result) }],
         };
       } catch (error) {
         if (!(error instanceof PublicationError)) throw error;
@@ -162,9 +167,17 @@ class McpController {
           site_id: z.string(),
           operation_id: z.string(),
           request_key: z.string(),
+          action: z.enum(["Publish", "Rollback"]).default("Publish"),
+          target_version_id: z.string().optional(),
         },
       },
-      async ({ site_id, operation_id, request_key }) =>
+      async ({
+        site_id,
+        operation_id,
+        request_key,
+        action,
+        target_version_id,
+      }) =>
         runPublication(async () => {
           const result = await requestPublication(
             db,
@@ -172,6 +185,8 @@ class McpController {
             site_id,
             operation_id,
             request_key,
+            action,
+            target_version_id,
           );
           return {
             approvalId: result.id,
@@ -187,9 +202,17 @@ class McpController {
           approval_id: z.string(),
           site_id: z.string(),
           operation_id: z.string(),
+          action: z.enum(["Publish", "Rollback"]).default("Publish"),
+          target_version_id: z.string().optional(),
         },
       },
-      async ({ approval_id, site_id, operation_id }) =>
+      async ({
+        approval_id,
+        site_id,
+        operation_id,
+        action,
+        target_version_id,
+      }) =>
         runPublication(() =>
           applyPublication(
             db,
@@ -197,6 +220,8 @@ class McpController {
             approval_id,
             site_id,
             operation_id,
+            action,
+            target_version_id,
           ),
         ),
     );

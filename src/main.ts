@@ -6,7 +6,7 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
 import { isIP } from "net";
 import nodemailer from "nodemailer";
 import { database } from "./database";
-import { decidePublication } from "./publication";
+import { decidePublication, offlinePublication } from "./publication";
 import {
   issuePreview,
   revokePreview,
@@ -569,7 +569,7 @@ class WebController {
     return res.send(
       layout(
         "Publication approval",
-        `<p>Action: ${esc(approval.action)}</p><p>Site: ${esc(approval.site_name)} (${esc(approval.site_id)})</p><p>Artifact: ${esc(approval.artifact_id)}; digest: ${esc(approval.artifact_digest)}</p><p>Expires: ${esc(approval.expires_at)}; status: ${esc(approval.state)}</p><ul>${hosts.map((h: { id: string; hostname: string }) => `<li>${esc(h.hostname)} (${esc(h.id)})</li>`).join("")}</ul><form method="post" action="/approvals/${esc(id)}/preview"><button>Open protected preview</button></form>${controls}`,
+        `<p>Action: ${esc(approval.action)}</p><p>Site: ${esc(approval.site_name)} (${esc(approval.site_id)})</p><p>Target version: ${esc(approval.target_version_id ?? "New version")}</p><p>Artifact: ${esc(approval.artifact_id)}; digest: ${esc(approval.artifact_digest)}</p><p>Expires: ${esc(approval.expires_at)}; status: ${esc(approval.state)}</p><ul>${hosts.map((h: { id: string; hostname: string }) => `<li>${esc(h.hostname)} (${esc(h.id)})</li>`).join("")}</ul><form method="post" action="/approvals/${esc(id)}/preview"><button>Open protected preview</button></form>${controls}`,
       ),
     );
   }
@@ -681,6 +681,22 @@ class WebController {
       ),
     );
   }
+  @Post("publications/:id/offline") async publicationOffline(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req),
+      domainId = req.params.id;
+    if (
+      !raw ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      typeof domainId !== "string" ||
+      !(await offlinePublication(db, digest(raw), domainId))
+    )
+      return res.status(403).send("Forbidden");
+    return res.redirect("/dashboard");
+  }
   @Get("dashboard") async dashboard(@Req() req: Request, @Res() res: Response) {
     const raw = cookie(req);
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
@@ -711,10 +727,20 @@ class WebController {
           `<li>${esc(item.site_name)} (site ${esc(item.site_id)}, upload ${esc(item.operation_id)}) <form method="post" action="/previews/issue"><input type="hidden" name="artifact_id" value="${esc(item.artifact_id)}"><button>Create preview</button></form></li>`,
       )
       .join("");
+    const publications = await db.query(
+      "SELECT d.id,d.hostname FROM domains d JOIN publications p ON p.domain_id=d.id AND p.site_id=d.site_id JOIN sessions se ON se.account_id=d.account_id WHERE se.token_hash=$1 AND se.expires_at>now() AND p.state='Online' ORDER BY d.id",
+      [digest(raw)],
+    );
+    const offlineControls = publications
+      .map(
+        (p: { id: string; hostname: string }) =>
+          `<li>${esc(p.hostname)} <form method="post" action="/publications/${esc(p.id)}/offline"><button>Take offline</button></form></li>`,
+      )
+      .join("");
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a><h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/credentials">MCP credentials</a><h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }

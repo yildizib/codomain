@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { execFileSync, spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const net = require("node:net");
+const http = require("node:http");
 
 async function freePort() {
   const server = net.createServer();
@@ -15,15 +16,23 @@ async function freePort() {
   );
   return port;
 }
-const { mkdtempSync, rmSync } = require("node:fs");
+const { mkdtempSync, rmSync, mkdirSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { database } = require("../build/database");
 const { siteStatus } = require("../build/site-status");
+const {
+  requestPublication,
+  applyPublication,
+  decidePublication,
+  offlinePublication,
+} = require("../build/publication");
+const { startLiveServer } = require("../build/live");
 
 test("owned snapshot keeps failed scans, numeric history and per-host eligibility", async () => {
   const dir = mkdtempSync(join(tmpdir(), "codomain-status-"));
-  const [pgPort, appPort, tlsPort, previewPort] = await Promise.all([
+  const [pgPort, appPort, tlsPort, previewPort, livePort] = await Promise.all([
+    freePort(),
     freePort(),
     freePort(),
     freePort(),
@@ -32,6 +41,7 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
   process.env.DATABASE_URL = `postgres://localhost:${pgPort}/postgres`;
   let db,
     app,
+    live,
     started = false;
   try {
     execFileSync("initdb", ["-D", dir, "-A", "trust", "--no-locale"], {
@@ -73,8 +83,13 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
       [u.id],
     );
     const [art] = await db.query(
-      "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','[]') RETURNING id",
-      [o.id],
+      "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',$2::jsonb) RETURNING id",
+      [
+        o.id,
+        JSON.stringify([
+          { path: "index.html", fileId: "1", size: 5, sha256: "b".repeat(64) },
+        ]),
+      ],
     );
     const [v] = await db.query(
       "INSERT INTO site_versions(site_id,artifact_id) VALUES ($1,$2) RETURNING id",
@@ -119,6 +134,147 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
       "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '1 hour')",
       [hash, a.id],
     );
+    mkdirSync(join(dir, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
+    writeFileSync(
+      join(dir, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "1"),
+      "hello",
+    );
+    process.env.CONTENT_ROOT = dir;
+    process.env.LIVE_LISTEN_HOST = "127.0.0.1";
+    process.env.LIVE_PORT = String(livePort);
+    live = startLiveServer(db);
+    await new Promise((resolve) => live.once("listening", resolve));
+    const liveGet = (host) =>
+      new Promise((resolve, reject) => {
+        const req = http.get(
+          { host: "127.0.0.1", port: livePort, path: "/", headers: { host } },
+          (res) => {
+            const chunks = [];
+            res.on("data", (chunk) => chunks.push(chunk));
+            res.on("end", () =>
+              resolve({
+                status: res.statusCode,
+                body: Buffer.concat(chunks).toString(),
+              }),
+            );
+          },
+        );
+        req.on("error", reject);
+      });
+    const [domainB] = await db.query(
+      "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'b.example.test','platform','Active') RETURNING id",
+      [a.id, s.id],
+    );
+    await db.query(
+      "INSERT INTO publications(domain_id,site_id,state) VALUES ($1,$2,'Online')",
+      [domainB.id, s.id],
+    );
+    const [credential] = await db.query(
+      "INSERT INTO mcp_credentials(account_id,token_hash,state) VALUES ($1,$2,'Active') RETURNING id",
+      [a.id, "c".repeat(64)],
+    );
+    const auth = { credentialId: credential.id, tokenHash: "c".repeat(64) };
+    const approval = await requestPublication(
+      db,
+      auth,
+      s.id,
+      o.id,
+      "status-rollback",
+      "Rollback",
+      v.id,
+    );
+    assert.equal(
+      await decidePublication(db, hash, approval.id, "Approved"),
+      true,
+    );
+    assert.equal(await offlinePublication(db, hash, domainB.id), true);
+    const apply = () =>
+      applyPublication(db, auth, approval.id, s.id, o.id, "Rollback", v.id);
+    assert.deepEqual(await apply(), { failure: "binding_changed" });
+    assert.deepEqual(await apply(), { failure: "binding_changed" });
+    const [domainC] = await db.query(
+      "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'c.example.test','platform','Active') RETURNING id",
+      [a.id, s.id],
+    );
+    assert.equal((await liveGet("status.example.test")).status, 200);
+    assert.equal((await liveGet("status.example.test")).body, "hello");
+    assert.equal((await liveGet("b.example.test")).status, 404);
+    assert.equal((await liveGet("c.example.test")).status, 404);
+    const after = await siteStatus(db, a.id, s.id);
+    assert.equal(after.site.current_version_id, v.id);
+    assert.equal(
+      after.hosts.find((h) => h.id === domainB.id).publication_state,
+      "Offline",
+    );
+    assert.equal(after.hosts.find((h) => h.id === domainC.id).live, null);
+    const failures = after.history.filter(
+      (h) => h.kind === "publication failure",
+    );
+    assert.equal(failures.length, 1);
+    assert.equal(
+      failures[0].outcome,
+      "Rollback failed: Approval binding changed",
+    );
+    assert.ok(failures[0].occurred_at);
+    assert.ok(
+      after.history.some(
+        (h) => h.kind === "publication" && h.outcome === "Offline",
+      ),
+    );
+    await db.query(
+      "UPDATE publication_failures SET reason='private-internal-value' WHERE approval_id=$1",
+      [approval.id],
+    );
+    const masked = await siteStatus(db, a.id, s.id);
+    assert.equal(
+      masked.history.find((h) => h.kind === "publication failure").outcome,
+      "Rollback failed: Publication could not be applied",
+    );
+    await db.query(
+      "UPDATE publication_failures SET reason='approval_expired' WHERE approval_id=$1",
+      [approval.id],
+    );
+    assert.equal(
+      (await siteStatus(db, a.id, s.id)).history.find(
+        (h) => h.kind === "publication failure",
+      ).outcome,
+      "Rollback failed: Approval expired",
+    );
+    await db.query(
+      "UPDATE publication_failures SET reason='binding_changed' WHERE approval_id=$1",
+      [approval.id],
+    );
+    const published = await requestPublication(
+      db,
+      auth,
+      s.id,
+      o.id,
+      "status-publish",
+    );
+    assert.equal(
+      await decidePublication(db, hash, published.id, "Approved"),
+      true,
+    );
+    await applyPublication(db, auth, published.id, s.id, o.id);
+    const rollback = await requestPublication(
+      db,
+      auth,
+      s.id,
+      o.id,
+      "status-rollback-success",
+      "Rollback",
+      v.id,
+    );
+    assert.equal(
+      await decidePublication(db, hash, rollback.id, "Approved"),
+      true,
+    );
+    await applyPublication(db, auth, rollback.id, s.id, o.id, "Rollback", v.id);
+    const outcomes = (await siteStatus(db, a.id, s.id)).history
+      .filter((h) => h.kind === "publication")
+      .map((h) => h.outcome);
+    assert.ok(outcomes.includes("Published"));
+    assert.ok(outcomes.includes("Rolled back"));
     const env = {
       ...process.env,
       PUBLIC_ORIGIN: `http://localhost:${appPort}`,
@@ -135,6 +291,7 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
       PREVIEW_PORT: String(previewPort),
       CONTENT_ROOT: dir,
       SERVICE_HOST: "app.example.net",
+      LIVE_LISTEN_HOST: "",
     };
     for (const name of ["TERMS", "RULES", "DISCLAIMERS"]) {
       env[`POLICY_${name}_VERSION`] = "v1";
@@ -172,6 +329,7 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
     assert.match(html, /Open live site/);
     assert.match(html, /Create preview/);
     assert.match(html, /Failed/);
+    assert.match(html, /Rollback failed: Approval binding changed/);
     assert.match(
       await (await get("/dashboard")).text(),
       new RegExp(`/sites/${s.id}`),
@@ -192,6 +350,7 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
       await stopped;
       clearTimeout(timer);
     }
+    if (live) await new Promise((resolve) => live.close(resolve));
     if (db?.isInitialized) await db.destroy();
     if (started)
       execFileSync("pg_ctl", ["-D", dir, "-m", "immediate", "stop"], {
