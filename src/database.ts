@@ -234,6 +234,22 @@ export class ApprovedPublication1700000000007 implements MigrationInterface {
     await q.query("DROP TABLE site_versions");
   }
 }
+export class PublicationTransitions1700000000008 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE approval_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), approval_id BIGINT NOT NULL REFERENCES publication_approvals(id), previous_state TEXT, new_state TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), actor TEXT NOT NULL, source TEXT NOT NULL)`,
+    );
+    await q.query(
+      `ALTER TABLE publication_history ADD COLUMN previous_state TEXT, ADD COLUMN new_state TEXT NOT NULL DEFAULT 'Online', ADD COLUMN previous_version_id BIGINT REFERENCES site_versions(id)`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE publication_history DROP COLUMN previous_state, DROP COLUMN new_state, DROP COLUMN previous_version_id",
+    );
+    await q.query("DROP TABLE approval_history");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -247,6 +263,7 @@ export function database(): DataSource {
       ScanPreview1700000000005,
       ScanAttempts1700000000006,
       ApprovedPublication1700000000007,
+      PublicationTransitions1700000000008,
     ],
     synchronize: false,
   });

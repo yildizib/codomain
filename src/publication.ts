@@ -50,21 +50,86 @@ async function binding(
     ids: domains.map((d: { id: string }) => d.id),
   };
 }
+async function resolveArtifact(
+  m: EntityManager,
+  accountId: string,
+  siteId: string,
+  operationId: string,
+): Promise<string> {
+  const [row] = await m.query(
+    "SELECT sa.id FROM upload_operations o JOIN upload_sessions u ON u.id=o.upload_id JOIN sites s ON s.id=u.site_id AND s.account_id=u.account_id JOIN sealed_artifacts sa ON sa.operation_id=o.id WHERE o.id::text=$1 AND o.state='Ready' AND s.id::text=$2 AND s.account_id=$3",
+    [operationId, siteId, accountId],
+  );
+  if (!row) throw new PublicationError("not_found");
+  return String(row.id);
+}
+async function history(
+  m: EntityManager,
+  approvalId: string,
+  previous: string | null,
+  next: string,
+  actor: string,
+  source: string,
+) {
+  await m.query(
+    "INSERT INTO approval_history(approval_id,previous_state,new_state,actor,source) VALUES ($1,$2,$3,$4,$5)",
+    [approvalId, previous, next, actor, source],
+  );
+}
+export async function decidePublication(
+  db: DataSource,
+  sessionHash: string,
+  approvalId: string,
+  decision: string,
+): Promise<boolean> {
+  return db.transaction(async (m) => {
+    const [owner] = await m.query(
+      "SELECT account_id FROM sessions WHERE token_hash=$1 AND expires_at>clock_timestamp()",
+      [sessionHash],
+    );
+    if (!owner) return false;
+    const [account] = await m.query(
+      "SELECT id FROM accounts WHERE id=$1 AND status='Active' AND verified_at IS NOT NULL FOR UPDATE",
+      [owner.account_id],
+    );
+    if (!account) return false;
+    const [session] = await m.query(
+      "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>clock_timestamp() FOR UPDATE",
+      [sessionHash, account.id],
+    );
+    if (!session || !["Approved", "Denied"].includes(decision)) return false;
+    const rows = await m.query(
+      "UPDATE publication_approvals SET state=$1,decided_by=$2,decided_at=clock_timestamp() WHERE id::text=$3 AND account_id=$2 AND state='Pending' AND expires_at>clock_timestamp() RETURNING id",
+      [decision, account.id, approvalId],
+    );
+    if (!rows.length) return false;
+    await history(
+      m,
+      approvalId,
+      "Pending",
+      decision,
+      String(account.id),
+      "dashboard",
+    );
+    return true;
+  });
+}
 export async function requestPublication(
   db: DataSource,
   auth: UploadAuth,
   siteId: string,
-  artifactId: string,
+  operationId: string,
   key: string,
 ) {
   if (
     !id.test(siteId) ||
-    !id.test(artifactId) ||
+    !id.test(operationId) ||
     !/^[A-Za-z0-9._:-]{1,128}$/.test(key)
   )
     throw new PublicationError("invalid");
   return db.transaction(async (m) => {
     const accountId = await authorize(m, auth);
+    const artifactId = await resolveArtifact(m, accountId, siteId, operationId);
     const current = await binding(m, accountId, siteId, artifactId);
     const [existing] = await m.query(
       "SELECT * FROM publication_approvals WHERE account_id=$1 AND request_key=$2",
@@ -91,6 +156,7 @@ export async function requestPublication(
         key,
       ],
     );
+    await history(m, String(row.id), null, "Pending", accountId, "mcp");
     return { id: String(row.id) };
   });
 }
@@ -99,14 +165,15 @@ export async function applyPublication(
   auth: UploadAuth,
   approvalId: string,
   siteId: string,
-  artifactId: string,
+  operationId: string,
 ) {
-  if (![approvalId, siteId, artifactId].every((x) => id.test(x)))
+  if (![approvalId, siteId, operationId].every((x) => id.test(x)))
     throw new PublicationError("invalid");
   return db.transaction(async (m) => {
     const accountId = await authorize(m, auth);
+    const artifactId = await resolveArtifact(m, accountId, siteId, operationId);
     const [approval] = await m.query(
-      "SELECT *,expires_at>now() AS valid FROM publication_approvals WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
+      "SELECT *,expires_at>clock_timestamp() AS valid FROM publication_approvals WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
       [approvalId, accountId],
     );
     if (
@@ -125,6 +192,15 @@ export async function applyPublication(
       JSON.stringify(approval.domain_ids) !== JSON.stringify(current.ids)
     )
       throw new PublicationError("conflict");
+    const [fresh] = await m.query(
+      "UPDATE publication_approvals SET state='Consumed' WHERE id::text=$1 AND state='Approved' AND expires_at>clock_timestamp() RETURNING id",
+      [approvalId],
+    );
+    if (!fresh) throw new PublicationError("not_approved");
+    const [site] = await m.query(
+      "SELECT current_version_id FROM sites WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
+      [siteId, accountId],
+    );
     const [version] = await m.query(
       "INSERT INTO site_versions(site_id,artifact_id) VALUES ($1,$2) RETURNING id",
       [siteId, artifactId],
@@ -134,19 +210,32 @@ export async function applyPublication(
       [version.id, siteId, accountId],
     );
     for (const domainId of current.ids) {
+      const [previous] = await m.query(
+        "SELECT state FROM publications WHERE domain_id=$1 AND site_id=$2 FOR UPDATE",
+        [domainId, siteId],
+      );
       await m.query(
         "INSERT INTO publications(domain_id,site_id,state) VALUES ($1,$2,'Online') ON CONFLICT(domain_id) DO UPDATE SET site_id=EXCLUDED.site_id,state='Online'",
         [domainId, siteId],
       );
       await m.query(
-        "INSERT INTO publication_history(approval_id,domain_id,version_id,actor,source) VALUES ($1,$2,$3,$4,'mcp')",
-        [approvalId, domainId, version.id, accountId],
+        "INSERT INTO publication_history(approval_id,domain_id,version_id,actor,source,previous_state,new_state,previous_version_id) VALUES ($1,$2,$3,$4,'mcp',$5,'Online',$6)",
+        [
+          approvalId,
+          domainId,
+          version.id,
+          accountId,
+          previous?.state ?? null,
+          previous?.state === "Online" ? site.current_version_id : null,
+        ],
       );
     }
-    await m.query(
-      "UPDATE publication_approvals SET state='Consumed',version_id=$1 WHERE id::text=$2",
+    const [consumed] = await m.query(
+      "UPDATE publication_approvals SET version_id=$1 WHERE id::text=$2 AND state='Consumed' AND expires_at>clock_timestamp() RETURNING id",
       [version.id, approvalId],
     );
+    if (!consumed) throw new PublicationError("not_approved");
+    await history(m, approvalId, "Approved", "Consumed", accountId, "mcp");
     return { versionId: String(version.id) };
   });
 }

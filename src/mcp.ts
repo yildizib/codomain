@@ -160,17 +160,17 @@ class McpController {
         description: "Request owner approval to publish a sealed artifact",
         inputSchema: {
           site_id: z.string(),
-          artifact_id: z.string(),
+          operation_id: z.string(),
           request_key: z.string(),
         },
       },
-      async ({ site_id, artifact_id, request_key }) =>
+      async ({ site_id, operation_id, request_key }) =>
         runPublication(async () => {
           const result = await requestPublication(
             db,
             identity.auth,
             site_id,
-            artifact_id,
+            operation_id,
             request_key,
           );
           return {
@@ -186,17 +186,17 @@ class McpController {
         inputSchema: {
           approval_id: z.string(),
           site_id: z.string(),
-          artifact_id: z.string(),
+          operation_id: z.string(),
         },
       },
-      async ({ approval_id, site_id, artifact_id }) =>
+      async ({ approval_id, site_id, operation_id }) =>
         runPublication(() =>
           applyPublication(
             db,
             identity.auth,
             approval_id,
             site_id,
-            artifact_id,
+            operation_id,
           ),
         ),
     );

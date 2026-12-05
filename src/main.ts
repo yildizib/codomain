@@ -6,6 +6,7 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
 import { isIP } from "net";
 import nodemailer from "nodemailer";
 import { database } from "./database";
+import { decidePublication } from "./publication";
 import {
   issuePreview,
   revokePreview,
@@ -109,8 +110,8 @@ function cookie(req: Request) {
   return req.headers.cookie
     ?.split(";")
     .map((x) => x.trim())
-    .find((x) => x.startsWith("session="))
-    ?.slice(8);
+    .find((x) => x.startsWith("__Host-session="))
+    ?.slice(15);
 }
 async function dashboardAccount(req: Request) {
   const raw = cookie(req);
@@ -302,9 +303,10 @@ class WebController {
       "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')",
       [digest(raw), account.id],
     );
-    res.cookie("session", raw, {
+    res.cookie("__Host-session", raw, {
+      path: "/",
       httpOnly: true,
-      secure: origin.protocol === "https:",
+      secure: true,
       sameSite: "strict",
       maxAge: 28800000,
     });
@@ -561,6 +563,8 @@ class WebController {
         ? `<form method="post" action="/approvals/${esc(id)}/decision"><button name="decision" value="Approved">Approve publication</button><button name="decision" value="Denied">Deny</button></form>`
         : "";
     res.set("Cache-Control", "no-store");
+    res.set("Content-Security-Policy", "frame-ancestors 'none'");
+    res.set("X-Frame-Options", "DENY");
     return res.send(
       layout(
         "Publication approval",
@@ -621,28 +625,12 @@ class WebController {
       !["Approved", "Denied"].includes(decision)
     )
       return res.status(403).send("Forbidden");
-    const changed = await db.transaction(async (m) => {
-      const [owner] = await m.query(
-        "SELECT account_id FROM sessions WHERE token_hash=$1 AND expires_at>now()",
-        [digest(raw)],
-      );
-      if (!owner) return false;
-      const [account] = await m.query(
-        "SELECT id FROM accounts WHERE id=$1 AND status='Active' AND verified_at IS NOT NULL FOR UPDATE",
-        [owner.account_id],
-      );
-      if (!account) return false;
-      const [session] = await m.query(
-        "SELECT account_id FROM sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>now() FOR UPDATE",
-        [digest(raw), account.id],
-      );
-      if (!session) return false;
-      const rows = await m.query(
-        "UPDATE publication_approvals SET state=$1,decided_by=$2,decided_at=now() WHERE id::text=$3 AND account_id=$2 AND state='Pending' AND expires_at>now() RETURNING id",
-        [decision, account.id, approvalId],
-      );
-      return rows.length > 0;
-    });
+    const changed = await decidePublication(
+      db,
+      digest(raw),
+      approvalId,
+      decision,
+    );
     if (!changed) return res.status(409).send("Approval unavailable");
     return res.redirect(`/approvals/${approvalId}`);
   }

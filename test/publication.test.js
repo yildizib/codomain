@@ -8,6 +8,7 @@ const { database } = require("../build/database");
 const {
   requestPublication,
   applyPublication,
+  decidePublication,
 } = require("../build/publication");
 
 test("approval binds targets and artifact and applies exactly once", async () => {
@@ -72,27 +73,32 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       db,
       auth,
       site.id,
-      artifact.id,
+      operation.id,
       "one",
     );
     assert.deepEqual(
-      await requestPublication(db, auth, site.id, artifact.id, "one"),
+      await requestPublication(db, auth, site.id, operation.id, "one"),
       first,
     );
     await assert.rejects(
-      () => applyPublication(db, auth, first.id, site.id, artifact.id),
+      () => applyPublication(db, auth, first.id, site.id, operation.id),
       (e) => e.code === "not_approved",
     );
+    const sessionHash = "c".repeat(64);
     await db.query(
-      "UPDATE publication_approvals SET state='Approved',decided_by=$1,decided_at=now() WHERE id=$2",
-      [account.id, first.id],
+      "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '1 hour')",
+      [sessionHash, account.id],
+    );
+    assert.equal(
+      await decidePublication(db, sessionHash, first.id, "Approved"),
+      true,
     );
     await db.query(
       "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'b.example.test','platform','Active')",
       [account.id, site.id],
     );
     await assert.rejects(
-      () => applyPublication(db, auth, first.id, site.id, artifact.id),
+      () => applyPublication(db, auth, first.id, site.id, operation.id),
       (e) => e.code === "conflict",
     );
     assert.equal(
@@ -107,16 +113,16 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       db,
       auth,
       site.id,
-      artifact.id,
+      operation.id,
       "two",
     );
-    await db.query(
-      "UPDATE publication_approvals SET state='Approved',decided_by=$1,decided_at=now() WHERE id=$2",
-      [account.id, second.id],
+    assert.equal(
+      await decidePublication(db, sessionHash, second.id, "Approved"),
+      true,
     );
     const [a, b] = await Promise.all([
-      applyPublication(db, auth, second.id, site.id, artifact.id),
-      applyPublication(db, auth, second.id, site.id, artifact.id),
+      applyPublication(db, auth, second.id, site.id, operation.id),
+      applyPublication(db, auth, second.id, site.id, operation.id),
     ]);
     assert.deepEqual(a, b);
     assert.equal(
@@ -139,6 +145,94 @@ test("approval binds targets and artifact and applies exactly once", async () =>
         ])
       )[0].state,
       "Online",
+    );
+    const third = await requestPublication(
+      db,
+      auth,
+      site.id,
+      operation.id,
+      "three",
+    );
+    assert.equal(
+      await decidePublication(db, sessionHash, third.id, "Approved"),
+      true,
+    );
+    const [uploadB] = await db.query(
+      "INSERT INTO upload_sessions(account_id,site_id,request_key,manifest_hash,state) VALUES ($1,$2,'u2','y','Accepted') RETURNING id",
+      [account.id, site.id],
+    );
+    const [operationB] = await db.query(
+      "INSERT INTO upload_operations(upload_id,state) VALUES ($1,'Ready') RETURNING id",
+      [uploadB.id],
+    );
+    await db.query(
+      "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',$2::jsonb)",
+      [
+        operationB.id,
+        JSON.stringify([
+          { path: "index.html", fileId: "2", size: 7, sha256: "d".repeat(64) },
+        ]),
+      ],
+    );
+    await assert.rejects(
+      () => applyPublication(db, auth, third.id, site.id, operationB.id),
+      (e) => e.code === "conflict",
+    );
+    assert.equal(
+      (
+        await db.query("SELECT current_version_id FROM sites WHERE id=$1", [
+          site.id,
+        ])
+      )[0].current_version_id,
+      a.versionId,
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT previous_state,new_state,source FROM approval_history WHERE approval_id=$1 ORDER BY id",
+          [second.id],
+        )
+      ).map((x) => [x.previous_state, x.new_state, x.source]),
+      [
+        [null, "Pending", "mcp"],
+        ["Pending", "Approved", "dashboard"],
+        ["Approved", "Consumed", "mcp"],
+      ],
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT previous_state,new_state,previous_version_id FROM publication_history WHERE approval_id=$1",
+          [second.id],
+        )
+      ).map((x) => [x.previous_state, x.new_state, x.previous_version_id]),
+      [
+        [null, "Online", null],
+        [null, "Online", null],
+      ],
+    );
+    const expired = await requestPublication(
+      db,
+      auth,
+      site.id,
+      operation.id,
+      "expired",
+    );
+    await db.query(
+      "UPDATE publication_approvals SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+      [expired.id],
+    );
+    assert.equal(
+      await decidePublication(db, sessionHash, expired.id, "Approved"),
+      false,
+    );
+    await db.query(
+      "UPDATE publication_approvals SET state='Approved' WHERE id=$1",
+      [expired.id],
+    );
+    await assert.rejects(
+      () => applyPublication(db, auth, expired.id, site.id, operation.id),
+      (e) => e.code === "not_approved",
     );
     // Real PostgreSQL lookup and trusted local TLS through Caddy, when requested.
     if (process.env.PUBLICATION_TEST_CADDY === "1") {
@@ -239,6 +333,19 @@ test("approval binds targets and artifact and applies exactly once", async () =>
           ).stderr,
         );
       assert.equal(output, "hello");
+      const beforeHash = require("node:crypto")
+        .createHash("sha256")
+        .update(output)
+        .digest("hex");
+      await assert.rejects(
+        () => applyPublication(db, auth, third.id, site.id, operationB.id),
+        (e) => e.code === "conflict",
+      );
+      const afterHash = require("node:crypto")
+        .createHash("sha256")
+        .update(await curl())
+        .digest("hex");
+      assert.equal(afterHash, beforeHash);
       await db.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [
         account.id,
       ]);
@@ -251,7 +358,7 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       credential.id,
     ]);
     await assert.rejects(
-      () => applyPublication(db, auth, second.id, site.id, artifact.id),
+      () => applyPublication(db, auth, second.id, site.id, operation.id),
       (e) => e.code === "forbidden",
     );
   } finally {
