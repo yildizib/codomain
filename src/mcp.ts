@@ -9,6 +9,11 @@ import { z } from "zod";
 import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
 import {
+  requestPublication,
+  applyPublication,
+  PublicationError,
+} from "./publication";
+import {
   startUpload,
   finalizeUpload,
   getUploadSlot,
@@ -134,6 +139,67 @@ class McpController {
       credentialId: String(credential.id),
       tokenHash: hash,
     };
+    const runPublication = async (operation: () => Promise<unknown>) => {
+      try {
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(await operation()) },
+          ],
+        };
+      } catch (error) {
+        if (!(error instanceof PublicationError)) throw error;
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: error.code }],
+        };
+      }
+    };
+    server.registerTool(
+      "publication_request",
+      {
+        description: "Request owner approval to publish a sealed artifact",
+        inputSchema: {
+          site_id: z.string(),
+          operation_id: z.string(),
+          request_key: z.string(),
+        },
+      },
+      async ({ site_id, operation_id, request_key }) =>
+        runPublication(async () => {
+          const result = await requestPublication(
+            db,
+            identity.auth,
+            site_id,
+            operation_id,
+            request_key,
+          );
+          return {
+            approvalId: result.id,
+            dashboardUrl: `${publicOrigin.origin}/approvals/${result.id}`,
+          };
+        }),
+    );
+    server.registerTool(
+      "publication_apply",
+      {
+        description: "Apply a matching owner-approved publication",
+        inputSchema: {
+          approval_id: z.string(),
+          site_id: z.string(),
+          operation_id: z.string(),
+        },
+      },
+      async ({ approval_id, site_id, operation_id }) =>
+        runPublication(() =>
+          applyPublication(
+            db,
+            identity.auth,
+            approval_id,
+            site_id,
+            operation_id,
+          ),
+        ),
+    );
     const runSubdomain = async (operation: () => Promise<unknown>) => {
       try {
         return {
