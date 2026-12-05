@@ -275,7 +275,7 @@ export class RollbackOutcomes1700000000009 implements MigrationInterface {
 export class VersionRetention1700000000010 implements MigrationInterface {
   async up(q: QueryRunner): Promise<void> {
     await q.query(
-      "ALTER TABLE site_versions ADD COLUMN removed_at TIMESTAMPTZ, ADD COLUMN removal_actor TEXT, ADD COLUMN removal_source TEXT, ADD COLUMN removal_reason TEXT, ADD CONSTRAINT version_removal_metadata CHECK ((removed_at IS NULL AND removal_actor IS NULL AND removal_source IS NULL AND removal_reason IS NULL) OR (removed_at IS NOT NULL AND removal_actor IS NOT NULL AND removal_source IN ('dashboard','mcp') AND removal_reason IN ('manual','automatic'))) ",
+      "ALTER TABLE site_versions ADD COLUMN removed_at TIMESTAMPTZ, ADD COLUMN removal_actor TEXT, ADD COLUMN removal_source TEXT, ADD COLUMN removal_reason TEXT, ADD CONSTRAINT version_removal_metadata CHECK ((removed_at IS NULL AND removal_actor IS NULL AND removal_source IS NULL AND removal_reason IS NULL) OR (removed_at IS NOT NULL AND removal_actor IS NOT NULL AND removal_source IS NOT NULL AND removal_reason IS NOT NULL AND removal_source IN ('dashboard','mcp') AND removal_reason IN ('manual','automatic'))) ",
     );
     await q.query(
       `CREATE FUNCTION preserve_version_removal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.removed_at IS NOT NULL AND (NEW.removed_at, NEW.removal_actor, NEW.removal_source, NEW.removal_reason) IS DISTINCT FROM (OLD.removed_at, OLD.removal_actor, OLD.removal_source, OLD.removal_reason) THEN RAISE EXCEPTION 'version removal metadata is immutable'; END IF; RETURN NEW; END $$`,

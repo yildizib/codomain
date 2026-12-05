@@ -22,9 +22,15 @@
 
 2026-12-05 · Progress: 4 / 9 leaf tasks complete. The Developer verified the dashboard and MCP owner rules, selected and approved rollback protection, earlier migration data, and both queued write orders. The candidate goes to the Reviewer and Architect before independent testing.
 
+2026-12-05 · Progress after reopening T3 and T4: 2 / 9 leaf tasks complete. The Reviewer and Architect blocked `ba7f5f44688f305f3e7f64590533263b8368d008` because incomplete removal metadata could become immutable. The Reviewer also requires boundary, pin release, lock-time expiry and pruning rollback evidence. The Developer owns the correction in `.worktrees/f-009` on `codex/feature/version-retention-36`.
+
+2026-12-05 · Progress after correction: 4 / 9 leaf tasks complete. The revised constraint and all Developer regression cases passed. The corrected candidate returns to the Reviewer and Architect.
+
 ## Developer evidence
 
 Build, lint and format passed. The ordinary c8 regression run passed 28 tests and skipped the opt-in real ClamAV case. Reproducible source mapping covered 155 of 155 changed executable lines. Focused PostgreSQL, dashboard and MCP fixtures covered populated migration, version 51, pinning an older rollback target, listing and retention across linked hostnames, identical retries, refusal of protected and foreign removal, and preserved live bytes after an eligible deletion.
+
+The corrected source passed the same build and 28-test regression run, with the same optional ClamAV skip and 155/155 line mapping. PostgreSQL rejected incomplete removal metadata and verified the exact 50-to-51 transition. Expiry after lock wait and terminal or denied pin states allowed pruning on a later successful operation. Controlled SQL errors during pruning rolled back provisional publication and deletion independently. The prior live content remained available, and an identical eligible request succeeded after the fixture fault was removed.
 
 ## Final acceptance
 
