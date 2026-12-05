@@ -298,6 +298,15 @@ test(
       assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);
       assert.doesNotMatch(cookie, /Domain=/i);
       assert.equal((await get("/", cookie)).body, "hello");
+      await db.query(
+        "UPDATE previews SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+        [preview.id],
+      );
+      assert.equal((await get("/", cookie)).status, 404);
+      await db.query(
+        "UPDATE previews SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=$1",
+        [preview.id],
+      );
       assert.equal(await revokePreview(db, "preview-owner", preview.id), true);
       assert.equal((await get("/", cookie)).status, 404);
       assert.equal(artifacts[0].operation_id, clean.operation.operationId);
