@@ -137,6 +137,8 @@ export async function startUpload(
         auth.credentialId,
         "mcp",
         "upload_start",
+        "upload",
+        String(upload.id),
       );
     if (!upload) {
       [upload] = await manager.query(
@@ -225,6 +227,8 @@ export async function finalizeUpload(
         auth.credentialId,
         "mcp",
         "upload_finalize",
+        "operation",
+        String(existing.id),
       );
       return { operationId: existing.id };
     }

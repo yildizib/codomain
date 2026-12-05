@@ -525,6 +525,27 @@ test("registration, consent evidence, verification and both statuses", async () 
       readFileSync(join(quarantine, `${started.uploadId}-${file.fileId}`)),
       content,
     );
+    await client.query(
+      `CREATE FUNCTION fail_transfer_observation_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='upload_transfer' AND NEW.outcome='success' THEN RAISE EXCEPTION 'test observation failure'; END IF; RETURN NEW; END $$`,
+    );
+    await client.query(
+      "CREATE TRIGGER fail_transfer_observation_test BEFORE INSERT ON customer_activity_observations FOR EACH ROW EXECUTE FUNCTION fail_transfer_observation_test()",
+    );
+    assert.equal(
+      (
+        await fetch(transferUrl, {
+          method: "PUT",
+          body: content,
+          headers: auth,
+        })
+      ).status,
+      204,
+    );
+    await client.query(
+      "DROP TRIGGER fail_transfer_observation_test ON customer_activity_observations",
+    );
+    await client.query("DROP FUNCTION fail_transfer_observation_test()");
+
     const secondEnv = {
       ...env,
       PUBLIC_ORIGIN: "https://codomain.example.test",
@@ -564,6 +585,17 @@ test("registration, consent evidence, verification and both statuses", async () 
       ).content[0].text,
     );
     assert.ok(done.operationId);
+    assert.deepEqual(
+      JSON.parse(
+        (await call("upload_finalize", { upload_id: started.uploadId }))
+          .content[0].text,
+      ),
+      done,
+    );
+    assert.equal(
+      JSON.parse((await call("upload_start", input)).content[0].text).uploadId,
+      started.uploadId,
+    );
     // Exercise the actual MCP-to-dashboard approval boundary on PostgreSQL.
     await client.query(
       "UPDATE product_settings SET integer_value=6 WHERE key='platform_subdomain_allowance'",
@@ -631,6 +663,18 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.equal(
       requested.dashboardUrl,
       `https://codomain.example.test/approvals/${requested.approvalId}`,
+    );
+    assert.deepEqual(
+      JSON.parse(
+        (
+          await call("publication_request", {
+            site_id: own,
+            operation_id: done.operationId,
+            request_key: "publication-request",
+          })
+        ).content[0].text,
+      ),
+      requested,
     );
     assert.equal(
       (
@@ -884,6 +928,13 @@ test("registration, consent evidence, verification and both statuses", async () 
       ),
       applied,
     );
+    const rollbackActivity = await (
+      await fetch("http://127.0.0.1:26441/activity", {
+        headers: { cookie: session },
+      })
+    ).text();
+    assert.match(rollbackActivity, /mcp: rolled_back — Online/);
+    assert.match(rollbackActivity, /mcp: published — Online/);
     const [neverPublished] = (
       await client.query(
         "INSERT INTO domains(account_id,site_id,hostname,source,state) VALUES ($1,$2,'never.sites.example.test','platform','Active') RETURNING id",
@@ -1168,6 +1219,93 @@ test("registration, consent evidence, verification and both statuses", async () 
       ),
       1,
     );
+    const failureActivity = await (
+      await fetch("http://127.0.0.1:26441/activity", {
+        headers: { cookie: session },
+      })
+    ).text();
+    assert.match(
+      failureActivity,
+      new RegExp(
+        `mcp: rollback_apply — failed \\(approval ${stale.approvalId}\\)`,
+      ),
+    );
+    const scopedObservations = await client.query(
+      "SELECT action,outcome,resource_type,resource_id::text FROM customer_activity_observations WHERE account_id=$1 AND action IN ('version_list','upload_transfer','upload_start','upload_finalize','publication_request','publication_apply','publication_offline')",
+      [account],
+    );
+    assert.ok(
+      scopedObservations.rows.some(
+        (x) =>
+          x.action === "version_list" &&
+          x.outcome === "success" &&
+          x.resource_type === "site" &&
+          x.resource_id === own,
+      ),
+    );
+    assert.ok(
+      scopedObservations.rows.some(
+        (x) =>
+          x.action === "upload_transfer" &&
+          x.outcome === "success" &&
+          x.resource_type === "upload" &&
+          x.resource_id === started.uploadId,
+      ),
+    );
+    assert.ok(
+      scopedObservations.rows
+        .filter((x) => x.outcome === "denied" || x.outcome === "failed")
+        .every((x) => x.resource_id === null),
+    );
+    for (const [action, type, id] of [
+      ["upload_start", "upload", started.uploadId],
+      ["upload_finalize", "operation", done.operationId],
+      ["publication_request", "approval", requested.approvalId],
+      ["publication_apply", "approval", requested.approvalId],
+      ["publication_offline", "domain", publicationDomain.id],
+    ]) {
+      assert.ok(
+        scopedObservations.rows.some(
+          (x) =>
+            x.action === action &&
+            x.outcome === "replayed" &&
+            x.resource_type === type &&
+            x.resource_id === id,
+        ),
+        `${action} replay resource`,
+      );
+    }
+
+    const { activityPage } = require("../build/activity");
+    const pageDb = {
+      query: async (sql, params) => (await client.query(sql, params)).rows,
+    };
+    let activityCursor;
+    const allActivity = [];
+    do {
+      const page = await activityPage(pageDb, account, activityCursor);
+      allActivity.push(...page.items);
+      activityCursor = page.next;
+    } while (activityCursor);
+    for (const [action, type, id] of [
+      ["version_list", "site", own],
+      ["upload_transfer", "upload", started.uploadId],
+      ["upload_start", "upload", started.uploadId],
+      ["upload_finalize", "operation", done.operationId],
+      ["publication_request", "approval", requested.approvalId],
+      ["publication_apply", "approval", requested.approvalId],
+      ["publication_offline", "domain", publicationDomain.id],
+    ]) {
+      assert.ok(
+        allActivity.some(
+          (x) =>
+            x.action === action &&
+            x.resource_type === type &&
+            x.resource_id === id,
+        ),
+        `${action} projected owned resource`,
+      );
+    }
     await client.query("DELETE FROM domains WHERE id=$1", [neverPublished.id]);
     await secondClient.close();
     mcpSecond.kill();

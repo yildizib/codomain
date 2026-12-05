@@ -181,6 +181,8 @@ export async function requestPublication(
         auth.credentialId,
         "mcp",
         "publication_request",
+        "approval",
+        String(existing.id),
       );
       return { id: String(existing.id) };
     }
@@ -248,6 +250,8 @@ export async function applyPublication(
         auth.credentialId,
         "mcp",
         "publication_apply",
+        "approval",
+        String(approval.id),
       );
       return { versionId: String(approval.version_id) };
     }
@@ -373,6 +377,8 @@ export async function offlinePublication(
         null,
         "dashboard",
         "publication_offline",
+        "domain",
+        domainId,
       );
     return true;
   });

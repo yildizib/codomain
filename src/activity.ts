@@ -29,18 +29,19 @@ export async function observeActivity(
   action: ObservationAction,
   outcome: ObservationOutcome,
   credentialId?: string,
-  siteId?: string,
+  resource?: { type: "site" | "upload"; id: string },
 ) {
   try {
     await db.query(
-      "INSERT INTO customer_activity_observations(account_id,credential_id,action,source,outcome,resource_type,resource_id) VALUES ($1,$2,$3,$4,$5,CASE WHEN $6::bigint IS NULL THEN NULL ELSE 'site' END,$6)",
+      "INSERT INTO customer_activity_observations(account_id,credential_id,action,source,outcome,resource_type,resource_id) VALUES ($1,$2,$3,$4,$5,$6,$7)",
       [
         accountId,
         credentialId ?? null,
         action,
         source,
         outcome,
-        siteId ?? null,
+        resource?.type ?? null,
+        resource?.id ?? null,
       ],
     );
   } catch {
@@ -54,7 +55,7 @@ export async function observeReplay(
   credentialId: string | null,
   source: "dashboard" | "mcp",
   action: ObservationAction,
-  resourceType?: "version",
+  resourceType?: "version" | "upload" | "operation" | "approval" | "domain",
   resourceId?: string,
 ) {
   await manager.query("SAVEPOINT activity_replay");
@@ -88,12 +89,12 @@ UNION ALL SELECT h.occurred_at,'upload',h.id,'upload',h.source,h.new_state,'uplo
 UNION ALL SELECT h.occurred_at,'operation',h.id,'operation',h.source,h.new_state,'operation',o.id::text FROM operation_history h JOIN upload_operations o ON o.id=h.operation_id JOIN upload_sessions u ON u.id=o.upload_id WHERE u.account_id=$1
 UNION ALL SELECT h.occurred_at,'preview',h.id,'preview',h.source,h.new_state,'operation',o.id::text FROM preview_history h JOIN previews p ON p.id=h.preview_id JOIN sealed_artifacts a ON a.id=p.artifact_id JOIN upload_operations o ON o.id=a.operation_id JOIN upload_sessions u ON u.id=o.upload_id WHERE u.account_id=$1
 UNION ALL SELECT h.occurred_at,'approval',h.id,'approval',h.source,h.new_state,'approval',a.id::text FROM approval_history h JOIN publication_approvals a ON a.id=h.approval_id WHERE a.account_id=$1
-UNION ALL SELECT h.occurred_at,'publication',h.id,'publication',h.source,h.new_state,'domain',d.id::text FROM publication_history h JOIN domains d ON d.id=h.domain_id WHERE d.account_id=$1
-UNION ALL SELECT f.occurred_at,'failure',f.approval_id,'publication','worker','failed','approval',f.approval_id::text FROM publication_failures f WHERE f.account_id=$1
+UNION ALL SELECT h.occurred_at,'publication',h.id,CASE WHEN h.new_state='Offline' THEN 'offline' WHEN a.action='Rollback' THEN 'rolled_back' ELSE 'published' END,h.source,h.new_state,'domain',d.id::text FROM publication_history h JOIN domains d ON d.id=h.domain_id JOIN site_versions v ON v.id=h.version_id AND v.site_id=d.site_id LEFT JOIN publication_approvals a ON a.id=h.approval_id AND a.site_id=d.site_id AND a.account_id=d.account_id WHERE d.account_id=$1 AND (h.approval_id IS NULL OR a.id IS NOT NULL)
+UNION ALL SELECT f.occurred_at,'failure',f.approval_id,CASE WHEN a.action='Rollback' THEN 'rollback_apply' ELSE 'publication_apply' END,'mcp','failed','approval',a.id::text FROM publication_failures f JOIN publication_approvals a ON a.id=f.approval_id AND a.account_id=f.account_id AND a.site_id=f.site_id WHERE f.account_id=$1
 UNION ALL SELECT v.created_at,'version_created',v.id,'version','system','created','version',v.id::text FROM site_versions v JOIN sites s ON s.id=v.site_id WHERE s.account_id=$1
 UNION ALL SELECT v.removed_at,'version_removed',v.id,'version',v.removal_source,'removed','version',v.id::text FROM site_versions v JOIN sites s ON s.id=v.site_id WHERE s.account_id=$1 AND v.removed_at IS NOT NULL
 UNION ALL SELECT m.occurred_at,'legacy',m.id,m.action,'mcp',m.outcome,CASE WHEN m.action='site_read' AND m.outcome='success' AND s.id IS NOT NULL THEN 'site' END,CASE WHEN m.action='site_read' AND m.outcome='success' THEN s.id::text END FROM mcp_activity m JOIN mcp_credentials c ON c.id=m.credential_id AND c.account_id=m.account_id LEFT JOIN sites s ON s.id::text=m.resource AND s.account_id=m.account_id WHERE m.account_id=$1 AND m.source='mcp' AND ((m.action='connection' AND m.outcome='success') OR (m.action='site_read' AND m.outcome IN ('success','denied')))
-UNION ALL SELECT o.occurred_at,'observation',o.id,o.action,o.source,o.outcome,CASE WHEN v.id IS NOT NULL THEN 'version' WHEN os.id IS NOT NULL THEN 'site' END,COALESCE(v.id,os.id)::text FROM customer_activity_observations o LEFT JOIN mcp_credentials c ON c.id=o.credential_id AND c.account_id=o.account_id LEFT JOIN (site_versions v JOIN sites s ON s.id=v.site_id AND s.account_id=$1) ON o.resource_type='version' AND v.id=o.resource_id LEFT JOIN sites os ON o.resource_type='site' AND os.id=o.resource_id AND os.account_id=$1 WHERE o.account_id=$1 AND (o.credential_id IS NULL OR c.id IS NOT NULL)`;
+UNION ALL SELECT o.occurred_at,'observation',o.id,o.action,o.source,o.outcome,CASE WHEN v.id IS NOT NULL THEN 'version' WHEN os.id IS NOT NULL THEN 'site' WHEN u.id IS NOT NULL THEN 'upload' WHEN op.id IS NOT NULL THEN 'operation' WHEN ap.id IS NOT NULL THEN 'approval' WHEN d.id IS NOT NULL THEN 'domain' END,COALESCE(v.id,os.id,u.id,op.id,ap.id,d.id)::text FROM customer_activity_observations o LEFT JOIN mcp_credentials c ON c.id=o.credential_id AND c.account_id=o.account_id LEFT JOIN (site_versions v JOIN sites s ON s.id=v.site_id AND s.account_id=$1) ON o.resource_type='version' AND v.id=o.resource_id LEFT JOIN sites os ON o.resource_type='site' AND os.id=o.resource_id AND os.account_id=$1 LEFT JOIN upload_sessions u ON o.resource_type='upload' AND u.id=o.resource_id AND u.account_id=$1 LEFT JOIN (upload_operations op JOIN upload_sessions ou ON ou.id=op.upload_id AND ou.account_id=$1) ON o.resource_type='operation' AND op.id=o.resource_id LEFT JOIN publication_approvals ap ON o.resource_type='approval' AND ap.id=o.resource_id AND ap.account_id=$1 LEFT JOIN domains d ON o.resource_type='domain' AND d.id=o.resource_id AND d.account_id=$1 WHERE o.account_id=$1 AND (o.credential_id IS NULL OR c.id IS NOT NULL)`;
 
 const cursorPattern =
   /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|(account|credential|domain|upload|operation|preview|approval|publication|failure|version_created|version_removed|legacy|observation)\|([1-9]\d{0,18})$/;

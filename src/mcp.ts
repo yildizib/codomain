@@ -94,6 +94,7 @@ class McpController {
         "upload_transfer",
         "success",
         identity.credential.id,
+        { type: "upload", id: uploadId },
       );
       return res.status(204).send();
     } catch (error) {
@@ -154,7 +155,7 @@ class McpController {
           "site_read",
           site ? "success" : "denied",
           credential.id,
-          site ? String(site.id) : undefined,
+          site ? { type: "site", id: String(site.id) } : undefined,
         );
         return site
           ? { content: [{ type: "text", text: JSON.stringify(site) }] }
@@ -172,6 +173,7 @@ class McpController {
     const runPublication = async (
       action: Parameters<typeof observeActivity>[3],
       operation: () => Promise<unknown>,
+      verifiedSite?: string,
     ) => {
       try {
         const result = await operation();
@@ -181,7 +183,16 @@ class McpController {
             content: [{ type: "text" as const, text: String(result.failure) }],
           };
         }
-        if (action === "version_list") await observe(action, "success");
+        if (action === "version_list" && verifiedSite)
+          await observeActivity(
+            db,
+            credential.account_id,
+            "mcp",
+            action,
+            "success",
+            credential.id,
+            { type: "site", id: verifiedSite },
+          );
         return {
           content: [{ type: "text" as const, text: JSON.stringify(result) }],
         };
@@ -202,7 +213,11 @@ class McpController {
         inputSchema: { site_id: z.string().regex(identifier) },
       },
       async ({ site_id }) =>
-        runPublication("version_list", () => listVersions(db, auth, site_id)),
+        runPublication(
+          "version_list",
+          () => listVersions(db, auth, site_id),
+          site_id,
+        ),
     );
     server.registerTool(
       "version_remove",
