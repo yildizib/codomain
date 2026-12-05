@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { DataSource, EntityManager } from "typeorm";
 import { UploadAuth } from "./uploads";
+import { lockSite, pruneVersions } from "./version-retention";
 
 export class PublicationError extends Error {
   constructor(public readonly code: string) {
@@ -8,7 +9,7 @@ export class PublicationError extends Error {
   }
 }
 const id = /^[1-9][0-9]{0,18}$/;
-async function authorize(m: EntityManager, auth: UploadAuth) {
+export async function authorize(m: EntityManager, auth: UploadAuth) {
   const [owner] = await m.query(
     "SELECT account_id FROM mcp_credentials WHERE id::text=$1",
     [auth.credentialId],
@@ -99,6 +100,12 @@ export async function decidePublication(
       [sessionHash, account.id],
     );
     if (!session || !["Approved", "Denied"].includes(decision)) return false;
+    const [binding] = await m.query(
+      "SELECT site_id FROM publication_approvals WHERE id::text=$1 AND account_id=$2",
+      [approvalId, account.id],
+    );
+    if (!binding) return false;
+    await lockSite(m, String(account.id), String(binding.site_id));
     const [approval] = await m.query(
       "SELECT id FROM publication_approvals WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
       [approvalId, account.id],
@@ -141,10 +148,11 @@ export async function requestPublication(
     throw new PublicationError("invalid");
   return db.transaction(async (m) => {
     const accountId = await authorize(m, auth);
+    await lockSite(m, accountId, siteId);
     const artifactId = await resolveArtifact(m, accountId, siteId, operationId);
     if (action === "Rollback") {
       const [target] = await m.query(
-        "SELECT id FROM site_versions WHERE id::text=$1 AND site_id::text=$2 AND artifact_id::text=$3",
+        "SELECT id FROM site_versions WHERE id::text=$1 AND site_id::text=$2 AND artifact_id::text=$3 AND removed_at IS NULL",
         [targetVersionId, siteId, artifactId],
       );
       if (!target) throw new PublicationError("not_found");
@@ -204,6 +212,7 @@ export async function applyPublication(
     throw new PublicationError("invalid");
   return db.transaction(async (m) => {
     const accountId = await authorize(m, auth);
+    await lockSite(m, accountId, siteId);
     const artifactId = await resolveArtifact(m, accountId, siteId, operationId);
     const [approval] = await m.query(
       "SELECT *,expires_at>clock_timestamp() AS valid FROM publication_approvals WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
@@ -233,7 +242,7 @@ export async function applyPublication(
       const current = await binding(m, accountId, siteId, artifactId, action);
       if (action === "Rollback") {
         const [target] = await m.query(
-          "SELECT id FROM site_versions WHERE id::text=$1 AND site_id::text=$2 AND artifact_id::text=$3",
+          "SELECT id FROM site_versions WHERE id::text=$1 AND site_id::text=$2 AND artifact_id::text=$3 AND removed_at IS NULL",
           [targetVersionId, siteId, artifactId],
         );
         if (!target) throw new PublicationError("target_unavailable");
@@ -290,6 +299,7 @@ export async function applyPublication(
       );
       if (!consumed) throw new PublicationError("not_approved");
       await history(m, approvalId, "Approved", "Consumed", accountId, "mcp");
+      await pruneVersions(m, accountId, siteId, accountId, "mcp");
       return { versionId: String(version.id) };
     } catch (error) {
       if (!(error instanceof PublicationError)) throw error;

@@ -1,6 +1,6 @@
 # Delivery record · F-009
 
-**Item:** Version retention · **Phase:** 2 · **Status:** Pending
+**Item:** Version retention · **Phase:** 2 · **Status:** Sürüyor · [Issue #36](https://github.com/yildizib/codomain/issues/36)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-2) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -13,6 +13,18 @@
 ## Current handoff
 
 2026-12-04 · Planned for Phase 2. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-009/T1 once the listed prerequisites are satisfied. PO defines counting and manual deletion for older live versions before pruning is implemented. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
+
+2026-12-05 · Progress: 0 / 9 leaf tasks complete. F-007 and F-008 are integrated. The Product Owner accepted per-site latest-50 retention plus selected and unresolved rollback protections. Architect records the contract in ADR-0010 on `codex/feature/version-retention-36` in `.worktrees/f-009`, based on `e95aaa26594fbf87919c61b5f754d13da86585a0`. Developer assignment follows once the ADR is ready.
+
+2026-12-05 · Progress: 1 / 9 leaf tasks complete. [ADR-0010](../../architecture/adr/0010-site-version-retention.md) is accepted. Developer `f009_developer` owns T2–T4 in the same branch and worktree. Next is the dashboard, MCP and retention transaction implementation followed by a frozen integrated candidate.
+
+2026-12-05 · Progress: 1 / 9 leaf tasks complete. The Developer's first migration, pruning and protection cases passed. The candidate remains in development while dashboard and MCP role checks, both concurrent write orders and live-byte preservation are verified.
+
+2026-12-05 · Progress: 4 / 9 leaf tasks complete. The Developer verified the dashboard and MCP owner rules, selected and approved rollback protection, earlier migration data, and both queued write orders. The candidate goes to the Reviewer and Architect before independent testing.
+
+## Developer evidence
+
+Build, lint and format passed. The ordinary c8 regression run passed 28 tests and skipped the opt-in real ClamAV case. Reproducible source mapping covered 155 of 155 changed executable lines. Focused PostgreSQL, dashboard and MCP fixtures covered populated migration, version 51, pinning an older rollback target, listing and retention across linked hostnames, identical retries, refusal of protected and foreign removal, and preserved live bytes after an eligible deletion.
 
 ## Final acceptance
 

@@ -334,11 +334,44 @@ test("owned snapshot keeps failed scans, numeric history and per-host eligibilit
       await (await get("/dashboard")).text(),
       new RegExp(`/sites/${s.id}`),
     );
+    const remove = (site, version, origin = `http://localhost:${appPort}`) =>
+      fetch(
+        `http://127.0.0.1:${appPort}/sites/${site}/versions/${version}/remove`,
+        {
+          method: "POST",
+          redirect: "manual",
+          headers: { cookie: `__Host-session=${raw}`, origin },
+        },
+      );
+    assert.equal(
+      (await remove(s.id, v.id, "http://foreign.example")).status,
+      403,
+    );
+    assert.equal((await remove(s.id, v.id)).status, 409);
+    assert.equal((await liveGet("status.example.test")).body, "hello");
+    const [removable] = await db.query(
+      "INSERT INTO site_versions(site_id,artifact_id) VALUES ($1,$2) RETURNING id",
+      [s.id, art.id],
+    );
+    assert.equal((await remove(s.id, removable.id)).status, 302);
+    assert.equal((await remove(s.id, removable.id)).status, 302);
+    assert.equal(
+      (
+        await db.query("SELECT removal_reason FROM site_versions WHERE id=$1", [
+          removable.id,
+        ])
+      )[0].removal_reason,
+      "manual",
+    );
+    assert.equal((await liveGet("status.example.test")).body, "hello");
+    assert.equal((await remove("999999", removable.id)).status, 403);
     const absent = await get("/sites/999999");
     assert.equal(absent.status, 404);
     await db.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [a.id]);
     const inactive = await (await get(`/sites/${s.id}`)).text();
     assert.doesNotMatch(inactive, /Create preview/);
+    assert.doesNotMatch(inactive, /Remove version/);
+    assert.equal((await remove(s.id, removable.id)).status, 403);
     assert.match(inactive, /Open live site/);
     await db.query("UPDATE domains SET state='Inactive' WHERE id=$1", [d.id]);
     assert.equal((await siteStatus(db, a.id, s.id)).hosts[0].live, false);

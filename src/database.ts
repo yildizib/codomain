@@ -272,6 +272,26 @@ export class RollbackOutcomes1700000000009 implements MigrationInterface {
     );
   }
 }
+export class VersionRetention1700000000010 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE site_versions ADD COLUMN removed_at TIMESTAMPTZ, ADD COLUMN removal_actor TEXT, ADD COLUMN removal_source TEXT, ADD COLUMN removal_reason TEXT, ADD CONSTRAINT version_removal_metadata CHECK ((removed_at IS NULL AND removal_actor IS NULL AND removal_source IS NULL AND removal_reason IS NULL) OR (removed_at IS NOT NULL AND removal_actor IS NOT NULL AND removal_source IN ('dashboard','mcp') AND removal_reason IN ('manual','automatic'))) ",
+    );
+    await q.query(
+      `CREATE FUNCTION preserve_version_removal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.removed_at IS NOT NULL AND (NEW.removed_at, NEW.removal_actor, NEW.removal_source, NEW.removal_reason) IS DISTINCT FROM (OLD.removed_at, OLD.removal_actor, OLD.removal_source, OLD.removal_reason) THEN RAISE EXCEPTION 'version removal metadata is immutable'; END IF; RETURN NEW; END $$`,
+    );
+    await q.query(
+      "CREATE TRIGGER preserve_version_removal BEFORE UPDATE ON site_versions FOR EACH ROW EXECUTE FUNCTION preserve_version_removal()",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query("DROP TRIGGER preserve_version_removal ON site_versions");
+    await q.query("DROP FUNCTION preserve_version_removal()");
+    await q.query(
+      "ALTER TABLE site_versions DROP CONSTRAINT version_removal_metadata, DROP COLUMN removed_at, DROP COLUMN removal_actor, DROP COLUMN removal_source, DROP COLUMN removal_reason",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -287,6 +307,7 @@ export function database(): DataSource {
       ApprovedPublication1700000000007,
       PublicationTransitions1700000000008,
       RollbackOutcomes1700000000009,
+      VersionRetention1700000000010,
     ],
     synchronize: false,
   });

@@ -667,6 +667,78 @@ test("registration, consent evidence, verification and both statuses", async () 
       ).content[0].text,
     );
     assert.ok(applied.versionId);
+    const versionList = await call("version_list", { site_id: own });
+    assert.equal(versionList.isError, undefined);
+    assert.ok(
+      JSON.parse(versionList.content[0].text).some(
+        (v) =>
+          v.id === applied.versionId && v.operation_id === done.operationId,
+      ),
+    );
+    assert.equal(
+      (await call("version_list", { site_id: foreign })).isError,
+      true,
+    );
+    assert.equal(
+      (await call("version_list", { site_id: "999999999" })).isError,
+      true,
+    );
+    assert.equal(
+      (
+        await call("version_remove", {
+          site_id: own,
+          version_id: applied.versionId,
+        })
+      ).isError,
+      true,
+    );
+    assert.equal(
+      (
+        await call("version_remove", {
+          site_id: foreign,
+          version_id: applied.versionId,
+        })
+      ).isError,
+      true,
+    );
+    assert.equal(
+      (await call("version_remove", { site_id: own, version_id: "999999999" }))
+        .isError,
+      true,
+    );
+    const [removableVersion] = (
+      await client.query(
+        "INSERT INTO site_versions(site_id,artifact_id) VALUES ($1,$2) RETURNING id",
+        [own, publicationArtifact.id],
+      )
+    ).rows;
+    assert.equal(
+      (
+        await call("version_remove", {
+          site_id: own,
+          version_id: removableVersion.id,
+        })
+      ).isError,
+      undefined,
+    );
+    assert.equal(
+      (
+        await call("version_remove", {
+          site_id: own,
+          version_id: removableVersion.id,
+        })
+      ).isError,
+      undefined,
+    );
+    assert.equal(
+      (
+        await client.query(
+          "SELECT removal_source FROM site_versions WHERE id=$1",
+          [removableVersion.id],
+        )
+      ).rows[0].removal_source,
+      "mcp",
+    );
     assert.deepEqual(
       JSON.parse(
         (
@@ -1448,6 +1520,10 @@ test("registration, consent evidence, verification and both statuses", async () 
     await client.query("UPDATE accounts SET status='Inactive' WHERE id=$1", [
       account,
     ]);
+    await assert.rejects(() => call("version_list", { site_id: own }));
+    await assert.rejects(() =>
+      call("version_remove", { site_id: own, version_id: applied.versionId }),
+    );
     await assert.rejects(() => mcpClient.listTools());
     await client.query("UPDATE accounts SET status='Active' WHERE id=$1", [
       account,
