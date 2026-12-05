@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { All, Controller, Get, Module, Req, Res } from "@nestjs/common";
+import { All, Controller, Get, Module, Put, Req, Res } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Request, Response } from "express";
 import { createHash } from "crypto";
@@ -9,6 +9,14 @@ import { z } from "zod";
 import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
 import {
+  startUpload,
+  finalizeUpload,
+  getUploadSlot,
+  markUploadSlotReady,
+  UploadError,
+} from "./uploads";
+import { writeQuarantineFile } from "./upload-storage";
+import {
   allocateSubdomain,
   checkSubdomainAvailability,
   suggestSubdomain,
@@ -16,23 +24,82 @@ import {
 } from "./subdomains";
 
 const db = database();
+const publicOrigin = new URL(process.env.PUBLIC_ORIGIN || "");
+if (
+  publicOrigin.protocol !== "https:" ||
+  publicOrigin.pathname !== "/" ||
+  publicOrigin.search ||
+  publicOrigin.hash ||
+  publicOrigin.username ||
+  publicOrigin.password
+)
+  throw new Error("PUBLIC_ORIGIN must be an HTTPS origin");
+const quarantineRoot = process.env.QUARANTINE_ROOT;
+if (!quarantineRoot) throw new Error("QUARANTINE_ROOT is required");
+const identifier = /^[1-9][0-9]{0,18}$/;
+async function authenticate(req: Request) {
+  const match = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || "");
+  if (!match) return undefined;
+  const tokenHash = createHash("sha256").update(match[1]).digest("hex");
+  const [credential] = await db.query(
+    "SELECT c.id,c.account_id FROM mcp_credentials c JOIN accounts a ON a.id=c.account_id WHERE c.token_hash=$1 AND c.state='Active' AND a.status='Active' AND a.verified_at IS NOT NULL",
+    [tokenHash],
+  );
+  return credential
+    ? { credential, auth: { credentialId: String(credential.id), tokenHash } }
+    : undefined;
+}
 @Controller()
 class McpController {
   @Get("health") async health() {
     await db.query("SELECT 1");
     return { ready: true };
   }
+  @Put("mcp/uploads/:uploadId/files/:fileId") async transfer(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const identity = await authenticate(req);
+    if (!identity) return res.status(401).send("Unauthorized");
+    const { uploadId, fileId } = req.params;
+    if (
+      typeof uploadId !== "string" ||
+      typeof fileId !== "string" ||
+      !identifier.test(uploadId) ||
+      !identifier.test(fileId)
+    )
+      return res.status(400).send("invalid");
+    try {
+      const slot = await getUploadSlot(db, identity.auth, uploadId, fileId);
+      await writeQuarantineFile(
+        quarantineRoot!,
+        uploadId,
+        fileId,
+        slot.size,
+        slot.sha256,
+        req,
+      );
+      await markUploadSlotReady(db, identity.auth, uploadId, fileId);
+      return res.status(204).send();
+    } catch (error) {
+      if (error instanceof UploadError)
+        return res
+          .status(
+            error.code === "forbidden"
+              ? 403
+              : error.code === "not_found"
+                ? 404
+                : 409,
+          )
+          .send(error.code);
+      return res.status(400).send("Transfer failed");
+    }
+  }
   @All("mcp") async handle(@Req() req: Request, @Res() res: Response) {
-    const match = /^Bearer ([a-f0-9]{64})$/.exec(
-      req.headers.authorization || "",
-    );
-    if (!match) return res.status(401).send("Unauthorized");
-    const hash = createHash("sha256").update(match[1]).digest("hex");
-    const [credential] = await db.query(
-      "SELECT c.id,c.account_id FROM mcp_credentials c JOIN accounts a ON a.id=c.account_id WHERE c.token_hash=$1 AND c.state='Active' AND a.status='Active' AND a.verified_at IS NOT NULL",
-      [hash],
-    );
-    if (!credential) return res.status(401).send("Unauthorized");
+    const identity = await authenticate(req);
+    if (!identity) return res.status(401).send("Unauthorized");
+    const { credential } = identity;
+    const hash = identity.auth.tokenHash;
     const server = new McpServer({ name: "codomain", version: "1.0.0" });
     server.registerTool(
       "site_read",
@@ -115,6 +182,66 @@ class McpController {
       async ({ label, site_id }) =>
         runSubdomain(() => allocateSubdomain(db, auth, label, site_id)),
     );
+    const runUpload = async (operation: () => Promise<unknown>) => {
+      try {
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(await operation()) },
+          ],
+        };
+      } catch (error) {
+        if (!(error instanceof UploadError)) throw error;
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: error.code }],
+        };
+      }
+    };
+    server.registerTool(
+      "upload_start",
+      {
+        description:
+          "Start or resume an upload with a manifest. PUT each file to its URL with the same bearer credential, then call upload_finalize.",
+        inputSchema: {
+          site_id: z.string().regex(identifier),
+          request_key: z.string(),
+          files: z.array(
+            z.object({
+              path: z.string(),
+              size: z.number().int().nonnegative().safe(),
+              sha256: z.string(),
+            }),
+          ),
+        },
+      },
+      async ({ site_id, request_key, files }) =>
+        runUpload(async () => {
+          const result = await startUpload(db, identity.auth, {
+            siteId: site_id,
+            requestKey: request_key,
+            files,
+          });
+          return {
+            ...result,
+            files: result.files.map((file) => ({
+              ...file,
+              url: new URL(
+                `/mcp/uploads/${result.uploadId}/files/${file.fileId}`,
+                publicOrigin,
+              ).href,
+            })),
+          };
+        }),
+    );
+    server.registerTool(
+      "upload_finalize",
+      {
+        description: "Finalize an upload after all file transfers complete.",
+        inputSchema: { upload_id: z.string().regex(identifier) },
+      },
+      async ({ upload_id }) =>
+        runUpload(() => finalizeUpload(db, identity.auth, upload_id)),
+    );
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });
@@ -149,7 +276,12 @@ class McpController {
 class McpModule {}
 async function main() {
   await db.initialize();
-  const app = await NestFactory.create(McpModule);
+  const app = await NestFactory.create(McpModule, { bodyParser: false });
+  const json = require("express").json({ limit: "2mb" });
+  app.use((req: Request, res: Response, next: () => void) => {
+    if (req.path === "/mcp") return json(req, res, next);
+    next();
+  });
   await app.listen(
     Number(process.env.MCP_PORT || 3001),
     process.env.MCP_LISTEN_HOST || "0.0.0.0",

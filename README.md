@@ -60,12 +60,13 @@ A failed migration stops the rollout; database migrations are not rolled back
 by reverting the image, so take and verify a compatible backup first.
 
 Only Caddy publishes ports. Caddy stores certificates on its external volume.
-Dynamic host certificate issuance currently fails closed until the hostname
-permission endpoint is delivered; no dynamic host is routed. MCP and Worker
-entry points initialize their database connection; their product features are not yet implemented.
-This deployment is therefore not a completed production service. The fixed
-172.29.18.0/24 ingress subnet must not overlap another Docker network. Keep the
-service host DNS and public ports pointed at the server for ACME validation.
+The private permission listener gates on-demand certificates for active platform
+hostnames; these hosts return 404 until publication is implemented. MCP supports
+credentials, subdomain allocation and durable uploads. Worker processing, scanning,
+preview and publication are not yet implemented, so this is not a completed
+production service. The fixed 172.29.18.0/24 ingress subnet must not overlap another
+Docker network. Keep service and platform DNS and public ports pointed at the
+server for ACME validation.
 
 Platform subdomain allocation requires a lowercase `PLATFORM_BASE_DOMAIN`
 (e.g. `sites.example.com`) and `SERVICE_HOST`; both Web and MCP must receive
@@ -75,3 +76,12 @@ be allocated. Configure public DNS for platform names and preserve Caddy's
 certificate volume. Caddy requests certificates on demand only after the private
 permission listener verifies an active platform hostname. Newly allocated names
 currently return 404 until publication is implemented.
+
+For MCP uploads, `PUBLIC_ORIGIN` is the externally reachable HTTPS origin and
+`QUARANTINE_ROOT` is the pre-provisioned private, durable directory shared by
+MCP instances. Compose sets the latter to `/srv/quarantine`. Upload start and
+finalize use MCP; transfer URLs require the same account's active bearer token
+and accept the file bytes in a PUT request. A manifest accepts 1–1000 unique
+relative paths, each up to 512 MiB, with lowercase SHA-256 and exact byte size.
+The request key is 1–128 ASCII letters, digits, `.`, `_`, `:` or `-`. No upload
+is accepted until every file is durable and the operation and job commit.

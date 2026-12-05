@@ -12,6 +12,8 @@ Codomain lets a customer publish static files prepared by their own AI assistant
 | [4. Custom domains and SSL](TASKS.md#phase-4) | Customers connect or buy a domain and supply or buy a certificate. | Verify HTTPS for both domain sources and certificate options. Publish and roll back across linked addresses while preserving individual offline status. |
 | [5. Release acceptance](TASKS.md#phase-5) | Operate and recover the complete MVP on one VPS under Docker Compose. | Pass K1–K15 on the release candidate, including independent recovery on a clean VPS. |
 
+On 2026-12-04 the Product Owner confirmed that a public test domain and VPS are not yet available. Phase 1 public DNS, public ACME issuance, separate-host ingress and VPS evidence remain open until an authorized target is provided. Local TLS and isolated deployment reports retain their documented scope.
+
 ## Deployment and data ownership
 
 - Build one versioned application image. Run Web, MCP and Worker as separate NestJS processes using TypeORM and PostgreSQL. Run Caddy, PostgreSQL and ClamAV as supporting services. PostgreSQL owns upload state, job leases, site metadata, version references and transition histories. Use positive BIGINT identifiers internally and decimal strings in JSON.
