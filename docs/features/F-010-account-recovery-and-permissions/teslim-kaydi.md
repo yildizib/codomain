@@ -1,14 +1,14 @@
 # Delivery record · F-010
 
-**Item:** Account recovery and permissions · **Phase:** 3 · **Status:** Sürüyor · [Issue #38](https://github.com/yildizib/codomain/issues/38)
+**Item:** Account recovery and permissions · **Phase:** 3 · **Status:** Accepted for develop integration · [Issue #38](https://github.com/yildizib/codomain/issues/38)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-3) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
-| K1 | Deliver the dashboard reset request and password replacement flow. | Pending | UNKNOWN |
-| K2 | Enforce active and inactive access across dashboard commands and MCP authentication. | Pending | UNKNOWN |
-| K3 | Preserve read access and the single-publication offline operation for inactive accounts. | Pending | UNKNOWN |
-| K4 | Reset a password and exercise both account states including a token issued before deactivation. | Pending | UNKNOWN |
+| K1 | Deliver verified mailbox recovery and atomic password replacement and dashboard session invalidation. | `29e47c9`: isolated SMTP proof, legacy setup, one-use replacement and independent state reads passed. | PASS |
+| K2 | Enforce active and inactive access across dashboard commands and MCP authentication. | `29e47c9`: a real pre-deactivation MCP token was denied while inactive, and denied dashboard writes preserved independent snapshots. | PASS |
+| K3 | Preserve read access and the single-publication offline operation for inactive accounts. | `29e47c9`: inactive owned read, selected hostname offline, unchanged sibling HTTP bytes and unchanged selection passed. | PASS |
+| K4 | Reset securely and verify both account states, expiry, concurrent requests and interrupted writes. | `29e47c9`: interrupted replacement preserved prior password and two sessions. Successful reset invalidated both, rejected stale writes and allowed the new signin. | PASS |
 
 ## Current handoff
 
@@ -32,6 +32,8 @@
 
 2026-12-05 · Progress after recovery module correction: 5 / 10 leaf tasks complete. Developer verified enrollment through the dedicated service and setup visibility before and after mailbox proof. The revised preview fixture mirrors the address field in the migrated account schema. Reviewer and Architect assess the exact candidate before independent acceptance.
 
+2026-12-05 · Progress after acceptance: 9 / 10 leaf tasks complete. Reviewer, Architect and independent Tester cleared exact source `29e47c98eca479a4c91c2e14815bd7a06013ac08`. Application CI was inapplicable. The Developer owns integration and cleanup with the outcome recorded in [issue #38](https://github.com/yildizib/codomain/issues/38).
+
 ## Developer evidence
 
 Build, lint, format and five focused tests passed. The ordinary suite passed 29 tests and skipped the opt-in real ClamAV case. c8 maps 131 of 138 changed executable production lines. Isolated real PostgreSQL and loopback SMTP exercised canonical recovery links, matching public replies, SMTP error and retry, multiple or expired submissions, and the old-signin race. The inactive-owner fixture preserved the existing credential and selected version and served the sibling's old bytes over local HTTP after taking the selected publication offline.
@@ -46,7 +48,8 @@ After extracting enrollment under the recovery boundary, the full 32-pass suite,
 
 | Required record | Status |
 | --- | --- |
-| Architecture decision and candidate assessment | Pending |
-| Accepted commit and criterion results | Pending |
-| Independent Tester and Reviewer reports | Pending |
-| Product Owner decision, rationale and closure | Pending |
+| Architecture decision and candidate assessment | Exact source `29e47c9` conforms to [ADR-0011](../../architecture/adr/0011-dashboard-password-recovery.md). The controller handles HTTP and the recovery module owns proof, mail and transactions. |
+| Accepted commit and criterion results | Tested source `29e47c98eca479a4c91c2e14815bd7a06013ac08`. K1–K4 passed. |
+| Independent Tester and Reviewer reports | Evidence in [issue #38](https://github.com/yildizib/codomain/issues/38) covers same-source review, synthetic SMTP, independent PostgreSQL reads and local HTTP. Ordinary suite 32 PASS with one opt-in real ClamAV skip. |
+| Repository CI | Inapplicable. No tracked application workflow or required develop rule. |
+| Product Owner decision, rationale and closure | Accepted after independent checks of exact mailbox ownership, password and session atomicity, denial without persisted changes and inactive site availability. [Integration and cleanup record](https://github.com/yildizib/codomain/issues/38). |

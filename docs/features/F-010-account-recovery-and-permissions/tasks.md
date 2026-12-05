@@ -11,14 +11,14 @@ Parent item: **F-010**. Start after: [F-001](../F-001-account-registration/plan.
 | F-010/T2 | f010_developer | K2 | F-010/T1 | An expired session denied after lock wait made no hostname or history writes. A fresh session and the existing account-state rules passed. | Tamamlandı |
 | F-010/T3 | f010_developer | K3 | F-010/T2 | Inactive owned reads and one-host offline passed. The sibling live HTTP endpoint served unchanged bytes. | Tamamlandı |
 | F-010/T4 | f010_developer | K1–K4 | F-010/T1, F-010/T2, F-010/T3 | Build, lint, format and 32 ordinary tests passed after the scope-limited extraction. Changed executable mapping 315/324. [Developer evidence](teslim-kaydi.md#developer-evidence). | Tamamlandı |
-| F-010/T6 | f010_reviewer | K1–K4 | F-010/T4 | Re-review recovery module placement and exact candidate with the Architect. | Sürüyor |
-| F-010/T5 | Tester | K1–K4 | F-010/T6 | Independently verify the SMTP, credentials, authorized account states and persisted publication behavior. | Bekliyor |
-| F-010/T8 | Developer | K1–K4 | F-010/T5 | Verify applicable mandatory CI or record why CI does not apply. | Bekliyor |
-| F-010/T7 | Product Owner | K1–K4 | F-010/T8 | Decide acceptance against the exact tested revision and preserve the reports. | Bekliyor |
-| F-010/T9 | Developer | K1–K4 | F-010/T7 | Integrate the accepted candidate, close [issue #38](https://github.com/yildizib/codomain/issues/38) and record scoped branch and worktree cleanup. | Bekliyor |
+| F-010/T6 | f010_reviewer | K1–K4 | F-010/T4 | Reviewer and Architect cleared `29e47c9` against ADR-0011 after validating the module boundary and mailbox ownership. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-010/T5 | f010_tester | K1–K4 | F-010/T6 | Independent local SMTP and PG verified exact mailbox, legacy enrollment, single-use/reset rollback and sessions, unchanged denied writes and live sibling bytes on `29e47c9`. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-010/T8 | Product Owner | K1–K4 | F-010/T5 | Inapplicable. No tracked application workflow or required develop rule at acceptance. | Tamamlandı |
+| F-010/T7 | Product Owner | K1–K4 | F-010/T8 | Accepted tested source `29e47c9` after exact review and independent K1–K4 PASS. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-010/T9 | f010_developer | K1–K4 | F-010/T7 | Integrate the accepted candidate and record closure and scoped branch/worktree cleanup in [issue #38](https://github.com/yildizib/codomain/issues/38). | Sürüyor |
 
 ## Reopened tasks
 
-- F-010/T1, T2, T4 and T6 · On `664d2b1`, Reviewer and Architect found eligibility-conditioned response delay, eager password hashing, global verification-mail timeout changes and a post-lock session expiry predicate using transaction-start time. The focused isolation and fresh expiry regressions passed Developer verification. Re-review is in progress.
-- F-010/T1, T4 and T6 · On `c90fab6`, re-review confirmed the first corrections. Architect found that recovery used the normalized login key while signup proved the originally spelled SMTP mailbox. Corrected Developer tests preserved exact SMTP recipients and verified authenticated legacy enrollment. Re-review is in progress.
-- F-010/T1, T4 and T6 · On `c618e735`, Architect closed the verified-recipient blocker. The enrollment workflow still lived in the HTTP controller and the setup link remained visible after proof. The Developer moved it into recovery and verified setup visibility and redirect behavior. Re-review is in progress.
+- F-010/T1, T2, T4 and T6 · On `664d2b1`, review found eligibility-conditioned response delay, eager hashing, verification-mail scope changes and a stale post-lock session predicate. Fixed and independently verified on `29e47c9`.
+- F-010/T1, T4 and T6 · On `c90fab6`, review found recovery relied on the normalized login key as the delivery address. Exact SMTP recipient and authenticated legacy enrollment passed on `29e47c9`.
+- F-010/T1, T4 and T6 · On `c618e735`, Architect required moving enrollment into recovery and hiding setup after proof. Reviewer and Architect confirmed both on `29e47c9`. [Acceptance](teslim-kaydi.md#final-acceptance).
