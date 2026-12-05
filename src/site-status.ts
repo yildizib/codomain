@@ -26,7 +26,7 @@ export async function siteStatus(
       [site.id, accountId],
     );
     const versions = await manager.query(
-      "SELECT id,artifact_id,created_at FROM site_versions WHERE site_id=$1 ORDER BY created_at DESC,id DESC",
+      "SELECT v.id,v.artifact_id,sa.operation_id,v.created_at FROM site_versions v JOIN sealed_artifacts sa ON sa.id=v.artifact_id WHERE v.site_id=$1 AND v.removed_at IS NULL ORDER BY v.created_at DESC,v.id DESC",
       [site.id],
     );
     const history = await manager.query(
@@ -37,6 +37,7 @@ export async function siteStatus(
         UNION ALL SELECT h.id,h.occurred_at,'approval',h.new_state,h.approval_id FROM approval_history h JOIN publication_approvals a ON a.id=h.approval_id WHERE a.site_id=$1 AND a.account_id=$2
         UNION ALL SELECT f.approval_id,f.occurred_at,'publication failure',a.action || ' failed: ' || CASE f.reason WHEN 'binding_changed' THEN 'Approval binding changed' WHEN 'approval_expired' THEN 'Approval expired' ELSE 'Publication could not be applied' END,f.approval_id FROM publication_failures f JOIN publication_approvals a ON a.id=f.approval_id AND a.account_id=f.account_id AND a.site_id=f.site_id WHERE f.site_id=$1 AND f.account_id=$2
         UNION ALL SELECT v.id,v.created_at,'version','Created',v.id FROM site_versions v WHERE v.site_id=$1
+        UNION ALL SELECT v.id,v.removed_at,'version', 'Removed (' || v.removal_reason || ', ' || v.removal_source || ', actor ' || v.removal_actor || ')',v.id FROM site_versions v WHERE v.site_id=$1 AND v.removed_at IS NOT NULL
       ) events ORDER BY occurred_at DESC,id DESC,kind`,
       [site.id, accountId],
     );

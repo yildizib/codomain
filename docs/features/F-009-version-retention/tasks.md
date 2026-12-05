@@ -6,14 +6,17 @@ Parent item: **F-009**. Start after: [F-007](../F-007-site-status-and-history/pl
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| F-009/T1 | Developer | K1 | Parent prerequisites | Resolve counting and deletion of older live versions with the PO. | Pending |
-| F-009/T2 | Developer | K2 | F-009/T1 | Deliver account-scoped listing and deletion in both dashboard and MCP. | Pending |
-| F-009/T3 | Developer | K3 | F-009/T2 | Apply site-wide pruning and protect referenced content during publication or rollback. | Pending |
-| F-009/T4 | Developer | K1–K3 | F-009/T1, F-009/T2, F-009/T3 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
-| F-009/T5 | Tester | K1–K4 | F-009/T4 | Exercise the 50-to-51 boundary and deletion of a selected live version under the approved rule. | Pending |
-| F-009/T6 | Reviewer | K1–K4 | F-009/T4 | Review the candidate changes, dependencies and failure handling. Include the Architect's assessment of this exact commit. | Pending |
-| F-009/T7 | Product Owner | K1–K4 | F-009/T5, F-009/T6 | Decide acceptance against the tested revision and record the reports, criterion outcomes and decision. | Pending |
+| F-009/T1 | f009_mimar | K1 | F-007 and F-008 integrated | Product Owner accepted the rule recorded in the [plan](plan.md#architecture-and-sequencing) and [ADR-0010](../../architecture/adr/0010-site-version-retention.md). | Tamamlandı |
+| F-009/T2 | f009_developer | K2 | F-009/T1 | Dashboard and MCP role checks, selected deletion refusal and repeated eligible deletion passed. Branch `codex/feature/version-retention-36`, worktree `.worktrees/f-009`. | Tamamlandı |
+| F-009/T3 | f009_developer | K3 | F-009/T2 | Independent connection verified exact equality of version IDs, removal metadata, selections, publication states, approvals and audit records across a forced pruning error. | Tamamlandı |
+| F-009/T4 | f009_developer | K1–K4 | F-009/T1, F-009/T2, F-009/T3 | Build, lint, format, both ordinary and c8 regression runs with 28 passes, and 155/155 changed-line mapping passed. [Developer evidence](teslim-kaydi.md#developer-evidence). | Tamamlandı |
+| F-009/T6 | f009_reviewer | K1–K4 | F-009/T4 | The Reviewer and Architect cleared `3d33f0f` against ADR-0010. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-009/T5 | f009_tester | K1–K4 | F-009/T6 | Independent test passed the boundary, owner rules, issued preview preservation, selected guard with both hosts offline, and distinct bytes after a pruning rollback and retry. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-009/T8 | Product Owner | K1–K4 | F-009/T5 | No application workflow or required rule for develop applied. | Tamamlandı |
+| F-009/T7 | Product Owner | K1–K4 | F-009/T8 | Accepted `3d33f0f` after exact same-source review and K1–K4 PASS. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
+| F-009/T9 | f009_developer | K1–K4 | F-009/T7 | Integrate the accepted source, close [issue #36](https://github.com/yildizib/codomain/issues/36) and record task branch and worktree cleanup there. | Sürüyor |
 
 ## Reopened tasks
 
-Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
+- F-009/T3, T4 and T6 · `ba7f5f4` allowed incomplete immutable removal records under PostgreSQL CHECK semantics. The review also required boundary, pin release, lock-time expiry and pruning atomicity coverage. The revised constraint and PostgreSQL regressions passed on the accepted source `3d33f0f`. [Evidence](teslim-kaydi.md#developer-evidence).
+- F-009/T3, T4 and T6 · On `a48d9cd`, the publication fault assertion checked the retained count. Exact version and removal metadata equality, unchanged publication, approval and audit state, and independently checked live bytes passed on `3d33f0f`. [Acceptance](teslim-kaydi.md#final-acceptance).

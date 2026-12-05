@@ -8,6 +8,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
+import { listVersions, removeVersion } from "./version-retention";
 import {
   requestPublication,
   applyPublication,
@@ -159,6 +160,28 @@ class McpController {
         };
       }
     };
+    server.registerTool(
+      "version_list",
+      {
+        description:
+          "List retained site versions and originating upload operations",
+        inputSchema: { site_id: z.string().regex(identifier) },
+      },
+      async ({ site_id }) =>
+        runPublication(() => listVersions(db, auth, site_id)),
+    );
+    server.registerTool(
+      "version_remove",
+      {
+        description: "Remove an eligible site version",
+        inputSchema: {
+          site_id: z.string().regex(identifier),
+          version_id: z.string().regex(identifier),
+        },
+      },
+      async ({ site_id, version_id }) =>
+        runPublication(() => removeVersion(db, auth, site_id, version_id)),
+    );
     server.registerTool(
       "publication_request",
       {

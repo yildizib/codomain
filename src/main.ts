@@ -22,6 +22,8 @@ import {
 import { startTlsPermission } from "./tls-permission";
 import { startLiveServer } from "./live";
 import { siteStatus } from "./site-status";
+import { removeVersion } from "./version-retention";
+import { PublicationError } from "./publication";
 
 const db = database();
 const names = ["terms", "rules", "disclaimers"] as const;
@@ -665,7 +667,7 @@ class WebController {
     const versions = detail.versions
       .map(
         (v: any) =>
-          `<li>Version ${esc(v.id)}; artifact ${esc(v.artifact_id)}${v.id === detail.site.current_version_id ? " (selected)" : ""}; ${esc(v.created_at)}</li>`,
+          `<li>Version ${esc(v.id)}; artifact ${esc(v.artifact_id)}${v.id === detail.site.current_version_id ? " (selected)" : ""}; ${esc(v.created_at)}${account.status === "Active" ? ` <form method="post" action="/sites/${esc(detail.site.id)}/versions/${esc(v.id)}/remove"><button>Remove version</button></form>` : ""}</li>`,
       )
       .join("");
     const history = detail.history
@@ -680,6 +682,31 @@ class WebController {
         `<p><a href="/dashboard">Dashboard</a></p><h2>Hosts</h2><ul>${hosts}</ul><h2>Scans and artifacts</h2><ul>${operations}</ul><h2>Previews</h2><ul>${previews}</ul><h2>Versions</h2><ul>${versions}</ul><h2>History</h2><ul>${history}</ul>`,
       ),
     );
+  }
+  @Post("sites/:siteId/versions/:versionId/remove") async removeSiteVersion(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req),
+      siteId = String(req.params.siteId),
+      versionId = String(req.params.versionId);
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    try {
+      await removeVersion(
+        db,
+        { kind: "dashboard", sessionHash: digest(raw) },
+        siteId,
+        versionId,
+      );
+      return res.redirect(`/sites/${siteId}`);
+    } catch (error) {
+      if (!(error instanceof PublicationError)) throw error;
+      return res
+        .status(error.code === "protected" ? 409 : 403)
+        .send(error.code);
+    }
   }
   @Post("publications/:id/offline") async publicationOffline(
     @Req() req: Request,

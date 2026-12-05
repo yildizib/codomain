@@ -48,6 +48,6 @@ On 2026-12-04 the Product Owner confirmed that a public test domain and VPS are 
 | --- | --- |
 | T-002 | Verify the T-001 contracts for MCP-initiated HTTPS uploads, owner approval in the dashboard opened from Codex, and Caddy-managed per-host certificates. |
 | T-005 | The Product Owner sets maximum acceptable data loss, recovery time, retention and off-VPS backup destination. Derive the schedule from those decisions. Complete VPS loss recovers to the last successful backup. |
-| F-009 | Define how the 50-version limit counts and protects an older live version during pruning or manual deletion. |
+| F-009 | Keep the newest 50 retained versions per site plus older selected versions and valid unresolved rollback targets. [ADR-0010](architecture/adr/0010-site-version-retention.md). |
 | F-011 through F-013 | Define history retention, disk accounting, hostname reuse after removal and quota behavior for accounts already over a reduced allowance. |
 | F-014 through F-016 | Select domain and SSL providers and wildcard support. Decide whether a change in the set of affected hostnames requires renewed customer approval. |
