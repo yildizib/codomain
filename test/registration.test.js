@@ -14,6 +14,7 @@ test("registration, consent evidence, verification and both statuses", async () 
   const port = 25439;
   let app;
   let mcp;
+  let mcpSecond;
   let caddy;
   let email = "";
   let failMail = true;
@@ -496,11 +497,90 @@ test("registration, consent evidence, verification and both statuses", async () 
       readFileSync(join(quarantine, `${started.uploadId}-${file.fileId}`)),
       content,
     );
+    const secondEnv = {
+      ...env,
+      PUBLIC_ORIGIN: "https://codomain.example.test",
+      QUARANTINE_ROOT: quarantine,
+      MCP_PORT: "25444",
+      MCP_LISTEN_HOST: "127.0.0.1",
+    };
+    const startSecond = async () => {
+      mcpSecond = spawn("node", ["build/mcp.js"], {
+        env: secondEnv,
+        stdio: "ignore",
+      });
+      for (let i = 0; i < 100; i++) {
+        try {
+          if ((await fetch("http://127.0.0.1:25444/health")).ok) return;
+        } catch {}
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error("second MCP instance did not start");
+    };
+    await startSecond();
+    let secondClient = new McpClient({
+      name: "second-client",
+      version: "1.0.0",
+    });
+    await secondClient.connect(
+      new StreamableHTTPClientTransport(new URL("http://127.0.0.1:25444/mcp"), {
+        requestInit: { headers: auth },
+      }),
+    );
     const done = JSON.parse(
-      (await call("upload_finalize", { upload_id: started.uploadId }))
-        .content[0].text,
+      (
+        await secondClient.callTool({
+          name: "upload_finalize",
+          arguments: { upload_id: started.uploadId },
+        })
+      ).content[0].text,
     );
     assert.ok(done.operationId);
+    await secondClient.close();
+    mcpSecond.kill();
+    await new Promise((resolve) => mcpSecond.on("exit", resolve));
+    await startSecond();
+    secondClient = new McpClient({
+      name: "restarted-client",
+      version: "1.0.0",
+    });
+    await secondClient.connect(
+      new StreamableHTTPClientTransport(new URL("http://127.0.0.1:25444/mcp"), {
+        requestInit: { headers: auth },
+      }),
+    );
+    const restartResult = JSON.parse(
+      (await secondClient.callTool({ name: "upload_start", arguments: input }))
+        .content[0].text,
+    );
+    assert.equal(restartResult.operationId, done.operationId);
+    assert.equal(
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM upload_operations WHERE upload_id=$1",
+            [started.uploadId],
+          )
+        ).rows[0].count,
+      ),
+      1,
+    );
+    assert.equal(
+      Number(
+        (
+          await client.query(
+            "SELECT count(*) FROM upload_jobs WHERE operation_id=$1",
+            [done.operationId],
+          )
+        ).rows[0].count,
+      ),
+      1,
+    );
+    assert.deepEqual(
+      readFileSync(join(quarantine, `${started.uploadId}-${file.fileId}`)),
+      content,
+    );
+    await secondClient.close();
     assert.equal(
       JSON.parse((await call("upload_start", input)).content[0].text)
         .operationId,
@@ -724,7 +804,7 @@ test("registration, consent evidence, verification and both statuses", async () 
       arguments: { site_id: foreign },
     });
     assert.equal(denied.isError, true);
-    assert.equal(await connectionCount(), 1);
+    assert.equal(await connectionCount(), 3);
     const siteEvents = await client.query(
       "SELECT outcome FROM mcp_activity WHERE credential_id=$1 AND action='site_read' ORDER BY id",
       [issuedId],
@@ -780,6 +860,10 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.match(await (await dashboard()).text(), /red[^>]*>● Inactive/);
     await client.end();
   } finally {
+    if (mcpSecond && mcpSecond.exitCode === null) {
+      mcpSecond.kill();
+      await new Promise((resolve) => mcpSecond.on("exit", resolve));
+    }
     if (caddy) {
       try {
         execFileSync("docker", ["stop", "codomain-f002-test-caddy"], {
