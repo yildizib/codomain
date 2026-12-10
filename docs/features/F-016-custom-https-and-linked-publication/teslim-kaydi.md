@@ -1,14 +1,14 @@
 # Delivery record · F-016
 
-**Item:** Custom HTTPS and linked publication · **Phase:** 4 · **Status:** Sürüyor · [Issue #52](https://github.com/yildizib/codomain/issues/52)
+**Item:** Custom HTTPS and linked publication · **Phase:** 4 · **Status:** Engelli (local accepted; external final gate) · [Local #52](https://github.com/yildizib/codomain/issues/52) · [External #53](https://github.com/yildizib/codomain/issues/53)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-4) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
-| K1 | Agree SSL provider, wildcard coverage and approval behavior when hostname membership changes. | Pending | UNKNOWN |
-| K2 | Support customer certificates without an extra SSL fee and fulfill purchased certificates. | Pending | UNKNOWN |
-| K3 | Serve eligible addresses through Caddy and coordinate shared live versions with per-address status. | Pending | UNKNOWN |
-| K4 | Publish and roll back across two HTTPS hosts, then repeat with one offline and verify both certificate paths. | Pending | UNKNOWN |
+| K1 | Agree SSL provider, wildcard coverage and approval behavior when hostname membership changes. | ADR-0017, SSL.com synthetic; exact SAN and fresh scope approval independently exercised. | Local PASS; external UNKNOWN |
+| K2 | Support customer certificates without an extra SSL fee and fulfill purchased certificates. | Actual local dashboard owner-supplied and synthetic paid/replay; trusted SAN/key validation, separate PG/material checks. | Local PASS; external UNKNOWN |
+| K3 | Serve eligible addresses through Caddy and coordinate shared live versions with per-address status. | Actual trusted local Caddy, stale/fresh membership, Offline, restart and retirement; recovery regression split fixture evidence. | Local PASS; external UNKNOWN |
+| K4 | Publish and roll back across two HTTPS hosts, then repeat with one offline and verify both certificate paths. | Independent fresh Caddy/PG 26 + 9 supplemental PASS, two cert paths and rollback/Offline/restart. | Local PASS; external UNKNOWN |
 
 ## Current handoff
 
@@ -36,11 +36,21 @@
 
 2026-12-10 · Progress: 5 / 11 leaf tasks complete. Developer exact source `30ede71` build/lint/format PASS; standard full package 42 PASS, zero FAIL, two skips (optional ClamAV and actual Docker E2E requiring fixture; the latter separately PASS on exact source). Targeted 9 and actual Docker web/test runtime coverage combined with container path remap; reported changed production lines 1261/1349 (93.48%), CaddyProvisioner 91/94 and main 98/119. Independent Reviewer must reproduce complete changed executable-line mapping. Source fixed; metadata-only candidate freeze and Mimar/Reviewer before independent Tester. Integration findings remain open pending independent evidence.
 
+2026-12-10 · Progress after reopening: 3 / 11 leaf tasks complete. Frozen `18b512295e767f5f8b2c787bbc71971eb36afe3b`, tree `5f17026f153a00f18f73529049a06781fd044a96` differs from `30ede71` only three PO docs. Reviewer reproduced TS 1261/1349, shell 7/7 and image build separately; actual Docker image build/openssl and Compose PASS, no public operation. Architect and Reviewer found blocker: interrupted replacement restoring expired predecessor cannot complete trusted TLS handshake and may permanently retain Staged, blocking valid future renewal and unrelated retirement. [Issue finding](https://github.com/yildizib/codomain/issues/52#issuecomment-7586951125). T2 correction assigned, T4/T6 wait; independent Tester not started.
+
+2026-12-10 · Progress: 5 / 11 leaf tasks complete. Corrected source `cf58375b5b8cfe600824f6b22b6de53c5c1be4fa`, tree `dda193f6aae4c7a52f944bb13d1a498645479143`: old candidate failed added expired-predecessor recovery regression; correction passed failed/interrupted replacement, failed reload, independent Removed retirement and valid retry while preserving immutable material. Per-domain errors isolated; same-domain unresolved stage remains fail-closed. Build/lint/format, full 42 PASS / 2 opt-in skips (actual two-host fixture separate PASS); Caddy restart trusted A 200/B Offline 404. Reported runtime TS 1294/1378 (93.90%), correction 54/54; `/private/tmp/codomain-f016-coverage-cf58375/`, Docker raw `/private/tmp/codomain-f016-app-fixture/coverage-cf58375/`. Exact corrected Mimar/Reviewer pending, issue finding remains open.
+
+2026-12-10 · Progress: 6 / 11 leaf tasks complete. Exact `cf58375` Reviewer PASS and Architect ADR-0017 compatible; coverage 1294/1378 and correction 54/54 reproduced, named standard suite `full-suite.log` 42 PASS / 2 skips and build/lint/format checked. Review report `/private/tmp/codomain-f016-review-cf58375.md`. Independent Tester assigned same source and fresh local Caddy/PG fixture; findings remain open until independent evidence.
+
+2026-12-10 · Progress: 7 / 11 leaf tasks complete. Independent Tester same exact `cf58375` K1–K4 local PASS, fresh PG/Caddy/test CA 26 controls plus 9 supplemental PASS. Customer PEM and synthetic paid/replay, stale approval, V1/V2/rollback, B Offline publish and rollback, invalid replacement, safe private status and actual restore references; trusted Caddy restart A 200/V1, B 404. Supplemental verified wildcard/multi-SAN and foreign owner rejection with separate PG and unchanged material, interrupted/direct failed replacement of expired predecessor and subsequent valid retry; unrelated retirement progresses. Recovery fixture simulated ingress, actual Caddy proof separate. Evidence `/private/tmp/codomain-f016-tester-evidence/` (`results.txt`, `independent-readback.txt`, `supplement.log` and harnesses); scoped resources/keys cleaned. No real provider/public credibility claim. T8 mandatory CI checks in progress.
+
+2026-12-10 · Progress: 9 / 11 leaf tasks complete. All open integration/recovery issues verified resolved [closure](https://github.com/yildizib/codomain/issues/52#issuecomment-7587151959), exact Reviewer + Architect PASS. Required app CI inapplicable (no tracked workflow, live develop protection false, rules empty; Pages only). [PO local acceptance](https://github.com/yildizib/codomain/issues/52#issuecomment-7587161663) authorizes metadata-only final integration. Exact source unchanged required; external #53 remains open for Phase 5. T9 integrates and cleans both task-owned worktrees/branches after exact tree verification.
+
 ## Final acceptance
 
 | Required record | Status |
 | --- | --- |
-| Architecture decision and candidate assessment | Pending |
-| Accepted commit and criterion results | Pending |
-| Independent Tester and Reviewer reports | Pending |
-| Product Owner decision, rationale and closure | Pending |
+| Architecture decision and candidate assessment | ADR-0017 compatible on exact `cf58375`; certificate install/retirement/recovery separated from fresh customer approval and shared publication. |
+| Accepted commit and criterion results | Local `cf58375b5b8cfe600824f6b22b6de53c5c1be4fa` K1–K4 PASS. 42 PASS / 0 FAIL / 2 skips (opt-in ClamAV and fixture E2E which separately PASS), build/lint/format, 1294/1378 changed executable TS (93.90%), recovery delta 54/54, deploy shell and image build separately PASS. No mandatory application CI. Actual external UNKNOWN. |
+| Independent Tester and Reviewer reports | [Reviewer/Architect and Tester closure](https://github.com/yildizib/codomain/issues/52#issuecomment-7587151959), `/private/tmp/codomain-f016-review-cf58375.md`, `/private/tmp/codomain-f016-tester-evidence/`, `/private/tmp/codomain-f016-coverage-cf58375/`. |
+| Product Owner decision, rationale and closure | [Local ACCEPT](https://github.com/yildizib/codomain/issues/52#issuecomment-7587161663): exact consent/hostname validation, trusted local TLS, safe retry/retirement and linked publication preserve existing service. Integrate local #52 only; external [#53](https://github.com/yildizib/codomain/issues/53) remains open for final acceptance, no real spend/credentialed provider/public evidence. |
