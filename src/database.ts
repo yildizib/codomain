@@ -382,6 +382,31 @@ export class ProductSettingHistory1700000000016 implements MigrationInterface {
     await q.query("DROP TABLE product_setting_history");
   }
 }
+export class ExistingCustomDomains1700000000017 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE accounts ADD COLUMN custom_domain_entitled BOOLEAN NOT NULL DEFAULT false",
+    );
+    await q.query(
+      "ALTER TABLE domains DROP CONSTRAINT domains_source_check, ADD CONSTRAINT domains_source_check CHECK (source IN ('platform','custom_domain','custom_subdomain')), DROP CONSTRAINT domains_state_check, ADD CONSTRAINT domains_state_check CHECK (state IN ('Pending','Active','Inactive','Removed')), ADD COLUMN wildcard_routing BOOLEAN NOT NULL DEFAULT false, ADD COLUMN verified_at TIMESTAMPTZ",
+    );
+    await q.query(
+      `CREATE TABLE custom_domain_requests (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), site_id BIGINT NOT NULL, hostname TEXT NOT NULL, source TEXT NOT NULL CHECK (source IN ('custom_domain','custom_subdomain')), wildcard_routing BOOLEAN NOT NULL, challenge TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'Pending' CHECK (state IN ('Pending','Verified')), domain_id BIGINT REFERENCES domains(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(account_id,hostname), FOREIGN KEY(site_id,account_id) REFERENCES sites(id,account_id))`,
+    );
+    await q.query(
+      `CREATE TABLE custom_domain_request_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), request_id BIGINT NOT NULL REFERENCES custom_domain_requests(id), new_state TEXT NOT NULL CHECK (new_state IN ('Pending','Verified')), occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(), source TEXT NOT NULL CHECK (source IN ('dashboard','mcp')))`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "DROP TABLE custom_domain_request_history, custom_domain_requests",
+    );
+    await q.query(
+      "ALTER TABLE domains DROP COLUMN wildcard_routing, DROP COLUMN verified_at, DROP CONSTRAINT domains_source_check, ADD CONSTRAINT domains_source_check CHECK (source='platform'), DROP CONSTRAINT domains_state_check, ADD CONSTRAINT domains_state_check CHECK (state IN ('Active','Inactive','Removed'))",
+    );
+    await q.query("ALTER TABLE accounts DROP COLUMN custom_domain_entitled");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -404,6 +429,7 @@ export function database(): DataSource {
       AccountDomainAdministration1700000000014,
       DomainChangeActivity1700000000015,
       ProductSettingHistory1700000000016,
+      ExistingCustomDomains1700000000017,
     ],
     synchronize: false,
   });

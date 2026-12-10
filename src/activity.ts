@@ -85,6 +85,7 @@ export async function observeReplay(
 const projection = `
 SELECT h.occurred_at, 'account' AS kind, h.id, 'account' AS action, h.source, h.new_state AS outcome, NULL::text AS resource_type, NULL::text AS resource_id FROM account_history h WHERE h.account_id=$1
 UNION ALL SELECT h.occurred_at,'credential',h.id,'credential',h.source,h.new_state,'credential',c.id::text FROM credential_history h JOIN mcp_credentials c ON c.id=h.credential_id WHERE c.account_id=$1
+UNION ALL SELECT h.occurred_at,'custom_request',h.id,CASE WHEN h.new_state='Pending' THEN 'custom_domain_request' ELSE 'custom_domain_verified' END,h.source,h.new_state,'site',r.site_id::text FROM custom_domain_request_history h JOIN custom_domain_requests r ON r.id=h.request_id JOIN sites s ON s.id=r.site_id AND s.account_id=r.account_id WHERE r.account_id=$1
 UNION ALL SELECT h.occurred_at,'domain',h.id,'domain',h.source,h.new_state,'domain',d.id::text FROM domain_history h JOIN domains d ON d.id=h.domain_id WHERE d.account_id=$1
 UNION ALL SELECT h.occurred_at,'upload',h.id,'upload',h.source,h.new_state,'upload',u.id::text FROM upload_history h JOIN upload_sessions u ON u.id=h.upload_id WHERE u.account_id=$1
 UNION ALL SELECT h.occurred_at,'operation',h.id,'operation',h.source,h.new_state,'operation',o.id::text FROM operation_history h JOIN upload_operations o ON o.id=h.operation_id JOIN upload_sessions u ON u.id=o.upload_id WHERE u.account_id=$1
@@ -98,7 +99,7 @@ UNION ALL SELECT m.occurred_at,'legacy',m.id,m.action,'mcp',m.outcome,CASE WHEN 
 UNION ALL SELECT o.occurred_at,'observation',o.id,o.action,o.source,o.outcome,CASE WHEN v.id IS NOT NULL THEN 'version' WHEN os.id IS NOT NULL THEN 'site' WHEN u.id IS NOT NULL THEN 'upload' WHEN op.id IS NOT NULL THEN 'operation' WHEN ap.id IS NOT NULL THEN 'approval' WHEN d.id IS NOT NULL THEN 'domain' END,COALESCE(v.id,os.id,u.id,op.id,ap.id,d.id)::text FROM customer_activity_observations o LEFT JOIN mcp_credentials c ON c.id=o.credential_id AND c.account_id=o.account_id LEFT JOIN (site_versions v JOIN sites s ON s.id=v.site_id AND s.account_id=$1) ON o.resource_type='version' AND v.id=o.resource_id LEFT JOIN sites os ON o.resource_type='site' AND os.id=o.resource_id AND os.account_id=$1 LEFT JOIN upload_sessions u ON o.resource_type='upload' AND u.id=o.resource_id AND u.account_id=$1 LEFT JOIN (upload_operations op JOIN upload_sessions ou ON ou.id=op.upload_id AND ou.account_id=$1) ON o.resource_type='operation' AND op.id=o.resource_id LEFT JOIN publication_approvals ap ON o.resource_type='approval' AND ap.id=o.resource_id AND ap.account_id=$1 LEFT JOIN domains d ON o.resource_type='domain' AND d.id=o.resource_id AND d.account_id=$1 WHERE o.account_id=$1 AND (o.credential_id IS NULL OR c.id IS NOT NULL)`;
 
 const cursorPattern =
-  /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|(account|credential|domain|upload|operation|preview|approval|publication|failure|version_created|version_removed|legacy|observation)\|([1-9]\d{0,18})$/;
+  /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|(account|credential|custom_request|domain|upload|operation|preview|approval|publication|failure|version_created|version_removed|legacy|observation)\|([1-9]\d{0,18})$/;
 export async function activityPage(
   db: DataSource,
   accountId: string,

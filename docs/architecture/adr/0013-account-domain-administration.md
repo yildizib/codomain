@@ -55,3 +55,5 @@ The same ownership-scoped history projection continues to expose removed-resourc
 ## Consequences
 
 This additive schema and shared service preserve the existing customer session, publication approval, and content storage boundaries. Accounts and domains gain administrative controls without creating a separate authentication service. Logical removals consume storage and reserve names until a future reclamation/reassignment decision. Disk totals are attributable and reproducible from PostgreSQL, but intentionally exclude physical overhead and transient/untracked bytes. [ADR 0014](0014-live-quota-configuration.md) defines the live allowance configuration and non-destructive reduction behavior; F-014 through F-016 retain responsibility for custom-domain provisioning and certificate decisions.
+
+[ADR 0015](0015-existing-custom-domain-proof-and-pending-attachment.md) extends custom-domain allocation with proof-first account-private requests and a verified Pending state; allocated Pending custom domains enter the relevant counts but cannot be activated during F-014. Unverified claims do not reserve hostnames; allocated Removed tombstones remain reserved.

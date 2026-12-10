@@ -28,6 +28,8 @@
 
 2026-12-10 · Progress: 9 / 10 leaf tasks complete. Reviewer, Architect and independent Tester accepted `dcb47797fd5aa9ec7f78ac087a24b39ebecc50f4`. Both earlier findings [verified closed](https://github.com/yildizib/codomain/issues/44#issuecomment-7584674569). No required application CI. Developer owns integration and scoped cleanup.
 
+2026-12-10 · Progress: 10 / 10 leaf tasks complete. [PR #45](https://github.com/yildizib/codomain/pull/45) integrated at `9bf23172cf63c7e5aa2b4fdb67ac632851c27e94`, identical tree to `25e24fcd`. [Issue #44 and task closure](https://github.com/yildizib/codomain/issues/44#issuecomment-7584793760) verify retained evidence and cleaned task worktree/branches.
+
 ## Developer evidence
 
 Build, lint and format passed; full sequential suite 35 passed, zero failed and one opt-in real ClamAV skipped. Targeted c8 mapped 156/167 changed executable lines (93.41%). Local PostgreSQL fixtures preserved nondefault migrated settings, tested authorized and denied saves, atomic audit and rollback, no-op and malformed submissions. Two actual Web/MCP processes reloaded after disconnect; while advisory unavailable, authoritative allocation refused at zero. Database lock wait evidence verified the queued save/allocation ordering. No external deployment.

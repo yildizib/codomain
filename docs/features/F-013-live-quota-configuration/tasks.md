@@ -15,7 +15,7 @@ Parent item: **F-013**. Start after: [F-003](../F-003-platform-subdomains/plan.m
 | F-013/T5 | f013_tester | K1–K4 | F-013/T6 | Independent full package and targeted supplemental K1–K4 PASS on `dcb47797`. [Evidence](https://github.com/yildizib/codomain/issues/44#issuecomment-7584683810). | Tamamlandı |
 | F-013/T8 | Product Owner | K1–K4 | F-013/T5 | Inapplicable: no tracked application workflow or required develop rule. | Tamamlandı |
 | F-013/T7 | Product Owner | K1–K4 | F-013/T8 | Accepted tested source `dcb47797` based on all exact K1–K4 PASS. [Acceptance](https://github.com/yildizib/codomain/issues/44#issuecomment-7584683810). | Tamamlandı |
-| F-013/T9 | f013_developer | K1–K4 | F-013/T7 | Integrate accepted candidate and record [issue #44](https://github.com/yildizib/codomain/issues/44) closure and scoped cleanup. | Sürüyor |
+| F-013/T9 | f013_developer | K1–K4 | F-013/T7 | [PR #45](https://github.com/yildizib/codomain/pull/45) merged at `9bf23172`. [Verified issue closure and scoped cleanup](https://github.com/yildizib/codomain/issues/44#issuecomment-7584793760). | Tamamlandı |
 
 ## Reopened tasks
 

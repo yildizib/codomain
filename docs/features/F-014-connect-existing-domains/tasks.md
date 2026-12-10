@@ -6,13 +6,16 @@ Parent item: **F-014**. Start after: [F-003](../F-003-platform-subdomains/plan.m
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| F-014/T1 | Developer | K1 | Parent prerequisites | Capture domain source, ownership, paid access and declared wildcard routing. | Pending |
-| F-014/T2 | Developer | K2 | F-014/T1 | Provide the DNS record and target and verify control of the full hostname. | Pending |
-| F-014/T3 | Developer | K3 | F-014/T2 | Attach a verified hostname to an existing site while preserving existing publications. | Pending |
-| F-014/T4 | Developer | K1–K3 | F-014/T1, F-014/T2, F-014/T3 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
-| F-014/T5 | Tester | K1–K4 | F-014/T4 | Exercise correct and missing DNS and verify pending onboarding leaves existing addresses serving. | Pending |
-| F-014/T6 | Reviewer | K1–K4 | F-014/T4 | Review the candidate changes, dependencies and failure handling. Include the Architect's assessment of this exact commit. | Pending |
-| F-014/T7 | Product Owner | K1–K4 | F-014/T5, F-014/T6 | Decide acceptance against the tested revision and record the reports, criterion outcomes and decision. | Pending |
+| F-014/T0 | f014_mimar | K1–K4 | Parent prerequisites | Architect and Product Owner accepted [ADR-0015](../../architecture/adr/0015-existing-custom-domain-proof-and-pending-attachment.md). | Tamamlandı |
+| F-014/T1 | f014_developer | K1 | F-014/T0 | Populated migration, entitlement, owned request and actual dashboard/MCP checks passed in `.worktrees/f-014`, branch `codex/feature/connect-existing-domains-46`. | Tamamlandı |
+| F-014/T2 | f014_developer | K2 | F-014/T1 | Synthetic exact DNS proof, missing configuration and configured routing instructions passed. | Tamamlandı |
+| F-014/T3 | f014_developer | K3 | F-014/T2 | Concurrent proof/reservation, Pending attachment, activation guard and real existing live HTTP/approval snapshot passed. | Tamamlandı |
+| F-014/T4 | f014_developer | K1–K4 | F-014/T1, F-014/T2, F-014/T3 | Build, lint, format, 36 sequential tests and changed executable line mapping 91/112 passed. [Developer evidence](teslim-kaydi.md#developer-evidence). | Tamamlandı |
+| F-014/T6 | f014_reviewer | K1–K4 | F-014/T4 | Verify exact candidate with Architect assessment. | Sürüyor |
+| F-014/T5 | Tester | K1–K4 | F-014/T6 | Independently verify synthetic correct/missing DNS, ownership and retained live publication. | Bekliyor |
+| F-014/T8 | Developer | K1–K4 | F-014/T5 | Verify mandatory CI or why inapplicable. | Bekliyor |
+| F-014/T7 | Product Owner | K1–K4 | F-014/T8 | Decide final acceptance from exact independent evidence. | Bekliyor |
+| F-014/T9 | Developer | K1–K4 | F-014/T7 | Integrate accepted candidate and record [issue #46](https://github.com/yildizib/codomain/issues/46) closure and scoped cleanup. | Bekliyor |
 
 ## Reopened tasks
 
