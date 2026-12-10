@@ -44,3 +44,5 @@ Restrict current live routing, TLS permission and publication eligibility to the
 ## Consequences
 
 The shared access boundary gains an entitlement and the hostname lifecycle gains proof-first request and verified pending allocation states. Ownership proof is independent from routing instructions, certificate readiness and publication approval. Local acceptance can verify behavior with synthetic DNS without any external domain operation. Actual DNS/provider and publicly trusted custom HTTPS evidence remain separate deployment/release responsibilities; this decision does not establish that a custom address is serving.
+
+[ADR 0016](0016-durable-domain-purchase-and-reconciliation.md) extends Pending attachment with authoritative purchase provenance and introduces a shared normalized-hostname coordination boundary for proof promotion and authorized purchase reservation; unverified claims still do not reserve names.

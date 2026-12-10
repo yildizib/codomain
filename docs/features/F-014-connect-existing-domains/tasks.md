@@ -15,7 +15,7 @@ Parent item: **F-014**. Start after: [F-003](../F-003-platform-subdomains/plan.m
 | F-014/T5 | f014_tester | K1–K4 | F-014/T6 | K1–K4 PASS on exact `a92979c`; independently designed local synthetic DNS, separate PG reads and retained real local platform HTTP evidence. | Tamamlandı |
 | F-014/T8 | f014_developer | K1–K4 | F-014/T5 | Required application CI not applicable: exact source has no tracked application workflow; live develop protection false, branch rules empty, Pages workflows only. | Tamamlandı |
 | F-014/T7 | Product Owner | K1–K4 | F-014/T8 | [Accepted](https://github.com/yildizib/codomain/issues/46#issuecomment-7585212850) exact tested source `a92979c`, all local criteria PASS. | Tamamlandı |
-| F-014/T9 | f014_developer | K1–K4 | F-014/T7 | Integrate metadata-only final candidate preserving accepted source, archive evidence, close [issue #46](https://github.com/yildizib/codomain/issues/46), clean its dedicated branches/worktree. | Sürüyor |
+| F-014/T9 | f014_developer | K1–K4 | F-014/T7 | [PR #47](https://github.com/yildizib/codomain/pull/47) merged at `1453e53b`, accepted delivery tree identical to `c2c4c0a`; [issue #46 closure and scoped cleanup](https://github.com/yildizib/codomain/issues/46#issuecomment-7585279782) verified. | Tamamlandı |
 
 ## Reopened tasks
 

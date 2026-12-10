@@ -1,6 +1,6 @@
 # Delivery record · F-014
 
-**Item:** Connect existing domains · **Phase:** 4 · **Status:** Accepted; integration/cleanup pending · [Issue #46](https://github.com/yildizib/codomain/issues/46)
+**Item:** Connect existing domains · **Phase:** 4 · **Status:** Tamamlandı · [Issue #46](https://github.com/yildizib/codomain/issues/46)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-4) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -34,6 +34,8 @@
 
 2026-12-10 · Progress: 9 / 10 leaf tasks complete. [Reviewer findings](https://github.com/yildizib/codomain/issues/46#issuecomment-7585203660) and [Tester checkpoint](https://github.com/yildizib/codomain/issues/46#issuecomment-7585209879) verified closed on exact accepted source. Developer reports no required application CI. [PO acceptance](https://github.com/yildizib/codomain/issues/46#issuecomment-7585212850) authorizes metadata-only final freeze, PR integration to develop and scoped cleanup; source changes would reopen gates.
 
+2026-12-10 · Progress: 10 / 10 leaf tasks complete. [PR #47](https://github.com/yildizib/codomain/pull/47) merged at `1453e53b7bc23e6b86c8f32df6ffcfcdc31c883a`, tree identical to approved delivery head `c2c4c0af6583428433016d87b412851afb62733f`. [Issue #46 closure and cleanup](https://github.com/yildizib/codomain/issues/46#issuecomment-7585279782) verified. Raw evidence and verified bundle archived in `/private/tmp/codomain-f014-archive-c2c4c0a/` (temporary local storage). Dedicated worktree and local/remote task branches removed; unrelated F-004 preserved.
+
 ## Developer evidence
 
 Build, lint and format passed; sequential full package 36 PASS, zero failures, one opt-in real ClamAV skip. Targeted c8 seven cases passed; reproducible changed executable AST-start mapping 91/112 (81.25%). Exact synthetic DNS proof, populated migration, real dashboard/MCP request/unavailable paths, entitlement recheck, proof-first global uniqueness, Pending/nonserving and removed tombstone were exercised. Existing same-site platform HTTP served the same bytes before and after attachment, with approvals and selected version unchanged. Static Compose validation published only Caddy 80/443. External DNS/HTTPS and provider/payment processes remain separate.
@@ -45,4 +47,4 @@ Build, lint and format passed; sequential full package 36 PASS, zero failures, o
 | Architecture decision and candidate assessment | ADR-0015; exact `a92979c` compatible. Scoped custom-domain request and proof, with activation separate. |
 | Accepted commit and criterion results | `a92979c81f8ced0665cf23bbd8257f98c2f968da`; K1–K4 PASS, local synthetic scope. Build/lint/format PASS; 36 passed, 0 failed, 1 opt-in ClamAV skipped; targeted 7 PASS; 250/286 changed executable line coverage (87.41%). Application CI not defined or required by live branch policy. |
 | Independent Tester and Reviewer reports | [Tester verified checkpoint](https://github.com/yildizib/codomain/issues/46#issuecomment-7585209879), [Reviewer and Architect assessment](https://github.com/yildizib/codomain/issues/46#issuecomment-7585203660); local report directories `/private/tmp/codomain-f014-tester-evidence`, `/private/tmp/codomain-f014-review-evidence`, `/private/tmp/codomain-f014-evidence`. |
-| Product Owner decision, rationale and closure | [ACCEPT](https://github.com/yildizib/codomain/issues/46#issuecomment-7585212850): exact proof and paid-access boundary produce unique nonserving Pending attachment without disrupting existing publication. No actual external DNS, TLS, provider purchase or activation claimed. Integration and scoped cleanup pending. |
+| Product Owner decision, rationale and closure | [ACCEPT](https://github.com/yildizib/codomain/issues/46#issuecomment-7585212850): exact proof and paid-access boundary produce unique nonserving Pending attachment without disrupting existing publication. No actual external DNS, TLS, provider purchase or activation claimed. [Integration and scoped cleanup verified](https://github.com/yildizib/codomain/issues/46#issuecomment-7585279782). |

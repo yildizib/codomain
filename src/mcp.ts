@@ -1,3 +1,4 @@
+import { quotePurchase, confirmPurchase, purchaseStatus } from "./purchases";
 import {
   createCustomDomainRequest,
   verifyCustomDomainRequest,
@@ -438,6 +439,54 @@ class McpController {
       },
       async ({ request_id }) =>
         runCustomDomain(() => verifyCustomDomainRequest(db, auth, request_id)),
+    );
+    server.registerTool(
+      "domain_purchase_quote",
+      {
+        description: "Obtain a one-year purchase quote",
+        inputSchema: { site_id: z.string(), hostname: z.string() },
+      },
+      async ({ site_id, hostname }) =>
+        runCustomDomain(() => quotePurchase(db, auth, site_id, hostname)),
+    );
+    server.registerTool(
+      "domain_purchase_confirm",
+      {
+        description: "Confirm the quoted one-year purchase and registrant",
+        inputSchema: {
+          quote_id: z.string(),
+          request_key: z.string(),
+          confirmed: z.literal(true),
+          registrant: z.object({
+            name: z.string(),
+            email: z.string(),
+            phone: z.string(),
+            street: z.string(),
+            city: z.string(),
+            state: z.string(),
+            postalCode: z.string(),
+            countryCode: z.string(),
+          }),
+        },
+      },
+      async ({ quote_id, request_key, confirmed, registrant }) =>
+        runCustomDomain(() =>
+          confirmPurchase(db, auth, {
+            quoteId: quote_id,
+            requestKey: request_key,
+            confirmed,
+            registrant,
+          }),
+        ),
+    );
+    server.registerTool(
+      "domain_purchase_status",
+      {
+        description: "Read a purchase status",
+        inputSchema: { purchase_id: z.string() },
+      },
+      async ({ purchase_id }) =>
+        runCustomDomain(() => purchaseStatus(db, auth, purchase_id)),
     );
     const runUpload = async (
       action: Parameters<typeof observeActivity>[3],

@@ -407,6 +407,40 @@ export class ExistingCustomDomains1700000000017 implements MigrationInterface {
     await q.query("ALTER TABLE accounts DROP COLUMN custom_domain_entitled");
   }
 }
+export class DomainPurchase1700000000018 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE purchase_quotes (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), site_id BIGINT NOT NULL, hostname TEXT NOT NULL, provider_account TEXT NOT NULL, provider_mode TEXT NOT NULL CHECK (provider_mode='synthetic'), price_minor INTEGER NOT NULL CHECK (price_minor>=0), currency TEXT NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), term_years SMALLINT NOT NULL DEFAULT 1 CHECK (term_years=1), auto_renew BOOLEAN NOT NULL DEFAULT false CHECK (NOT auto_renew), expires_at TIMESTAMPTZ NOT NULL, FOREIGN KEY(site_id,account_id) REFERENCES sites(id,account_id))`,
+    );
+    await q.query(
+      `CREATE TABLE domain_purchases (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), account_id BIGINT NOT NULL REFERENCES accounts(id), site_id BIGINT NOT NULL, hostname TEXT NOT NULL, request_key TEXT NOT NULL, quote_id BIGINT NOT NULL REFERENCES purchase_quotes(id), provider_account TEXT NOT NULL, provider_mode TEXT NOT NULL CHECK (provider_mode='synthetic'), price_minor INTEGER NOT NULL, currency TEXT NOT NULL, term_years SMALLINT NOT NULL DEFAULT 1 CHECK (term_years=1), auto_renew BOOLEAN NOT NULL DEFAULT false CHECK (NOT auto_renew), registrant JSONB NOT NULL, confirmed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), state TEXT NOT NULL CHECK (state IN ('Queued','Reconciling','Registered','Failed','Conflict')), dispatched_at TIMESTAMPTZ, provider_workflow TEXT, domain_id BIGINT REFERENCES domains(id), routing_state TEXT NOT NULL DEFAULT 'Pending' CHECK (routing_state IN ('Pending','Ready','Conflict')), source TEXT NOT NULL CHECK(source IN ('dashboard','mcp')), UNIQUE(account_id,request_key), FOREIGN KEY(site_id,account_id) REFERENCES sites(id,account_id))`,
+    );
+    await q.query(
+      `CREATE TABLE purchase_reservations (hostname TEXT PRIMARY KEY, purchase_id BIGINT NOT NULL UNIQUE REFERENCES domain_purchases(id))`,
+    );
+    await q.query(
+      `CREATE TABLE purchase_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), purchase_id BIGINT NOT NULL REFERENCES domain_purchases(id), state TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('dashboard','mcp','worker')), occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp())`,
+    );
+    await q.query(
+      `CREATE TABLE purchase_jobs (purchase_id BIGINT PRIMARY KEY REFERENCES domain_purchases(id), lease_token UUID, lease_expires_at TIMESTAMPTZ, next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(), completed BOOLEAN NOT NULL DEFAULT false)`,
+    );
+    await q.query(
+      "ALTER TABLE domains ADD COLUMN purchase_id BIGINT UNIQUE REFERENCES domain_purchases(id)",
+    );
+    await q.query(
+      "ALTER TABLE domain_history DROP CONSTRAINT domain_history_source_check, ADD CONSTRAINT domain_history_source_check CHECK (source IN ('dashboard','mcp','super_admin','worker'))",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE domain_history DROP CONSTRAINT domain_history_source_check, ADD CONSTRAINT domain_history_source_check CHECK (source IN ('dashboard','mcp','super_admin'))",
+    );
+    await q.query("ALTER TABLE domains DROP COLUMN purchase_id");
+    await q.query(
+      "DROP TABLE purchase_jobs,purchase_history,purchase_reservations,domain_purchases,purchase_quotes",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -430,6 +464,7 @@ export function database(): DataSource {
       DomainChangeActivity1700000000015,
       ProductSettingHistory1700000000016,
       ExistingCustomDomains1700000000017,
+      DomainPurchase1700000000018,
     ],
     synchronize: false,
   });

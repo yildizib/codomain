@@ -27,7 +27,7 @@ export function normalizeCustomHostname(input: string): string {
     throw new SubdomainError("reserved");
   return host;
 }
-async function entitled(m: EntityManager, auth: AllocationAuth) {
+export async function entitled(m: EntityManager, auth: AllocationAuth) {
   const account = await authorize(m, auth);
   const [row] = await m.query(
     "SELECT custom_domain_entitled FROM accounts WHERE id=$1",
@@ -131,6 +131,11 @@ export async function createCustomDomainRequest(
     return instructions(row);
   });
 }
+export async function lockHostname(m: EntityManager, hostname: string) {
+  await m.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 15014))", [
+    hostname,
+  ]);
+}
 async function resolveProof(name: string): Promise<string[][]> {
   const servers = (process.env.CUSTOM_DOMAIN_DNS_SERVERS || "")
     .split(",")
@@ -200,6 +205,12 @@ export async function verifyCustomDomainRequest(
       )
         throw new SubdomainError("forbidden");
       if (row.state === "Verified") return instructions(row);
+      await lockHostname(m, row.hostname);
+      const [reserved] = await m.query(
+        "SELECT 1 FROM purchase_reservations WHERE hostname=$1",
+        [row.hostname],
+      );
+      if (reserved) throw new SubdomainError("unavailable");
       const [domain] = await m.query(
         "INSERT INTO domains(account_id,site_id,hostname,source,state,wildcard_routing,verified_at) VALUES ($1,$2,$3,$4,'Pending',$5,now()) RETURNING id",
         [account, row.site_id, row.hostname, row.source, row.wildcard_routing],
