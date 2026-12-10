@@ -168,7 +168,6 @@ export const fixtureProvider: PurchaseProvider = {
   },
   async register(config, domain, contact) {
     const registrant = {
-      name: contact.name,
       email: contact.email,
       phone: contact.phone,
       postal_info: {
@@ -182,7 +181,6 @@ export const fixtureProvider: PurchaseProvider = {
         },
       },
     };
-    delete (registrant as { name?: string }).name;
     const data = await request(
       config,
       `/accounts/${encodeURIComponent(config.account)}/registrar/registrations`,
@@ -228,6 +226,14 @@ export const fixtureProvider: PurchaseProvider = {
       `/zones?account.id=${encodeURIComponent(config.account)}&name=${encodeURIComponent(domain)}&per_page=50`,
       "GET",
     );
+    if (
+      zones.success === true &&
+      Array.isArray(zones.result) &&
+      zones.result.length === 0 &&
+      (zones.result_info?.total_pages === 0 ||
+        zones.result_info?.total_pages === 1)
+    )
+      return "pending";
     if (
       zones.success !== true ||
       !Array.isArray(zones.result) ||

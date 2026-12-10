@@ -24,6 +24,12 @@
 
 2026-12-10 · Progress: 5 / 10 leaf tasks complete. Developer reports final-source build/lint/format PASS, full sequential suite 37 passed / zero failed / one opt-in ClamAV skipped, targeted seven PASS, changed runtime source mapping 748/787 (95.04%) with no missing files. Evidence and reproduction commands `/private/tmp/codomain-f015-evidence/`, subject to independent Reviewer. Quote/intent stores one-year/no-renew terms, protects configured hostnames, and sanitizes registrant errors. Worker adapter limited to explicitly enabled loopback synthetic fixture; real provider and public DNS remain unvalidated and unavailable in this slice. Freeze then Reviewer and exact Architect assessment before independent Tester.
 
+2026-12-10 · Progress after reopening: 3 / 10 leaf tasks complete. Exact candidate `a2e7a4625947403109d349ceada3b52de8d01cac`, tree `555685b29effb03d79b4ceb5648748e9c4d3d94c`; Reviewer reproduced 748/787 (95.04%), no missing files, no direct code finding. Architect found a recoverability deviation: valid empty zone result is terminal Conflict instead of waiting for provisioning. Correct the classification, verify registrant.name placement against official payload and fix only if mismatch. [Issue finding](https://github.com/yildizib/codomain/issues/48#issuecomment-7585706401). Independent Tester waits for corrected candidate and review.
+
+2026-12-10 · Architect and Developer confirmed the official registrar contact field `contacts.registrant.postal_info.name`; the original serialized shape matched it, and the concern was [withdrawn](https://github.com/yildizib/codomain/issues/48#issuecomment-7585736853). Developer reports initial zone-provisioning regression PASS (one purchase POST, one allocation, one DNS write after zone appears); full corrected candidate verification pending.
+
+2026-12-10 · Progress: 5 / 10 leaf tasks complete. Developer corrected valid empty zone response (total_pages 0/1) to retryable Pending; invalid pagination/multiple/mismatched or foreign-account zone remains Conflict. Same registration/domain and DNS read-back verified after zone becomes available. Corrected build/lint/format, full suite 37 PASS / 1 opt-in ClamAV skip, targeted 7 PASS; reported runtime coverage 754/792 (95.20%), no missing files. Prior evidence `/private/tmp/codomain-f015-a2e7a46-evidence/`; corrected `/private/tmp/codomain-f015-zone-evidence/`. Exact new candidate freeze and independent review pending.
+
 ## Final acceptance
 
 | Required record | Status |

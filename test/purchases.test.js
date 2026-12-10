@@ -30,6 +30,8 @@ test("purchase intent, proof conflict, lost response and routing recovery use lo
     writes = 0,
     drop = true,
     dnsDrop = true,
+    zoneReady = false,
+    zoneMode = "normal",
     ready = false,
     workflowFailed = false,
     price = "12.34";
@@ -78,6 +80,11 @@ test("purchase intent, proof conflict, lost response and routing recovery use lo
       assert.equal(input.domain_name, domain);
       assert.equal(input.years, 1);
       assert.equal(input.auto_renew, false);
+      assert.deepEqual(Object.keys(input.contacts.registrant).sort(), [
+        "email",
+        "phone",
+        "postal_info",
+      ]);
       assert.equal(
         input.contacts.registrant.postal_info.name,
         "Synthetic Owner",
@@ -107,8 +114,29 @@ test("purchase intent, proof conflict, lost response and routing recovery use lo
         auto_renew: false,
         status: "active",
       });
-    if (path.startsWith("/zones?"))
-      return send([{ id: "zone1", name: domain, account: { id: accountId } }]);
+    if (path.startsWith("/zones?")) {
+      const exact = { id: "zone1", name: domain, account: { id: accountId } };
+      if (zoneMode === "zero-pages") {
+        res.setHeader("content-type", "application/json");
+        return res.end(
+          JSON.stringify({
+            success: true,
+            result: [],
+            result_info: { total_pages: 0 },
+          }),
+        );
+      }
+      if (zoneMode === "malformed") {
+        res.setHeader("content-type", "application/json");
+        return res.end(JSON.stringify({ success: true, result: [] }));
+      }
+      if (zoneMode === "multiple") return send([exact, exact]);
+      if (zoneMode === "foreign")
+        return send([{ ...exact, account: { id: "foreign" } }]);
+      if (zoneMode === "mismatch")
+        return send([{ ...exact, name: "other.example.com" }]);
+      return send(zoneReady ? [exact] : []);
+    }
     if (path.startsWith("/zones/zone1/dns_records?")) return send(records);
     if (path === "/zones/zone1/dns_records" && req.method === "POST") {
       writes++;
@@ -135,6 +163,20 @@ test("purchase intent, proof conflict, lost response and routing recovery use lo
     CUSTOM_DOMAIN_INGRESS_IPS: "192.0.2.55",
   });
   try {
+    zoneMode = "zero-pages";
+    assert.equal(
+      await fixtureProvider.routing(purchaseConfig(), domain, ["192.0.2.55"]),
+      "pending",
+    );
+    for (const invalid of ["malformed", "multiple", "foreign", "mismatch"]) {
+      zoneMode = invalid;
+      assert.equal(
+        await fixtureProvider.routing(purchaseConfig(), domain, ["192.0.2.55"]),
+        "conflict",
+      );
+    }
+    zoneMode = "normal";
+    assert.equal(writes, 0);
     execFileSync("initdb", ["-D", dir, "-A", "trust", "--no-locale"], {
       stdio: "ignore",
     });
@@ -519,7 +561,30 @@ test("purchase intent, proof conflict, lost response and routing recovery use lo
       (await purchaseStatus(db, auth, second.id)).routingState,
       "Pending",
     );
+    assert.equal(writes, 0);
+    assert.equal(posts, 1);
+    assert.equal(
+      (
+        await db.query(
+          "SELECT count(*)::int AS n FROM domains WHERE purchase_id=$1",
+          [second.id],
+        )
+      )[0].n,
+      1,
+    );
+    zoneReady = true;
+    await db.query(
+      "UPDATE purchase_jobs SET next_attempt_at=now() WHERE purchase_id=$1",
+      [second.id],
+    );
+    claim = await claimPurchase(db);
+    await processPurchase(db, claim);
+    assert.equal(
+      (await purchaseStatus(db, auth, second.id)).routingState,
+      "Pending",
+    );
     assert.equal(writes, 1);
+    assert.equal(posts, 1);
     await db.query(
       "UPDATE purchase_jobs SET next_attempt_at=now() WHERE purchase_id=$1",
       [second.id],
