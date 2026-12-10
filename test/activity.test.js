@@ -32,7 +32,9 @@ test("activity pages preserve precision and account isolation", async () => {
     await db.initialize();
     const migrations = db.migrations;
     db.migrations = migrations.filter(
-      (m) => !m.constructor.name.startsWith("CustomerActivity"),
+      (m) =>
+        !m.constructor.name.startsWith("CustomerActivity") &&
+        !m.constructor.name.startsWith("DomainChangeActivity"),
     );
     await db.runMigrations();
     const [a, b] = await db.query(

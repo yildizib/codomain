@@ -6,14 +6,17 @@ Parent item: **F-012**. Start after: [F-003](../F-003-platform-subdomains/plan.m
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| F-012/T1 | Developer | K1 | Parent prerequisites | Define disk accounting and hostname reuse with the PO and aggregate per-account usage. | Pending |
-| F-012/T2 | Developer | K2 | F-012/T1 | Deliver privileged account and domain activation controls with attributed history. | Pending |
-| F-012/T3 | Developer | K3 | F-012/T2 | Deliver domain deactivation and removal for owners through dashboard and MCP. | Pending |
-| F-012/T4 | Developer | K1–K3 | F-012/T1, F-012/T2, F-012/T3 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
-| F-012/T5 | Tester | K1–K4 | F-012/T4 | Verify domain-type counts, retained versions, disk usage, access boundaries and deletion history. | Pending |
-| F-012/T6 | Reviewer | K1–K4 | F-012/T4 | Review the candidate changes, dependencies and failure handling. Include the Architect's assessment of this exact commit. | Pending |
-| F-012/T7 | Product Owner | K1–K4 | F-012/T5, F-012/T6 | Decide acceptance against the tested revision and record the reports, criterion outcomes and decision. | Pending |
+| F-012/T0 | f012_mimar | K1–K4 | Parent prerequisites | Architect and PO accepted [ADR-0013](../../architecture/adr/0013-account-domain-administration.md). | Tamamlandı |
+| F-012/T1 | f012_developer | K1 | F-012/T0 | Populated migration, counts, precise byte totals and retained/deduplicated contents passed developer fixtures. Worktree `.worktrees/f-012`, branch `codex/feature/account-domain-administration-42`. | Tamamlandı |
+| F-012/T2 | f012_developer | K2 | F-012/T1 | Admin controls, role/session checks, origin and actor/history passed local dashboard fixtures. | Tamamlandı |
+| F-012/T3 | f012_developer | K3 | F-012/T2 | Corrected domain-change typed observations, owned replay references and denial omission. Actual dashboard/MCP, no duplicate transition and observation failure isolation passed developer tests. | Tamamlandı |
+| F-012/T4 | f012_developer | K1–K4 | F-012/T1, F-012/T2, F-012/T3 | Corrected build, lint, format, 34 sequential passes and 251/253 combined changed executable lines passed. [Developer evidence](teslim-kaydi.md#developer-evidence). | Tamamlandı |
+| F-012/T6 | f012_reviewer | K1–K4 | F-012/T4 | Exact `8b9e952` Reviewer and Architect PASS, ADR-0012/0013. [Evidence](https://github.com/yildizib/codomain/issues/42#issuecomment-7584176862). | Tamamlandı |
+| F-012/T5 | f012_tester | K1–K4 | F-012/T6 | Independent package and supplemental Tester K1–K4 PASS on `8b9e952`. [Evidence](https://github.com/yildizib/codomain/issues/42#issuecomment-7584176862). | Tamamlandı |
+| F-012/T8 | Product Owner | K1–K4 | F-012/T5 | Inapplicable, no tracked application workflow or required develop rule. | Tamamlandı |
+| F-012/T7 | Product Owner | K1–K4 | F-012/T8 | Accepted exact `8b9e952` as meeting the intended product, all K1–K4 PASS. [Acceptance](https://github.com/yildizib/codomain/issues/42#issuecomment-7584176862). | Tamamlandı |
+| F-012/T9 | f012_developer | K1–K4 | F-012/T7 | Integrate accepted candidate and record [issue #42](https://github.com/yildizib/codomain/issues/42) closure and scoped cleanup. | Sürüyor |
 
 ## Reopened tasks
 
-Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
+- F-012/T3, T4 and T6 · On `53013d2`, Architect found known authenticated domain-change replays and denials missing typed activity outcomes required by ADR-0012. [Issue finding](https://github.com/yildizib/codomain/issues/42#issuecomment-7583936057). Corrected candidate `8b9e952` passed exact review and independent regression for scoped replay, absent foreign target, singular canonical transition and preserved response on observation failure. [Verified closure](https://github.com/yildizib/codomain/issues/42#issuecomment-7584165835).

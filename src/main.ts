@@ -6,6 +6,11 @@ import { randomBytes, scryptSync, createHash } from "crypto";
 import { isIP } from "net";
 import { mailTransports } from "./mail";
 import { database } from "./database";
+import {
+  accountUsage,
+  changeAccountStatus,
+  changeDomainStatus,
+} from "./administration";
 import { decidePublication, offlinePublication } from "./publication";
 import {
   issuePreview,
@@ -124,7 +129,7 @@ async function dashboardAccount(req: Request) {
   const raw = cookie(req);
   if (!raw || !/^[a-f0-9]{64}$/.test(raw)) return undefined;
   const [account] = await db.query(
-    "SELECT a.id,a.status,a.recovery_recipient FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
+    "SELECT a.id,a.status,a.role,a.recovery_recipient FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
     [digest(raw)],
   );
   return account;
@@ -136,6 +141,105 @@ const observeDashboard = (
 ) => observeActivity(db, accountId, "dashboard", action, outcome);
 @Controller()
 class WebController {
+  @Get("admin") async admin(@Req() req: Request, @Res() res: Response) {
+    const account = await dashboardAccount(req);
+    if (
+      !account ||
+      account.status !== "Active" ||
+      account.role !== "super_admin"
+    )
+      return res.status(403).send("Forbidden");
+    const accounts = await db.query(
+      "SELECT id::text,email,status FROM accounts ORDER BY id",
+    );
+    const domains = await db.query(
+      "SELECT id::text,hostname,state,account_id::text FROM domains WHERE state <> 'Removed' ORDER BY id",
+    );
+    const history = await db.query(
+      "SELECT occurred_at, 'account' AS kind, account_id::text AS target, previous_state, new_state, actor, source FROM account_history WHERE source='super_admin' UNION ALL SELECT occurred_at, 'domain', domain_id::text, previous_state, new_state, actor, source FROM domain_history WHERE source='super_admin' ORDER BY occurred_at DESC LIMIT 100",
+    );
+    const rows = await Promise.all(
+      accounts.map(async (a: any) => {
+        const usage = await accountUsage(db, a.id);
+        return `<li>${esc(a.id)} ${esc(a.email)}: ${esc(a.status)}; platform domains ${esc(usage.platform_domains)}, custom domains ${esc(usage.custom_domains)}, custom subdomains ${esc(usage.custom_subdomains)}, retained versions ${esc(usage.retained_versions)}, recorded content bytes ${esc(usage.recorded_content_bytes)} <form method="post" action="/admin/accounts/${esc(a.id)}"><button name="state" value="${a.status === "Active" ? "Inactive" : "Active"}">${a.status === "Active" ? "Deactivate" : "Activate"}</button></form></li>`;
+      }),
+    );
+    res.set("Cache-Control", "no-store");
+    return res.send(
+      layout(
+        "Administration",
+        `<p>Recorded content bytes include ready uploads and sealed artifact files; they are not physical disk occupancy.</p><ul>${rows.join("")}</ul><ul>${domains.map((d: any) => `<li>${esc(d.hostname)} (${esc(d.account_id)}): ${esc(d.state)} <form method="post" action="/admin/domains/${esc(d.id)}"><button name="state" value="${d.state === "Active" ? "Inactive" : "Active"}">${d.state === "Active" ? "Deactivate" : "Activate"}</button></form></li>`).join("")}</ul><h2>Administrative history</h2><ul>${history.map((h: any) => `<li>${esc(h.occurred_at)} ${esc(h.kind)} ${esc(h.target)}: ${esc(h.previous_state)} → ${esc(h.new_state)}; actor ${esc(h.actor)}, source ${esc(h.source)}</li>`).join("")}</ul>`,
+      ),
+    );
+  }
+  @Post("admin/:kind/:id") async adminChange(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req),
+      state = req.body.state,
+      id = String(req.params.id);
+    if (
+      !raw ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      !["Active", "Inactive"].includes(state)
+    )
+      return res.status(403).send("Forbidden");
+    try {
+      if (req.params.kind === "accounts")
+        await changeAccountStatus(db, digest(raw), id, state);
+      else if (req.params.kind === "domains")
+        await changeDomainStatus(
+          db,
+          { kind: "super_admin", sessionHash: digest(raw) },
+          id,
+          state,
+        );
+      else return res.status(404).send("Not found");
+      return res.redirect("/admin");
+    } catch (error) {
+      if (!(error instanceof SubdomainError)) throw error;
+      return res.status(403).send("Forbidden");
+    }
+  }
+  @Post("domains/:id") async domainChange(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req),
+      state = req.body.state;
+    if (
+      !raw ||
+      !/^[a-f0-9]{64}$/.test(raw) ||
+      !["Inactive", "Removed"].includes(state)
+    )
+      return res.status(403).send("Forbidden");
+    try {
+      await changeDomainStatus(
+        db,
+        { kind: "dashboard", sessionHash: digest(raw) },
+        String(req.params.id),
+        state,
+      );
+      return res.redirect("/dashboard");
+    } catch (error) {
+      try {
+        const account = await dashboardAccount(req);
+        if (account && /^[1-9][0-9]{0,18}$/.test(String(req.params.id)))
+          await observeDashboard(
+            account.id,
+            "domain_change",
+            error instanceof SubdomainError ? "denied" : "failed",
+          );
+      } catch {
+        console.error("Customer activity observation failed");
+      }
+      if (!(error instanceof SubdomainError)) throw error;
+      return res.status(403).send("Forbidden");
+    }
+  }
   @Get("health") async health() {
     await db.query("SELECT 1");
     return { ready: true };
@@ -856,7 +960,7 @@ class WebController {
     const hosts = detail.hosts
       .map(
         (h: any) =>
-          `<li>${esc(h.hostname)}: domain ${esc(h.state)}, publication ${esc(h.publication_state || "None")}${h.live ? ` <a href="https://${esc(h.hostname)}/">Open live site</a>` : ""}</li>`,
+          `<li>${esc(h.hostname)}: domain ${esc(h.state)}, publication ${esc(h.publication_state || "None")}${h.live ? ` <a href="https://${esc(h.hostname)}/">Open live site</a>` : ""}${account.status === "Active" ? ` <form method="post" action="/domains/${esc(h.id)}">${h.state === "Active" ? '<button name="state" value="Inactive">Deactivate</button>' : ""}<button name="state" value="Removed">Remove</button></form>` : ""}</li>`,
       )
       .join("");
     const operations = detail.operations
@@ -981,7 +1085,7 @@ class WebController {
     if (!raw || !/^[a-f0-9]{64}$/.test(raw))
       return res.status(401).send("Sign in required");
     const [account] = await db.query(
-      "SELECT a.id,a.status,a.recovery_recipient FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
+      "SELECT a.id,a.status,a.role,a.recovery_recipient FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.verified_at IS NOT NULL",
       [digest(raw)],
     );
     if (!account) return res.status(401).send("Sign in required");
@@ -1019,7 +1123,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p><a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>${account.role === "super_admin" && account.status === "Active" ? '<a href="/admin">Administration</a> ' : ""}<a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }

@@ -338,6 +338,40 @@ export class CustomerActivity1700000000013 implements MigrationInterface {
     await q.query("DROP TABLE customer_activity_observations");
   }
 }
+export class AccountDomainAdministration1700000000014 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer','super_admin'))",
+    );
+    await q.query(
+      "ALTER TABLE domains DROP CONSTRAINT domains_state_check, ADD CONSTRAINT domains_state_check CHECK (state IN ('Active','Inactive','Removed'))",
+    );
+    await q.query(
+      "ALTER TABLE domain_history DROP CONSTRAINT domain_history_source_check, ADD CONSTRAINT domain_history_source_check CHECK (source IN ('dashboard','mcp','super_admin'))",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE domain_history DROP CONSTRAINT domain_history_source_check, ADD CONSTRAINT domain_history_source_check CHECK (source IN ('dashboard','mcp'))",
+    );
+    await q.query(
+      "ALTER TABLE domains DROP CONSTRAINT domains_state_check, ADD CONSTRAINT domains_state_check CHECK (state IN ('Active','Inactive'))",
+    );
+    await q.query("ALTER TABLE accounts DROP COLUMN role");
+  }
+}
+export class DomainChangeActivity1700000000015 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE customer_activity_observations DROP CONSTRAINT customer_activity_observations_action_check, ADD CONSTRAINT customer_activity_observations_action_check CHECK (action IN ('connection','site_read','version_list','version_remove','publication_request','publication_apply','subdomain_check','subdomain_suggest','subdomain_allocate','domain_change','upload_start','upload_finalize','upload_transfer','signin','recovery_mailbox_confirm','password_reset','credential_issue','credential_activate','credential_revoke','preview_issue','preview_revoke','approval_preview','approval_decision','publication_offline'))",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE customer_activity_observations DROP CONSTRAINT customer_activity_observations_action_check, ADD CONSTRAINT customer_activity_observations_action_check CHECK (action IN ('connection','site_read','version_list','version_remove','publication_request','publication_apply','subdomain_check','subdomain_suggest','subdomain_allocate','upload_start','upload_finalize','upload_transfer','signin','recovery_mailbox_confirm','password_reset','credential_issue','credential_activate','credential_revoke','preview_issue','preview_revoke','approval_preview','approval_decision','publication_offline'))",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -357,6 +391,8 @@ export function database(): DataSource {
       PasswordRecovery1700000000011,
       VerifiedRecoveryMailbox1700000000012,
       CustomerActivity1700000000013,
+      AccountDomainAdministration1700000000014,
+      DomainChangeActivity1700000000015,
     ],
     synchronize: false,
   });
