@@ -338,6 +338,28 @@ export class CustomerActivity1700000000013 implements MigrationInterface {
     await q.query("DROP TABLE customer_activity_observations");
   }
 }
+export class AccountDomainAdministration1700000000014 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer','super_admin'))",
+    );
+    await q.query(
+      "ALTER TABLE domains DROP CONSTRAINT domains_state_check, ADD CONSTRAINT domains_state_check CHECK (state IN ('Active','Inactive','Removed'))",
+    );
+    await q.query(
+      "ALTER TABLE domain_history DROP CONSTRAINT domain_history_source_check, ADD CONSTRAINT domain_history_source_check CHECK (source IN ('dashboard','mcp','super_admin'))",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE domain_history DROP CONSTRAINT domain_history_source_check, ADD CONSTRAINT domain_history_source_check CHECK (source IN ('dashboard','mcp'))",
+    );
+    await q.query(
+      "ALTER TABLE domains DROP CONSTRAINT domains_state_check, ADD CONSTRAINT domains_state_check CHECK (state IN ('Active','Inactive'))",
+    );
+    await q.query("ALTER TABLE accounts DROP COLUMN role");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -357,6 +379,7 @@ export function database(): DataSource {
       PasswordRecovery1700000000011,
       VerifiedRecoveryMailbox1700000000012,
       CustomerActivity1700000000013,
+      AccountDomainAdministration1700000000014,
     ],
     synchronize: false,
   });

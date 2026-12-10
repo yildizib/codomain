@@ -123,7 +123,7 @@ export async function activityPage(
       throw new Error("Invalid cursor");
   }
   const rows = await db.query(
-    `SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS time,kind,id::text,action,CASE WHEN source IN ('dashboard','mcp','worker','system') THEN source ELSE 'system' END AS source,CASE WHEN outcome IN ('Active','Inactive','Unverified','Verified','Pending','Revoked','Open','Accepted','Scanning','Ready','Failed','Approved','Denied','Consumed','Online','Offline','created','removed','success','denied','failed','replayed') THEN outcome ELSE 'updated' END AS outcome,resource_type,resource_id FROM (${projection}) events WHERE ($2::timestamptz IS NULL OR (occurred_at,kind,id)<($2::timestamptz,$3::text,$4::bigint)) ORDER BY events.occurred_at DESC,events.kind DESC,events.id DESC LIMIT 51`,
+    `SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS time,kind,id::text,action,CASE WHEN source IN ('dashboard','mcp','worker','system','super_admin') THEN source ELSE 'system' END AS source,CASE WHEN outcome IN ('Active','Inactive','Unverified','Verified','Pending','Revoked','Open','Accepted','Scanning','Ready','Failed','Approved','Denied','Consumed','Online','Offline','Removed','created','removed','success','denied','failed','replayed') THEN outcome ELSE 'updated' END AS outcome,resource_type,resource_id FROM (${projection}) events WHERE ($2::timestamptz IS NULL OR (occurred_at,kind,id)<($2::timestamptz,$3::text,$4::bigint)) ORDER BY events.occurred_at DESC,events.kind DESC,events.id DESC LIMIT 51`,
     [accountId, parts?.[1] ?? null, parts?.[2] ?? null, parts?.[3] ?? null],
   );
   const more = rows.length > 50;

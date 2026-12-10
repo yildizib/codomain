@@ -101,7 +101,7 @@ export async function allocateSubdomain(
       );
       if (!setting) throw new Error("Platform allowance missing");
       const [count] = await manager.query(
-        "SELECT count(*)::int AS total FROM domains WHERE account_id=$1 AND source='platform'",
+        "SELECT count(*)::int AS total FROM domains WHERE account_id=$1 AND source='platform' AND state IN ('Active','Inactive')",
         [accountId],
       );
       if (count.total >= setting.integer_value)

@@ -22,6 +22,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 5. Caddy uses per-host ACME for allocated, active Codomain platform hostnames. Certificate eligibility and publication availability follow their respective domain and publication state.
 6. On deployment, the application processes reuse their persistent storage. Off-VPS recovery restores PostgreSQL, files and HTTPS data from one validated backup set.
 7. Web reads the customer activity timeline from PostgreSQL using the account bound to the dashboard session. The timeline reads existing state history and typed activity observations and remains available to verified Inactive customers.
+8. Web authorizes administration using a current verified Active dashboard session and a persisted Super Admin role assigned by the trusted operator. Web and MCP share domain lifecycle rules. Domain removal is a terminal logical transition; the hostname remains reserved and content/history stay in persistent storage. Web aggregates recorded content bytes and independent counts from PostgreSQL without access to the quarantine filesystem.
 
 ## Decision index
 
@@ -39,6 +40,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | [0010](adr/0010-site-version-retention.md) | Site version retention | Accepted |
 | [0011](adr/0011-dashboard-password-recovery.md) | Dashboard password recovery | Accepted |
 | [0012](adr/0012-account-private-activity-history.md) | Account-private activity history | Accepted |
+| [0013](adr/0013-account-domain-administration.md) | Account and domain administration | Accepted |
 
 ## Decisions by work group
 
@@ -50,7 +52,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Site status, updates and retention (F-007–F-009) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md) and [0010](adr/0010-site-version-retention.md) |
 | Account recovery and permissions (F-010) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) and [0011](adr/0011-dashboard-password-recovery.md) |
 | Customer activity (F-011) | [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md), [0010](adr/0010-site-version-retention.md) and [0012](adr/0012-account-private-activity-history.md) |
-| Administration and quota (F-012–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) |
+| Administration and quota (F-012–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md), [0013](adr/0013-account-domain-administration.md) |
 | Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md) |
 | Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md). T-004 reviews all accepted decisions against the integrated candidate. |
 
@@ -59,7 +61,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Before | Decision |
 | --- | --- |
 | T-005 | Off-VPS backup destination, retention, maximum data loss and recovery time. |
-| F-012 through F-013 | Disk accounting, hostname reuse and behavior after a reduction in the default quota. |
+| F-013 | Behavior after a reduction in the default quota. [ADR 0013](adr/0013-account-domain-administration.md) defines recorded content bytes and no hostname reassignment for the MVP. |
 | Future history expiration | Agree an expiration policy before adding automatic deletion. [ADR 0012](adr/0012-account-private-activity-history.md) retains history without an automatic expiry for F-011. |
 | F-014 through F-016 | Domain and SSL providers and wildcard support. |
 

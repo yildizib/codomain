@@ -8,6 +8,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
+import { changeDomainStatus } from "./administration";
 import { observeActivity } from "./activity";
 import { listVersions, removeVersion } from "./version-retention";
 import {
@@ -137,6 +138,30 @@ class McpController {
         credential.id,
       );
     const server = new McpServer({ name: "codomain", version: "1.0.0" });
+    server.registerTool(
+      "domain_change",
+      {
+        description: "Deactivate or remove an owned domain",
+        inputSchema: {
+          domain_id: z.string().regex(/^[1-9][0-9]{0,18}$/),
+          state: z.enum(["Inactive", "Removed"]),
+        },
+      },
+      async ({ domain_id, state }) => {
+        try {
+          await changeDomainStatus(db, auth, domain_id, state);
+          return {
+            content: [{ type: "text" as const, text: "Domain updated" }],
+          };
+        } catch (error) {
+          if (!(error instanceof SubdomainError)) throw error;
+          return {
+            isError: true,
+            content: [{ type: "text" as const, text: "Domain unavailable" }],
+          };
+        }
+      },
+    );
     server.registerTool(
       "site_read",
       {
