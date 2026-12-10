@@ -54,3 +54,5 @@ Do not create or change a live publication, certificate eligibility, approval ta
 ## Consequences
 
 The additional durable workflow isolates non-idempotent external spending from retryable reconciliation and routing. A crash after writing the dispatch marker but before transmitting can leave an operation unresolved; this conservative trade-off is preferable to an unapproved duplicate transaction. Local fake HTTP tests may establish protocol handling and state, race, recovery and nonserving boundaries, but cannot establish actual provider access, charge/no-charge behavior, legal registrant ownership, real DNS creation/delegation, Internet routing, customer billing, or custom HTTPS. A separately authorized operating environment and provider evidence are required before public release.
+
+[ADR 0017](0017-custom-certificates-and-linked-publication.md) defines custom HTTPS preparation for attached Pending names and preserves real provider verification as a Phase 5 gate.

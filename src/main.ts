@@ -38,8 +38,25 @@ import { removeVersion } from "./version-retention";
 import { PublicationError } from "./publication";
 import { Recovery, passwordMatches } from "./recovery";
 import { activityPage, observeActivity } from "./activity";
+import {
+  installCustomerCertificate,
+  reconcileCertificateInstalls,
+} from "./certificate-install";
+import { CaddyProvisioner } from "./caddy-provisioner";
+import { confirmSyntheticCertificateOrder } from "./certificate-orders";
 
 const db = database();
+const httpsRoot = process.env.HTTPS_ROOT;
+const caddySocket = process.env.CADDY_ADMIN_SOCKET;
+const caddyIngress = process.env.CADDY_INGRESS_ADDRESS;
+const caddy =
+  caddySocket && caddyIngress
+    ? new CaddyProvisioner(
+        caddySocket,
+        caddyIngress,
+        process.env.CERTIFICATE_TEST_CA,
+      )
+    : undefined;
 const settings = new SettingsCache(db);
 const names = ["terms", "rules", "disclaimers"] as const;
 const required = (key: string) => {
@@ -149,6 +166,94 @@ const observeDashboard = (
 ) => observeActivity(db, accountId, "dashboard", action, outcome);
 @Controller()
 class WebController {
+  @Get("certificates") async certificates(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    const domains = await db.query(
+      "SELECT id::text,hostname FROM domains WHERE account_id=$1 AND source IN ('custom_domain','custom_subdomain') AND state IN ('Pending','Active','Inactive') ORDER BY id",
+      [account.id],
+    );
+    return res.send(
+      layout(
+        "Custom HTTPS",
+        `<form method="post" action="/certificates/customer"><label>Domain <select name="domain_id">${domains.map((d: { id: string; hostname: string }) => `<option value="${esc(d.id)}">${esc(d.hostname)}</option>`).join("")}</select></label><label>Certificate and intermediate chain <textarea name="certificate" required></textarea></label><label>Private key <textarea name="private_key" required></textarea></label><button>Install certificate</button></form>${process.env.CERTIFICATE_PROVIDER_MODE === "synthetic" ? `<h2>Local synthetic SSL.com Basic SSL order</h2><p>Test price: USD 10.00. No real provider request or payment is made.</p><form method="post" action="/certificates/synthetic-order"><label>Domain <select name="domain_id">${domains.map((d: { id: string; hostname: string }) => `<option value="${esc(d.id)}">${esc(d.hostname)}</option>`).join("")}</select></label><input type="hidden" name="request_key" value="${randomBytes(16).toString("hex")}"><input type="hidden" name="product" value="basic_ssl"><input type="hidden" name="price_minor" value="1000"><input type="hidden" name="currency" value="USD"><label><input type="checkbox" name="confirmed" value="yes" required> Confirm this synthetic order for USD 10.00</label><button>Confirm synthetic order</button></form>` : ""}`,
+      ),
+    );
+  }
+  @Post("certificates/synthetic-order") async syntheticCertificate(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const raw = cookie(req);
+    if (!sameOrigin(req) || !raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    if (
+      process.env.CERTIFICATE_PROVIDER_MODE !== "synthetic" ||
+      !httpsRoot ||
+      !caddy ||
+      !process.env.CERTIFICATE_TEST_CA ||
+      !process.env.CERTIFICATE_TEST_CA_KEY
+    )
+      return res.status(503).send("Synthetic certificate service unavailable");
+    try {
+      const order = await confirmSyntheticCertificateOrder(
+        db,
+        { kind: "dashboard", sessionHash: digest(raw) },
+        {
+          domainId: req.body.domain_id,
+          requestKey: req.body.request_key,
+          confirmed: req.body.confirmed === "yes",
+          product: req.body.product,
+          priceMinor: Number(req.body.price_minor),
+          currency: req.body.currency,
+        },
+        {
+          root: httpsRoot,
+          caFile: process.env.CERTIFICATE_TEST_CA,
+          caKeyFile: process.env.CERTIFICATE_TEST_CA_KEY,
+          ingress: caddy,
+        },
+      );
+      return res.send(
+        layout(
+          "Synthetic certificate order",
+          `<p>${esc(order.state)}: ${esc(order.providerReference)}</p><a href="/certificates">Back</a>`,
+        ),
+      );
+    } catch {
+      return res
+        .status(400)
+        .send("Synthetic certificate order could not be completed");
+    }
+  }
+  @Post("certificates/customer") async customerCertificate(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const raw = cookie(req);
+    if (!sameOrigin(req) || !raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    if (!httpsRoot || !caddy)
+      return res.status(503).send("Certificate service unavailable");
+    try {
+      await installCustomerCertificate(
+        db,
+        { kind: "dashboard", sessionHash: digest(raw) },
+        req.body.domain_id,
+        { certificate: req.body.certificate, privateKey: req.body.private_key },
+        httpsRoot,
+        caddy,
+        process.env.CERTIFICATE_TEST_CA,
+      );
+      return res.redirect("/certificates");
+    } catch {
+      return res.status(400).send("Certificate could not be installed");
+    }
+  }
   @Get("admin") async admin(@Req() req: Request, @Res() res: Response) {
     const account = await dashboardAccount(req);
     if (
@@ -1318,7 +1423,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>${account.role === "super_admin" && account.status === "Active" ? '<a href="/admin">Administration</a> ' : ""}<a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a> <a href="/custom-domains">Connect existing domain</a> <a href="/purchases">Purchase domain</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>${account.role === "super_admin" && account.status === "Active" ? '<a href="/admin">Administration</a> ' : ""}<a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a> <a href="/custom-domains">Connect existing domain</a> <a href="/purchases">Purchase domain</a> <a href="/certificates">Custom HTTPS</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }
@@ -1332,7 +1437,17 @@ async function main() {
   const preview = startPreviewServer(db);
   const live = startLiveServer(db);
   const app = await NestFactory.create(AppModule);
-  app.use(require("express").urlencoded({ extended: false, limit: "16kb" }));
+  app.use(require("express").urlencoded({ extended: false, limit: "300kb" }));
+  let reconciling = false;
+  const reconciliation = setInterval(() => {
+    if (!httpsRoot || !caddy || reconciling) return;
+    reconciling = true;
+    void reconcileCertificateInstalls(db, httpsRoot, caddy)
+      .catch(() => undefined)
+      .finally(() => {
+        reconciling = false;
+      });
+  }, 5000);
   await app.listen(
     Number(process.env.PORT || 3000),
     process.env.LISTEN_HOST || "127.0.0.1",
@@ -1342,6 +1457,7 @@ async function main() {
       permission?.close();
       preview?.close();
       live?.close();
+      clearInterval(reconciliation);
       await app.close();
       await settings.close();
       await db.destroy();

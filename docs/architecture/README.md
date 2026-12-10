@@ -6,12 +6,12 @@ The [MVP plan](../PLAN.md) defines phase exits and acceptance. The [task registe
 
 | Component | Responsibility |
 | --- | --- |
-| Caddy | Publishes TCP ports 80 and 443 for dashboard, MCP, HTTPS uploads, authorized previews and live sites. Manages platform certificates. The administration interface stays private. |
+| Caddy | Publishes TCP ports 80 and 443 for dashboard, MCP, HTTPS uploads, authorized previews and live sites. Manages platform certificates and loads validated custom certificate material. The administration interface stays private. |
 | Web | NestJS process for the customer and Super Admin dashboards, dashboard password recovery and their operations. |
 | MCP | NestJS process for assistant connections, authorization and durable upload acceptance. Another instance can continue an accepted operation. |
 | Worker | NestJS process that claims durable jobs, validates files, invokes ClamAV and seals clean content for preview. |
 | PostgreSQL | Account, site and hostname state, upload operations and leases, version references, publication state, transition history, activity observations and product configuration. One gated TypeORM migration job owns production schema changes. |
-| Persistent storage | Private quarantine, sealed site content, PostgreSQL data and Caddy data on fixed-name external volumes. |
+| Persistent storage | Private quarantine, sealed site content, PostgreSQL data, Caddy data and custom certificate material on fixed-name external volumes. |
 
 Web, MCP and Worker run as separate NestJS entry points from one versioned application image. Caddy reaches Web and MCP on private networks. MCP writes quarantine files, the Worker reads quarantine and writes sealed artifacts, and Caddy has read-only access to content for previews and live sites. ClamAV is private to the scanning path. Caddy checks certificate eligibility through a private Web route.
 
@@ -28,6 +28,8 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 10. Web and MCP share account-private existing custom-domain onboarding with an operator-assigned paid entitlement. DNS proof precedes hostname allocation; verified custom names are attached as Pending without changing existing publications or certificate eligibility. PostgreSQL enforces atomic promotion, uniqueness and history.
 
 11. Web and MCP accept confirmed, owner-bound domain purchase intents. PostgreSQL durably queues and reserves authorized purchases; Worker reconciles the designated registrar by account and exact name, attaches a confirmed registration as Pending, then separately reconciles configured DNS records. Real registrar operations remain disabled pending separate deployment authorization.
+
+12. The trusted HTTPS provisioning path validates owner-supplied or synthetic paid certificate material for one exact allocated hostname, stages immutable generations and reconciles Caddy through its private Unix socket. A ready Pending custom address joins only a fresh explicitly approved publication. All Online addresses share the site version while independently Offline addresses remain nonserving. Recovery validates selected HTTPS material together with PostgreSQL. Real SSL provider and public ingress evidence remain Phase 5 gates.
 
 ## Decision index
 
@@ -49,6 +51,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | [0014](adr/0014-live-quota-configuration.md) | Live quota configuration | Accepted |
 | [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md) | Existing custom domain proof and pending attachment | Accepted |
 | [0016](adr/0016-durable-domain-purchase-and-reconciliation.md) | Durable domain purchase and reconciliation | Accepted |
+| [0017](adr/0017-custom-certificates-and-linked-publication.md) | Custom certificates and linked publication | Accepted |
 
 ## Decisions by work group
 
@@ -61,8 +64,8 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Account recovery and permissions (F-010) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) and [0011](adr/0011-dashboard-password-recovery.md) |
 | Customer activity (F-011) | [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md), [0010](adr/0010-site-version-retention.md) and [0012](adr/0012-account-private-activity-history.md) |
 | Administration and quota (F-012–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md), [0013](adr/0013-account-domain-administration.md), [0014](adr/0014-live-quota-configuration.md) |
-| Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md), [0016](adr/0016-durable-domain-purchase-and-reconciliation.md) |
-| Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md). T-004 reviews all accepted decisions against the integrated candidate. |
+| Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md), [0016](adr/0016-durable-domain-purchase-and-reconciliation.md), [0017](adr/0017-custom-certificates-and-linked-publication.md) |
+| Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0017](adr/0017-custom-certificates-and-linked-publication.md). T-004 reviews all accepted decisions against the integrated candidate. |
 
 ## Decisions still open
 
@@ -70,6 +73,6 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | --- | --- |
 | T-005 | Off-VPS backup destination, retention, maximum data loss and recovery time. |
 | Future history expiration | Agree an expiration policy before adding automatic deletion. [ADR 0012](adr/0012-account-private-activity-history.md) retains history without an automatic expiry for F-011. |
-| F-015 and F-016 release | Registrar operational access, real purchase authorization, registrant privacy and payment fulfillment, SSL provider and wildcard certificate coverage. [ADR 0016](adr/0016-durable-domain-purchase-and-reconciliation.md) selects Cloudflare Registrar for local provider-contract delivery; [ADR 0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md) defines proof-first attachment and declared wildcard DNS metadata. |
+| Phase 5 release | Registrar and SSL provider operational access, actual purchase authorization, registrant privacy, payment fulfillment, public DNS and trusted HTTPS acceptance. [ADR 0016](adr/0016-durable-domain-purchase-and-reconciliation.md) and [ADR 0017](adr/0017-custom-certificates-and-linked-publication.md) establish the local synthetic contracts. |
 
 The [delivery plan](../PLAN.md#decisions-before-implementation) records the implementation gates.

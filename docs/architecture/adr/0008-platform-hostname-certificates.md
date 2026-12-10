@@ -22,3 +22,5 @@ Use public DNS and the existing Caddy listener ports for ACME validation. Reconc
 No wildcard DNS credential is needed for the platform MVP. First issuance depends on DNS, ACME availability and the CA's rate limits. T-002 checks Caddy ingress and persistent TLS storage. F-003 and F-006 exercise an eligible hostname over HTTPS and confirm an unallocated name cannot trigger issuance. See [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https) and [Caddy on-demand TLS permission](https://caddyserver.com/docs/caddyfile/options#on-demand-tls).
 
 [ADR 0015](0015-existing-custom-domain-proof-and-pending-attachment.md) keeps verified custom hostnames Pending and ineligible for current TLS permission and live service until F-016.
+
+[ADR 0017](0017-custom-certificates-and-linked-publication.md) extends certificate handling for exact customer domains via validated custom material; platform and preview on-demand issuance checks remain unchanged.

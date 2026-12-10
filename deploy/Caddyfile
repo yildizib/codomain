@@ -1,5 +1,5 @@
 {
-    admin off
+    admin unix//run/codomain-admin/admin.sock|0660
     on_demand_tls {
         ask http://172.29.18.3:3002/tls/permission
     }
@@ -21,6 +21,7 @@
 }
 :443 {
     tls {
+        load /srv/https/custom/selected
         on_demand
     }
     @preview host *.{$PREVIEW_BASE_DOMAIN}

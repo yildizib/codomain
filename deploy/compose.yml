@@ -2,6 +2,7 @@ name: codomain
 services:
   caddy:
     image: caddy:2.10.2-alpine
+    user: "0:1000"
     ports:
       - "80:80"
       - "443:443"
@@ -9,6 +10,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - content:/srv/content:ro
+      - https_material:/srv/https:ro
+      - caddy_admin:/run/codomain-admin
     environment:
       SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
       PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
@@ -56,6 +59,9 @@ services:
       LIVE_LISTEN_HOST: 172.29.18.3
       PREVIEW_TTL_SECONDS: ${PREVIEW_TTL_SECONDS:-3600}
       CONTENT_ROOT: /srv/content
+      HTTPS_ROOT: /srv/https/custom
+      CADDY_ADMIN_SOCKET: /run/codomain-admin/admin.sock
+      CADDY_INGRESS_ADDRESS: 172.29.18.2
       PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:?set PLATFORM_BASE_DOMAIN}
       PLATFORM_RESERVED_LABELS: ${PLATFORM_RESERVED_LABELS:-}
       CUSTOM_DOMAIN_DNS_SERVERS: ${CUSTOM_DOMAIN_DNS_SERVERS:-}
@@ -77,6 +83,8 @@ services:
       POLICY_DISCLAIMERS_TEXT: ${POLICY_DISCLAIMERS_TEXT:?set POLICY_DISCLAIMERS_TEXT}
     volumes:
       - content:/srv/content:ro
+      - https_material:/srv/https
+      - caddy_admin:/run/codomain-admin
     networks:
       ingress:
         ipv4_address: 172.29.18.3
@@ -142,6 +150,12 @@ volumes:
   caddy_data:
     external: true
     name: codomain_caddy_data
+  https_material:
+    external: true
+    name: codomain_https
+  caddy_admin:
+    external: true
+    name: codomain_caddy_admin
 networks:
   ingress:
     internal: true

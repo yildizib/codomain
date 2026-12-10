@@ -29,3 +29,5 @@ Persist a definitive application failure only for an authorized apply that match
 Web and MCP share the publication transition rules and outcome records. F-008 verifies those transitions and failure handling independently. F-007 uses the same failure record to verify that the dashboard reports the failed switch and still links to the prior live publication. This decision extends the approval contract in [ADR 0007](0007-mcp-upload-and-dashboard-approval.md) and follows the access and activity rules in [ADR 0006](0006-shared-access-rules-and-activity.md).
 
 [ADR 0015](0015-existing-custom-domain-proof-and-pending-attachment.md) excludes Pending custom attachments from the eligible target set and leaves custom activation to fresh approval in F-016.
+
+[ADR 0017](0017-custom-certificates-and-linked-publication.md) adds certificate-ready Pending hosts to fresh Publish bindings and preserves the existing online-only rollback and offline rules.

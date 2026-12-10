@@ -40,6 +40,8 @@
 
 ## Final acceptance
 
+2026-12-10 · PO sequencing decision: [#49](https://github.com/yildizib/codomain/issues/49#issuecomment-7586286820) deferred to Phase 5 final acceptance; F-015 local 10/11 remains accepted and sufficient to start dependent local F-016. T10 remains open; do not claim real registrar or DNS evidence.
+
 | Required record | Status |
 | --- | --- |
 | Architecture decision and candidate assessment | ADR-0016; exact `e274bcc1` compatible. Separation of durable purchase/reconciliation, Pending attachment, routing and local-only provider. |
