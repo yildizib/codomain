@@ -15,9 +15,17 @@ elif command -v docker-compose >/dev/null 2>&1; then
 else
   echo "Docker Compose is required" >&2; exit 1
 fi
-for volume in codomain_postgres codomain_quarantine codomain_content codomain_caddy_data; do
+for volume in codomain_postgres codomain_quarantine codomain_content codomain_caddy_data codomain_https codomain_caddy_admin; do
   docker volume inspect "$volume" >/dev/null || { echo "missing required volume: $volume" >&2; exit 1; }
 done
+docker run --rm --entrypoint node -v codomain_https:/check "$APP_IMAGE" -e \
+  "const f=require('fs'); for(const p of ['/check/custom','/check/custom/generations','/check/custom/selected']) { const s=f.lstatSync(p); if(!s.isDirectory() || s.isSymbolicLink() || (s.mode & 0o077)) throw Error('unsafe private HTTPS directory'); f.accessSync(p, f.constants.W_OK); }" || {
+  echo "private HTTPS directories are not prepared or writable" >&2; exit 1;
+}
+docker run --rm --entrypoint node -v codomain_caddy_admin:/check "$APP_IMAGE" -e \
+  "require('fs').accessSync('/check', require('fs').constants.W_OK)" || {
+  echo "Caddy admin socket directory is not writable by the application user" >&2; exit 1;
+}
 compose -f compose.yml config --quiet
 compose -f compose.yml pull
 # Do not change volume ownership on an existing deployment.

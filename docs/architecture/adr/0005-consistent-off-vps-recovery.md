@@ -17,3 +17,5 @@ Pause new writes and cleanup and drain in-flight writes. Capture PostgreSQL, acc
 ## Consequences
 
 Complete VPS loss recovers to the last successful backup. The recovery procedure must exercise live content, retained versions, histories, HTTPS and accepted pending work. Backup target, schedule, retention and recovery objectives remain open.
+
+[ADR 0017](0017-custom-certificates-and-linked-publication.md) extends the HTTPS recovery set with immutable custom certificate material and validation of installed metadata and actual TLS before reopening.

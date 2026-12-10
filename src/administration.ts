@@ -129,6 +129,11 @@ export async function changeDomainStatus(
       domainId,
       state,
     ]);
+    if (state === "Removed")
+      await m.query(
+        `INSERT INTO certificate_retirements(domain_id) SELECT $1 WHERE EXISTS (SELECT 1 FROM custom_certificates WHERE domain_id=$1) OR EXISTS (SELECT 1 FROM certificate_install_operations WHERE domain_id=$1) ON CONFLICT DO NOTHING`,
+        [domainId],
+      );
     await m.query(
       "INSERT INTO domain_history(domain_id,previous_state,new_state,actor,source) VALUES ($1,$2,$3,$4,$5)",
       [domainId, domain.state, state, actor, source],

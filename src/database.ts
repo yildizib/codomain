@@ -441,6 +441,27 @@ export class DomainPurchase1700000000018 implements MigrationInterface {
     );
   }
 }
+export class CustomCertificates1700000000019 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE custom_certificates (domain_id BIGINT PRIMARY KEY REFERENCES domains(id), source TEXT NOT NULL CHECK (source IN ('customer','synthetic_purchase')), storage_key UUID NOT NULL UNIQUE, fingerprint TEXT NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'), not_before TIMESTAMPTZ NOT NULL, not_after TIMESTAMPTZ NOT NULL CHECK (not_after > not_before), state TEXT NOT NULL CHECK (state='Ready'))`,
+    );
+    await q.query(
+      `CREATE TABLE certificate_install_operations (domain_id BIGINT PRIMARY KEY REFERENCES domains(id), previous_storage_key UUID, storage_key UUID NOT NULL, source TEXT NOT NULL CHECK (source IN ('customer','synthetic_purchase')), fingerprint TEXT NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'), not_before TIMESTAMPTZ NOT NULL, not_after TIMESTAMPTZ NOT NULL CHECK (not_after > not_before), state TEXT NOT NULL CHECK (state='Staged'))`,
+    );
+    await q.query(
+      `CREATE TABLE certificate_orders (id UUID PRIMARY KEY, account_id BIGINT NOT NULL REFERENCES accounts(id), domain_id BIGINT NOT NULL REFERENCES domains(id), request_key TEXT NOT NULL, provider TEXT NOT NULL CHECK (provider='ssl.com'), provider_mode TEXT NOT NULL CHECK (provider_mode='synthetic'), product TEXT NOT NULL CHECK (product='basic_ssl'), price_minor INTEGER NOT NULL CHECK (price_minor=1000), currency TEXT NOT NULL CHECK (currency='USD'), confirmed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), state TEXT NOT NULL CHECK (state IN ('Queued','Dispatched','Complete')), provider_reference TEXT NOT NULL UNIQUE, storage_key UUID, UNIQUE(account_id,request_key))`,
+    );
+    await q.query(
+      `CREATE TABLE certificate_retirements (domain_id BIGINT PRIMARY KEY REFERENCES domains(id))`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "DROP TABLE certificate_retirements, certificate_orders, certificate_install_operations, custom_certificates",
+    );
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -465,6 +486,7 @@ export function database(): DataSource {
       ProductSettingHistory1700000000016,
       ExistingCustomDomains1700000000017,
       DomainPurchase1700000000018,
+      CustomCertificates1700000000019,
     ],
     synchronize: false,
   });
