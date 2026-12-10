@@ -1,14 +1,14 @@
 # Delivery record · F-015
 
-**Item:** Domain purchase · **Phase:** 4 · **Status:** Sürüyor · [Issue #48](https://github.com/yildizib/codomain/issues/48)
+**Item:** Domain purchase · **Phase:** 4 · **Status:** Engelli (local slice accepted; external gate) · [Local issue #48](https://github.com/yildizib/codomain/issues/48) · [Operating gate #49](https://github.com/yildizib/codomain/issues/49)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-4) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
-| K1 | Agree registrar integration and associate purchase intent with account and requested hostname. | Pending | UNKNOWN |
-| K2 | Handle provider success, failure and uncertain outcomes before retrying purchase. | Pending | UNKNOWN |
-| K3 | Register the purchased hostname and configure routing automatically. | Pending | UNKNOWN |
-| K4 | Verify successful purchase, failed purchase and retry after provider success without duplicating the purchase. | Pending | UNKNOWN |
+| K1 | Agree registrar integration and associate purchase intent with account and requested hostname. | Local owner dashboard/MCP quote/confirm, foreign denial, immutable terms, default disabled, persistence. | Local PASS; external UNKNOWN |
+| K2 | Handle provider success, failure and uncertain outcomes before retrying purchase. | Synthetic provider lost response, failed workflow, new OS worker and separate PG; one POST. | Local PASS; external UNKNOWN |
+| K3 | Register the purchased hostname and configure routing automatically. | Synthetic registration and DNS read-back, absent zone retries, same Pending allocation, unrelated records and approvals preserved. | Local PASS; external UNKNOWN |
+| K4 | Verify successful purchase, failed purchase and retry after provider success without duplicating the purchase. | Independent fixture and supplement on `e274bcc1`, post-operation separate PG and provider counters; actual loopback HTTP publication unchanged. | Local PASS; external UNKNOWN |
 
 ## Current handoff
 
@@ -30,11 +30,17 @@
 
 2026-12-10 · Progress: 5 / 10 leaf tasks complete. Developer corrected valid empty zone response (total_pages 0/1) to retryable Pending; invalid pagination/multiple/mismatched or foreign-account zone remains Conflict. Same registration/domain and DNS read-back verified after zone becomes available. Corrected build/lint/format, full suite 37 PASS / 1 opt-in ClamAV skip, targeted 7 PASS; reported runtime coverage 754/792 (95.20%), no missing files. Prior evidence `/private/tmp/codomain-f015-a2e7a46-evidence/`; corrected `/private/tmp/codomain-f015-zone-evidence/`. Exact new candidate freeze and independent review pending.
 
+2026-12-10 · Progress: 6 / 10 leaf tasks complete. Corrected frozen source `e274bcc1aa70fe4edb1ce54e2e694821fb6b899a`, tree `16c4401cb8299a66715ea9ed03686313370ef7f1`. Exact Reviewer PASS and Architect ADR-0016 compatible; 754/792 (95.20%) reproduced. Architect verifies retryable zero-zone handling, genuine conflicts and unchanged other boundaries. T5 assigned exact commit with independently designed loopback/PG acceptance. Original issue finding remains open until independent confirmation.
+
+2026-12-10 · Progress: 7 / 10 leaf tasks complete. Independent Tester on exact `e274bcc1` K1–K4 local synthetic PASS. Separate PostgreSQL reads and local HTTP provider counters confirm authorized dashboard/MCP quote/confirm, foreign origin/account denied with no intent, default-disabled state, stale lease no POST, lost response recovered by a new worker OS process, one purchase POST, delayed zone Pending then Ready for the same Pending domain and no unrelated DNS record change. Provider failed workflow remains Reconciling with two GETs and only one POST. Actual platform HTTP 200 same bytes before/after and online/current version/approval unchanged; pending custom host 404. Evidence `/private/tmp/codomain-f015-tester-evidence/` (independent.cjs/log, supplement.cjs/log, worker-once.cjs). Environment was cleaned; no provider access, expenditure, real DNS or HTTPS demonstrated. T8 mandatory CI verification in progress.
+
+2026-12-10 · Progress: 9 / 11 leaf tasks complete (external operating gate now explicit as T10, preserving original F-015 requirement). [Architect finding verified closed](https://github.com/yildizib/codomain/issues/48#issuecomment-7585877903). No mandatory application CI, based on exact candidate tree and live protected=false/rules empty, Pages workflows only. [PO local acceptance](https://github.com/yildizib/codomain/issues/48#issuecomment-7585896206) authorizes metadata-only final integration and scoped cleanup, not real provider calls. [Issue #49](https://github.com/yildizib/codomain/issues/49) remains open for credentialed operating mode, external registration and DNS proof; F-016 prerequisites remain incomplete. No actual charges/provider operation authorized or performed.
+
 ## Final acceptance
 
 | Required record | Status |
 | --- | --- |
-| Architecture decision and candidate assessment | Pending |
-| Accepted commit and criterion results | Pending |
-| Independent Tester and Reviewer reports | Pending |
-| Product Owner decision, rationale and closure | Pending |
+| Architecture decision and candidate assessment | ADR-0016; exact `e274bcc1` compatible. Separation of durable purchase/reconciliation, Pending attachment, routing and local-only provider. |
+| Accepted commit and criterion results | Local `e274bcc1aa70fe4edb1ce54e2e694821fb6b899a` K1–K4 PASS; full 37 PASS / 0 FAIL / 1 opt-in ClamAV skip; target 7 PASS; build/lint/format PASS; 754/792 (95.20%) changed executable line coverage verified. Actual external K1–K4 remain UNKNOWN. CI application not defined/required. |
+| Independent Tester and Reviewer reports | [Verified closure/R&A](https://github.com/yildizib/codomain/issues/48#issuecomment-7585877903), [PO acceptance including independent evidence](https://github.com/yildizib/codomain/issues/48#issuecomment-7585896206); `/private/tmp/codomain-f015-zone-evidence/`, `/private/tmp/codomain-f015-tester-evidence/`, older candidate `/private/tmp/codomain-f015-a2e7a46-evidence/`. |
+| Product Owner decision, rationale and closure | Accept local-only delivery because owner intent, one dispatch, read-only reconciliation, one nonserving domain and recoverable DNS preserve existing sites. Merge local issue #48 after exact metadata verification; [real operating gate #49](https://github.com/yildizib/codomain/issues/49) is blocked pending authorized environment and remains open. Not final full-feature acceptance. |
