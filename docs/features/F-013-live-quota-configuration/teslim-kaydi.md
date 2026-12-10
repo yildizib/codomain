@@ -1,14 +1,14 @@
 # Delivery record · F-013
 
-**Item:** Live quota configuration · **Phase:** 3 · **Status:** Sürüyor · [Issue #44](https://github.com/yildizib/codomain/issues/44)
+**Item:** Live quota configuration · **Phase:** 3 · **Status:** Accepted for develop integration · [Issue #44](https://github.com/yildizib/codomain/issues/44)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-3) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
-| K1 | Resolve reduced-quota behavior and store the setting and audit entry in one transaction. | Pending | UNKNOWN |
-| K2 | Load settings at startup, subscribe to committed updates and reload on reconnection. | Pending | UNKNOWN |
-| K3 | Use the shared allowance in concurrent dashboard and MCP allocations. | Pending | UNKNOWN |
-| K4 | Change the quota with a disconnected instance, reconnect and race allocations at the boundary. | Pending | UNKNOWN |
+| K1 | Resolve reduced-quota behavior and store setting and audit atomically. | Independent `dcb47797` state/audit snapshots, rollback, denied and authorized save cases passed. | PASS |
+| K2 | Load at startup, subscribe to committed updates and reload on reconnection. | Two real processes reloaded; controlled startup/retired-generation/read-failure assertions passed. | PASS |
+| K3 | Use shared allowance in concurrent dashboard and MCP allocations. | Actual race at final changed-limit slot produced one success and exactly one site/domain/history. | PASS |
+| K4 | Change the quota with a disconnected instance, reconnect and race. | Actual disconnect, zero committed, DB-authoritative denial while unavailable, reconnect and new-limit race passed. | PASS |
 
 ## Current handoff
 
@@ -26,6 +26,8 @@
 
 2026-12-10 · Progress after correction: 5 / 10 leaf tasks complete. Developer reports actual PostgreSQL read failure invalidation/recovery, startup notification waiting, old-generation refresh isolation and restored Web/MCP final-slot race. Both issue findings remain open until independent verification.
 
+2026-12-10 · Progress: 9 / 10 leaf tasks complete. Reviewer, Architect and independent Tester accepted `dcb47797fd5aa9ec7f78ac087a24b39ebecc50f4`. Both earlier findings [verified closed](https://github.com/yildizib/codomain/issues/44#issuecomment-7584674569). No required application CI. Developer owns integration and scoped cleanup.
+
 ## Developer evidence
 
 Build, lint and format passed; full sequential suite 35 passed, zero failed and one opt-in real ClamAV skipped. Targeted c8 mapped 156/167 changed executable lines (93.41%). Local PostgreSQL fixtures preserved nondefault migrated settings, tested authorized and denied saves, atomic audit and rollback, no-op and malformed submissions. Two actual Web/MCP processes reloaded after disconnect; while advisory unavailable, authoritative allocation refused at zero. Database lock wait evidence verified the queued save/allocation ordering. No external deployment.
@@ -36,7 +38,8 @@ Corrected source: full build, lint, format, 35 sequential passes and one opt-in 
 
 | Required record | Status |
 | --- | --- |
-| Architecture decision and candidate assessment | Pending |
-| Accepted commit and criterion results | Pending |
-| Independent Tester and Reviewer reports | Pending |
-| Product Owner decision, rationale and closure | Pending |
+| Architecture decision and candidate assessment | Exact tested `dcb47797` conforms to [ADR-0014](../../architecture/adr/0014-live-quota-configuration.md), with independent cache generation state and authoritative allocation. |
+| Accepted commit and criterion results | Tested source `dcb47797fd5aa9ec7f78ac087a24b39ebecc50f4`. K1–K4 PASS. |
+| Independent Tester and Reviewer reports | [Exact-source acceptance evidence](https://github.com/yildizib/codomain/issues/44#issuecomment-7584683810); [both findings' verified closure](https://github.com/yildizib/codomain/issues/44#issuecomment-7584674569). Full independent suite 35 PASS and one opt-in real ClamAV skip. |
+| Repository CI | Inapplicable; no tracked application workflow or required develop rule. |
+| Product Owner decision, rationale and closure | Accepted non-destructive reduction, exact audit, real reconnect, authoritative unavailable-cache allocation and final-slot race. [Integration/cleanup record](https://github.com/yildizib/codomain/issues/44). |
