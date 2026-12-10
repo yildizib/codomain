@@ -3,3 +3,15 @@
 Build with `npm run build`, then run `node build/verify-backup.js <private-stage>`. The decrypted staging directory must be controlled exclusively by the operator and remain immutable for the entire check. The command reads files and returns zero only when the staged inventory and bytes match; it does not restore data or validate database references.
 
 The stage contains `manifest.json` and exactly four directories: `postgres`, `quarantine`, `content`, and `https`. Empty directories are required where a role has no payload. Manifest version 1 is a JSON object with `schemaVersion: 1` and an `entries` array. Each entry has `role`, slash-separated relative `path`, nonnegative safe integer `bytes`, and lowercase SHA-256 hexadecimal `sha256`. Every regular payload file must have exactly one entry. PostgreSQL has exactly one nonempty dump. Paths cannot contain empty, dot, dot-dot, backslash or NUL components. Symlinks and special filesystem entries are rejected.
+
+## Restored custom certificates
+
+After staged integrity verification, restore the database and HTTPS files privately with writers stopped. Preserve `https/custom/generations/<storage_key>.pem` and `https/custom/selected/<domain_id>.pem` with private directories and files; do not capture the runtime Caddy admin socket. Start the restored ingress on a private address with its intended TLS configuration and keep public traffic closed. Then run:
+
+```sh
+DATABASE_URL='<private restored database URL>' node build/verify-restored-certificates.js '<restored https/custom directory>' '<private TLS host>' '<TLS port>' '<trusted CA bundle>'
+```
+
+The command rejects unresolved certificate installations, removed domains with installed certificates, unsafe or missing paths, unexpected selected files, mismatched selected and generation bytes, and certificate metadata or private-key mismatches. It connects to each selected hostname using SNI and the supplied trust bundle, validates the hostname and chain, and compares the served leaf fingerprint to the restored database. A nonzero result blocks reopening. Use the actual applicable trust roots; an isolated local test CA proves only the local test. Keep the database and files unchanged through the checks and reopening decision.
+
+This command does not restore data, validate content or quarantine database references, or orchestrate traffic reopening. Those remaining restore gates and a clean-host offsite recovery exercise still apply. A successful local check does not establish public DNS, public trust, or provider operation.
