@@ -68,6 +68,11 @@ async function verifyOrders(db: DataSource, root: string, generations: string) {
     const certBytes = await optionalPrivateFile(
       path.join(directory, `${order.id}.pem`),
     );
+    if (
+      (order.state === "Queued" && certBytes) ||
+      (order.state !== "Complete" && order.storage_key)
+    )
+      throw new Error("Invalid order material state");
     if (!keyBytes && (order.state !== "Queued" || certBytes))
       throw new Error("Missing order key");
     const key = keyBytes && createPrivateKey(keyBytes);
@@ -110,6 +115,8 @@ export async function verifyRestoredCertificates(
       .length
   )
     throw new Error("Unresolved certificate installation");
+  if ((await db.query("SELECT 1 FROM certificate_retirements LIMIT 1")).length)
+    throw new Error("Unresolved certificate retirement");
   const rows: Installed[] = await db.query(
     "SELECT c.domain_id::text,d.hostname,c.storage_key::text,c.fingerprint,c.not_before,c.not_after,d.state AS domain_state FROM custom_certificates c JOIN domains d ON d.id=c.domain_id WHERE c.state='Ready' ORDER BY c.domain_id",
   );

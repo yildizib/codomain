@@ -199,6 +199,26 @@ test("ready custom host joins only a fresh publish and remains offline after rem
       true,
     );
     assert.equal(status.hosts.find((h) => h.id === custom.id).live, true);
+    const pending = await approve("staged-binding");
+    await db.query(
+      "INSERT INTO certificate_install_operations(domain_id,previous_storage_key,storage_key,source,fingerprint,not_before,not_after,state) VALUES ($1,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','customer',$2,now()-interval '1 day',now()+interval '1 day','Staged')",
+      [custom.id, "b".repeat(64)],
+    );
+    status = await siteStatus(db, a.id, s.id);
+    assert.equal(
+      status.hosts.find((h) => h.id === custom.id).certificate_ready,
+      false,
+    );
+    assert.equal(status.hosts.find((h) => h.id === custom.id).live, false);
+    assert.equal(await getCustom(), 404);
+    assert.deepEqual(await applyPublication(db, auth, pending.id, s.id, o.id), {
+      failure: "binding_changed",
+    });
+    await db.query(
+      "DELETE FROM certificate_install_operations WHERE domain_id=$1",
+      [custom.id],
+    );
+    assert.equal(await getCustom(), 200);
     await db.query(
       "UPDATE custom_certificates SET not_after=now()-interval '1 second' WHERE domain_id=$1",
       [custom.id],

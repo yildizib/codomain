@@ -67,6 +67,7 @@ test("restored custom certificate material and trusted SNI must agree", async ()
       domain_state: "Active",
     };
     let staged = false;
+    let retired = false;
     let orders = [];
     const db = {
       query: async (sql) =>
@@ -74,11 +75,18 @@ test("restored custom certificate material and trusted SNI must agree", async ()
           ? staged
             ? [{}]
             : []
-          : sql.includes("certificate_orders")
-            ? orders
-            : [row],
+          : sql.includes("certificate_retirements")
+            ? retired
+              ? [{}]
+              : []
+            : sql.includes("certificate_orders")
+              ? orders
+              : [row],
     };
     assert.equal((await verifyRestoredCertificates(db, root)).length, 1);
+    retired = true;
+    await assert.rejects(verifyRestoredCertificates(db, root), /retirement/);
+    retired = false;
     server = tls.createServer({ key: keyPem, cert: certPem });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     await verifyRestoredTls([row], "127.0.0.1", server.address().port, certPem);
@@ -122,6 +130,18 @@ test("restored custom certificate material and trusted SNI must agree", async ()
     await verifyRestoredCertificates(db, root);
     writeFileSync(orderCert, certPem, { mode: 0o600 });
     await verifyRestoredCertificates(db, root);
+    order.state = "Queued";
+    await assert.rejects(
+      verifyRestoredCertificates(db, root),
+      /Invalid order material state/,
+    );
+    order.state = "Dispatched";
+    order.storage_key = oldId;
+    await assert.rejects(
+      verifyRestoredCertificates(db, root),
+      /Invalid order material state/,
+    );
+    order.storage_key = null;
     order.state = "Complete";
     order.storage_key = oldId;
     await assert.rejects(verifyRestoredCertificates(db, root));

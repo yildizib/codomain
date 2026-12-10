@@ -42,7 +42,7 @@ async function binding(
   );
   if (!artifact) throw new PublicationError("not_found");
   const domains = await m.query(
-    "SELECT d.id::text AS id FROM domains d LEFT JOIN publications p ON p.domain_id=d.id AND p.site_id=d.site_id WHERE d.site_id::text=$1 AND d.account_id=$2 AND ((d.source='platform' AND d.state='Active') OR (d.source IN ('custom_domain','custom_subdomain') AND (d.state='Active' OR ($3='Publish' AND d.state='Pending' AND p.domain_id IS NULL)) AND EXISTS (SELECT 1 FROM custom_certificates c WHERE c.domain_id=d.id AND c.state='Ready' AND c.not_before<=clock_timestamp() AND c.not_after>clock_timestamp()))) AND (p.state='Online' OR ($3='Publish' AND p.domain_id IS NULL)) ORDER BY d.id",
+    "SELECT d.id::text AS id FROM domains d LEFT JOIN publications p ON p.domain_id=d.id AND p.site_id=d.site_id WHERE d.site_id::text=$1 AND d.account_id=$2 AND ((d.source='platform' AND d.state='Active') OR (d.source IN ('custom_domain','custom_subdomain') AND (d.state='Active' OR ($3='Publish' AND d.state='Pending' AND p.domain_id IS NULL)) AND EXISTS (SELECT 1 FROM custom_certificates c WHERE c.domain_id=d.id AND c.state='Ready' AND c.not_before<=clock_timestamp() AND c.not_after>clock_timestamp() AND NOT EXISTS (SELECT 1 FROM certificate_install_operations i WHERE i.domain_id=d.id)))) AND (p.state='Online' OR ($3='Publish' AND p.domain_id IS NULL)) ORDER BY d.id",
     [siteId, accountId, action],
   );
   if (!domains.length) throw new PublicationError("no_targets");

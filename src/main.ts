@@ -1260,7 +1260,7 @@ class WebController {
     const hosts = detail.hosts
       .map(
         (h: any) =>
-          `<li>${esc(h.hostname)}: domain ${esc(h.state)}, publication ${esc(h.publication_state || "None")}${h.live ? ` <a href="https://${esc(h.hostname)}/">Open live site</a>` : ""}${account.status === "Active" ? ` <form method="post" action="/domains/${esc(h.id)}">${h.state === "Active" ? '<button name="state" value="Inactive">Deactivate</button>' : ""}<button name="state" value="Removed">Remove</button></form>` : ""}</li>`,
+          `<li>${esc(h.hostname)}: domain ${esc(h.state)}, publication ${esc(h.publication_state || "None")}${h.source !== "platform" ? `, certificate ${h.certificate_ready ? "Ready" : "Unavailable"}${h.certificate_source ? ` (${esc(h.certificate_source)}, valid ${esc(h.certificate_not_before)} to ${esc(h.certificate_not_after)})` : ""}` : ""}${h.live ? ` <a href="https://${esc(h.hostname)}/">Open live site</a>` : ""}${account.status === "Active" ? ` <form method="post" action="/domains/${esc(h.id)}">${h.state === "Active" ? '<button name="state" value="Inactive">Deactivate</button>' : ""}<button name="state" value="Removed">Remove</button></form>` : ""}</li>`,
       )
       .join("");
     const operations = detail.operations
