@@ -6,8 +6,10 @@ import { randomBytes, scryptSync, createHash } from "crypto";
 import { isIP } from "net";
 import { mailTransports } from "./mail";
 import { database } from "./database";
+import { SettingsCache } from "./settings-cache";
 import {
   accountUsage,
+  changeAllowance,
   changeAccountStatus,
   changeDomainStatus,
 } from "./administration";
@@ -33,6 +35,7 @@ import { Recovery, passwordMatches } from "./recovery";
 import { activityPage, observeActivity } from "./activity";
 
 const db = database();
+const settings = new SettingsCache(db);
 const names = ["terms", "rules", "disclaimers"] as const;
 const required = (key: string) => {
   const value = process.env[key];
@@ -95,7 +98,7 @@ async function subdomainForm(accountId: string, label = "", siteId = "") {
         `<option value="${esc(site.id)}"${site.id === siteId ? " selected" : ""}>${esc(site.name)} (site ${esc(site.id)})</option>`,
     )
     .join("");
-  return `<form method="post" action="/subdomains/check"><label>Name <input name="label" value="${esc(label)}" required></label><label>Site <select name="site_id"><option value="">Create a new site</option>${options}</select></label><button>Check availability</button><button formaction="/subdomains/allocate">Allocate</button><button formaction="/subdomains/suggest" formnovalidate>Generate suggestion</button></form>`;
+  return `<p>Default allowance: ${settings.value === null ? "Unavailable" : esc(settings.value)}</p><form method="post" action="/subdomains/check"><label>Name <input name="label" value="${esc(label)}" required></label><label>Site <select name="site_id"><option value="">Create a new site</option>${options}</select></label><button>Check availability</button><button formaction="/subdomains/allocate">Allocate</button><button formaction="/subdomains/suggest" formnovalidate>Generate suggestion</button></form>`;
 }
 function passwordHash(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -158,6 +161,9 @@ class WebController {
     const history = await db.query(
       "SELECT occurred_at, 'account' AS kind, account_id::text AS target, previous_state, new_state, actor, source FROM account_history WHERE source='super_admin' UNION ALL SELECT occurred_at, 'domain', domain_id::text, previous_state, new_state, actor, source FROM domain_history WHERE source='super_admin' ORDER BY occurred_at DESC LIMIT 100",
     );
+    const settingHistory = await db.query(
+      "SELECT previous_value,new_value,occurred_at,actor_account_id,source FROM product_setting_history ORDER BY id DESC LIMIT 100",
+    );
     const rows = await Promise.all(
       accounts.map(async (a: any) => {
         const usage = await accountUsage(db, a.id);
@@ -168,9 +174,33 @@ class WebController {
     return res.send(
       layout(
         "Administration",
-        `<p>Recorded content bytes include ready uploads and sealed artifact files; they are not physical disk occupancy.</p><ul>${rows.join("")}</ul><ul>${domains.map((d: any) => `<li>${esc(d.hostname)} (${esc(d.account_id)}): ${esc(d.state)} <form method="post" action="/admin/domains/${esc(d.id)}"><button name="state" value="${d.state === "Active" ? "Inactive" : "Active"}">${d.state === "Active" ? "Deactivate" : "Activate"}</button></form></li>`).join("")}</ul><h2>Administrative history</h2><ul>${history.map((h: any) => `<li>${esc(h.occurred_at)} ${esc(h.kind)} ${esc(h.target)}: ${esc(h.previous_state)} → ${esc(h.new_state)}; actor ${esc(h.actor)}, source ${esc(h.source)}</li>`).join("")}</ul>`,
+        `<p>Default allowance: ${settings.value === null ? "Unavailable" : esc(settings.value)}</p><form method="post" action="/admin/allowance"><label>Default allowance <input name="allowance" type="number" min="0" max="2147483647" required></label><button>Save</button></form><h2>Allowance history</h2><ul>${settingHistory.map((h: any) => `<li>${esc(h.occurred_at)} ${esc(h.previous_value)} → ${esc(h.new_value)}; actor ${esc(h.actor_account_id)}, source ${esc(h.source)}</li>`).join("")}</ul><p>Recorded content bytes include ready uploads and sealed artifact files; they are not physical disk occupancy.</p><ul>${rows.join("")}</ul><ul>${domains.map((d: any) => `<li>${esc(d.hostname)} (${esc(d.account_id)}): ${esc(d.state)} <form method="post" action="/admin/domains/${esc(d.id)}"><button name="state" value="${d.state === "Active" ? "Inactive" : "Active"}">${d.state === "Active" ? "Deactivate" : "Activate"}</button></form></li>`).join("")}</ul><h2>Administrative history</h2><ul>${history.map((h: any) => `<li>${esc(h.occurred_at)} ${esc(h.kind)} ${esc(h.target)}: ${esc(h.previous_state)} → ${esc(h.new_state)}; actor ${esc(h.actor)}, source ${esc(h.source)}</li>`).join("")}</ul>`,
       ),
     );
+  }
+  @Post("admin/allowance") async allowance(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req),
+      value = req.body.allowance;
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    if (
+      typeof value !== "string" ||
+      !/^(0|[1-9][0-9]*)$/.test(value) ||
+      Number(value) > 2147483647
+    )
+      return res.status(400).send("Invalid allowance");
+    try {
+      await changeAllowance(db, digest(raw), Number(value));
+      return res.redirect("/admin");
+    } catch (error) {
+      if (error instanceof SubdomainError)
+        return res.status(403).send("Forbidden");
+      return res.status(500).send("Unable to save allowance");
+    }
   }
   @Post("admin/:kind/:id") async adminChange(
     @Req() req: Request,
@@ -1132,6 +1162,7 @@ class WebController {
 class AppModule {}
 async function main() {
   await db.initialize();
+  await settings.start();
   const permission = startTlsPermission(db);
   const preview = startPreviewServer(db);
   const live = startLiveServer(db);
@@ -1147,6 +1178,7 @@ async function main() {
       preview?.close();
       live?.close();
       await app.close();
+      await settings.close();
       await db.destroy();
     })();
   });

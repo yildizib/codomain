@@ -30,6 +30,8 @@
 
 2026-12-10 · Progress: 9 / 10 leaf tasks complete. Reviewer, Architect and independent Testers accepted exact `8b9e952bc577a029f243b9e65bac7343b3dcbad7`. The earlier activity finding is closed with [independent evidence](https://github.com/yildizib/codomain/issues/42#issuecomment-7584165835). Application CI is inapplicable. Developer owns integration and scoped cleanup.
 
+2026-12-10 · Progress: 10 / 10 leaf tasks complete. [PR #43](https://github.com/yildizib/codomain/pull/43) merged into develop at `f0c39e45fd2081c92d70efc7874f7b586b2734e5` with the same tree as accepted `81cef163`. Issue #42 closed and task-only worktree and branch refs removed; [verified archive and cleanup record](https://github.com/yildizib/codomain/issues/42#issuecomment-7584260957).
+
 ## Developer evidence
 
 Build, lint, format, and the sequential package run passed (34 tests, zero failures, one opt-in real ClamAV skip). c8 mapping covered 215/222 changed executable lines. Local PostgreSQL migration and app fixtures exercised default customer role, exact recorded byte accounting beyond JS safe integers, artifact deduplication, retained records, admin and owner routes, same-origin and role/session guards, actor history, live/TLS permission and sibling state. No external deployment was attempted.

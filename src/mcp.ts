@@ -8,6 +8,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
+import { SettingsCache } from "./settings-cache";
 import { changeDomainStatus } from "./administration";
 import { observeActivity } from "./activity";
 import { listVersions, removeVersion } from "./version-retention";
@@ -32,6 +33,7 @@ import {
 } from "./subdomains";
 
 const db = database();
+const settings = new SettingsCache(db);
 const publicOrigin = new URL(process.env.PUBLIC_ORIGIN || "");
 if (
   publicOrigin.protocol !== "https:" ||
@@ -355,7 +357,10 @@ class McpController {
       },
       async ({ label }) =>
         runSubdomain("subdomain_check", () =>
-          checkSubdomainAvailability(db, auth, label),
+          checkSubdomainAvailability(db, auth, label).then((result) => ({
+            ...result,
+            advisory_allowance: settings.value,
+          })),
         ),
     );
     server.registerTool(
@@ -482,6 +487,7 @@ class McpController {
 class McpModule {}
 async function main() {
   await db.initialize();
+  await settings.start();
   const app = await NestFactory.create(McpModule, { bodyParser: false });
   const json = require("express").json({ limit: "2mb" });
   app.use((req: Request, res: Response, next: () => void) => {
@@ -495,6 +501,7 @@ async function main() {
   process.on("SIGTERM", () => {
     void (async () => {
       await app.close();
+      await settings.close();
       await db.destroy();
     })();
   });

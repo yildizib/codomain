@@ -43,7 +43,10 @@ test("account and domain administration is scoped, atomic and records content on
     db = database();
     await db.initialize();
     const migrations = db.migrations;
-    db.migrations = migrations.slice(0, -2);
+    db.migrations = migrations.filter(
+      (migration) =>
+        Number(migration.constructor.name.slice(-13)) < 1700000000014,
+    );
     await db.runMigrations({ transaction: "all" });
     const legacy = (
       await db.query(
@@ -159,6 +162,42 @@ test("account and domain administration is scoped, atomic and records content on
       ).status,
       403,
     );
+    const saveAllowance = (token, body, origin = "http://localhost:25465") =>
+      request("/admin/allowance", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          origin,
+        },
+        body,
+      });
+    assert.equal((await saveAllowance(ownerToken, "allowance=3")).status, 403);
+    assert.equal(
+      (await saveAllowance(adminToken, "allowance=3", "http://evil.test"))
+        .status,
+      403,
+    );
+    for (const body of [
+      "allowance=",
+      "allowance=-1",
+      "allowance=1.5",
+      "allowance=2147483648",
+      "allowance=1&allowance=2",
+    ])
+      assert.equal((await saveAllowance(adminToken, body)).status, 400);
+    assert.equal((await saveAllowance(adminToken, "allowance=4")).status, 302);
+    assert.equal((await saveAllowance(adminToken, "allowance=5")).status, 302);
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT previous_value,new_value,actor_account_id FROM product_setting_history ORDER BY id",
+        )
+      ).map((h) => [h.previous_value, h.new_value, h.actor_account_id]),
+      [
+        [5, 4, a],
+        [4, 5, a],
+      ],
+    );
     const bearer = "c".repeat(64);
     await db.query(
       "INSERT INTO mcp_credentials(account_id,token_hash,state) VALUES ($1,$2,'Active')",
@@ -170,6 +209,7 @@ test("account and domain administration is scoped, atomic and records content on
         ...process.env,
         PUBLIC_ORIGIN: "https://app.example.test",
         QUARANTINE_ROOT: dir,
+        PLATFORM_BASE_DOMAIN: "sites.example.test",
         MCP_PORT: "25467",
         MCP_LISTEN_HOST: "127.0.0.1",
       },
@@ -185,6 +225,103 @@ test("account and domain administration is scoped, atomic and records content on
       await new Promise((r) => setTimeout(r, 50));
     }
     assert.ok(mcpReady);
+    const toolCall = async (name, args) => {
+      const response = await fetch("http://127.0.0.1:25467/mcp", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      });
+      const raw = await response.text();
+      const packet = JSON.parse(
+        raw.startsWith("event:")
+          ? raw
+              .split("\n")
+              .find((line) => line.startsWith("data: "))
+              .slice(6)
+          : raw,
+      );
+      return packet.result;
+    };
+    const checkAllowance = async () =>
+      JSON.parse(
+        (await toolCall("subdomain_check", { label: "quota-observation" }))
+          .content[0].text,
+      ).advisory_allowance;
+    const waitFor = async (predicate) => {
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        if (await predicate()) return;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      assert.fail("Timed out waiting for listener state");
+    };
+    await waitFor(async () => (await checkAllowance()) === 5);
+    await db.query(
+      "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND query='LISTEN product_settings_changed'",
+    );
+    await waitFor(
+      async () =>
+        (await checkAllowance()) === null &&
+        (await (await request("/admin", adminToken)).text()).includes(
+          "Default allowance: Unavailable",
+        ),
+    );
+    assert.equal((await saveAllowance(adminToken, "allowance=0")).status, 302);
+    const denied = await toolCall("subdomain_allocate", {
+      label: "disconnect-denied",
+    });
+    assert.equal(denied.isError, true);
+    assert.equal(denied.content[0].text, "quota");
+    await waitFor(
+      async () =>
+        (await checkAllowance()) === 0 &&
+        (await (await request("/admin", adminToken)).text()).includes(
+          "Default allowance: 0",
+        ),
+    );
+    assert.equal((await saveAllowance(adminToken, "allowance=5")).status, 302);
+    const quotaGate = db.createQueryRunner();
+    await quotaGate.connect();
+    await quotaGate.startTransaction();
+    await quotaGate.query(
+      "SELECT integer_value FROM product_settings WHERE key='platform_subdomain_allowance' FOR UPDATE",
+    );
+    const pendingSave = saveAllowance(adminToken, "allowance=0");
+    await waitFor(
+      async () =>
+        (
+          await db.query(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%product_settings%FOR UPDATE%'",
+          )
+        )[0].n > 0,
+    );
+    const pendingAllocation = toolCall("subdomain_allocate", {
+      label: "save-ordered-denied",
+    });
+    await waitFor(
+      async () =>
+        (
+          await db.query(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%product_settings%FOR SHARE%'",
+          )
+        )[0].n > 0,
+    );
+    await quotaGate.commitTransaction();
+    await quotaGate.release();
+    assert.equal((await pendingSave).status, 302);
+    const orderedResult = await pendingAllocation;
+    assert.equal(orderedResult.isError, true);
+    assert.equal(orderedResult.content[0].text, "quota");
+    assert.equal((await saveAllowance(adminToken, "allowance=5")).status, 302);
     const callMcp = async (id, state) => {
       const response = await fetch("http://127.0.0.1:25467/mcp", {
         method: "POST",

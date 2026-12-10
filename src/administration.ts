@@ -155,3 +155,31 @@ export async function accountUsage(db: DataSource, accountId: string) {
   );
   return usage;
 }
+
+export async function changeAllowance(
+  db: DataSource,
+  sessionHash: string,
+  value: number,
+) {
+  if (!Number.isInteger(value) || value < 0 || value > 2147483647)
+    throw new Error("Invalid allowance");
+  return db.transaction(async (m) => {
+    const { actor } = await identity(m, { kind: "super_admin", sessionHash });
+    const [setting] = await m.query(
+      "SELECT integer_value FROM product_settings WHERE key='platform_subdomain_allowance' FOR UPDATE",
+    );
+    if (!setting) throw new Error("Missing product setting");
+    if (setting.integer_value === value) return;
+    await m.query(
+      "UPDATE product_settings SET integer_value=$1 WHERE key='platform_subdomain_allowance'",
+      [value],
+    );
+    await m.query(
+      "INSERT INTO product_setting_history(setting_key,previous_value,new_value,actor_account_id,source) VALUES ('platform_subdomain_allowance',$1,$2,$3,'super_admin')",
+      [setting.integer_value, value, actor],
+    );
+    await m.query(
+      "SELECT pg_notify('product_settings_changed','platform_subdomain_allowance')",
+    );
+  });
+}

@@ -51,5 +51,5 @@ On 2026-12-04 the Product Owner confirmed that a public test domain and VPS are 
 | F-009 | Keep the newest 50 retained versions per site plus older selected versions and valid unresolved rollback targets. [ADR-0010](architecture/adr/0010-site-version-retention.md). |
 | F-011 | Preserve activity and state history without automatic expiry in this delivery. Explicitly approve storage retention periods before enabling automated deletion. [ADR-0012](architecture/adr/0012-account-private-activity-history.md). |
 | F-012 | Record per-account ready upload and sealed manifest bytes; retain removed hostnames as reserved tombstones in the MVP. [ADR-0013](architecture/adr/0013-account-domain-administration.md). |
-| F-013 | Define quota behavior for accounts already over a reduced allowance. |
+| F-013 | Reduced allowance applies to future allocations only; existing allocations and publications are retained. [ADR-0014](architecture/adr/0014-live-quota-configuration.md). |
 | F-014 through F-016 | Select domain and SSL providers and wildcard support. Decide whether a change in the set of affected hostnames requires renewed customer approval. |
