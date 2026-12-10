@@ -15,7 +15,7 @@ Parent item: **F-015**. Start after: [F-014](../F-014-connect-existing-domains/p
 | F-015/T5 | f014_tester | K1–K4 | F-015/T6 | Independent K1–K4 local synthetic PASS on exact `e274bcc1`: actual channel confirmations, restart/reconciliation, failed provider no repeat, delayed zone and actual existing publication preserved. | Tamamlandı |
 | F-015/T8 | f014_developer | K1–K4 | F-015/T5 | No mandatory application CI; exact tree has no tracked app workflow and live develop protection false/rules empty, Pages only. | Tamamlandı |
 | F-015/T7 | Product Owner | K1–K4 | F-015/T8 | [Accept local scope on exact e274bcc1](https://github.com/yildizib/codomain/issues/48#issuecomment-7585896206); real operating gate remains distinct. | Tamamlandı |
-| F-015/T9 | f014_developer | K1–K4 | F-015/T7 | Integrate accepted local candidate, archive evidence, close local issue #48 and clean its branch/worktree after exact-tree verification. | Sürüyor |
+| F-015/T9 | f014_developer | K1–K4 | F-015/T7 | [PR #50](https://github.com/yildizib/codomain/pull/50) integrated at `824ac89f` with delivery tree identical to `b204de3`; [#48 closure and scoped cleanup verified](https://github.com/yildizib/codomain/issues/48#issuecomment-7586003433). #49 remains open. | Tamamlandı |
 | F-015/T10 | Product Owner | K1–K4 | F-015/T9 | [Operating gate #49](https://github.com/yildizib/codomain/issues/49): authorized registrar account/config and credentialed sandbox verification, production enablement and real purchase/DNS evidence with separate authorization. Loopback-only code cannot perform them. | Engelli |
 
 ## Reopened tasks
