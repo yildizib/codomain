@@ -70,7 +70,7 @@ async function restorePrevious(
   domainId: string,
 ): Promise<void> {
   const [operation] = await runner.query(
-    `SELECT o.*,d.hostname,c.storage_key AS committed_key,c.fingerprint AS committed_fingerprint FROM certificate_install_operations o JOIN domains d ON d.id=o.domain_id LEFT JOIN custom_certificates c ON c.domain_id=o.domain_id WHERE o.domain_id=$1`,
+    `SELECT o.*,d.hostname,c.storage_key AS committed_key,c.fingerprint AS committed_fingerprint, (c.not_before<=clock_timestamp() AND c.not_after>clock_timestamp()) AS committed_valid FROM certificate_install_operations o JOIN domains d ON d.id=o.domain_id LEFT JOIN custom_certificates c ON c.domain_id=o.domain_id WHERE o.domain_id=$1`,
     [domainId],
   );
   if (
@@ -79,12 +79,25 @@ async function restorePrevious(
       (operation.committed_key || null)
   )
     throw new Error("Certificate reconciliation failed");
-  await selectCertificateBundle(root, domainId, operation.previous_storage_key);
+  const discardExpired =
+    !!operation.previous_storage_key && !operation.committed_valid;
+  await selectCertificateBundle(
+    root,
+    domainId,
+    discardExpired ? null : operation.previous_storage_key,
+  );
   await ingress.reload();
-  if (operation.previous_storage_key)
+  if (operation.previous_storage_key && !discardExpired)
     await ingress.verify(operation.hostname, operation.committed_fingerprint);
   await transaction(runner, async (m) => {
     await lockSiteAndDomain(m, domainId);
+    if (discardExpired) {
+      const removed = await m.query(
+        "DELETE FROM custom_certificates WHERE domain_id=$1 AND storage_key=$2 AND (not_before>clock_timestamp() OR not_after<=clock_timestamp()) RETURNING domain_id",
+        [domainId, operation.previous_storage_key],
+      );
+      if (!removed.length) throw new Error("Certificate reconciliation failed");
+    }
     await m.query(
       "DELETE FROM certificate_install_operations WHERE domain_id=$1 AND storage_key=$2",
       [domainId, operation.storage_key],
@@ -237,36 +250,52 @@ export async function reconcileCertificateInstalls(
     const operations = await runner.query(
       "SELECT domain_id::text AS id FROM certificate_install_operations ORDER BY domain_id",
     );
-    for (const operation of operations)
-      await restorePrevious(runner, root, ingress, operation.id);
+    let failed = false;
+    for (const operation of operations) {
+      try {
+        await restorePrevious(runner, root, ingress, operation.id);
+      } catch {
+        failed = true;
+      }
+    }
     const retirements = await runner.query(
       "SELECT domain_id::text AS id FROM certificate_retirements ORDER BY domain_id",
     );
     for (const retirement of retirements) {
-      const [domain] = await runner.query(
-        "SELECT state FROM domains WHERE id=$1",
-        [retirement.id],
-      );
-      if (!domain || domain.state !== "Removed")
-        throw new Error("Certificate retirement failed");
-      await selectCertificateBundle(root, retirement.id, null);
-      await ingress.reload();
-      await transaction(runner, async (m) => {
-        await lockSiteAndDomain(m, retirement.id);
-        const [removed] = await m.query(
+      try {
+        const [pending] = await runner.query(
+          "SELECT 1 FROM certificate_install_operations WHERE domain_id=$1",
+          [retirement.id],
+        );
+        if (pending) throw new Error("Certificate retirement blocked");
+        const [domain] = await runner.query(
           "SELECT state FROM domains WHERE id=$1",
           [retirement.id],
         );
-        if (removed?.state !== "Removed")
+        if (!domain || domain.state !== "Removed")
           throw new Error("Certificate retirement failed");
-        await m.query("DELETE FROM custom_certificates WHERE domain_id=$1", [
-          retirement.id,
-        ]);
-        await m.query(
-          "DELETE FROM certificate_retirements WHERE domain_id=$1",
-          [retirement.id],
-        );
-      });
+        await selectCertificateBundle(root, retirement.id, null);
+        await ingress.reload();
+        await transaction(runner, async (m) => {
+          await lockSiteAndDomain(m, retirement.id);
+          const [removed] = await m.query(
+            "SELECT state FROM domains WHERE id=$1",
+            [retirement.id],
+          );
+          if (removed?.state !== "Removed")
+            throw new Error("Certificate retirement failed");
+          await m.query("DELETE FROM custom_certificates WHERE domain_id=$1", [
+            retirement.id,
+          ]);
+          await m.query(
+            "DELETE FROM certificate_retirements WHERE domain_id=$1",
+            [retirement.id],
+          );
+        });
+      } catch {
+        failed = true;
+      }
     }
+    if (failed) throw new Error("Certificate reconciliation incomplete");
   });
 }

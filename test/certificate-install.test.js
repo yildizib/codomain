@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { X509Certificate } = require("node:crypto");
 const { database } = require("../build/database");
 const {
   installCustomerCertificate,
@@ -13,6 +14,10 @@ const {
   confirmSyntheticCertificateOrder,
 } = require("../build/certificate-orders");
 const { changeDomainStatus } = require("../build/administration");
+const {
+  storeCertificateBundle,
+  selectCertificateBundle,
+} = require("../build/certificate-storage");
 
 test("failed replacement restores prior selection and committed readiness", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "codomain-cert-install-"));
@@ -166,6 +171,194 @@ test("failed replacement restores prior selection and committed readiness", asyn
       0,
     );
     await reconcileCertificateInstalls(db, root, ingress);
+    fs.writeFileSync(path.join(dir, "index.txt"), "");
+    fs.writeFileSync(path.join(dir, "serial"), "01\n");
+    fs.writeFileSync(
+      path.join(dir, "ca.cnf"),
+      `[ca]\ndefault_ca=local\n[local]\ndatabase=index.txt\nnew_certs_dir=.\ncertificate=ca.pem\nprivate_key=ca.key\nserial=serial\ndefault_md=sha256\npolicy=policy\nx509_extensions=extensions\n[policy]\ncommonName=supplied\n[extensions]\nsubjectAltName=DNS:shop.example.test\nextendedKeyUsage=serverAuth\n`,
+    );
+    run(
+      "ca",
+      "-batch",
+      "-config",
+      "ca.cnf",
+      "-startdate",
+      "20200101000000Z",
+      "-enddate",
+      "20210101000000Z",
+      "-notext",
+      "-in",
+      "leaf.csr",
+      "-out",
+      "expired.pem",
+    );
+    const expiredPem = fs.readFileSync(path.join(dir, "expired.pem"), "utf8");
+    const expired = new X509Certificate(expiredPem);
+    const expiredFingerprint = expired.fingerprint256
+      .replace(/:/g, "")
+      .toLowerCase();
+    const expiredKey = await storeCertificateBundle(
+      root,
+      expiredPem,
+      input.privateKey,
+    );
+    await selectCertificateBundle(root, String(domain.id), expiredKey);
+    await db.query(
+      "UPDATE custom_certificates SET storage_key=$2,fingerprint=$3,not_before=$4,not_after=$5 WHERE domain_id=$1",
+      [
+        domain.id,
+        expiredKey,
+        expiredFingerprint,
+        new Date(expired.validFrom),
+        new Date(expired.validTo),
+      ],
+    );
+    await db.query(
+      "INSERT INTO certificate_install_operations(domain_id,previous_storage_key,storage_key,source,fingerprint,not_before,not_after,state) VALUES ($1,$2,$3,'customer',$4,now()-interval '1 day',now()+interval '1 day','Staged')",
+      [domain.id, expiredKey, before.storage_key, before.fingerprint],
+    );
+    await selectCertificateBundle(root, String(domain.id), before.storage_key);
+    const [retiring] = await db.query(
+      "INSERT INTO domains(account_id,site_id,hostname,source,state,verified_at) VALUES ($1,$2,'retiring.example.test','custom_domain','Pending',now()) RETURNING id",
+      [account.id, site.id],
+    );
+    const retirementKey = await storeCertificateBundle(
+      root,
+      input.certificate,
+      input.privateKey,
+    );
+    await selectCertificateBundle(root, String(retiring.id), retirementKey);
+    await db.query(
+      "INSERT INTO custom_certificates(domain_id,source,storage_key,fingerprint,not_before,not_after,state) VALUES ($1,'customer',$2,$3,now()-interval '1 day',now()+interval '1 day','Ready')",
+      [retiring.id, retirementKey, before.fingerprint],
+    );
+    await changeDomainStatus(db, auth, String(retiring.id), "Removed");
+    ingress.verify = async (_hostname, fingerprint) => {
+      if (fingerprint === expiredFingerprint)
+        throw new Error("expired certificate rejected");
+    };
+    fail = true;
+    await assert.rejects(reconcileCertificateInstalls(db, root, ingress));
+    assert.equal(
+      (
+        await db.query(
+          "SELECT * FROM certificate_retirements WHERE domain_id=$1",
+          [retiring.id],
+        )
+      ).length,
+      0,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT * FROM certificate_install_operations WHERE domain_id=$1",
+          [domain.id],
+        )
+      ).length,
+      1,
+    );
+    await reconcileCertificateInstalls(db, root, ingress);
+    assert.equal(
+      (
+        await db.query(
+          "SELECT * FROM certificate_install_operations WHERE domain_id=$1",
+          [domain.id],
+        )
+      ).length,
+      0,
+    );
+    assert.equal(
+      (
+        await db.query("SELECT * FROM custom_certificates WHERE domain_id=$1", [
+          domain.id,
+        ])
+      ).length,
+      0,
+    );
+    assert.equal(
+      fs.existsSync(path.join(root, "selected", `${domain.id}.pem`)),
+      false,
+    );
+    assert.equal(
+      fs.existsSync(path.join(root, "generations", `${expiredKey}.pem`)),
+      true,
+    );
+    await installCustomerCertificate(
+      db,
+      auth,
+      String(domain.id),
+      input,
+      root,
+      ingress,
+      path.join(dir, "ca.pem"),
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT state FROM custom_certificates WHERE domain_id=$1",
+          [domain.id],
+        )
+      )[0].state,
+      "Ready",
+    );
+    await selectCertificateBundle(root, String(domain.id), expiredKey);
+    await db.query(
+      "UPDATE custom_certificates SET storage_key=$2,fingerprint=$3,not_before=$4,not_after=$5 WHERE domain_id=$1",
+      [
+        domain.id,
+        expiredKey,
+        expiredFingerprint,
+        new Date(expired.validFrom),
+        new Date(expired.validTo),
+      ],
+    );
+    fail = true;
+    await assert.rejects(
+      installCustomerCertificate(
+        db,
+        auth,
+        String(domain.id),
+        input,
+        root,
+        ingress,
+        path.join(dir, "ca.pem"),
+      ),
+    );
+    assert.equal(
+      (
+        await db.query("SELECT * FROM custom_certificates WHERE domain_id=$1", [
+          domain.id,
+        ])
+      ).length,
+      0,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT * FROM certificate_install_operations WHERE domain_id=$1",
+          [domain.id],
+        )
+      ).length,
+      0,
+    );
+    await installCustomerCertificate(
+      db,
+      auth,
+      String(domain.id),
+      input,
+      root,
+      ingress,
+      path.join(dir, "ca.pem"),
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT state FROM custom_certificates WHERE domain_id=$1",
+          [domain.id],
+        )
+      )[0].state,
+      "Ready",
+    );
     const orderInput = {
       domainId: String(domain.id),
       requestKey: "a".repeat(32),
