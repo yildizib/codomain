@@ -47,7 +47,7 @@ function hostnameFor(label: string): string {
     throw new SubdomainError("reserved");
   return hostname;
 }
-async function authorize(
+export async function authorize(
   manager: EntityManager,
   auth: AllocationAuth,
 ): Promise<string> {

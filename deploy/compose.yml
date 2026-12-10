@@ -58,6 +58,9 @@ services:
       CONTENT_ROOT: /srv/content
       PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:?set PLATFORM_BASE_DOMAIN}
       PLATFORM_RESERVED_LABELS: ${PLATFORM_RESERVED_LABELS:-}
+      CUSTOM_DOMAIN_DNS_SERVERS: ${CUSTOM_DOMAIN_DNS_SERVERS:-}
+      CUSTOM_DOMAIN_INGRESS_IPS: ${CUSTOM_DOMAIN_INGRESS_IPS:-}
+      CUSTOM_SUBDOMAIN_CNAME: ${CUSTOM_SUBDOMAIN_CNAME:-}
       SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
       LISTEN_HOST: 0.0.0.0
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
@@ -91,8 +94,12 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
       QUARANTINE_ROOT: /srv/quarantine
+      PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
       PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:?set PLATFORM_BASE_DOMAIN}
       PLATFORM_RESERVED_LABELS: ${PLATFORM_RESERVED_LABELS:-}
+      CUSTOM_DOMAIN_DNS_SERVERS: ${CUSTOM_DOMAIN_DNS_SERVERS:-}
+      CUSTOM_DOMAIN_INGRESS_IPS: ${CUSTOM_DOMAIN_INGRESS_IPS:-}
+      CUSTOM_SUBDOMAIN_CNAME: ${CUSTOM_SUBDOMAIN_CNAME:-}
       SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
     volumes:
       - quarantine:/srv/quarantine
@@ -100,6 +107,7 @@ services:
       ingress:
         ipv4_address: 172.29.18.4
       database: {}
+      mcp_egress: {}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 5s
@@ -146,4 +154,5 @@ networks:
     internal: true
   caddy_egress: {}
   web_egress: {}
+  mcp_egress: {}
   clamav_egress: {}

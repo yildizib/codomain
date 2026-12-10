@@ -42,7 +42,7 @@ async function binding(
   );
   if (!artifact) throw new PublicationError("not_found");
   const domains = await m.query(
-    "SELECT d.id::text AS id FROM domains d LEFT JOIN publications p ON p.domain_id=d.id AND p.site_id=d.site_id WHERE d.site_id::text=$1 AND d.account_id=$2 AND d.state='Active' AND (p.state='Online' OR ($3='Publish' AND p.domain_id IS NULL)) ORDER BY d.id",
+    "SELECT d.id::text AS id FROM domains d LEFT JOIN publications p ON p.domain_id=d.id AND p.site_id=d.site_id WHERE d.site_id::text=$1 AND d.account_id=$2 AND d.source='platform' AND d.state='Active' AND (p.state='Online' OR ($3='Publish' AND p.domain_id IS NULL)) ORDER BY d.id",
     [siteId, accountId, action],
   );
   if (!domains.length) throw new PublicationError("no_targets");

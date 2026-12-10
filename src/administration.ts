@@ -102,10 +102,14 @@ export async function changeDomainStatus(
     );
     if (!site) throw new SubdomainError("forbidden");
     const [domain] = await m.query(
-      "SELECT state FROM domains WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
+      "SELECT state,source FROM domains WHERE id::text=$1 AND account_id=$2 FOR UPDATE",
       [domainId, candidate.account_id],
     );
-    if (!domain || (domain.state === "Removed" && state !== "Removed"))
+    if (
+      !domain ||
+      (state === "Active" && domain.source !== "platform") ||
+      (domain.state === "Removed" && state !== "Removed")
+    )
       throw new SubdomainError("forbidden");
     if (domain.state === state) {
       if (auth.kind !== "super_admin")
@@ -147,7 +151,8 @@ export async function accountUsage(db: DataSource, accountId: string) {
   const [usage] = await db.query(
     `SELECT
     (SELECT count(*)::text FROM domains WHERE account_id=$1 AND source='platform' AND state IN ('Active','Inactive')) AS platform_domains,
-    '0'::text AS custom_domains, '0'::text AS custom_subdomains,
+    (SELECT count(*)::text FROM domains WHERE account_id=$1 AND source='custom_domain' AND state <> 'Removed') AS custom_domains,
+    (SELECT count(*)::text FROM domains WHERE account_id=$1 AND source='custom_subdomain' AND state <> 'Removed') AS custom_subdomains,
     (SELECT count(*)::text FROM site_versions v JOIN sites s ON s.id=v.site_id WHERE s.account_id=$1 AND v.removed_at IS NULL) AS retained_versions,
     ((SELECT COALESCE(sum(f.size::numeric),0) FROM upload_files f JOIN upload_sessions u ON u.id=f.upload_id WHERE u.account_id=$1 AND f.ready) +
      (SELECT COALESCE(sum((item->>'size')::numeric),0) FROM sealed_artifacts a JOIN upload_operations o ON o.id=a.operation_id JOIN upload_sessions u ON u.id=o.upload_id CROSS JOIN LATERAL jsonb_array_elements(a.manifest) item WHERE u.account_id=$1))::text AS recorded_content_bytes`,

@@ -1,3 +1,7 @@
+import {
+  createCustomDomainRequest,
+  verifyCustomDomainRequest,
+} from "./custom-domains";
 import "reflect-metadata";
 import { All, Controller, Get, Module, Put, Req, Res } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
@@ -389,6 +393,51 @@ class McpController {
         runSubdomain("subdomain_allocate", () =>
           allocateSubdomain(db, auth, label, site_id),
         ),
+    );
+    const runCustomDomain = async (operation: () => Promise<unknown>) => {
+      try {
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(await operation()) },
+          ],
+        };
+      } catch (error) {
+        if (!(error instanceof SubdomainError)) throw error;
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: error.code }],
+        };
+      }
+    };
+    server.registerTool(
+      "custom_domain_request",
+      {
+        description: "Request connection of an owned hostname",
+        inputSchema: {
+          site_id: z.string(),
+          hostname: z.string(),
+          source: z.enum(["custom_domain", "custom_subdomain"]),
+          wildcard_routing: z.boolean(),
+        },
+      },
+      async ({ site_id, hostname, source, wildcard_routing }) =>
+        runCustomDomain(() =>
+          createCustomDomainRequest(db, auth, {
+            siteId: site_id,
+            hostname,
+            source,
+            wildcardRouting: wildcard_routing,
+          }),
+        ),
+    );
+    server.registerTool(
+      "custom_domain_verify",
+      {
+        description: "Verify DNS ownership for a hostname request",
+        inputSchema: { request_id: z.string() },
+      },
+      async ({ request_id }) =>
+        runCustomDomain(() => verifyCustomDomainRequest(db, auth, request_id)),
     );
     const runUpload = async (
       action: Parameters<typeof observeActivity>[3],

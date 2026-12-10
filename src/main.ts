@@ -1,3 +1,7 @@
+import {
+  createCustomDomainRequest,
+  verifyCustomDomainRequest,
+} from "./custom-domains";
 import "reflect-metadata";
 import { Controller, Get, Post, Req, Res, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
@@ -731,6 +735,86 @@ class WebController {
     }
     return res.redirect("/credentials");
   }
+  @Get("custom-domains") async customDomains(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    const sites = await db.query(
+      "SELECT id::text,name FROM sites WHERE account_id=$1 ORDER BY id",
+      [account.id],
+    );
+    const requests = await db.query(
+      "SELECT id::text,hostname,state FROM custom_domain_requests WHERE account_id=$1 ORDER BY id",
+      [account.id],
+    );
+    return res.send(
+      layout(
+        "Connect an existing domain",
+        `<form method="post" action="/custom-domains/request"><label>Site <select name="site_id">${sites.map((site: any) => `<option value="${esc(site.id)}">${esc(site.name)}</option>`).join("")}</select></label><label>Hostname <input name="hostname" required></label><label>Type <select name="source"><option value="custom_domain">Domain</option><option value="custom_subdomain">Subdomain</option></select></label><label><input type="checkbox" name="wildcard_routing" value="yes"> Wildcard DNS routing</label><button>Request</button></form><ul>${requests.map((r: any) => `<li>${esc(r.hostname)}: ${esc(r.state)} <form method="post" action="/custom-domains/${esc(r.id)}/verify"><button>Show instructions / verify</button></form></li>`).join("")}</ul>`,
+      ),
+    );
+  }
+  @Post("custom-domains/:action") async customDomainRequest(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (req.params.action !== "request" || !sameOrigin(req))
+      return res.status(403).send("Forbidden");
+    const raw = cookie(req);
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    try {
+      const result = await createCustomDomainRequest(
+        db,
+        { kind: "dashboard", sessionHash: digest(raw) },
+        {
+          siteId: req.body.site_id,
+          hostname: req.body.hostname,
+          source: req.body.source,
+          wildcardRouting: req.body.wildcard_routing === "yes",
+        },
+      );
+      return res.send(
+        layout(
+          "DNS instructions",
+          `<pre>${esc(JSON.stringify(result, null, 2))}</pre><a href="/custom-domains">Back</a>`,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof SubdomainError)
+        return res.status(400).send(esc(error.code));
+      throw error;
+    }
+  }
+  @Post("custom-domains/:id/verify") async customDomainVerify(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Forbidden");
+    const raw = cookie(req);
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    try {
+      const result = await verifyCustomDomainRequest(
+        db,
+        { kind: "dashboard", sessionHash: digest(raw) },
+        req.params.id as string,
+      );
+      return res.send(
+        layout(
+          "DNS instructions",
+          `<pre>${esc(JSON.stringify(result, null, 2))}</pre><a href="/custom-domains">Back</a>`,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof SubdomainError)
+        return res.status(400).send(esc(error.code));
+      throw error;
+    }
+  }
   @Get("subdomains") async subdomains(
     @Req() req: Request,
     @Res() res: Response,
@@ -1153,7 +1237,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>${account.role === "super_admin" && account.status === "Active" ? '<a href="/admin">Administration</a> ' : ""}<a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>${account.role === "super_admin" && account.status === "Active" ? '<a href="/admin">Administration</a> ' : ""}<a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a> <a href="/custom-domains">Connect existing domain</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }

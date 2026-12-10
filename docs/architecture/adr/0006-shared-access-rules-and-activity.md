@@ -19,3 +19,5 @@ Commit every state transition and its history entry together. Track authenticate
 ## Consequences
 
 The first account, token, hostname and publication tasks need the shared policies and event contract before the customer activity and administration screens are delivered. [ADR 0012](0012-account-private-activity-history.md) defines the customer activity projection and retains history without automatic expiration for its first release. [ADR 0013](0013-account-domain-administration.md) defines operator-assigned administration, attributed transitions and recorded content bytes. Time-based expiration remains open.
+
+[ADR 0015](0015-existing-custom-domain-proof-and-pending-attachment.md) extends shared access and activity to existing custom-domain onboarding and its operator-assigned entitlement.

@@ -6,14 +6,21 @@ Parent item: **F-014**. Start after: [F-003](../F-003-platform-subdomains/plan.m
 
 | Task | Owner | Local criteria | Depends on | Completion evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| F-014/T1 | Developer | K1 | Parent prerequisites | Capture domain source, ownership, paid access and declared wildcard routing. | Pending |
-| F-014/T2 | Developer | K2 | F-014/T1 | Provide the DNS record and target and verify control of the full hostname. | Pending |
-| F-014/T3 | Developer | K3 | F-014/T2 | Attach a verified hostname to an existing site while preserving existing publications. | Pending |
-| F-014/T4 | Developer | K1–K3 | F-014/T1, F-014/T2, F-014/T3 | Record the integrated candidate commit and full applicable build result. Identify the included task deliveries. | Pending |
-| F-014/T5 | Tester | K1–K4 | F-014/T4 | Exercise correct and missing DNS and verify pending onboarding leaves existing addresses serving. | Pending |
-| F-014/T6 | Reviewer | K1–K4 | F-014/T4 | Review the candidate changes, dependencies and failure handling. Include the Architect's assessment of this exact commit. | Pending |
-| F-014/T7 | Product Owner | K1–K4 | F-014/T5, F-014/T6 | Decide acceptance against the tested revision and record the reports, criterion outcomes and decision. | Pending |
+| F-014/T0 | f014_mimar | K1–K4 | Parent prerequisites | Architect and Product Owner accepted [ADR-0015](../../architecture/adr/0015-existing-custom-domain-proof-and-pending-attachment.md). | Tamamlandı |
+| F-014/T1 | f014_developer | K1 | F-014/T0 | Populated migration, entitlement, owned request and actual dashboard/MCP checks passed in `.worktrees/f-014`, branch `codex/feature/connect-existing-domains-46`. | Tamamlandı |
+| F-014/T2 | f014_developer | K2 | F-014/T1 | Synthetic exact DNS proof, missing configuration and configured routing instructions passed. | Tamamlandı |
+| F-014/T3 | f014_developer | K3 | F-014/T2 | Concurrent proof/reservation, Pending attachment, activation guard and real existing live HTTP/approval snapshot passed. | Tamamlandı |
+| F-014/T4 | f014_developer | K1–K4 | F-014/T1, F-014/T2, F-014/T3 | Corrected reproducible runtime-only changed-line mapping on unchanged `a92979c`: 250/286 (87.41%), independently confirmed. | Tamamlandı |
+| F-014/T6 | f014_reviewer | K1–K4 | F-014/T4 | Reviewed 250/286 (87.41%), no missing files; exact commit Architect ADR-0015 assessment compatible, no blocking code finding. | Tamamlandı |
+| F-014/T5 | f014_tester | K1–K4 | F-014/T6 | K1–K4 PASS on exact `a92979c`; independently designed local synthetic DNS, separate PG reads and retained real local platform HTTP evidence. | Tamamlandı |
+| F-014/T8 | f014_developer | K1–K4 | F-014/T5 | Required application CI not applicable: exact source has no tracked application workflow; live develop protection false, branch rules empty, Pages workflows only. | Tamamlandı |
+| F-014/T7 | Product Owner | K1–K4 | F-014/T8 | [Accepted](https://github.com/yildizib/codomain/issues/46#issuecomment-7585212850) exact tested source `a92979c`, all local criteria PASS. | Tamamlandı |
+| F-014/T9 | f014_developer | K1–K4 | F-014/T7 | Integrate metadata-only final candidate preserving accepted source, archive evidence, close [issue #46](https://github.com/yildizib/codomain/issues/46), clean its dedicated branches/worktree. | Sürüyor |
 
 ## Reopened tasks
 
-Record the task ID, affected candidate and reason here. Append the verified replacement candidate and closing evidence to the same entry.
+- F-014/T4 and T6 · On `a92979c`, Reviewer rejected the 91/112 coverage mapping because it counts only selected AST start lines and silently omits unrepresented files. Provide reproducible complete changed executable-line numerator/denominator and reach the required threshold. Exact source/test outcomes remain recorded. [Open issue finding](https://github.com/yildizib/codomain/issues/46#issuecomment-7585110758).
+- F-014/T4 and T6 · On the same candidate, the revised 277/315 mapping still includes type-only declarations; exclude non-runtime lines with a reproducible explanation before review closes. [Additional finding](https://github.com/yildizib/codomain/issues/46#issuecomment-7585147447).
+- F-014/T5 · Initial candidate `a92979c` local functional checks passed but independent acceptance remains UNKNOWN: harness derived from repository test, some database reads grouped, correct DNS through user channels not independently exercised. Complete independently designed focused evidence. [Tester checkpoint](https://github.com/yildizib/codomain/issues/46#issuecomment-7585191793).
+
+All reopened findings verified closed on unchanged `a92979c`: [Reviewer coverage findings](https://github.com/yildizib/codomain/issues/46#issuecomment-7585203660) and [Tester independence checkpoint](https://github.com/yildizib/codomain/issues/46#issuecomment-7585209879).
