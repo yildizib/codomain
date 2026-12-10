@@ -1,6 +1,6 @@
 # Delivery record · F-014
 
-**Item:** Connect existing domains · **Phase:** 4 · **Status:** Accepted; integration/cleanup pending · [Issue #46](https://github.com/yildizib/codomain/issues/46)
+**Item:** Connect existing domains · **Phase:** 4 · **Status:** Tamamlandı · [Issue #46](https://github.com/yildizib/codomain/issues/46)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-4) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -33,6 +33,8 @@
 2026-12-10 · Progress: 7 / 10 leaf tasks complete. Independent Tester K1–K4 PASS on exact `a92979c81f8ced0665cf23bbd8257f98c2f968da`, independent.cjs and independent.log in the Tester evidence directory. Independent new fixture reads PostgreSQL separately after each operation; exact proof, missing/incorrect/unavailable DNS, entitlement revocation/inactive account during proof, foreign site, competing claims and repeat behavior verified. Prior real local platform HTTP/approval/version evidence retained. Accepted synthetic scope combines service DNS seam and real dashboard/MCP request/unavailable path. No successful TXT through a real user-channel resolver or actual external DNS/TLS demonstrated. Mandatory CI definition/policy verification assigned after Tester PASS.
 
 2026-12-10 · Progress: 9 / 10 leaf tasks complete. [Reviewer findings](https://github.com/yildizib/codomain/issues/46#issuecomment-7585203660) and [Tester checkpoint](https://github.com/yildizib/codomain/issues/46#issuecomment-7585209879) verified closed on exact accepted source. Developer reports no required application CI. [PO acceptance](https://github.com/yildizib/codomain/issues/46#issuecomment-7585212850) authorizes metadata-only final freeze, PR integration to develop and scoped cleanup; source changes would reopen gates.
+
+2026-12-10 · Progress: 10 / 10 leaf tasks complete. [PR #47](https://github.com/yildizib/codomain/pull/47) merged at `1453e53b7bc23e6b86c8f32df6ffcfcdc31c883a`, tree identical to approved delivery head `c2c4c0af6583428433016d87b412851afb62733f`. [Issue #46 closure and cleanup](https://github.com/yildizib/codomain/issues/46#issuecomment-7585279782) verified. Raw evidence and verified bundle archived in `/private/tmp/codomain-f014-archive-c2c4c0a/` (temporary local storage). Dedicated worktree and local/remote task branches removed; unrelated F-004 preserved.
 
 ## Developer evidence
 

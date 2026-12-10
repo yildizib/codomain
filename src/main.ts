@@ -1,3 +1,4 @@
+import { quotePurchase, confirmPurchase, purchaseStatus } from "./purchases";
 import {
   createCustomDomainRequest,
   verifyCustomDomainRequest,
@@ -735,6 +736,86 @@ class WebController {
     }
     return res.redirect("/credentials");
   }
+  @Get("purchases") async purchases(@Req() req: Request, @Res() res: Response) {
+    const account = await dashboardAccount(req);
+    if (!account || account.status !== "Active")
+      return res.status(403).send("Forbidden");
+    const sites = await db.query(
+      "SELECT id::text,name FROM sites WHERE account_id=$1 ORDER BY id",
+      [account.id],
+    );
+    const rows = await db.query(
+      "SELECT id::text,hostname,state,routing_state FROM domain_purchases WHERE account_id=$1 ORDER BY id",
+      [account.id],
+    );
+    return res.send(
+      layout(
+        "Purchase domain",
+        `<form method="post" action="/purchases/quote"><label>Site <select name="site_id">${sites.map((s: any) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></label><label>Domain <input name="hostname" required></label><button>Get quote</button></form><ul>${rows.map((p: any) => `<li>${esc(p.hostname)}: ${esc(p.state)}, routing ${esc(p.routing_state)}</li>`).join("")}</ul>`,
+      ),
+    );
+  }
+  @Post("purchases/:action") async purchaseAction(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!sameOrigin(req)) return res.status(403).send("Invalid origin");
+    const raw = cookie(req);
+    if (!raw || !/^[a-f0-9]{64}$/.test(raw))
+      return res.status(403).send("Forbidden");
+    const auth = { kind: "dashboard" as const, sessionHash: digest(raw) };
+    try {
+      if (req.params.action === "quote") {
+        const quote = await quotePurchase(
+          db,
+          auth,
+          req.body.site_id,
+          req.body.hostname,
+        );
+        return res.send(
+          layout(
+            "Confirm purchase",
+            `<p>${esc(quote.hostname)}: ${esc(quote.priceMinor)} minor units ${esc(quote.currency)}; one year; automatic renewal off.</p><form method="post" action="/purchases/confirm"><input type="hidden" name="quote_id" value="${esc(quote.id)}"><input type="hidden" name="request_key" value="${randomBytes(16).toString("hex")}">${["name", "email", "phone", "street", "city", "state", "postalCode", "countryCode"].map((x) => `<label>${esc(x)} <input name="${esc(x)}" required></label>`).join("")}<label><input type="checkbox" name="confirmed" value="yes" required> I confirm the quoted price, one-year term and no automatic renewal</label><button>Confirm purchase</button></form>`,
+          ),
+        );
+      }
+      if (req.params.action === "confirm") {
+        const r = await confirmPurchase(db, auth, {
+          quoteId: req.body.quote_id,
+          requestKey: req.body.request_key,
+          confirmed: req.body.confirmed === "yes",
+          registrant: {
+            name: req.body.name,
+            email: req.body.email,
+            phone: req.body.phone,
+            street: req.body.street,
+            city: req.body.city,
+            state: req.body.state,
+            postalCode: req.body.postalCode,
+            countryCode: req.body.countryCode,
+          },
+        });
+        return res.send(
+          layout(
+            "Purchase status",
+            `<pre>${esc(JSON.stringify(r, null, 2))}</pre><a href="/purchases">Back</a>`,
+          ),
+        );
+      }
+      if (req.params.action === "status")
+        return res.send(
+          layout(
+            "Purchase status",
+            `<pre>${esc(JSON.stringify(await purchaseStatus(db, auth, req.body.purchase_id), null, 2))}</pre>`,
+          ),
+        );
+      return res.status(404).send("Not found");
+    } catch (error) {
+      if (error instanceof SubdomainError)
+        return res.status(400).send(esc(error.code));
+      throw error;
+    }
+  }
   @Get("custom-domains") async customDomains(
     @Req() req: Request,
     @Res() res: Response,
@@ -1237,7 +1318,7 @@ class WebController {
     return res.send(
       layout(
         "Dashboard",
-        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>${account.role === "super_admin" && account.status === "Active" ? '<a href="/admin">Administration</a> ' : ""}<a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a> <a href="/custom-domains">Connect existing domain</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
+        `<p>Account status: <span style="color:${color}">● ${esc(account.status)}</span></p>${account.role === "super_admin" && account.status === "Active" ? '<a href="/admin">Administration</a> ' : ""}<a href="/activity">Activity</a> <a href="/credentials">MCP credentials</a> ${account.recovery_recipient === null ? '<a href="/recovery/enroll">Verify recovery mailbox</a>' : ""}<h2>Sites</h2><ul>${siteLinks}</ul> ${account.status === "Active" ? '<a href="/subdomains">Subdomains</a> <a href="/custom-domains">Connect existing domain</a> <a href="/purchases">Purchase domain</a>' : ""}${offlineControls ? `<h2>Online publications</h2><ul>${offlineControls}</ul>` : ""}${previews ? `<h2>Ready uploads</h2><ul>${previews}</ul>` : ""}`,
       ),
     );
   }

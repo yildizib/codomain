@@ -18,3 +18,5 @@ Build one versioned image with separate NestJS entry points for Web, MCP and Wor
 ## Consequences
 
 Processes can restart independently and share the same domain rules. Schema changes follow one gated migration path. PostgreSQL job claims and ownership checks are part of the application contract. The settings cache does not remove the transactional allocation requirement.
+
+[ADR 0016](0016-durable-domain-purchase-and-reconciliation.md) applies PostgreSQL durability to a separate domain purchase workflow, with external reconciliation distinct from retries.

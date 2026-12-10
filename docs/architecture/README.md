@@ -27,6 +27,8 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 
 10. Web and MCP share account-private existing custom-domain onboarding with an operator-assigned paid entitlement. DNS proof precedes hostname allocation; verified custom names are attached as Pending without changing existing publications or certificate eligibility. PostgreSQL enforces atomic promotion, uniqueness and history.
 
+11. Web and MCP accept confirmed, owner-bound domain purchase intents. PostgreSQL durably queues and reserves authorized purchases; Worker reconciles the designated registrar by account and exact name, attaches a confirmed registration as Pending, then separately reconciles configured DNS records. Real registrar operations remain disabled pending separate deployment authorization.
+
 ## Decision index
 
 | ADR | Title | Status |
@@ -46,6 +48,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | [0013](adr/0013-account-domain-administration.md) | Account and domain administration | Accepted |
 | [0014](adr/0014-live-quota-configuration.md) | Live quota configuration | Accepted |
 | [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md) | Existing custom domain proof and pending attachment | Accepted |
+| [0016](adr/0016-durable-domain-purchase-and-reconciliation.md) | Durable domain purchase and reconciliation | Accepted |
 
 ## Decisions by work group
 
@@ -58,7 +61,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Account recovery and permissions (F-010) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md) and [0011](adr/0011-dashboard-password-recovery.md) |
 | Customer activity (F-011) | [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md), [0010](adr/0010-site-version-retention.md) and [0012](adr/0012-account-private-activity-history.md) |
 | Administration and quota (F-012–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md), [0013](adr/0013-account-domain-administration.md), [0014](adr/0014-live-quota-configuration.md) |
-| Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md) |
+| Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md), [0016](adr/0016-durable-domain-purchase-and-reconciliation.md) |
 | Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md). T-004 reviews all accepted decisions against the integrated candidate. |
 
 ## Decisions still open
@@ -67,6 +70,6 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | --- | --- |
 | T-005 | Off-VPS backup destination, retention, maximum data loss and recovery time. |
 | Future history expiration | Agree an expiration policy before adding automatic deletion. [ADR 0012](adr/0012-account-private-activity-history.md) retains history without an automatic expiry for F-011. |
-| F-015 and F-016 | Registrar and SSL providers, payment fulfillment and wildcard certificate coverage. F-014 defines declared wildcard DNS metadata and proof-first attachment in [ADR 0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md). |
+| F-015 and F-016 release | Registrar operational access, real purchase authorization, registrant privacy and payment fulfillment, SSL provider and wildcard certificate coverage. [ADR 0016](adr/0016-durable-domain-purchase-and-reconciliation.md) selects Cloudflare Registrar for local provider-contract delivery; [ADR 0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md) defines proof-first attachment and declared wildcard DNS metadata. |
 
 The [delivery plan](../PLAN.md#decisions-before-implementation) records the implementation gates.
