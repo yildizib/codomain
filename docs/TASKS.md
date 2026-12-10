@@ -30,14 +30,14 @@ Safe updates, rollback and version retention.
 
 ## Phase 3
 
-Account controls, customer activity and administration.
+Account controls, customer activity and administration. Phase 3 local acceptance passed: both account states, private histories, concurrent allocation and reconnect refresh independently verified.
 
 | Item and records | Priority | Owner | Status | Dependencies | Deliverable and completion evidence | Criteria |
 | --- | --- | --- | --- | --- | --- | --- |
 | F-010 · [Plan](features/F-010-account-recovery-and-permissions/plan.md) · [Tasks](features/F-010-account-recovery-and-permissions/tasks.md) · [Record](features/F-010-account-recovery-and-permissions/teslim-kaydi.md) · [Issue #38](https://github.com/yildizib/codomain/issues/38) | P1 | Developer | Tamamlandı | F-001, F-002, F-008, F-009 | Verified mailbox recovery, session invalidation and the active and inactive account rules passed independent acceptance. | K6 |
 | F-011 · [Plan](features/F-011-customer-activity-history/plan.md) · [Tasks](features/F-011-customer-activity-history/tasks.md) · [Record](features/F-011-customer-activity-history/teslim-kaydi.md) · [Issue #40](https://github.com/yildizib/codomain/issues/40) | P1 | Developer | Tamamlandı | T-002, F-002, F-008 | Private activity, authenticated outcomes, retained removals and tested secret exclusion passed independent acceptance. | K8 |
 | F-012 · [Plan](features/F-012-account-and-domain-administration/plan.md) · [Tasks](features/F-012-account-and-domain-administration/tasks.md) · [Record](features/F-012-account-and-domain-administration/teslim-kaydi.md) · [Issue #42](https://github.com/yildizib/codomain/issues/42) | P1 | Developer | Tamamlandı | F-003, F-009, F-010, F-011 | Account/domain administration, attributed history, exact recorded content usage and owner domain changes passed independent acceptance. | K6, K8 |
-| F-013 · [Plan](features/F-013-live-quota-configuration/plan.md) · [Tasks](features/F-013-live-quota-configuration/tasks.md) · [Record](features/F-013-live-quota-configuration/teslim-kaydi.md) | P1 | Developer | Pending | F-003, F-012 | Let Super Admin save the default allowance with an audit entry. Verify startup load, in-memory reads, refresh after notification, reconnect recovery and concurrent enforcement. | K7–K8 |
+| F-013 · [Plan](features/F-013-live-quota-configuration/plan.md) · [Tasks](features/F-013-live-quota-configuration/tasks.md) · [Record](features/F-013-live-quota-configuration/teslim-kaydi.md) · [Issue #44](https://github.com/yildizib/codomain/issues/44) | P1 | Developer | Tamamlandı | F-003, F-012 | Authorized audited quota changes, non-destructive reduction, actual Web/MCP reconnect and authoritative concurrent allocation passed independent acceptance. | K7–K8 |
 
 ## Phase 4
 

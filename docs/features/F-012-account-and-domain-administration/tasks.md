@@ -15,7 +15,7 @@ Parent item: **F-012**. Start after: [F-003](../F-003-platform-subdomains/plan.m
 | F-012/T5 | f012_tester | K1–K4 | F-012/T6 | Independent package and supplemental Tester K1–K4 PASS on `8b9e952`. [Evidence](https://github.com/yildizib/codomain/issues/42#issuecomment-7584176862). | Tamamlandı |
 | F-012/T8 | Product Owner | K1–K4 | F-012/T5 | Inapplicable, no tracked application workflow or required develop rule. | Tamamlandı |
 | F-012/T7 | Product Owner | K1–K4 | F-012/T8 | Accepted exact `8b9e952` as meeting the intended product, all K1–K4 PASS. [Acceptance](https://github.com/yildizib/codomain/issues/42#issuecomment-7584176862). | Tamamlandı |
-| F-012/T9 | f012_developer | K1–K4 | F-012/T7 | Integrate accepted candidate and record [issue #42](https://github.com/yildizib/codomain/issues/42) closure and scoped cleanup. | Sürüyor |
+| F-012/T9 | f012_developer | K1–K4 | F-012/T7 | [PR #43](https://github.com/yildizib/codomain/pull/43) merged at `f0c39e45`; issue #42 closed, matching worktree and refs removed after archiving. [Verified closure](https://github.com/yildizib/codomain/issues/42#issuecomment-7584260957). | Tamamlandı |
 
 ## Reopened tasks
 

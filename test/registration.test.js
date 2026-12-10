@@ -1632,6 +1632,7 @@ test("registration, consent evidence, verification and both statuses", async () 
     assert.deepEqual(JSON.parse(check.content[0].text), {
       hostname: "chosen.sites.example.test",
       available: true,
+      advisory_allowance: 5,
     });
     const suggested = JSON.parse(
       (await call("subdomain_suggest")).content[0].text,

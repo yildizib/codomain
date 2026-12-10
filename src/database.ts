@@ -372,6 +372,16 @@ export class DomainChangeActivity1700000000015 implements MigrationInterface {
     );
   }
 }
+export class ProductSettingHistory1700000000016 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      `CREATE TABLE product_setting_history (id BIGINT PRIMARY KEY DEFAULT nextval('global_entity_id_seq'), setting_key TEXT NOT NULL REFERENCES product_settings(key), previous_value INTEGER NOT NULL, new_value INTEGER NOT NULL, occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), actor_account_id BIGINT NOT NULL REFERENCES accounts(id), source TEXT NOT NULL CHECK (source='super_admin'))`,
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query("DROP TABLE product_setting_history");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -393,6 +403,7 @@ export function database(): DataSource {
       CustomerActivity1700000000013,
       AccountDomainAdministration1700000000014,
       DomainChangeActivity1700000000015,
+      ProductSettingHistory1700000000016,
     ],
     synchronize: false,
   });
