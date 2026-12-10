@@ -1,5 +1,6 @@
 import { DataSource, EntityManager } from "typeorm";
 import { AllocationAuth, SubdomainError } from "./subdomains";
+import { observeReplay } from "./activity";
 
 const idPattern = /^[1-9][0-9]{0,18}$/;
 type Auth = AllocationAuth | { kind: "super_admin"; sessionHash: string };
@@ -106,7 +107,19 @@ export async function changeDomainStatus(
     );
     if (!domain || (domain.state === "Removed" && state !== "Removed"))
       throw new SubdomainError("forbidden");
-    if (domain.state === state) return;
+    if (domain.state === state) {
+      if (auth.kind !== "super_admin")
+        await observeReplay(
+          m,
+          actor,
+          auth.kind === "mcp" ? auth.credentialId : null,
+          auth.kind,
+          "domain_change",
+          "domain",
+          domainId,
+        );
+      return;
+    }
     const source = auth.kind;
     await m.query("UPDATE domains SET state=$2 WHERE id::text=$1", [
       domainId,

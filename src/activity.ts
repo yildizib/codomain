@@ -10,6 +10,7 @@ type ObservationAction =
   | "subdomain_check"
   | "subdomain_suggest"
   | "subdomain_allocate"
+  | "domain_change"
   | "upload_start"
   | "upload_finalize"
   | "upload_transfer"

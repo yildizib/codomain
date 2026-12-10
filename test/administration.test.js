@@ -16,6 +16,7 @@ const {
   checkSubdomainAvailability,
   allocateSubdomain,
 } = require("../build/subdomains");
+const { activityPage } = require("../build/activity");
 
 test("account and domain administration is scoped, atomic and records content once", async () => {
   const dir = mkdtempSync(join(tmpdir(), "codomain-f012-pg-"));
@@ -42,7 +43,7 @@ test("account and domain administration is scoped, atomic and records content on
     db = database();
     await db.initialize();
     const migrations = db.migrations;
-    db.migrations = migrations.slice(0, -1);
+    db.migrations = migrations.slice(0, -2);
     await db.runMigrations({ transaction: "all" });
     const legacy = (
       await db.query(
@@ -347,6 +348,11 @@ test("account and domain administration is scoped, atomic and records content on
       ),
     );
     assert.equal(
+      (await post(`/domains/${d[0]}`, ownerToken, "Inactive")).status,
+      500,
+    );
+    await callMcp(d[0], "Inactive");
+    assert.equal(
       (await db.query("SELECT state FROM domains WHERE id=$1", [d[0]]))[0]
         .state,
       "Active",
@@ -425,6 +431,123 @@ test("account and domain administration is scoped, atomic and records content on
       )
     )[0].id;
     assert.match(await callMcp(extra, "Removed"), /Domain updated/);
+    assert.match(await callMcp(extra, "Removed"), /Domain updated/);
+    assert.equal(
+      (await post(`/domains/${d[0]}`, ownerToken, "Removed")).status,
+      302,
+    );
+    const foreign = (
+      await db.query("SELECT id::text FROM domains WHERE account_id=$1", [
+        legacy,
+      ])
+    )[0].id;
+    assert.match(await callMcp(foreign, "Removed"), /Domain unavailable/);
+    assert.equal(
+      (await post(`/domains/${foreign}`, ownerToken, "Removed")).status,
+      403,
+    );
+    const beforeMalformed = (
+      await db.query(
+        "SELECT count(*)::int n FROM customer_activity_observations WHERE action='domain_change'",
+      )
+    )[0].n;
+    await callMcp("bad", "Removed");
+    await post("/domains/bad", ownerToken, "Removed");
+    assert.equal(
+      (
+        await db.query(
+          "SELECT count(*)::int n FROM customer_activity_observations WHERE action='domain_change'",
+        )
+      )[0].n,
+      beforeMalformed,
+    );
+    const observations = await db.query(
+      "SELECT source,outcome,resource_type,resource_id::text FROM customer_activity_observations WHERE account_id=$1 AND action='domain_change' ORDER BY id",
+      [b],
+    );
+    assert.ok(
+      observations.some(
+        (x) =>
+          x.source === "mcp" &&
+          x.outcome === "replayed" &&
+          x.resource_type === "domain" &&
+          x.resource_id === extra,
+      ),
+    );
+    assert.ok(
+      observations.some(
+        (x) =>
+          x.source === "dashboard" &&
+          x.outcome === "replayed" &&
+          x.resource_type === "domain" &&
+          x.resource_id === d[0],
+      ),
+    );
+    for (const source of ["mcp", "dashboard"])
+      assert.ok(
+        observations.some(
+          (x) =>
+            x.source === source &&
+            x.outcome === "denied" &&
+            x.resource_id === null,
+        ),
+      );
+    assert.ok(
+      observations.some(
+        (x) =>
+          x.source === "dashboard" &&
+          x.outcome === "failed" &&
+          x.resource_id === null,
+      ),
+    );
+    assert.ok(
+      observations.some(
+        (x) =>
+          x.source === "mcp" &&
+          x.outcome === "failed" &&
+          x.resource_id === null,
+      ),
+    );
+    const projected = (await activityPage(db, b)).items.filter(
+      (x) => x.action === "domain_change",
+    );
+    assert.ok(
+      projected.some(
+        (x) => x.outcome === "replayed" && x.resource_id === extra,
+      ),
+    );
+    assert.ok(
+      projected.some((x) => x.outcome === "denied" && x.resource_id === null),
+    );
+    assert.ok(
+      !(await activityPage(db, legacy)).items.some(
+        (x) => x.action === "domain_change",
+      ),
+    );
+    await db.query(
+      "CREATE FUNCTION reject_observation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced observation failure'; END $$",
+    );
+    await db.query(
+      "CREATE TRIGGER reject_observation BEFORE INSERT ON customer_activity_observations FOR EACH ROW EXECUTE FUNCTION reject_observation()",
+    );
+    assert.match(await callMcp(extra, "Removed"), /Domain updated/);
+    assert.equal(
+      (await post(`/domains/${d[0]}`, ownerToken, "Removed")).status,
+      302,
+    );
+    await db.query(
+      "DROP TRIGGER reject_observation ON customer_activity_observations",
+    );
+    await db.query("DROP FUNCTION reject_observation()");
+    assert.equal(
+      (
+        await db.query(
+          "SELECT count(*)::int n FROM domain_history WHERE domain_id=$1 AND new_state='Removed'",
+          [extra],
+        )
+      )[0].n,
+      1,
+    );
     process.env.PLATFORM_BASE_DOMAIN = "sites.example.test";
     const ownerAuth = { kind: "dashboard", sessionHash: "owner" };
     assert.equal(

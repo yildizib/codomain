@@ -24,9 +24,15 @@
 
 2026-12-10 · Progress: 5 / 10 leaf tasks complete. Developer reports the forced history-write failure left state and histories unchanged, and removed hostname reservation and replacement allocation passed. Full package and coverage refreshed; candidate proceeds to exact review.
 
+2026-12-10 · Progress after reopening: 3 / 10 leaf tasks complete. The Architect found a cross-ADR activity gap on `53013d2545089c29230035b290a5dda55f33a404`. The Developer must preserve existing atomic transitions and record known authenticated domain-change replay and denial outcomes with safe typed fields. [Open issue finding](https://github.com/yildizib/codomain/issues/42#issuecomment-7583936057).
+
+2026-12-10 · Progress after corrective implementation: 5 / 10 leaf tasks complete. Developer reports replay, denial and failure outcomes from dashboard and MCP, projected ownership, malformed exclusion and forced observation-write failure passed. The refreshed integrated package is ready for re-review; the issue finding stays open until verification.
+
 ## Developer evidence
 
 Build, lint, format, and the sequential package run passed (34 tests, zero failures, one opt-in real ClamAV skip). c8 mapping covered 215/222 changed executable lines. Local PostgreSQL migration and app fixtures exercised default customer role, exact recorded byte accounting beyond JS safe integers, artifact deduplication, retained records, admin and owner routes, same-origin and role/session guards, actor history, live/TLS permission and sibling state. No external deployment was attempted.
+
+Corrected activity source: build, lint and format passed. Sequential package 34 PASS, 0 failed, one opt-in ClamAV skip. Combined changed executable line map 251/253 (99.21%). Actual dashboard and MCP outcome cases include one canonical transition, scoped replay, omitted denied resource and preserved result on observation failure.
 
 ## Final acceptance
 

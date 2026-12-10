@@ -225,6 +225,17 @@ class WebController {
       );
       return res.redirect("/dashboard");
     } catch (error) {
+      try {
+        const account = await dashboardAccount(req);
+        if (account && /^[1-9][0-9]{0,18}$/.test(String(req.params.id)))
+          await observeDashboard(
+            account.id,
+            "domain_change",
+            error instanceof SubdomainError ? "denied" : "failed",
+          );
+      } catch {
+        console.error("Customer activity observation failed");
+      }
       if (!(error instanceof SubdomainError)) throw error;
       return res.status(403).send("Forbidden");
     }

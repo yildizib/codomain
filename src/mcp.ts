@@ -154,6 +154,10 @@ class McpController {
             content: [{ type: "text" as const, text: "Domain updated" }],
           };
         } catch (error) {
+          await observe(
+            "domain_change",
+            error instanceof SubdomainError ? "denied" : "failed",
+          );
           if (!(error instanceof SubdomainError)) throw error;
           return {
             isError: true,
