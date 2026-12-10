@@ -1,47 +1,64 @@
 import { DataSource } from "typeorm";
 const { Client } = require("pg");
 
+type Generation = {
+  client: any;
+  dirty: boolean;
+  refresh?: Promise<void>;
+};
+
 export class SettingsCache {
   value: number | null = null;
-  private client: any;
+  private generation?: Generation;
   private stopped = false;
+  private started = false;
   private timer?: NodeJS.Timeout;
-  private dirty = false;
-  private refreshing = false;
   constructor(private readonly db: DataSource) {}
+
   async start() {
-    await this.connect();
+    try {
+      await this.connect();
+      this.started = true;
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
   }
+
+  private retire(generation: Generation) {
+    if (this.generation !== generation) return;
+    this.generation = undefined;
+    this.value = null;
+    void generation.client.end().catch(() => {});
+    if (this.started && !this.stopped) this.schedule();
+  }
+
   private async connect() {
     if (this.stopped) return;
-    const client = new Client({ connectionString: process.env.DATABASE_URL });
-    this.client = client;
-    const failed = () => {
-      if (this.client !== client || this.stopped) return;
-      this.value = null;
-      this.client = undefined;
-      void client.end().catch(() => {});
-      this.schedule();
+    const generation: Generation = {
+      client: new Client({ connectionString: process.env.DATABASE_URL }),
+      dirty: false,
     };
-    client.on("error", failed);
-    client.on("end", failed);
+    this.generation = generation;
+    const { client } = generation;
+    client.on("error", () => this.retire(generation));
+    client.on("end", () => this.retire(generation));
     client.on("notification", () => {
-      if (this.client === client) {
-        this.dirty = true;
-        void this.refresh(client);
-      }
+      if (this.generation === generation && !this.stopped)
+        void this.refresh(generation).catch(() => this.retire(generation));
     });
     try {
       await client.connect();
       await client.query("LISTEN product_settings_changed");
-      this.dirty = true;
-      await this.refresh(client);
-      if (this.value === null) throw new Error("Settings unavailable");
+      await this.refresh(generation);
+      if (this.generation !== generation || this.stopped)
+        throw new Error("Settings listener retired");
     } catch (error) {
-      failed();
+      this.retire(generation);
       throw error;
     }
   }
+
   private schedule() {
     if (!this.stopped && !this.timer)
       this.timer = setTimeout(() => {
@@ -49,38 +66,37 @@ export class SettingsCache {
         void this.connect().catch(() => {});
       }, 1000);
   }
-  private async refresh(client: any) {
-    if (this.refreshing) return;
-    this.refreshing = true;
-    try {
-      while (this.dirty && this.client === client && !this.stopped) {
-        this.dirty = false;
-        const [row] = await this.db.query(
-          "SELECT integer_value FROM product_settings WHERE key='platform_subdomain_allowance'",
-        );
-        if (!row) throw new Error("Missing product setting");
-        if (this.client === client && !this.stopped)
-          this.value = row.integer_value;
-      }
-    } catch {
-      if (this.client === client) {
-        this.value = null;
-        this.client = undefined;
-        void client.end().catch(() => {});
-        this.schedule();
-      }
-    } finally {
-      this.refreshing = false;
-      if (this.dirty && this.client && this.client !== client)
-        void this.refresh(this.client);
+
+  private refresh(generation: Generation): Promise<void> {
+    generation.dirty = true;
+    if (!generation.refresh) {
+      generation.refresh = (async () => {
+        while (
+          generation.dirty &&
+          this.generation === generation &&
+          !this.stopped
+        ) {
+          generation.dirty = false;
+          const [row] = await this.db.query(
+            "SELECT integer_value FROM product_settings WHERE key='platform_subdomain_allowance'",
+          );
+          if (!row) throw new Error("Missing product setting");
+          if (this.generation === generation && !this.stopped)
+            this.value = row.integer_value;
+        }
+      })().finally(() => {
+        generation.refresh = undefined;
+      });
     }
+    return generation.refresh;
   }
+
   async close() {
     this.stopped = true;
     this.value = null;
     if (this.timer) clearTimeout(this.timer);
-    const client = this.client;
-    this.client = undefined;
-    if (client) await client.end();
+    const generation = this.generation;
+    this.generation = undefined;
+    if (generation) await generation.client.end().catch(() => {});
   }
 }

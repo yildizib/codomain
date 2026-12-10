@@ -20,9 +20,17 @@
 
 2026-12-10 · Progress: 5 / 10 leaf tasks complete. Developer integrated verification passed, including actual Web/MCP listener disconnect and authoritative allocation, and serialized save/allocation. Reviewer and Architect receive the exact candidate before independent acceptance.
 
+2026-12-10 · Progress after reopening: 2 / 10 leaf tasks complete. Reviewer on `32010692606652e3ba405c765a64d1972a67089a` required combined reconnect/new-limit race and refresh-read failure recovery. [Issue finding](https://github.com/yildizib/codomain/issues/44#issuecomment-7584520819). Developer will add the targeted assertions following the Architect's same-source assessment.
+
+2026-12-10 · Same-candidate Architect assessment also found a cache refresh generation/startup coordination deviation. Developer must ensure the new connection can publish its initial value independently of retired connection work, with clean startup failure resource handling and targeted regressions. [Architect issue finding](https://github.com/yildizib/codomain/issues/44#issuecomment-7584536734).
+
+2026-12-10 · Progress after correction: 5 / 10 leaf tasks complete. Developer reports actual PostgreSQL read failure invalidation/recovery, startup notification waiting, old-generation refresh isolation and restored Web/MCP final-slot race. Both issue findings remain open until independent verification.
+
 ## Developer evidence
 
 Build, lint and format passed; full sequential suite 35 passed, zero failed and one opt-in real ClamAV skipped. Targeted c8 mapped 156/167 changed executable lines (93.41%). Local PostgreSQL fixtures preserved nondefault migrated settings, tested authorized and denied saves, atomic audit and rollback, no-op and malformed submissions. Two actual Web/MCP processes reloaded after disconnect; while advisory unavailable, authoritative allocation refused at zero. Database lock wait evidence verified the queued save/allocation ordering. No external deployment.
+
+Corrected source: full build, lint, format, 35 sequential passes and one opt-in skip. Targeted cumulative mapping 175/183 (95.63%). Actual read failure invalidated then recovered the cache; deterministic tests held notification and prior-generation callbacks to verify current connection isolation. Two real services reconnected after a limit change, raced the last slot at the new limit and produced only one success.
 
 ## Final acceptance
 

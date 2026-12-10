@@ -14,7 +14,7 @@ test("quota audit, transactional enforcement and reconnect", async () => {
   const old = process.env.DATABASE_URL;
   process.env.DATABASE_URL = "postgres://localhost:25483/postgres";
   process.env.PLATFORM_BASE_DOMAIN = "example.test";
-  let db, one, two;
+  let db, one, two, controlled;
   try {
     execFileSync("initdb", ["-D", dir, "-A", "trust", "--no-locale"], {
       stdio: "ignore",
@@ -124,7 +124,76 @@ test("quota audit, transactional enforcement and reconnect", async () => {
     for (let i = 0; i < 150 && two.value !== 3; i++)
       await new Promise((r) => setTimeout(r, 20));
     assert.equal(two.value, 3);
+    let releaseRead,
+      reads = 0,
+      blockNext = true,
+      failNext = false;
+    const controlledDb = {
+      query: async (...args) => {
+        reads++;
+        if (failNext) {
+          failNext = false;
+          return db.query(
+            "SELECT integer_value FROM missing_product_settings_for_test",
+          );
+        }
+        const result = await db.query(...args);
+        if (blockNext) {
+          blockNext = false;
+          await new Promise((resolve) => {
+            releaseRead = resolve;
+          });
+        }
+        return result;
+      },
+    };
+    const waitFor = async (predicate) => {
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        if (predicate()) return;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      assert.fail("Timed out waiting for controlled listener");
+    };
+    controlled = new SettingsCache(controlledDb);
+    let started = false;
+    const starting = controlled.start().then(() => {
+      started = true;
+    });
+    await waitFor(() => !!releaseRead);
+    await db.query(
+      "SELECT pg_notify('product_settings_changed','platform_subdomain_allowance')",
+    );
+    await waitFor(() => controlled.generation.dirty);
+    assert.equal(started, false);
+    releaseRead();
+    await starting;
+    assert.ok(reads >= 2);
+    assert.equal(controlled.value, 3);
+    failNext = true;
+    await db.query(
+      "SELECT pg_notify('product_settings_changed','platform_subdomain_allowance')",
+    );
+    await waitFor(() => controlled.value === null);
+    await waitFor(() => controlled.value === 3);
+    blockNext = true;
+    releaseRead = undefined;
+    await db.query(
+      "SELECT pg_notify('product_settings_changed','platform_subdomain_allowance')",
+    );
+    await waitFor(() => !!releaseRead);
+    const retiredRefresh = controlled.generation.refresh;
+    await db.query(
+      "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND query='LISTEN product_settings_changed'",
+    );
+    await waitFor(() => controlled.value === null);
+    await changeAllowance(db, "admin", 2);
+    await waitFor(() => controlled.value === 2);
+    releaseRead();
+    await retiredRefresh;
+    assert.equal(controlled.value, 2);
   } finally {
+    await controlled?.close();
     await one?.close();
     await two?.close();
     await db?.destroy();

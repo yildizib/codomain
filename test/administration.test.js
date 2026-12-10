@@ -225,11 +225,11 @@ test("account and domain administration is scoped, atomic and records content on
       await new Promise((r) => setTimeout(r, 50));
     }
     assert.ok(mcpReady);
-    const toolCall = async (name, args) => {
+    const toolCall = async (name, args, token = bearer) => {
       const response = await fetch("http://127.0.0.1:25467/mcp", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${bearer}`,
+          authorization: `Bearer ${token}`,
           accept: "application/json, text/event-stream",
           "content-type": "application/json",
         },
@@ -287,6 +287,48 @@ test("account and domain administration is scoped, atomic and records content on
         (await (await request("/admin", adminToken)).text()).includes(
           "Default allowance: 0",
         ),
+    );
+    const raceAccount = (
+      await db.query(
+        "INSERT INTO accounts(email,password_hash,registration_ip,verified_at) VALUES ('quota-race@example.test','x','192.0.2.4',now()) RETURNING id",
+      )
+    )[0].id;
+    const raceSession = "d".repeat(64),
+      raceBearer = "e".repeat(64);
+    await db.query(
+      "INSERT INTO sessions VALUES ($1,$2,now()+interval '1 hour')",
+      [createHash("sha256").update(raceSession).digest("hex"), raceAccount],
+    );
+    await db.query(
+      "INSERT INTO mcp_credentials(account_id,token_hash,state) VALUES ($1,$2,'Active')",
+      [raceAccount, createHash("sha256").update(raceBearer).digest("hex")],
+    );
+    assert.equal((await saveAllowance(adminToken, "allowance=1")).status, 302);
+    await waitFor(async () => (await checkAllowance()) === 1);
+    const [webRace, mcpRace] = await Promise.all([
+      request("/subdomains/allocate", raceSession, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          origin: "http://localhost:25465",
+        },
+        body: "label=lowered-web",
+      }),
+      toolCall("subdomain_allocate", { label: "lowered-mcp" }, raceBearer),
+    ]);
+    const webText = await webRace.text();
+    assert.equal(
+      Number(webText.includes("Allocated")) + Number(!mcpRace.isError),
+      1,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT count(*)::int AS n FROM domains WHERE account_id=$1",
+          [raceAccount],
+        )
+      )[0].n,
+      1,
     );
     assert.equal((await saveAllowance(adminToken, "allowance=5")).status, 302);
     const quotaGate = db.createQueryRunner();
@@ -554,7 +596,12 @@ test("account and domain administration is scoped, atomic and records content on
       "Inactive",
     );
     assert.equal(
-      (await db.query("SELECT count(*)::int n FROM domain_history"))[0].n,
+      (
+        await db.query(
+          "SELECT count(*)::int n FROM domain_history h JOIN domains d ON d.id=h.domain_id WHERE d.account_id=$1",
+          [b],
+        )
+      )[0].n,
       5,
     );
     assert.equal(
