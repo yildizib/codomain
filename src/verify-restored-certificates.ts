@@ -31,6 +31,75 @@ async function privateFile(filename: string) {
   return readFile(filename);
 }
 
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+
+type Order = {
+  id: string;
+  hostname: string;
+  state: string;
+  storage_key: string | null;
+};
+async function optionalPrivateFile(
+  filename: string,
+): Promise<Buffer | undefined> {
+  try {
+    return await privateFile(filename);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+async function verifyOrders(db: DataSource, root: string, generations: string) {
+  const orders: Order[] = await db.query(
+    "SELECT o.id::text,o.state,o.storage_key::text,d.hostname FROM certificate_orders o JOIN domains d ON d.id=o.domain_id WHERE o.provider_mode='synthetic' ORDER BY o.id",
+  );
+  if (!orders.length) return;
+  const directory = path.join(root, "orders");
+  await privateDirectory(directory);
+  for (const order of orders) {
+    if (
+      !uuid.test(order.id) ||
+      !["Queued", "Dispatched", "Complete"].includes(order.state)
+    )
+      throw new Error("Invalid order metadata");
+    const keyBytes = await optionalPrivateFile(
+      path.join(directory, `${order.id}.key`),
+    );
+    const certBytes = await optionalPrivateFile(
+      path.join(directory, `${order.id}.pem`),
+    );
+    if (!keyBytes && (order.state !== "Queued" || certBytes))
+      throw new Error("Missing order key");
+    const key = keyBytes && createPrivateKey(keyBytes);
+    if (!certBytes) {
+      if (order.state === "Complete")
+        throw new Error("Missing order certificate");
+      continue;
+    }
+    if (!key || !keyBytes) throw new Error("Missing order key");
+    const cert = new X509Certificate(certBytes);
+    if (
+      !cert.checkHost(order.hostname, { subject: "never", wildcards: false }) ||
+      !cert.publicKey
+        .export({ type: "spki", format: "der" })
+        .equals(createPublicKey(key).export({ type: "spki", format: "der" }))
+    )
+      throw new Error("Order certificate mismatch");
+    if (order.state === "Complete") {
+      if (!order.storage_key || !uuid.test(order.storage_key))
+        throw new Error("Invalid order generation");
+      const bundle = await privateFile(
+        path.join(generations, `${order.storage_key}.pem`),
+      );
+      const expected = Buffer.from(
+        `${certBytes.toString("utf8").trim()}\n${keyBytes.toString("utf8").trim()}\n`,
+      );
+      if (!bundle.equals(expected))
+        throw new Error("Order generation mismatch");
+    }
+  }
+}
+
 // Call only after the database and HTTPS tree are restored privately and writers are stopped.
 export async function verifyRestoredCertificates(
   db: DataSource,
@@ -87,6 +156,7 @@ export async function verifyRestoredCertificates(
     )
       throw new Error("Certificate metadata mismatch");
   }
+  await verifyOrders(db, root, generations);
   return rows;
 }
 

@@ -67,13 +67,16 @@ test("restored custom certificate material and trusted SNI must agree", async ()
       domain_state: "Active",
     };
     let staged = false;
+    let orders = [];
     const db = {
       query: async (sql) =>
         sql.includes("certificate_install_operations")
           ? staged
             ? [{}]
             : []
-          : [row],
+          : sql.includes("certificate_orders")
+            ? orders
+            : [row],
     };
     assert.equal((await verifyRestoredCertificates(db, root)).length, 1);
     server = tls.createServer({ key: keyPem, cert: certPem });
@@ -95,6 +98,47 @@ test("restored custom certificate material and trusted SNI must agree", async ()
         certPem,
       ),
     );
+    const orderId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const oldId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const orderDir = join(root, "orders");
+    mkdirSync(orderDir, { mode: 0o700 });
+    const orderKey = join(orderDir, `${orderId}.key`),
+      orderCert = join(orderDir, `${orderId}.pem`);
+    const generation = join(root, "generations", `${oldId}.pem`);
+    const order = {
+      id: orderId,
+      hostname: row.hostname,
+      state: "Queued",
+      storage_key: null,
+    };
+    orders = [order];
+    await verifyRestoredCertificates(db, root);
+    order.state = "Dispatched";
+    await assert.rejects(
+      verifyRestoredCertificates(db, root),
+      /Missing order key/,
+    );
+    writeFileSync(orderKey, keyPem, { mode: 0o600 });
+    await verifyRestoredCertificates(db, root);
+    writeFileSync(orderCert, certPem, { mode: 0o600 });
+    await verifyRestoredCertificates(db, root);
+    order.state = "Complete";
+    order.storage_key = oldId;
+    await assert.rejects(verifyRestoredCertificates(db, root));
+    const generationBytes = Buffer.from(
+      `${certPem.toString().trim()}\n${keyPem.toString().trim()}\n`,
+    );
+    writeFileSync(generation, generationBytes, { mode: 0o600 });
+    await verifyRestoredCertificates(db, root);
+    writeFileSync(generation, "broken");
+    await assert.rejects(
+      verifyRestoredCertificates(db, root),
+      /Order generation mismatch/,
+    );
+    writeFileSync(generation, generationBytes);
+    writeFileSync(orderCert, "bad");
+    await assert.rejects(verifyRestoredCertificates(db, root));
+    orders = [];
     staged = true;
     await assert.rejects(verifyRestoredCertificates(db, root), /Unresolved/);
     staged = false;
