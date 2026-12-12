@@ -23,7 +23,17 @@ Parent item: **T-005**. Full implementation and integration depend on [T-002](..
 | T-005/T9 | t005_validator | Staged verifier | T10 | [PR #31](https://github.com/yildizib/codomain/pull/31) merged into `develop` at `97c58bc`. Issue #30 closed. The task worktree and the local and remote branches were removed after archiving. [Closure record](https://github.com/yildizib/codomain/issues/30#issuecomment-7433426137). | Tamamlandı |
 | T-005/T10 | Product Owner | Staged verifier | T3c | Accepted `490f266` for staged verifier integration. Mandatory application CI was inapplicable. [Acceptance](teslim-kaydi.md#final-acceptance). | Tamamlandı |
 | T-005/T11 | Developer | K1–K4 | T7 | Integrate the full backup and restore candidate after independent recovery acceptance. | Bekliyor |
+| T-005/T12 | OpenCode Mimar · Sol `medium` | K1–K4 readiness | T1a, T3c | [ADR-0005](../../architecture/adr/0005-consistent-off-vps-recovery.md) supports a staged producer independently of provider policy and public/VPS gates. | Tamamlandı |
+| T-005/T13 | OpenCode Developer · Terra `low` | K2a–K2b | T12 | [Target image and locked-install proof](teslim-kaydi.md#t13-locked-build-and-target-runtime) on `d7bd345` verified in combined candidate acceptance. | Tamamlandı |
+| T-005/T14 | OpenCode Reviewer · Terra `medium` | K2a–K2b | T13 candidate, T18 opinion | [Cleared `d7bd345`](teslim-kaydi.md#t14-reviewer-clearance), including clean locked target build, same-commit architecture and 65/65 executable lines. | Tamamlandı |
+| T-005/T15 | OpenCode Tester · Terra `low` | K2a–K2b | T14 | [PASS K2a–K2b](teslim-kaydi.md#t15-independent-acceptance) from locked target image; pre-CI approval 09:42:37Z. | Tamamlandı |
+| T-005/T16 | OpenCode QA · Terra `low` | K2a–K2b | T15, applicable CI | [Local-slice QA PASS](teslim-kaydi.md#t16-qa-and-scoped-acceptance) on exact `d7bd345`. | Tamamlandı |
+| T-005/T17 | Product Owner | K2a–K2b | T16 | [Scoped acceptance recorded](teslim-kaydi.md#t16-qa-and-scoped-acceptance) without accepting full T-005. | Tamamlandı |
+| T-005/T18 | OpenCode Mimar · Sol `medium` | K2a–K2b | T13 candidate | [ADR-0005 and v1 compatibility cleared](teslim-kaydi.md#t18-replacement-assessment) on exact `d7bd345`. | Tamamlandı |
+| T-005/T19 | OpenCode Developer · Terra `low` | K2a–K2b delivery | T17 | Prepare [#58](https://github.com/yildizib/codomain/issues/58) PR/build to `develop`; verify merge, issue closure and eligible cleanup after PO merge. | Sürüyor |
 
 ## Reopened tasks
+
+- T-005/T13, T14, T18 · `114a3dd`: Mimar found that filename representation and uniqueness are not assured. Reviewer released the worktree and additionally requires exact-candidate logs and reproducible executable-line coverage evidence. Await replacement.
 
 - T-005/T3a–T3c · `584c065` passed build, lint, format, 14 focused cases, 24 regression passes and 127/127 targeted executable lines. [Review](review-584c065.md) and [independent test](test-584c065.md) preserve that evidence. Reopened to test against `develop` after PR #29.
