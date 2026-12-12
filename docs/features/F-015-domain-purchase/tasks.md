@@ -24,7 +24,7 @@ Parent item: **F-015**. Start after: [F-014](../F-014-connect-existing-domains/p
 | F-015/T15 | OpenCode QA · Terra `low` | K49a–K49b | T14, applicable CI | [Synthetic QA PASS](teslim-kaydi.md#t15-qa-and-scoped-acceptance) on fixed `9cc70dc`. | Tamamlandı |
 | F-015/T16 | Product Owner | K49a–K49b | T15 | [Scoped acceptance recorded](teslim-kaydi.md#t15-qa-and-scoped-acceptance); #49 operating gate remains open. | Tamamlandı |
 | F-015/T17 | OpenCode Mimar · Sol `medium` | K49a–K49b | T12 candidate | [ADR-0016 isolation and residual freshness cleared](teslim-kaydi.md#t17-final-candidate-assessment) on exact `9cc70dc`. | Tamamlandı |
-| F-015/T18 | OpenCode Developer · Terra `low` | K49a–K49b delivery | T16; current `develop` | Integrate current `develop` (`f2418de`) and prepare the test-only PR; verify exact combined build and tests. Do not close #49. | Sürüyor |
+| F-015/T18 | OpenCode Developer · Terra `low` | K49a–K49b delivery | T16 | [Synthetic preparation integrated and cleaned up](teslim-kaydi.md#t18-synthetic-publication). The operating gate #49 remains open. | Tamamlandı |
 
 ## Reopened work for #49
 
