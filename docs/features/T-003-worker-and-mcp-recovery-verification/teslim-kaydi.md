@@ -1,6 +1,6 @@
 # Delivery record · T-003
 
-**Item:** Worker and MCP recovery verification · **Phase:** 5 · **Status:** Sürüyor · [Issue #55](https://github.com/yildizib/codomain/issues/55)
+**Item:** Worker and MCP recovery verification · **Phase:** 5 · **Status:** Tamamlandı · [Issue #55](https://github.com/yildizib/codomain/issues/55)
 **Product Owner:** primary agent · [Main task](../../TASKS.md#phase-5) · [Scope](plan.md) · [Tasks](tasks.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
@@ -36,6 +36,8 @@
 
 2026-12-12 · Progress: 9 / 10 leaf tasks complete. QA PASS and PO local acceptance on exact `fc2520a`; T7 assigned to publish only the acceptance metadata after a successful exact PR-head build and diff, link and publication safety checks. #55 is open until merge and verified closure.
 
+2026-12-12 · Progress: 10 / 10 leaf tasks complete. [PR #56](https://github.com/yildizib/codomain/pull/56) merged to `develop`; [#55](https://github.com/yildizib/codomain/issues/55) closed after verification. [Eligible cleanup and preservation](#t7-merge-and-cleanup) recorded. No remaining steps within local T-003 scope.
+
 ## Final acceptance
 
 | Required record | Status |
@@ -43,7 +45,7 @@
 | Architecture decision and candidate assessment | [Mimar: uyumlu](#t8-candidate-architecture-assessment) with ADR-0001–0004. This verification introduces no new class design or architecture decision. |
 | Accepted commit and criterion results | `fc2520a05b924d03b5eb31b8aa82f523e3394b21`; local K1, K2, K3, K4 PASS. T10 build and baseline passed with the stated opt-in skips. Mandatory app CI N/A. |
 | Independent reports on the same candidate | [Tester](#t1t4-independent-tester-assessment), [Reviewer](#t5-reviewer-assessment), [QA](#t9-qa-assessment). |
-| Product Owner decision and rationale | **Local acceptance granted.** The verified production image preserved a single accepted operation, version and publication across Worker takeover, restart and replay, with independent readback and trusted local HTTPS. Integration, issue closure and cleanup are tracked in T7. Real VPS and public ingress verification remain Phase 5 release gates. |
+| Product Owner decision and rationale | **Local acceptance granted.** The verified production image preserved a single accepted operation, version and publication across Worker takeover, restart and replay, with independent readback and trusted local HTTPS. [Integration, issue closure and cleanup are verified](#t7-merge-and-cleanup). Real VPS and public ingress verification remain Phase 5 release gates. |
 
 ## T8 candidate architecture assessment
 
@@ -73,3 +75,19 @@ Initial fixture attempts (missing preview configuration, TLS permissions and Cad
 ## T9 QA assessment
 
 2026-12-12 · **PASS** for local T-003 K1–K4 on `fc2520a05b924d03b5eb31b8aa82f523e3394b21` (Terra; reasoning effort not independently verified). QA checked T8, T5, T10 and independent Tester evidence on the same source tree and production image, with no blockers. The corrected continuation used the same isolated database and explicitly recorded the actual app/DB restart and trusted HTTPS retry. The two baseline opt-in skips are documented; no application CI was required. This assessment does not claim a PR-head build or real external delivery.
+
+## T7 merge and cleanup
+
+[PR #56](https://github.com/yildizib/codomain/pull/56) merged to `develop` at 2026-12-12 09:05:14Z as `6be775cae49ff6f40f8d089214edda5f6e2aea57`. PR head `e452f5564e1e2f96a400e9edb0ce82cf660b0b1a` passed locked install, full build, lint, format, baseline 42 pass / 2 opt-in skips with OpenSSL 3, and document/link checks. PR and merge tree `44ae7bdc896c77c6b6f01a7ddf3990b3a367a76c` match. Production and build inputs are unchanged from the accepted runtime candidate `fc2520a`.
+
+[#55 was closed](https://github.com/yildizib/codomain/issues/55) at 09:07:21Z after the [acceptance and merge verification](https://github.com/yildizib/codomain/issues/55#issuecomment-7648869048). For this merged delivery:
+
+| Worktree or branch | Result |
+|---|---|
+| `.worktrees/t-003-test` and local `chore/independent-recovery-test-55` | Removed after the Tester released the worktree. |
+| `.worktrees/t-003-candidate-checks` and local `codex/chore/t-003-candidate-checks` | Removed after evidence was retained outside the worktree. |
+| `.worktrees/t-003/.worktrees/t-003-pr55` | Clean detached build worktree removed without force. |
+| Remote `chore/worker-mcp-recovery-55` | Removed after confirming it still matched the tested PR head. |
+| `.worktrees/t-003` and checked-out local `chore/worker-mcp-recovery-55` | Preserved because of uncommitted F-016 and handoff changes. |
+
+Evidence summaries remain in this record; temporary build and test evidence outside removed worktrees was not deleted. Private fixture data was not published.
