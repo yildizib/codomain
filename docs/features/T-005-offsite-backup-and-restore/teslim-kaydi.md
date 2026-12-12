@@ -12,6 +12,32 @@
 
 ## Current handoff
 
+2026-12-12 · T50 QA PASS and T51 scoped PO acceptance on `ebbd1c1`. Developer assigned publication to `develop`. Dashboard slice: 4 / 6 leaf tasks complete; integration and closeout remain. No PR.
+
+### T50 QA and T51 scoped acceptance
+
+**Accepted K2j for [#70](https://github.com/yildizib/codomain/issues/70)** on `ebbd1c1e1cd5f50da07e659821bb6b5ed97ed069` / tree `33d3a9dfb702859b4362f936528e06db07bfc532`. [T48 Reviewer and Mimar](#t48-dashboard-drain-clearance), [T49 independent acceptance](#t49-independent-dashboard-drain-acceptance) at 13:35:28 UTC and T50 QA PASS agree on this candidate. [T47 locked build, lint and format](#t47-dashboard-drain-candidate) passed with 87 standard tests and two opt-in skips. Application CI N/A. Independent lifecycle proof ran on host Node 26; Developer matched host and cached Alpine Node 22 build outputs. The fresh network-disabled Dockerfile build failed, so production runtime, release image and backup checkpoint are not established.
+
+2026-12-12 · T49 independent K2j PASS on `ebbd1c1` at 13:35:28 UTC. T50 QA assigned. Dashboard slice: 3 / 6 leaf tasks complete. No PR.
+
+### T49 independent dashboard drain acceptance
+
+Tester reproduced the locked build in a clean detached worktree at `ebbd1c1` / tree `33d3a9dfb702859b4362f936528e06db07bfc532`. Compiled Web on disposable PostgreSQL 17.12 returned 201 for a connected mutation and kept a disconnected admitted mutation alive until completion, before settings and DB teardown. Late write-capable GET and POST returned 503. A separate database connection verified the resulting active rows and dashboard history, and that the rejected verification had not mutated state. The combined #66 regression run passed four cases. Tester ran on Node 26.8.2/npm 11.19.1; this run is local lifecycle evidence, not a Node 22 production run. Fixtures were released and no application workflow is tracked.
+
+2026-12-12 · T48 cleared `ebbd1c1`; T49 independent Tester assigned on clean detached `.worktrees/t-005-dashboard-drain-test`. Dashboard slice: 2 / 6 leaf tasks complete. No PR.
+
+### T48 dashboard drain clearance
+
+Reviewer cleared exact `ebbd1c1` / tree `33d3a9dfb702859b4362f936528e06db07bfc532`. Mimar confirmed the T46 process-local admission and handler-settlement boundary under ADR-0005, preservation of the periodic HTTPS drain, and the read-only health exception. Handler settlement is independent of the client response subscription. No blocker was identified; independent durable readback and QA remain pending, and no fresh production image was verified.
+
+2026-12-12 · T47 candidate `ebbd1c1` verified and released to T48 Reviewer and Mimar. Dashboard slice: 1 / 6 leaf tasks complete; development ready for integration. No PR.
+
+### T47 dashboard drain candidate
+
+`ebbd1c1e1cd5f50da07e659821bb6b5ed97ed069` / tree `33d3a9dfb702859b4362f936528e06db07bfc532`. Developer reports that connected allocation retained HTTP 201 and disconnected admitted allocation and history persisted. Late POST and write-capable GET received 503, and handler work settled before settings and database teardown. Six focused tests passed, including all three #66 reconciliation cases; standard `npm test` passed 87 with two opt-in skips. Locked build, lint and format passed, and 28/28 changed executable lines were covered. All 76 existing Alpine runtime build artifacts matched the host. A fresh network-disabled Dockerfile build failed at `npm ci` with a DNS lookup error; no release image was produced.
+
+2026-12-12 · [#70](https://github.com/yildizib/codomain/issues/70): T46 architecture complete; T47 assigned at #69 merge `c0883fe` in `.worktrees/t-005-dashboard-drain`. Dashboard slice: 1 / 6 leaf tasks complete. Next output is a fixed candidate and build evidence for K2j.
+
 2026-12-12 · T44 QA PASS and T45 scoped PO acceptance on `afa1c49`. Developer assigned publication to `develop`. MCP slice: 4 / 6 leaf tasks complete; integration and closeout remain. No PR.
 
 ### T44 QA and T45 scoped acceptance

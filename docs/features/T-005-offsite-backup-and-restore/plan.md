@@ -25,6 +25,16 @@ A clean VPS can restore the live site and resume a pending upload. A missing ref
 
 ## Architecture and sequencing
 
+### Dashboard request drain ([#70](https://github.com/yildizib/codomain/issues/70))
+
+T46 and the PO selected an admission and settlement boundary for the Nest dashboard under [ADR-0005](../../architecture/adr/0005-consistent-off-vps-recovery.md). Await actual handler work independently of the HTTP response or subscription lifetime. Close admission when shutdown is observed, including routes that write on GET, and keep the accepted [periodic HTTPS drain](#web-https-reconciliation-drain-66) and its dependencies intact.
+
+| Local acceptance | Expected result | Independent proof |
+|---|---|---|
+| K2j | Once shutdown is observed, admit no new dashboard handler. Admitted work settles before settings and PostgreSQL teardown even after an ordinary client disconnect. Connected responses retain existing behavior. | Tester runs the compiled Web entry point on loopback with disposable migrated PostgreSQL and synthetic accounts. Hold a normal admitted dashboard mutation before checkout of its transaction, then verify the durable row and associated history separately, admission closure, dependency ordering and connected response behavior. |
+
+The separate serving listeners, ingress fencing and Caddy TLS storage stability remain outside this local dashboard lifecycle issue. Regression-check the accepted HTTPS reconciliation drain. Test fixture timing does not set a production stop budget.
+
 ### MCP request drain ([#68](https://github.com/yildizib/codomain/issues/68))
 
 T40 and the PO selected a local MCP process boundary under [ADR-0005](../../architecture/adr/0005-consistent-off-vps-recovery.md). HTTP response closure does not by itself establish that an admitted asynchronous operation has settled. Close admission on observed shutdown and keep settings and database available while admitted tool, authentication/activity and upload work settle. Preserve the established protocol, authorization and storage contracts.

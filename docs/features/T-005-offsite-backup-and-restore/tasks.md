@@ -73,6 +73,17 @@ Parent item: **T-005**. Full implementation and integration depend on [T-002](..
 | T-005/T44 | QA · Terra `low` | K2h–K2i | T43 | [QA PASS](teslim-kaydi.md#t44-qa-and-t45-scoped-acceptance) on exact `afa1c49`. | Tamamlandı |
 | T-005/T45 | Product Owner | K2h–K2i | T44 | [Scoped acceptance](teslim-kaydi.md#t44-qa-and-t45-scoped-acceptance) granted; publication, merge and issue closure pending. | Sürüyor |
 
+### Dashboard request drain — #70
+
+| ID | Owner | Criteria | Depends on | Completion | Status |
+|---|---|---|---|---|---|
+| T-005/T46 | Mimar · Sol `medium` | Partial K2 | #68 | [Dashboard request boundary](plan.md#dashboard-request-drain-70) selected. | Tamamlandı |
+| T-005/T47 | Developer · Sol `high` | K2j | T46 | [`ebbd1c1` candidate and build](teslim-kaydi.md#t47-dashboard-drain-candidate) in `.worktrees/t-005-dashboard-drain`, branch `fix/drain-dashboard-requests-70`. | Entegrasyona hazır |
+| T-005/T48 | Reviewer · Terra `medium` | K2j | T47 | [Clearance on `ebbd1c1`](teslim-kaydi.md#t48-dashboard-drain-clearance) with Mimar's same-candidate ADR-0005 assessment. | Tamamlandı |
+| T-005/T49 | Tester · Terra `low` | K2j | T48 | [Independent PASS](teslim-kaydi.md#t49-independent-dashboard-drain-acceptance) on detached `ebbd1c1` with durable readback. | Tamamlandı |
+| T-005/T50 | QA · Terra `low` | K2j | T49 | [QA PASS](teslim-kaydi.md#t50-qa-and-t51-scoped-acceptance) on exact `ebbd1c1`. | Tamamlandı |
+| T-005/T51 | Product Owner | K2j | T50 | [Scoped acceptance](teslim-kaydi.md#t50-qa-and-t51-scoped-acceptance) granted; publication, merge and issue closeout pending. | Sürüyor |
+
 ## Reopened tasks
 
 - T-005/T41–T42 · `7b8cfaf`: an unexpected failure during admitted upload work can lead to a successful process exit; asynchronous MCP server close settlement also needs evidence.
