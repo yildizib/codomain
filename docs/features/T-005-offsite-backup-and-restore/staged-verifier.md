@@ -17,3 +17,12 @@ DATABASE_URL='<private restored database URL>' node build/verify-restored-certif
 The command also checks durable synthetic order keys and certificates: dispatched orders require their original key, and completed orders require the original key, issued certificate and matching immutable generation, including superseded generations. Queued orders can lack material and dispatched orders can lack the issued certificate; present material must be valid and consistent. The command rejects unresolved certificate installations, removed domains with installed certificates, unsafe or missing paths, unexpected selected files, mismatched selected and generation bytes, and certificate metadata or private-key mismatches. It connects to each selected hostname using SNI and the supplied trust bundle, validates the hostname and chain, and compares the served leaf fingerprint to the restored database. A nonzero result blocks reopening. Use the actual applicable trust roots; an isolated local test CA proves only the local test. Keep the database and files unchanged through the checks and reopening decision.
 
 This command does not restore data, validate content or quarantine database references, or orchestrate traffic reopening. Those remaining restore gates and a clean-host offsite recovery exercise still apply. A successful local check does not establish public DNS, public trust, or provider operation.
+
+## Restored uploads and sealed artifacts
+After staged integrity verification and private database and file restoration, with all writers and cleanup stopped, run:
+
+```sh
+DATABASE_URL='<private restored database URL>' node build/verify-restored-uploads.js '<restored quarantine directory>' '<restored content directory>'
+```
+
+Both roots and their ancestors must be exclusively operator-controlled and immutable during the check; the roots, artifact directories, and checked files must be private. The command checks accepted pending and scanning uploads against their ready quarantine files, and all committed sealed artifacts against their owning upload files, database manifest, disk manifest and bytes. Expired scanning leases are not reclaimed. Logical paths are metadata, not filesystem paths. Open uploads, failed jobs and uncommitted scan attempts do not add required payload references. A nonzero result blocks reopening; the command makes no repair, does not restore or capture data, and does not replace the remaining recovery gates.

@@ -30,9 +30,20 @@ Parent item: **T-005**. Full implementation and integration depend on [T-002](..
 | T-005/T16 | OpenCode QA · Terra `low` | K2a–K2b | T15, applicable CI | [Local-slice QA PASS](teslim-kaydi.md#t16-qa-and-scoped-acceptance) on exact `d7bd345`. | Tamamlandı |
 | T-005/T17 | Product Owner | K2a–K2b | T16 | [Scoped acceptance recorded](teslim-kaydi.md#t16-qa-and-scoped-acceptance) without accepting full T-005. | Tamamlandı |
 | T-005/T18 | OpenCode Mimar · Sol `medium` | K2a–K2b | T13 candidate | [ADR-0005 and v1 compatibility cleared](teslim-kaydi.md#t18-replacement-assessment) on exact `d7bd345`. | Tamamlandı |
-| T-005/T19 | OpenCode Developer · Terra `low` | K2a–K2b delivery | T17 | Prepare [#58](https://github.com/yildizib/codomain/issues/58) PR/build to `develop`; verify merge, issue closure and eligible cleanup after PO merge. | Sürüyor |
+| T-005/T19 | OpenCode Developer · Terra `low` | K2a–K2b delivery | T17 | [PR #60](https://github.com/yildizib/codomain/pull/60) merged with verified exact build; [#58 closed and cleanup verified](teslim-kaydi.md#t19-manifest-publishing-and-closure). | Tamamlandı |
+| T-005/T20 | OpenCode Mimar · Sol `medium` | Partial K3/K4 | T12 | ADR-0005 permits an independent private DB-to-storage reference gate; [#59](https://github.com/yildizib/codomain/issues/59) scoped for local synthetic proof. | Tamamlandı |
+| T-005/T21 | OpenCode Developer · Terra `low` | K3a–K4a | T20 | [Exact `d542c40` candidate](teslim-kaydi.md#t21-k4a-regression-candidate) validated in combined local acceptance. | Tamamlandı |
+| T-005/T22 | OpenCode Reviewer · Terra `medium` | K3a–K4a | T21 candidate, T26 opinion | [Cleared exact `d542c40`](teslim-kaydi.md#t22-final-review-clearance), including K4a evidence and same-candidate Mimar opinion. | Tamamlandı |
+| T-005/T23 | OpenCode Tester · Terra `low` | K3a–K4a | T22 | [PASS K3a–K4a](teslim-kaydi.md#t23-independent-reference-acceptance) on exact `d542c40`; pre-CI approval 10:26:17Z. | Tamamlandı |
+| T-005/T24 | OpenCode QA · Terra `low` | K3a–K4a | T23, applicable CI | [QA PASS](teslim-kaydi.md#t24-qa-and-t25-scoped-acceptance) on exact `d542c40`. | Tamamlandı |
+| T-005/T25 | Product Owner | K3a–K4a | T24 | [Scoped local acceptance](teslim-kaydi.md#t24-qa-and-t25-scoped-acceptance) recorded; full T-005 remains open. | Tamamlandı |
+| T-005/T26 | OpenCode Mimar · Sol `medium` | K3a–K4a | Fixed T21 candidate | [ADR-0005 confirmed](teslim-kaydi.md#t26-k4a-regression-assessment) on exact `d542c40`; only scoped regression tests changed. | Tamamlandı |
+| T-005/T28 | OpenCode Developer · Terra `low` | K3a–K4a delivery | T25 | Publish #59 to current `develop` with an exact combined build; verify merge, issue closure, and scoped cleanup. | Sürüyor |
 
 ## Reopened tasks
+
+- T-005/T21, T22, T26 · `bc895ef` held for valid large manifest coverage, strict UTF-8, finite reclaimable lease metadata, and a database-enforced read-only consistent snapshot. Recheck corrected exact candidate.
+- T-005/T21, T22 · `fae7da6` held for direct regression evidence on missing durable operation/job links and state-pair mismatch; code and 96/106 executable-line proof passed review.
 
 - T-005/T13, T14, T18 · `114a3dd`: Mimar found that filename representation and uniqueness are not assured. Reviewer released the worktree and additionally requires exact-candidate logs and reproducible executable-line coverage evidence. Await replacement.
 
