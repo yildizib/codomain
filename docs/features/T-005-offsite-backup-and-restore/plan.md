@@ -45,3 +45,14 @@ PO accepts the Mimar's recommendation to deliver the producer under K2 independe
 The full recovery set contains the PostgreSQL logical dump, accepted quarantined uploads, all committed sealed artifacts and manifests, and persistent Caddy HTTPS data. Fence ingress and coordinate backup, deploy and restore before pausing writers, cleanup and Caddy TLS writes. Capture only after a successful drain. Resume source writes after the capture attempt. Publish a recovery point only after encryption, upload and remote verification succeed.
 
 Restore into fresh private storage with the matching deployment and database schema. Authenticate the archive, validate the staged inventory, restore PostgreSQL privately, then check database references and smoke-test before enabling ingress. A staged tree can match its manifest while omitting a file referenced by PostgreSQL. The full restore must keep traffic closed in that case. Keep deployment configuration, backup access and decryption material independently recoverable. [GitHub issue #30](https://github.com/yildizib/codomain/issues/30)
+
+### Private restored upload and sealed reference gate ([#59](https://github.com/yildizib/codomain/issues/59))
+
+PO accepts T20's separate read-only ADR-0005 verifier for a recovery operator with restored private PostgreSQL and explicit static quarantine/content roots, after staged inventory and before writers, cleanup and ingress. Use existing durable layouts and keep the staged manifest and private certificate verifiers unchanged. This slice is not a restore orchestrator or production recovery claim.
+
+| Local acceptance | Expected result | Independent proof |
+|---|---|---|
+| K3a | Accept matching references for Accepted Pending/Pending and Scanning/Processing work with ready quarantine files, plus every committed sealed artifact including non-current ones. Verify database/file manifest agreement and stream exact sizes/digests. Remain read-only and leave lease fields and bytes intact. | Tester, migrated disposable PostgreSQL and synthetic private files, after Reviewer and before applicable CI. |
+| K4a | Reject an inventory-valid stage that omits a PostgreSQL-required file, same-size corruption, invalid links or states, disagreeing DB/disk manifest, missing completed artifact, or unsafe/nonregular file. Fail without writes; do not log payloads or connection details. | Tester, disposable local fixture, after Reviewer and before applicable CI. |
+
+Validate identifiers losslessly before filesystem lookup, keep PostgreSQL bigint IDs as strings, allow recorded zero-length payloads, and never use a logical upload path as a disk lookup. Neither Open uploads, terminal Failed jobs nor uncommitted scan-attempt directories become mandatory references; this does not narrow the broader backup capture set.

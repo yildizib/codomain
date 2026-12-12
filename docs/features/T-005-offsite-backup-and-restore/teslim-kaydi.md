@@ -12,6 +12,74 @@
 
 ## Current handoff
 
+2026-12-12 · T24 QA PASS and scoped T25 PO acceptance for exact `d542c40`. T28 assigned to publish against current `develop`; no PR yet. Full T-005 progress 21 / 31 leaf tasks in this delivery register; capture planning continues separately.
+
+### T24 QA and T25 scoped acceptance
+
+**Accepted K3a/K4a for #59 only**, `d542c404272cd2ff487eba8b03e3254f34734861` / tree `6f205272b6aef60f82f8a1f0f6fc62677d71ab07`. Same-candidate [Mimar](#t26-k4a-regression-assessment), [Reviewer](#t22-final-review-clearance) and [Tester](#t23-independent-reference-acceptance), plus T24 QA PASS. Locked checks, 51 baseline passes/two opt-in skips and 96/106 changed executable statement entries reviewed; applicable application CI N/A. The gate detects missing/mismatched referenced bytes in a private static local stage even when its inventory passes. QA notes before/after evidence covers selected tables, lease data and file paths/content, not every transient operation or filesystem metadata. Test execution used host CLIs whose bytes matched the target image. No production capture, remote storage or clean-VPS restore acceptance.
+
+2026-12-12 · T23 passed K3a/K4a on exact `d542c40` at 10:26:17Z. No tracked workflow on candidate or required status checks on `develop`; no CI-only criteria. T24 QA assigned. Full T-005 progress 18 / 30 leaf tasks complete; #59 open, no PR.
+
+### T23 independent reference acceptance
+
+`d542c404272cd2ff487eba8b03e3254f34734861` / tree `6f205272b6aef60f82f8a1f0f6fc62677d71ab07`. Clean independent locked build; all three host CLI hashes matched the T21 Node 22 image. Acceptance ran using the host-built executables, not inside that image. **K3a PASS:** migrated disposable PostgreSQL with Pending/Pending, Scanning/Processing and finite lease, and two non-current sealed artifacts; verifier succeeded and separate row/lease and file snapshots matched. **K4a PASS:** staged verifier accepted a consistent inventory missing a DB-required file; reference verifier rejected it without mutation. Same-size change, disk/DB manifest mismatch, missing non-current artifact, unsafe reference and mismatched job/operation state each failed with sanitized output and unchanged pre/post snapshots. Initial socket-path startup failure was preserved; retry succeeded and disposable PostgreSQL was stopped. Pre-CI approval 2026-12-12 10:26:17Z. No real recovery, production or provider evidence.
+
+2026-12-12 · T23 first Tester verified `d542c40` / tree and Node 22 image startup only; subsequently released with K3a/K4a UNKNOWN and no concrete environment failure. PO confirmed the worktree had no uncommitted inputs (only ignored Serena data), no outstanding worktree process and the image still available. Same clean detached worktree reassigned; executable identity and independent CLI/DB scenarios remain due. Full T-005 progress 17 / 30; no acceptance or PR.
+
+2026-12-12 · T22 cleared exact `d542c40`; T23 assigned in clean `.worktrees/t-005-restore-references-test`. Full T-005 progress 17 / 30 leaf tasks complete; #59 open.
+
+### T22 final review clearance
+
+`d542c404272cd2ff487eba8b03e3254f34734861`: Reviewer verified the three named tests covering four missing-link/state failures and their no-mutation checks, lint/format/locked build, 51 baseline PASS with two opt-in skips, 96/106 changed executable lines, unchanged Node 22 image inputs and same executable hash, and [Mimar's same-candidate opinion](#t26-k4a-regression-assessment). No blocker to independent testing.
+
+2026-12-12 · T26 confirmed ADR-0005 applicability to `d542c40`. T22 verified the named new K4a regressions and exact checks, and is incorporating the same-candidate Mimar record before final release. Tester copy now detached at `d542c40`; full T-005 progress 16 / 30.
+
+### T26 K4a regression assessment
+
+Mimar confirmed `d542c404272cd2ff487eba8b03e3254f34734861` / tree `6f205272b6aef60f82f8a1f0f6fc62677d71ab07`, with only `test/verify-restored-uploads.test.js` changed from the cleared `fae7da6`. ADR-0005, production code, operator contract and other verifiers are unchanged. At lines 97–183 the synthetic tests demonstrate intended rejection and unchanged selected rows, leases and files. No architectural blocker or runtime claim from static review.
+
+2026-12-12 · `d542c40` fixed and verified at HEAD. T22 reviews the new K4a regression proof; T26 confirms exact same-architecture replacement. Full T-005 progress 15 / 30 while T26 rechecks; independent Tester not yet started.
+
+### T21 K4a regression candidate
+
+`d542c404272cd2ff487eba8b03e3254f34734861` / tree `6f205272b6aef60f82f8a1f0f6fc62677d71ab07`. Compared with `fae7da6`, only synthetic tests changed. New named cases reject missing Accepted operation/job and mismatched state pairs without changing restored rows, leases or payloads. Locked install, build/lint/format and focused checks passed; full 51 PASS / two opt-in skips under OpenSSL 3. Statement-entry coverage 96/106, no unmapped, awaiting independent recheck. Validated previous Node 22.14.0 image applicability against identical compiled verifier bytes. No tracker changes or push by Developer; worktree released.
+
+2026-12-12 · T22 released `fae7da6`, independently accepted executable-line proof (96/106, no unmapped), build and T26 ADR-0005 assessment, but held K4a for critical negative tests. Developer reassigned; Tester waits. Full T-005 progress stays 16 / 30; #59 open.
+
+### T22 critical regression evidence
+
+`fae7da60a8a636c81d72a76dd0028159a8f800cb`: `src/verify-restored-uploads.ts:131–157` contains fail-closed checks for invalid durable links and state pairs. `test/verify-restored-uploads.test.js` did not directly verify absent operation/job links or inconsistent operation/job pairs. Add synthetic migrated-DB fixtures for these named cases, check no mutation, and return exact evidence. This review did not identify a new production source defect.
+
+2026-12-12 · T26 cleared exact `fae7da6` against ADR-0005. T22 must incorporate this assessment and check executable line evidence before independent T23. Full T-005 progress: 16 / 30; #59 open.
+
+### T26 replacement assessment
+
+Mimar reviewed `fae7da60a8a636c81d72a76dd0028159a8f800cb` / tree `7d319fdc3f3d8856d76a6843f0adb0440b535608`. The bounded compact-v1 read covers supported limits; fatal UTF‑8 decoding precedes semantic comparison; database `isfinite()` rejects non-finite lease expiry; all reference queries use one enforced read-only repeatable-read transaction. See `src/verify-restored-uploads.ts:24–26,117–195,208–251`. Existing verifiers are unchanged. The static private filesystem precondition remains required; no full restore, real data or external operation verified. No remaining architectural blocker.
+
+2026-12-12 · `fae7da6` verified at HEAD. T22 Reviewer and T26 Mimar assigned the exact replacement in the released worktree. Full T-005 progress 15 / 30 leaf tasks complete; #59 open and Tester waits.
+
+### T21 replacement evidence
+
+`fae7da60a8a636c81d72a76dd0028159a8f800cb` / tree `7d319fdc3f3d8856d76a6843f0adb0440b535608`. Bounded full-format manifest capacity, strict UTF-8, finite lease expiry and one database-enforced read-only repeatable-read transaction. Developer reports exact locked install, build, lint, format, focused and full checks PASS with OpenSSL 3/PG17; baseline 48 PASS / two opt-in skips. 96/106 changed executable statement-entry lines, no unmapped lines, awaiting Reviewer verification. Node 22.14.0 image `sha256:0d5ef20bbb16894cf9777d81c75ad26782d2a32e2f27cd24e73d7ae15a5ff455`; benign staged inventory passed while the reference verifier rejected the missing DB-required file. Frozen earlier candidate also passed its OpenSSL 3 rerun; the original two TLS failures are retained without inferring their root cause.
+
+2026-12-12 · T26 blocked `bc895ef` after static assessment and released the worktree. The active T21 Developer is retaining original verification evidence and correcting the four bounded findings before delivering a new fixed version. T22 waits; progress remains 15 / 30. #59 open.
+
+### T26 first candidate assessment
+
+ADR-0005 separation and state/link/file coverage align. Four K3a/K4a findings hold `bc895ef`: the on-disk manifest limit may reject a supported serialized v1 payload; textual decoding must reject invalid UTF‑8 rather than replacing bytes; persisted Processing lease expiry must be finite; dependent PostgreSQL reads need one database-enforced read-only repeatable-read transaction/connection. Keep the private quiesced filesystem precondition; a PostgreSQL snapshot does not freeze external files. See `src/verify-restored-uploads.ts:92–124,132–201,206–215`. Existing staged and certificate verifiers stay unchanged. No reproduction or runtime claims from Mimar.
+
+2026-12-12 · T21 checkpoint `bc895ef63e99a4adfb008b2671a1f00e1db8cd8d`, tree `0205d9f4d1d634b3ca232ea916124c42f9f96aea`. Clean locked install, build/lint/format, focused synthetic PostgreSQL and Node 22.14.0 Alpine image build were reported PASS. Baseline 46 pass, two certificate failures, two skips; cause not established. c8 summary 207/222 mapped lines does not establish changed executable-line denominator. Developer reassigned to exact environment/coverage evidence without source edits while T26 Mimar performs independent static review. T22 waits. Full T-005 progress: 15 / 30 leaf tasks complete; #59 open.
+
+2026-12-12 · #58 is closed; T19 integration and cleanup verified. Full T-005 progress: 15 / 29 leaf tasks complete. Active work is #59 T21; full operating recovery remains gated.
+
+### T19 manifest publishing and closure
+
+[PR #60](https://github.com/yildizib/codomain/pull/60) merged to `develop` at `f2418de5e8327c33354dfd98ec4d69763bdc013d`. Validated PR head `26b56f85fca4dde34384cd5554b461d3f7972ddb` and merge share tree `3517773b64db35943a75cca9b9cfb3e32867e291`; production inputs and compiled build hashes match the accepted `d7bd345` candidate. Exact head locked build, Node 22.14.0 Alpine image and offline smoke, host install/build/lint/format, 19 focused and 47 baseline passes with two optional skips. [#58 closure](https://github.com/yildizib/codomain/issues/58#issuecomment-7649479830) and [cleanup](https://github.com/yildizib/codomain/issues/58#issuecomment-7649517583) verified. Local/remote `feature/staged-backup-manifest-58` and worktrees `.worktrees/t-005-manifest`, `.worktrees/t-005-manifest-build` and `.worktrees/t-005-manifest-test` were removed after evidence was retained outside them.
+
+2026-12-12 · T21 reassigned after the first Developer returned without a candidate, tests or a specific technical blocker. Verified no writer process remained and the only uncommitted files at `f2418de` were the retained PO `plan.md`, `tasks.md` and `teslim-kaydi.md`. Same worktree and scope; begin with the read-only database and file-reference path. K3a/K4a remain unverified.
+
+2026-12-12 · T20 Mimar confirmed the separate post-restore reference gate and no new ADR. PO accepted local K3a/K4a. [#59](https://github.com/yildizib/codomain/issues/59) Developer T21 starts on current `develop` `f2418de` in `.worktrees/t-005-restore-references`. #58 PR #60 has merged; the existing T19 closure proceeds separately. No real data, capture, restore, provider or ingress work is part of #59.
+
 2026-12-12 · T16 QA PASS, T17 local acceptance recorded and T19 assigned to publish #58. Full T-005 progress 13 / 23 leaf tasks complete. No PR yet; full K2 and other offsite criteria remain open.
 
 ### T16 QA and scoped acceptance
