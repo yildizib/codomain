@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import path from "node:path";
-import { DataSource } from "typeorm";
+import { DataSource, EntityManager } from "typeorm";
 import { database } from "./database";
 
 type FileRow = {
@@ -21,6 +21,9 @@ type ManifestFile = {
 const id = /^[1-9][0-9]{0,18}$/;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
+// JSON can encode each UTF-16 path unit in six ASCII bytes; the remaining
+// fields, punctuation and separators fit within 256 bytes per entry.
+const maxManifestBytes = 2 + 1000 * (1024 * 6 + 256);
 
 function validId(value: unknown): value is string {
   return (
@@ -119,8 +122,18 @@ export async function verifyRestoredUploads(
 ): Promise<void> {
   await directory(quarantine);
   await directory(content);
+  await db.transaction("REPEATABLE READ", async (manager) => {
+    await manager.query("SET TRANSACTION READ ONLY");
+    await verifyReferences(manager, quarantine, content);
+  });
+}
+async function verifyReferences(
+  db: EntityManager,
+  quarantine: string,
+  content: string,
+): Promise<void> {
   const uploads = await db.query(
-    "SELECT u.id::text AS upload_id,o.id::text AS operation_id,o.state AS operation_state,j.id::text AS job_id,j.state AS job_state,j.lease_token::text,j.lease_expires_at,a.id::text AS artifact_id FROM upload_sessions u LEFT JOIN upload_operations o ON o.upload_id=u.id LEFT JOIN upload_jobs j ON j.operation_id=o.id LEFT JOIN sealed_artifacts a ON a.operation_id=o.id WHERE u.state='Accepted' ORDER BY u.id",
+    "SELECT u.id::text AS upload_id,o.id::text AS operation_id,o.state AS operation_state,j.id::text AS job_id,j.state AS job_state,j.lease_token::text,j.lease_expires_at,isfinite(j.lease_expires_at) AS lease_finite,a.id::text AS artifact_id FROM upload_sessions u LEFT JOIN upload_operations o ON o.upload_id=u.id LEFT JOIN upload_jobs j ON j.operation_id=o.id LEFT JOIN sealed_artifacts a ON a.operation_id=o.id WHERE u.state='Accepted' ORDER BY u.id",
   );
   for (const upload of uploads) {
     if (
@@ -141,7 +154,9 @@ export async function verifyRestoredUploads(
     if (
       (!active && !scanning && !complete && !failed) ||
       (scanning
-        ? !uuid.test(upload.lease_token ?? "") || !upload.lease_expires_at
+        ? !uuid.test(upload.lease_token ?? "") ||
+          !upload.lease_expires_at ||
+          upload.lease_finite !== true
         : upload.lease_token !== null || upload.lease_expires_at !== null) ||
       (complete ? !validId(upload.artifact_id) : upload.artifact_id !== null)
     )
@@ -191,9 +206,30 @@ export async function verifyRestoredUploads(
     let disk: unknown;
     try {
       const stat = await manifestFile.stat();
-      if (!stat.isFile() || (stat.mode & 0o077) !== 0 || stat.size > 2_000_000)
+      if (
+        !stat.isFile() ||
+        (stat.mode & 0o077) !== 0 ||
+        stat.size > maxManifestBytes
+      )
         throw new Error("Invalid manifest file");
-      disk = JSON.parse((await manifestFile.readFile()).toString("utf8"));
+      const buffer = Buffer.alloc(maxManifestBytes + 1);
+      let count = 0;
+      while (count < buffer.length) {
+        const result = await manifestFile.read(
+          buffer,
+          count,
+          buffer.length - count,
+          null,
+        );
+        if (!result.bytesRead) break;
+        count += result.bytesRead;
+      }
+      if (count > maxManifestBytes) throw new Error("Invalid manifest file");
+      disk = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(
+          buffer.subarray(0, count),
+        ),
+      );
     } finally {
       await manifestFile.close();
     }

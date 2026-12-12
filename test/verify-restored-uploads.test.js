@@ -127,6 +127,41 @@ test("restored uploads require consistent read-only durable references", async (
       "SELECT state,lease_token,lease_expires_at FROM upload_jobs ORDER BY id",
     );
     await verifyRestoredUploads(db, quarantine, content);
+    await verifyRestoredUploads(
+      {
+        transaction: (isolation, callback) =>
+          db.transaction(isolation, async (manager) => {
+            const [settings] = await manager.query(
+              "SELECT current_setting('transaction_read_only') AS readonly, current_setting('transaction_isolation') AS isolation",
+            );
+            // The verifier sets READ ONLY inside the callback, before its first data query.
+            assert.equal(settings.isolation, "repeatable read");
+            const query = manager.query.bind(manager);
+            let checked = false;
+            manager.query = async (sql, params) => {
+              if (!checked && sql.startsWith("SELECT u.id")) {
+                checked = true;
+                const [state] = await query(
+                  "SELECT current_setting('transaction_read_only') AS readonly",
+                );
+                assert.equal(state.readonly, "on");
+                await query("SAVEPOINT readonly_probe");
+                await assert.rejects(
+                  query("UPDATE upload_jobs SET state=state WHERE id=$1", [
+                    scanning.job.id,
+                  ]),
+                );
+                await query("ROLLBACK TO SAVEPOINT readonly_probe");
+              }
+              return query(sql, params);
+            };
+            await callback(manager);
+            assert.equal(checked, true);
+          }),
+      },
+      quarantine,
+      content,
+    );
     assert.deepEqual(
       await db.query(
         "SELECT state,lease_token,lease_expires_at FROM upload_jobs ORDER BY id",
@@ -138,6 +173,17 @@ test("restored uploads require consistent read-only durable references", async (
       [scanning.job.id],
     );
     await verifyRestoredUploads(db, quarantine, content);
+    for (const value of ["infinity", "-infinity"]) {
+      await db.query(
+        "UPDATE upload_jobs SET lease_expires_at=$2::timestamptz WHERE id=$1",
+        [scanning.job.id, value],
+      );
+      await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    }
+    await db.query(
+      "UPDATE upload_jobs SET lease_expires_at=now()+interval '1 day' WHERE id=$1",
+      [scanning.job.id],
+    );
     await db.query("UPDATE upload_jobs SET lease_token=NULL WHERE id=$1", [
       scanning.job.id,
     ]);
@@ -173,6 +219,48 @@ test("restored uploads require consistent read-only durable references", async (
     writeFileSync(join(artifactDir, ready.file.id), "broken");
     await assert.rejects(verifyRestoredUploads(db, quarantine, content));
     writeFileSync(join(artifactDir, ready.file.id), ready.payload);
+    await db.query("UPDATE upload_files SET path='index�.html' WHERE id=$1", [
+      ready.file.id,
+    ]);
+    ready.manifest[0].path = "index�.html";
+    const originalManifest = JSON.stringify(ready.manifest);
+    await db.query(
+      "UPDATE sealed_artifacts SET manifest=$2 WHERE operation_id=$1",
+      [ready.op.id, originalManifest],
+    );
+    const encoded = Buffer.from(originalManifest);
+    const replacement = encoded.indexOf(Buffer.from("�"));
+    assert.ok(replacement >= 0);
+    const malformed = Buffer.concat([
+      encoded.subarray(0, replacement),
+      Buffer.from([0xff]),
+      encoded.subarray(replacement + 3),
+    ]);
+    writeFileSync(join(artifactDir, "manifest.json"), malformed);
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    writeFileSync(join(artifactDir, "manifest.json"), originalManifest);
+    const largeFiles = await db.query(
+      "INSERT INTO upload_files(upload_id,path,size,sha256,ready) SELECT $1,repeat('界',1018)||lpad(n::text,4,'0'),0,$2,true FROM generate_series(1,699) n RETURNING id::text,path",
+      [ready.upload.id, hash(Buffer.alloc(0))],
+    );
+    const largeManifest = ready.manifest.concat(
+      largeFiles.map((file) => ({
+        fileId: file.id,
+        path: file.path,
+        size: 0,
+        sha256: hash(Buffer.alloc(0)),
+      })),
+    );
+    for (const file of largeFiles)
+      writeFileSync(join(artifactDir, file.id), "", { mode: 0o600 });
+    const serialized = JSON.stringify(largeManifest);
+    assert.ok(Buffer.byteLength(serialized) > 2_000_000);
+    await db.query(
+      "UPDATE sealed_artifacts SET manifest=$2 WHERE operation_id=$1",
+      [ready.op.id, serialized],
+    );
+    writeFileSync(join(artifactDir, "manifest.json"), serialized);
+    await verifyRestoredUploads(db, quarantine, content);
     await db.query("DELETE FROM sealed_artifacts WHERE operation_id=$1", [
       ready.op.id,
     ]);
