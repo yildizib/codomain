@@ -25,6 +25,17 @@ A clean VPS can restore the live site and resume a pending upload. A missing ref
 
 ## Architecture and sequencing
 
+### MCP request drain ([#68](https://github.com/yildizib/codomain/issues/68))
+
+T40 and the PO selected a local MCP process boundary under [ADR-0005](../../architecture/adr/0005-consistent-off-vps-recovery.md). HTTP response closure does not by itself establish that an admitted asynchronous operation has settled. Close admission on observed shutdown and keep settings and database available while admitted tool, authentication/activity and upload work settle. Preserve the established protocol, authorization and storage contracts.
+
+| Local acceptance | Expected result | Independent proof |
+|---|---|---|
+| K2h | Admit no new MCP work after shutdown is observed. Wait for admitted tool work through callback settlement even if the client disconnects; preserve ordinary connected responses. | Tester uses the compiled MCP entry point, a deterministic gate, disposable migrated PostgreSQL and separate durable readback. |
+| K2i | Admitted upload PUTs settle through file, slot and audit handling before shutdown completes. An interrupted upload follows its established failure path; a failed or unobserved drain is not clean completion. | Tester uses synthetic upload files and independent DB and disk readback before and after controlled completion or interruption. |
+
+This is a local MCP drain; dashboard writers, a separate purchase worker where deployed, ingress, Caddy TLS storage and cross-service capture remain separate.
+
 ### Web HTTPS reconciliation drain ([#66](https://github.com/yildizib/codomain/issues/66))
 
 T34 and the PO selected the Web process's periodic HTTPS reconciliation as the next local K2 prerequisite under [ADR-0005](../../architecture/adr/0005-consistent-off-vps-recovery.md) and [ADR-0017](../../architecture/adr/0017-custom-certificates-and-linked-publication.md). The timer currently stops without awaiting the admitted pass. Preserve existing locks, storage and durable retry rules.

@@ -12,6 +12,48 @@
 
 ## Current handoff
 
+2026-12-12 · T44 QA PASS and T45 scoped PO acceptance on `afa1c49`. Developer assigned publication to `develop`. MCP slice: 4 / 6 leaf tasks complete; integration and closeout remain. No PR.
+
+### T44 QA and T45 scoped acceptance
+
+**Accepted K2h–K2i for [#68](https://github.com/yildizib/codomain/issues/68)** on `afa1c496cb7b5c0819ab3b5984bf06c51569b8a7` / tree `86698616aac030c018770a2ddda616c8f57a0073`. [T42 Reviewer and Mimar](#t42-mcp-drain-replacement-clearance), [T43 independent acceptance](#t43-independent-mcp-drain-acceptance) at 12:55 UTC and T44 QA PASS agree on this candidate. [T41 build and checks](#t41-mcp-drain-replacement) passed, with 84 baseline tests and two opt-in skips. Application CI N/A. QA recorded five moderate dependency notices from the independent install; no investigation was performed. Local evidence establishes admission, client-response compatibility and settlement of admitted work, including failure reporting. Production shutdown timing, a fresh release image and a full checkpoint are still unverified.
+
+2026-12-12 · T43 passed K2h–K2i on `afa1c49` at 12:55 UTC. T44 QA assigned. MCP slice: 3 / 6 leaf tasks complete, with T41 integration evidence pending. No PR.
+
+### T43 independent MCP drain acceptance
+
+Tester verified and built `afa1c49` / tree `86698616aac030c018770a2ddda616c8f57a0073` in a clean detached worktree. Original focused set passed 18/18, independently instrumented compiled-process cases passed 16/16, with retained run logs and separate DB/file observations on disposable PostgreSQL 17.12. **K2h PASS:** no admission after shutdown, admitted connected and disconnected work, and delayed or rejected server close settled before dependent teardown. **K2i PASS:** completed, interrupted and dependency-failed PUTs had the expected client response, process result and durable file/DB outcome, including exercised PostgreSQL write failures. The candidate tracks no application workflow and `develop` and `main` are unprotected; Tester reported mandatory CI N/A. Fixtures were released. This establishes a local MCP shutdown boundary, not production stop timing or a full-stack checkpoint.
+
+2026-12-12 · T42 cleared `afa1c49`; T43 assigned on `.worktrees/t-005-mcp-request-drain-test`, clean and detached. MCP slice: 2 / 6 leaf tasks complete. No PR.
+
+### T42 MCP drain replacement clearance
+
+Reviewer cleared `afa1c49` / tree `86698616aac030c018770a2ddda616c8f57a0073` for K2h–K2i. Both previous findings were addressed: unexpected upload dependency errors are reflected in drain status without changing client responses, and a single per-server close is tracked through connect and close settlement. Mimar confirmed local ADR-0005 compatibility and preserved dependency lifetime. The independent Tester and QA still need to verify the exact candidate.
+
+2026-12-12 · Substantive T42 re-review found both prior blockers addressed on `afa1c49`. Mimar confirmed compatibility with ADR-0005, including upload outcomes, close settlement and the unchanged client response contract. Opinion relayed to Reviewer for final clearance; the exact detached Tester worktree is ready.
+
+2026-12-12 · T41 replacement `afa1c49` pinned and released to T42 review and Mimar. Independent acceptance remains pending. No PR.
+
+### T41 MCP drain replacement
+
+`afa1c496cb7b5c0819ab3b5984bf06c51569b8a7` / tree `86698616aac030c018770a2ddda616c8f57a0073`. Developer reports 18 focused passes, including 16 compiled MCP cases: slot and audit failures in PostgreSQL and a simulated unlink failure produced exit 1 with unchanged client responses, verified by separate DB/file readback. Response- and shutdown-triggered closes settled before dependency teardown; cases include a rejected close and disconnect during connect. Six selected cases failed on `7b8cfaf` and passed on the replacement. Standard `npm test` passed 84, with two opt-in skips; build, lint and format passed. Source-mapped coverage is 57/63 changed entries against `7b8cfaf`, 97/107 against the #68 base. Existing Alpine locked build matched all 74 host artifacts. Fresh image, production shutdown timing and checkpoint acceptance remain outside this evidence.
+
+2026-12-12 · T42 blocked `7b8cfaf` on K2i. Reviewer and Mimar released the worktree without source edits; T41 reassigned on the same candidate and branch, with three PO records remaining separate. No independent acceptance or PR.
+
+### T42 MCP drain review finding
+
+The Reviewer found that an unexpected file, slot or success-audit failure during an admitted PUT can be converted into an HTTP error while the tracked callback appears to complete successfully. Preserve the existing client response and distinguish an ordinary interrupted upload from an unsuccessful drain. Also verify that a server's asynchronous close remains accounted for through settlement, including rejection. Existing fixtures cover handled interruption and propagated callback rejection but do not establish these outcomes for the reviewed paths.
+
+Mimar confirmed K2h admission and callback settlement, and identified audit-write and temporary-file cleanup errors that can disappear from drain accounting. Preserve existing HTTP responses and best-effort audit behavior outside the affected path. Track each server close through settlement without broad controller changes. Test actual audit-write failure, unexpected PUT dependency failure and delayed or rejected server close; ordinary interruption remains handled only if required bookkeeping and cleanup succeed.
+
+2026-12-12 · T41 candidate `7b8cfaf` verified and released to T42 review and Mimar. MCP slice: 1 / 6 leaf tasks complete; development ready for integration. No PR.
+
+### T41 MCP drain candidate
+
+`7b8cfaf5ef412a1ebd7c8b4ef73ae34747537218` / tree `34c7d7447203731eeef44548281c207da985007a`. Developer reports locked build, lint and format PASS, seven compiled MCP focused passes, and standard `npm test` with 75 passes and two opt-in skips. The cases cover connected batch responses, closed admission, admitted work that outlives the client response, authentication and initialization activity, and separate DB/file readback for completed and interrupted uploads. Callback rejection exited unsuccessfully; the handled interrupted transfer recorded its failure audit and exited cleanly. Coverage is 55/59 changed executable entries (93.22%); the four uncovered entries are in the health handler. Existing Node 22 Alpine locked build matched all 74 host artifact hashes; a fresh Dockerfile image timed out at `npm ci` and was not verified. No independent acceptance or production stop claim yet.
+
+2026-12-12 · [#68](https://github.com/yildizib/codomain/issues/68): T40 architecture complete; T41 assigned at #67 merge `fdb22c7` in `.worktrees/t-005-mcp-request-drain`. MCP slice: 1 / 6 leaf tasks complete. Next output is a fixed candidate and build evidence for K2h–K2i.
+
 2026-12-12 · T38 QA PASS and T39 scoped PO acceptance for `1abdced`. Developer assigned publication to `develop`; no PR yet. Web slice: 4 / 6 leaf tasks complete; integration and closeout pending.
 
 ### T38 QA and T39 scoped acceptance
