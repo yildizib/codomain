@@ -45,13 +45,15 @@ Parent item: **T-005**. Full implementation and integration depend on [T-002](..
 | ID | Owner | Criteria | Depends on | Completion | Status |
 |---|---|---|---|---|---|
 | T-005/T27 | Mimar · Sol `medium` | Partial K2 planning | T12 | [Worker-only boundary](plan.md#scan-worker-drain-63) selected under ADR-0005. | Tamamlandı |
-| T-005/T29 | Developer · Sol `high` | K2c–K2e | T27 | Fixed candidate and full build in `.worktrees/t-005-worker-drain`, branch `fix/drain-scan-worker-63`. Reassigned to the approved concurrency-fix profile. | Sürüyor |
-| T-005/T30 | Reviewer · Terra `medium` | K2c–K2e | T29 | Same-candidate review with Mimar's assessment of ADR-0005 and lease semantics. | Bekliyor |
-| T-005/T31 | Tester · Terra `low` | K2c–K2e | T30 | Independent normal-process tests and DB/file readback; applicable CI or reason for N/A. | Bekliyor |
-| T-005/T32 | QA · Terra `low` | K2c–K2e | T31 | Evaluate the exact candidate and recorded evidence. | Bekliyor |
-| T-005/T33 | Product Owner | K2c–K2e | T32 | Scoped acceptance, merge, issue closure and eligible cleanup. | Bekliyor |
+| T-005/T29 | Developer · Sol `high` | K2c–K2e | T27 | [`e4e595e` replacement](teslim-kaydi.md#t29-failed-cleanup-replacement) in `.worktrees/t-005-worker-drain`, branch `fix/drain-scan-worker-63`; owner reproduced and corrected the failed-cleanup exit. | Entegrasyona hazır |
+| T-005/T30 | Reviewer · Terra `medium` | K2c–K2e | T29 | [Clearance on `e4e595e`](teslim-kaydi.md#t30-replacement-clearance), with Mimar's same-candidate assessment. | Tamamlandı |
+| T-005/T31 | Tester · Terra `low` | K2c–K2e | T30 | [Independent PASS](teslim-kaydi.md#t31-independent-worker-acceptance) on detached `e4e595e`, with DB and file readback. | Tamamlandı |
+| T-005/T32 | QA · Terra `low` | K2c–K2e | T31 | [QA PASS](teslim-kaydi.md#t32-qa-and-t33-scoped-acceptance) on exact `e4e595e`. | Tamamlandı |
+| T-005/T33 | Product Owner | K2c–K2e | T32 | [Scoped local acceptance](teslim-kaydi.md#t32-qa-and-t33-scoped-acceptance) granted; verify PR, merge, issue closure and eligible cleanup. | Sürüyor |
 
 ## Reopened tasks
+
+- T-005/T29–T30 · `b7c88a3`: failure of admitted cleanup during shutdown can be logged while the process still exits successfully. K2e requires an unsuccessful drain to be distinguishable from a clean exit.
 
 - T-005/T21, T22, T26 · `bc895ef` held for valid large manifest coverage, strict UTF-8, finite reclaimable lease metadata, and a database-enforced read-only consistent snapshot. Recheck corrected exact candidate.
 - T-005/T21, T22 · `fae7da6` held for direct regression evidence on missing durable operation/job links and state-pair mismatch; code and 96/106 executable-line proof passed review.
