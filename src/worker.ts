@@ -41,23 +41,28 @@ async function main() {
   });
   try {
     while (!stopping) {
-      await reconcileScanAttempts(db, contentRoot).catch((error) =>
-        console.error("Attempt reconciliation failed", error),
-      );
+      await reconcileScanAttempts(db, contentRoot).catch((error) => {
+        if (stopping)
+          throw new Error("Attempt reconciliation failed during shutdown", {
+            cause: error,
+          });
+        console.error("Attempt reconciliation failed", error);
+      });
+      if (stopping) break;
       const claim = await claimJob(db, leaseSeconds);
       if (!claim) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         continue;
       }
-      let renewing = false;
+      // A claim admitted before shutdown still owns its scan and heartbeat.
+      let renewal: Promise<boolean | void> | undefined;
       const heartbeat = setInterval(
         () => {
-          if (renewing) return;
-          renewing = true;
-          void renewJob(db, claim, leaseSeconds)
+          if (renewal) return;
+          renewal = renewJob(db, claim, leaseSeconds)
             .catch((error) => console.error("Lease renewal failed", error))
             .finally(() => {
-              renewing = false;
+              renewal = undefined;
             });
         },
         Math.max(1000, Math.floor((leaseSeconds * 1000) / 3)),
@@ -80,6 +85,7 @@ async function main() {
         await failJob(db, claim);
       } finally {
         clearInterval(heartbeat);
+        await renewal;
       }
     }
   } finally {

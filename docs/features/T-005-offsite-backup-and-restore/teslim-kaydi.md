@@ -12,6 +12,46 @@
 
 ## Current handoff
 
+2026-12-12 · T32 QA PASS and T33 scoped PO acceptance for `e4e595e`. Publication handed to Developer for a non-closing PR with exact head/build and candidate equivalence. Worker slice: 4 / 6 leaf tasks complete; integration and closeout remain. No PR yet.
+
+### T32 QA and T33 scoped acceptance
+
+**Accepted K2c–K2e for [#63](https://github.com/yildizib/codomain/issues/63)** on `e4e595e2d27d78c9a3cacf40c1bc40438fd1392e` / tree `20ab7e3602942f7f543aa5464b048ac82cc0ea3b`. [T30 Reviewer and Mimar](#t30-replacement-clearance), [T31 independent acceptance](#t31-independent-worker-acceptance), and T32 QA PASS agree on that candidate. [T29 replacement](#t29-failed-cleanup-replacement) supplies locked build, lint, format, 65 baseline passes/two opt-in skips and changed executable line coverage. Application CI N/A. QA confirmed that file removal can precede failed bookkeeping, and readback plus restart establish recoverability. A Worker-only drain does not establish a backup checkpoint or a production container stop budget. Target build feasibility does not establish a fresh release image.
+
+2026-12-12 · T31 passed K2c–K2e on `e4e595e` at 11:02:43 UTC. T32 QA assigned. Worker slice: 3 / 6 leaf tasks complete, with T29 integration evidence pending. No PR.
+
+### T31 independent Worker acceptance
+
+The Tester independently built `e4e595e` and ran six normal-process scenarios twice on disposable migrated PostgreSQL 17.12 with synthetic files, including a separately instrumented run. **K2c PASS:** admitted cleanup settled without further cleanup or claim; restart completed the queued upload. **K2d PASS:** admitted claim, scan and in-flight renewal settled before database close; the next upload completed once after restart and artifact and file hash readback agreed. **K2e PASS:** failed admitted cleanup exited 1 without a new claim. The orphan had been removed but DB bookkeeping remained unchecked until restart. Forced interruption supplied no clean-close evidence; restart recovered the lease and stale-owner writes were rejected. No tracked application CI workflow or CI-only criteria. The isolated fixture was released. An initial locked install ran in the root worktree by mistake and may have refreshed ignored `node_modules`; the accepted build and tests ran in the detached worktree. This evidence does not establish production stop timing or a full-stack checkpoint.
+
+2026-12-12 · T30 cleared `e4e595e`; T31 independent Tester assigned on clean detached `.worktrees/t-005-worker-drain-test`. Worker slice: 2 / 6 leaf tasks complete, with T29 integration evidence pending. No PR.
+
+### T30 replacement clearance
+
+Reviewer cleared `e4e595e` for K2c–K2e after Mimar confirmed the same tree fits ADR-0005 and preserves lease fencing. The former failed-cleanup exit finding is resolved. Filesystem removal may precede a failed cleanup bookkeeping update; independent DB and file readback must establish durable state. Process status is not evidence of a backup checkpoint.
+
+2026-12-12 · T29 replacement `e4e595e` verified and released to T30 review with Mimar. Independent acceptance remains pending. No PR.
+
+### T29 failed-cleanup replacement
+
+`e4e595e2d27d78c9a3cacf40c1bc40438fd1392e` / tree `20ab7e3602942f7f543aa5464b048ac82cc0ea3b`. Developer reproduced exit 0 on `b7c88a3`; the replacement exits 1 when admitted cleanup rejects after shutdown. Readback showed no next admission, a rolled-back cleanup marker and intact queued upload. Normal restart retried cleanup and completed the upload once with matching hashes. The same error during normal operation still allowed the upload to complete. Locked build, lint and format passed; 9 focused passes, 65 full-suite passes and two opt-in skips; 10/10 changed executable Worker lines covered. Matching host and existing Node 22 Alpine runtime build hashes support target feasibility; no fresh Dockerfile build was performed. Durable operation outcomes are verified by readback, not inferred from exit status.
+
+2026-12-12 · T30 blocked `b7c88a3` on K2e. T29 reassigned on the same branch and worktree at that candidate. The Reviewer and Mimar released the worktree without source changes; two PO record edits remain. Independent acceptance remains pending.
+
+### T30 failed-cleanup review
+
+The Reviewer found that if shutdown is observed during admitted reconciliation and reconciliation then rejects, `worker.ts` logs and suppresses the error, allowing an exit with status 0. The operator cannot distinguish this from a clean drain. Preserve a visible unsuccessful outcome and test the case during shutdown with deterministic synchronization, separate DB/file readback and proof of recoverability. No additional defect was established in lease fencing or renewal ordering by the Reviewer.
+
+Mimar confirmed ADR-0005 compatibility for admission, ordering and unchanged fencing, and noted that a zero exit alone cannot prove a successful drain. PO retained the Reviewer’s K2e requirement: make a failed admitted cleanup visible as an unsuccessful Worker shutdown while preserving normal running behavior. No ADR change is required; even a clean Worker exit does not authorize whole-stack capture.
+
+2026-12-12 · [#63](https://github.com/yildizib/codomain/issues/63): T29 candidate `b7c88a3` verified and released; T30 review with Mimar assigned. Worker slice: 1 / 6 leaf tasks complete, one ready for integration. No PR or Worker drain acceptance yet.
+
+### T29 Worker drain candidate
+
+`b7c88a3af86c8b868063a55e01cf938b6946eedd`, tree `e1ed596f86ba8c38f519809910f17fd4eda0e9ac`, based on #59 merge `7193725`. Developer reports locked build, lint, format, 7 focused passes and 63 full-suite passes (two opt-in skips). Four normal Worker process cases on isolated PostgreSQL covered admission after SIGTERM, durable scan completion, in-flight renewal, restart and failed/interrupted drains. Both new shutdown regressions failed on the unpatched base and passed on the candidate. Developer recorded coverage for 6/6 changed executable Worker lines. The Worker build matched between host and an existing Node 22 Alpine runtime image; this evidence does not include a fresh Dockerfile build or independent acceptance. A Worker drain alone does not make the stack ready for a backup checkpoint.
+
+2026-12-12 · [#63](https://github.com/yildizib/codomain/issues/63): T27 planning complete; T29 reassigned to Sol `high` on `fix/drain-scan-worker-63` at base `c83ce7d`. The first Developer stopped before implementation. PO verified no source or test changes, only the three inherited plan, task and delivery records, and only Serena language-server processes in the worktree. Worker slice: 1 / 6 leaf tasks complete. Next: implement K2c–K2e and produce a fixed candidate with build evidence. No Worker drain acceptance or PR yet.
+
 2026-12-12 · T24 QA PASS and scoped T25 PO acceptance for exact `d542c40`. T28 assigned to publish against current `develop`; no PR yet. Full T-005 progress 21 / 31 leaf tasks in this delivery register; capture planning continues separately.
 
 ### T24 QA and T25 scoped acceptance
