@@ -12,6 +12,70 @@
 
 ## Current handoff
 
+2026-12-12 · T18 assigned after #58 PR #60 merged on `develop` at `f2418de`. Accepted harness `9cc70dc` remains the reference; compare the combined candidate harness to it and verify exact combined install/build/test results before PR. The actual registrar gate #49 will remain open.
+
+2026-12-12 · T15 QA PASS, T16 scoped PO acceptance on exact `9cc70dc`. Progress 17 / 19 leaf tasks complete. T18 publication follows #58 integration to validate against the new `develop` base; no registrar PR yet. Actual #49 operation remains blocked separately.
+
+### T15 QA and scoped acceptance
+
+**QA PASS and PO acceptance for synthetic K49a–K49b only**, `9cc70dc086076f6dc0546c2dde29203d73ebf5a2` / tree `5b497dcf82a48ac3fc6d017b82787e3db00f2393`. Same-candidate [Mimar](#t17-final-candidate-assessment), [Reviewer](#t13-final-review), and [independent Tester](#t14-independent-synthetic-acceptance) confirmed the bounded in-memory assertions and corrected uncertainty failures. Locked install and host checks passed; baseline 50 PASS / two optional skips, no application CI, no changed production lines and no image inputs affected. The fixture provides a repeatable request/response check for documented fields without wiring the synthetic rules to production. Provider ownership, billing, registration, provider enforcement, durable recovery and actual DNS remain UNKNOWN. #49 remains open.
+
+2026-12-12 · Independent T14 PASS on exact `9cc70dc`, both local K49a–K49b, approval 09:44:50Z. No app workflow on candidate and no required checks on `develop`; no CI-only criteria. T15 QA assigned. Progress 14 / 18. #49 stays open; no registrar PR yet.
+
+### T14 independent synthetic acceptance
+
+Exact `9cc70dc086076f6dc0546c2dde29203d73ebf5a2` / tree `5b497dcf82a48ac3fc6d017b82787e3db00f2393`. Eight independent focused checks PASS in clean detached worktree. The in-memory contract harness exercises mode-specific canonical paths and body, eligibility from a synthetic check response, one attempted create, unresolved ambiguous/mismatched reads including an older registration resource, and a limited DNS readiness predicate. These are synthetic contract checks only: no Cloudflare operation, bill, binding of legal ownership, production enforcement or DNS. Test worktree released.
+
+2026-12-12 · T13 and T17 cleared `9cc70dc` for independent T14 in clean detached `.worktrees/f-015-registrar-test`. Progress 13 / 18; #49 open. No app workflow exists on this candidate, and no required `develop` status checks were found.
+
+### T13 final review
+
+Reviewer confirmed the older-resource regression, prior request/body and price/check assertions, exact locked-install/build checks and test-only production equivalence. Incorporated [same-candidate Mimar clearance](#t17-final-candidate-assessment). Candidate `9cc70dc` cleared for independent synthetic testing only; actual provider authority, billing, registration and DNS remain unverified.
+
+2026-12-12 · T17 architecture cleared `9cc70dc`; T13 must incorporate the exact opinion before independent T14. Progress 12 / 18; #49 remains open.
+
+### T17 final candidate assessment
+
+Mimar confirms `9cc70dc086076f6dc0546c2dde29203d73ebf5a2` / tree `5b497dcf82a48ac3fc6d017b82787e3db00f2393` preserves ADR-0016 isolation. `test/registrar-contract.test.js:157–185,203–211,332–384`: the simulated workflow and registration resource both use the same mock cutoff; an older resource paired with a fresh workflow remains unresolved, with canonical reads and no second create. Timestamp rules are a conservative synthetic check, not actual provider ownership, causality or restart proof. No external operations.
+
+2026-12-12 · Replacement `9cc70dc` delivered and verified by PO at HEAD. T13 and T17 reassigned on exact candidate; no independent test or PR yet. Progress remains 11 / 18 leaf tasks complete; #49 operating gate open.
+
+### T12 final mocked candidate
+
+`9cc70dc086076f6dc0546c2dde29203d73ebf5a2`, tree `5b497dcf82a48ac3fc6d017b82787e3db00f2393`. Developer adds a fresh-workflow/older-resource unresolved check and applies the mock cutoff to both records. Locked install, build, lint, format, eight focused tests and baseline (50 PASS, two opt-in skips) passed on exact candidate with OpenSSL 3.5.9 and isolated test services. Test-only, no production image input changes or real provider traffic. Worktree released; prior logs preserved.
+
+2026-12-12 · T13 provisionally cleared `b45eebf` before the T17 residual K49a finding and released the worktree. T12 reassigned for that narrow correction and an exact locked-install/build baseline. Node 22 production-image build is not a requirement for this test-only slice: the Dockerfile copies unchanged production/build inputs, not the harness. It has not been run for this candidate and is not claimed. Progress 11 / 18; independent Tester still waits for clearance.
+
+2026-12-12 · T17 reviewed `b45eebf`: K49b is ready for independent testing once the candidate clears K49a. Reviewer still owns read-only access; no source writes before release. Progress remains 11 / 18; #49 open.
+
+### T17 replacement assessment
+
+`b45eebff7beda1844f3bdae594e556f417a93afe`: wire shape, quoted eligibility gating and ADR-0016 disconnected boundary align. K49a remains blocked because the simulated reconciliation accepts a same-name registration resource that predates the intent when its paired workflow is recent (`test/registrar-contract.test.js:155–182,203–211,299–328`). Extend the conservative synthetic validity rule to both records. Timestamp checks alone cannot establish real provider ownership or causal linkage. No tests or external operations performed in this assessment.
+
+2026-12-12 · Replacement `b45eebf` delivered and checked at HEAD. T13 Reviewer and T17 Mimar reassigned on exact candidate. Progress remains 11 / 18; #49 operating gate open and independent Tester waits. No PR.
+
+### T12 replacement mocked candidate
+
+`b45eebff7beda1844f3bdae594e556f417a93afe`, tree `d4dd874fa6fbdfa8e504d4fe68d394483126da1e`. Developer amended documented check/create/read fixtures, same-mode canonical reconciliation paths and no-repeat dispatch assertions, with defensive assumptions labelled. Exact build, lint, format and seven focused tests PASS; full 49 PASS with two opt-in skips under OpenSSL 3.5.9. Only `test/registrar-contract.test.js` changed from base; no provider access or production wiring. Detailed logs retained for independent review. Worktree released.
+
+2026-12-12 · T13 requested changes on `50ad6c8`, incorporating T17. Reviewer confirmed weak create-body and response-driven price assertions and synthetic status/freshness surrogate fields. Worktree released. T12 Developer reassigned on the same branch; next is replacement Mimar/Reviewer assessment. #49 remains open; no PR.
+
+2026-12-12 · T17 found a synthetic contract gap on `50ad6c8`. Hold T12 and T17 pending corrected fixtures. Reviewer receives this opinion and retains the read-only worktree until release; no production change or actual provider action. Progress remains 11 / 18 leaf tasks complete.
+
+### T17 candidate assessment
+
+ADR-0016 isolation and local-only scope are intact. K49a–K49b are not proven: `test/registrar-contract.test.js:30–66,88–181` must assert the documented create body and check response, represent the published status/link fields rather than precomputed freshness flags, and keep missing, stale, mismatched or unreadable reconciliation evidence unresolved on canonical mode/account paths. Retain the one-create trace and limited local DNS predicate. This assessment covers fixture fidelity; no claim of production or sandbox execution.
+
+2026-12-12 · On exact `50ad6c8`, baseline passed with OpenSSL 3 (49 PASS, 2 opt-in skips). Developer released the branch and worktree. T13 Reviewer and T17 Mimar are reviewing in parallel; independent Tester waits for clearance. Progress: 11 / 18 leaf tasks complete. #49 external acceptance remains open.
+
+### T12 mocked contract candidate
+
+`50ad6c85a30888e7a1103e2c575e99664acecb86`, tree `4f33e9f552fe7312c9f37314d54afa6a15737082`, adds only `test/registrar-contract.test.js`. Build, lint, format, seven focused mocks and baseline (49 PASS, two opt-in skips) passed under OpenSSL 3.5.9, PostgreSQL 17.12 and isolated local fixtures. The earlier system LibreSSL run's two certificate failures are retained. No product code changed, so changed production-line coverage is not applicable; production image not rebuilt for this synthetic slice.
+
+2026-12-12 · T12 checkpoint at `50ad6c85a30888e7a1103e2c575e99664acecb86`: build, lint, format and seven isolated mocks passed. The earlier baseline on an earlier test tree failed two certificate tests; run the exact fixed candidate with the known-good OpenSSL 3 and isolated prerequisite setup before Reviewer. Keep the initial result and do not infer an environment-only failure without evidence. Progress: 11 / 17 leaf tasks complete; #49 remains open and no PR exists.
+
+2026-12-12 · Progress: 11 / 17 leaf tasks complete. T11 Mimar confirmed ADR-0016 on `5943ccb`; T12 assigned on `feature/registrar-contract-49` for a disconnected mocked harness. Authenticated sandbox/live behavior, price-cap enforcement, legal registrant, billing and DNS evidence are not established by public documents or fixtures.
+
 2026-12-04 · Planned for Phase 4. Progress: 0 / 7 leaf tasks complete. Next: Developer takes F-015/T1 once the listed prerequisites are satisfied. PO selects the registrar and confirms provider support for purchase reconciliation and automatic DNS. No candidate, task branch, worktree, PR or delivery evidence has been assigned.
 
 2026-12-10 · Progress: 0 / 10 leaf tasks complete. F-014 integrated at `1453e53b7bc23e6b86c8f32df6ffcfcdc31c883a`. PO selected Cloudflare Registrar following Architect research, authorized local deterministic provider-contract verification and disabled external provider mutations/expenditure. Architect owns T0 for issue #48, branch `codex/feature/domain-purchase-48`, worktree `.worktrees/f-015`; actual sandbox credentials and real purchase/DNS evidence remain external gates. No candidate yet.

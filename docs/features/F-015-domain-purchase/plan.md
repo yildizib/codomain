@@ -36,3 +36,12 @@ Local implementation and independent deterministic provider-contract verificatio
 Local delivery is tracked in [issue #48](https://github.com/yildizib/codomain/issues/48). The remaining original feature requirement, an authorized real provider operating environment with actual registration and DNS evidence, is tracked in [issue #49](https://github.com/yildizib/codomain/issues/49). The loopback-only implementation does not enable real provider operations; F-015 and dependent F-016 are not considered complete from local evidence alone.
 
 2026-12-10 sequencing decision: local F-015 is accepted for dependent local F-016 work. Actual provider operating gate [#49](https://github.com/yildizib/codomain/issues/49#issuecomment-7586286820) remains open for Phase 5 final acceptance, not required to start local development; no real purchase or external PASS is claimed.
+
+2026-12-12 · PO accepts an isolated, credential-free contract harness for #49 under ADR-0016. No application wiring, provider calls, account persistence or ability to submit an external order. Use only mocked transport and documented public contract fixtures. The independent Tester verifies both criteria locally after Reviewer and before any applicable CI:
+
+| Criterion | Required synthetic evidence |
+|---|---|
+| K49a | Check and read-only reconciliation stay on explicitly selected sandbox or production **paths in the mock only**. Canonical domain/account binding is used; returned links do not change mode, and uncertain, conflicting or stale replies remain unresolved. |
+| K49b | Mock traces show one create for accepted 201/202 and no blind repeated create on timeout/lost outcome; premium/repriced requests cannot dispatch through the harness. Missing or conflicting zone/record evidence never produces routing-ready. |
+
+The credentialed sandbox capture, live price limit, proof of registrant/charge, and actual DNS remain open. Public sources: [registration](https://developers.cloudflare.com/api/registrar/registrations/methods/create/), [sandbox](https://developers.cloudflare.com/api/registrar-sandbox/registrations/), and [DNS](https://developers.cloudflare.com/api/dns/records/methods/list/).
