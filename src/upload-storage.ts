@@ -6,6 +6,20 @@ import { Readable } from "stream";
 
 const idPattern = /^[1-9][0-9]{0,18}$/;
 
+export class UploadContentError extends Error {}
+
+async function* uploadChunks(stream: Readable) {
+  try {
+    for await (const chunk of stream) yield chunk;
+  } catch (error) {
+    // Only a disconnect from reading the request is an ordinary interruption.
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ECONNRESET" || code === "ERR_STREAM_PREMATURE_CLOSE")
+      throw new UploadContentError("Upload interrupted", { cause: error });
+    throw error;
+  }
+}
+
 /** Persist a server-identified slot without ever replacing an installed file. */
 export async function writeQuarantineFile(
   root: string,
@@ -14,6 +28,7 @@ export async function writeQuarantineFile(
   expectedSize: number,
   expectedSha256: string,
   stream: Readable,
+  onCleanupFailure?: () => void,
 ): Promise<void> {
   if (
     !idPattern.test(uploadId) ||
@@ -45,11 +60,12 @@ export async function writeQuarantineFile(
     try {
       const hash = createHash("sha256");
       let size = 0;
-      for await (const chunk of stream) {
+      for await (const chunk of uploadChunks(stream)) {
         if (!Buffer.isBuffer(chunk) && !(chunk instanceof Uint8Array))
-          throw new Error("Invalid stream chunk");
+          throw new UploadContentError("Invalid stream chunk");
         size += chunk.length;
-        if (size > expectedSize) throw new Error("Upload length mismatch");
+        if (size > expectedSize)
+          throw new UploadContentError("Upload length mismatch");
         hash.update(chunk);
         let offset = 0;
         while (offset < chunk.length) {
@@ -59,7 +75,7 @@ export async function writeQuarantineFile(
         }
       }
       if (size !== expectedSize || hash.digest("hex") !== expectedSha256)
-        throw new Error("Upload content mismatch");
+        throw new UploadContentError("Upload content mismatch");
       await file.chmod(0o400);
       await file.sync();
     } finally {
@@ -93,7 +109,7 @@ export async function writeQuarantineFile(
     created = false;
     await dir.sync();
   } finally {
-    if (created) await unlink(temporary).catch(() => {});
+    if (created) await unlink(temporary).catch(() => onCleanupFailure?.());
     await dir.close();
   }
 }

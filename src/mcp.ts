@@ -4,14 +4,26 @@ import {
   verifyCustomDomainRequest,
 } from "./custom-domains";
 import "reflect-metadata";
-import { All, Controller, Get, Module, Put, Req, Res } from "@nestjs/common";
+import {
+  All,
+  Controller,
+  Get,
+  Module,
+  Put,
+  Req,
+  Res,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Request, Response } from "express";
 import { createHash } from "crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { InitializeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import {
+  CallToolResult,
+  InitializeRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
 import { database } from "./database";
 import { SettingsCache } from "./settings-cache";
 import { changeDomainStatus } from "./administration";
@@ -29,7 +41,7 @@ import {
   markUploadSlotReady,
   UploadError,
 } from "./uploads";
-import { writeQuarantineFile } from "./upload-storage";
+import { UploadContentError, writeQuarantineFile } from "./upload-storage";
 import {
   allocateSubdomain,
   checkSubdomainAvailability,
@@ -39,6 +51,28 @@ import {
 
 const db = database();
 const settings = new SettingsCache(db);
+let stopping = false;
+const activeOperations = new Set<Promise<boolean>>();
+const mcpConnections = new Set<{
+  standalone: boolean;
+  close: () => Promise<void>;
+}>();
+let serverCloseFailed = false;
+
+async function trackOperation<T>(
+  operation: () => Promise<T>,
+  completed: (result: T) => boolean = () => true,
+): Promise<T> {
+  const pending = operation();
+  const outcome = pending.then(completed, () => false);
+  activeOperations.add(outcome);
+  try {
+    return await pending;
+  } finally {
+    activeOperations.delete(outcome);
+  }
+}
+
 const publicOrigin = new URL(process.env.PUBLIC_ORIGIN || "");
 if (
   publicOrigin.protocol !== "https:" ||
@@ -67,23 +101,40 @@ async function authenticate(req: Request) {
 @Controller()
 class McpController {
   @Get("health") async health() {
-    await db.query("SELECT 1");
-    return { ready: true };
+    if (stopping) throw new ServiceUnavailableException();
+    return trackOperation(async () => {
+      await db.query("SELECT 1");
+      return { ready: true };
+    });
   }
   @Put("mcp/uploads/:uploadId/files/:fileId") async transfer(
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    if (stopping) return res.sendStatus(503);
+    await trackOperation(
+      () => this.transferFile(req, res),
+      (complete) => complete,
+    );
+  }
+  private async transferFile(req: Request, res: Response): Promise<boolean> {
     const identity = await authenticate(req);
-    if (!identity) return res.status(401).send("Unauthorized");
+    if (!identity) {
+      res.status(401).send("Unauthorized");
+      return true;
+    }
     const { uploadId, fileId } = req.params;
     if (
       typeof uploadId !== "string" ||
       typeof fileId !== "string" ||
       !identifier.test(uploadId) ||
       !identifier.test(fileId)
-    )
-      return res.status(400).send("invalid");
+    ) {
+      res.status(400).send("invalid");
+      return true;
+    }
+    let fileInstalled = false;
+    let cleanupFailed = false;
     try {
       const slot = await getUploadSlot(db, identity.auth, uploadId, fileId);
       await writeQuarantineFile(
@@ -93,9 +144,13 @@ class McpController {
         slot.size,
         slot.sha256,
         req,
+        () => {
+          cleanupFailed = true;
+        },
       );
+      fileInstalled = true;
       await markUploadSlotReady(db, identity.auth, uploadId, fileId);
-      await observeActivity(
+      const audited = await observeActivity(
         db,
         identity.credential.account_id,
         "mcp",
@@ -104,9 +159,10 @@ class McpController {
         identity.credential.id,
         { type: "upload", id: uploadId },
       );
-      return res.status(204).send();
+      res.status(204).send();
+      return audited;
     } catch (error) {
-      await observeActivity(
+      const audited = await observeActivity(
         db,
         identity.credential.account_id,
         "mcp",
@@ -115,7 +171,7 @@ class McpController {
         identity.credential.id,
       );
       if (error instanceof UploadError)
-        return res
+        res
           .status(
             error.code === "forbidden"
               ? 403
@@ -124,12 +180,22 @@ class McpController {
                 : 409,
           )
           .send(error.code);
-      return res.status(400).send("Transfer failed");
+      else res.status(400).send("Transfer failed");
+      // Once bytes are installed, a failed slot update is an incomplete transfer.
+      return (
+        audited &&
+        !fileInstalled &&
+        !cleanupFailed &&
+        (error instanceof UploadError || error instanceof UploadContentError)
+      );
     }
   }
   @All("mcp") async handle(@Req() req: Request, @Res() res: Response) {
-    const identity = await authenticate(req);
+    if (stopping) return res.sendStatus(503);
+    const identity = await trackOperation(() => authenticate(req));
     if (!identity) return res.status(401).send("Unauthorized");
+    if (stopping) return res.sendStatus(503);
+    if (res.destroyed) return;
     const { credential } = identity;
     const hash = identity.auth.tokenHash;
     const observe = (
@@ -145,7 +211,26 @@ class McpController {
         credential.id,
       );
     const server = new McpServer({ name: "codomain", version: "1.0.0" });
-    server.registerTool(
+    const registerTool = <Input extends z.ZodRawShape>(
+      name: string,
+      config: { description: string; inputSchema: Input },
+      callback: (
+        input: z.output<z.ZodObject<Input>>,
+      ) => Promise<CallToolResult>,
+    ) =>
+      server.registerTool<z.ZodRawShape, z.ZodObject<Input>>(
+        name,
+        { ...config, inputSchema: z.object(config.inputSchema) },
+        async (input) => {
+          if (stopping)
+            return {
+              isError: true,
+              content: [{ type: "text", text: "Service Unavailable" }],
+            };
+          return trackOperation(() => callback(input));
+        },
+      );
+    registerTool(
       "domain_change",
       {
         description: "Deactivate or remove an owned domain",
@@ -173,7 +258,7 @@ class McpController {
         }
       },
     );
-    server.registerTool(
+    registerTool(
       "site_read",
       {
         description: "Read a site owned by the authenticated account",
@@ -241,7 +326,7 @@ class McpController {
         };
       }
     };
-    server.registerTool(
+    registerTool(
       "version_list",
       {
         description:
@@ -255,7 +340,7 @@ class McpController {
           site_id,
         ),
     );
-    server.registerTool(
+    registerTool(
       "version_remove",
       {
         description: "Remove an eligible site version",
@@ -269,7 +354,7 @@ class McpController {
           removeVersion(db, auth, site_id, version_id),
         ),
     );
-    server.registerTool(
+    registerTool(
       "publication_request",
       {
         description: "Request owner approval to publish a sealed artifact",
@@ -304,7 +389,7 @@ class McpController {
           };
         }),
     );
-    server.registerTool(
+    registerTool(
       "publication_apply",
       {
         description: "Apply a matching owner-approved publication",
@@ -354,7 +439,7 @@ class McpController {
         };
       }
     };
-    server.registerTool(
+    registerTool(
       "subdomain_check",
       {
         description: "Check availability of a platform subdomain name",
@@ -368,7 +453,7 @@ class McpController {
           })),
         ),
     );
-    server.registerTool(
+    registerTool(
       "subdomain_suggest",
       {
         description: "Generate an available platform subdomain suggestion",
@@ -377,7 +462,7 @@ class McpController {
       async () =>
         runSubdomain("subdomain_suggest", () => suggestSubdomain(db, auth)),
     );
-    server.registerTool(
+    registerTool(
       "subdomain_allocate",
       {
         description:
@@ -410,7 +495,7 @@ class McpController {
         };
       }
     };
-    server.registerTool(
+    registerTool(
       "custom_domain_request",
       {
         description: "Request connection of an owned hostname",
@@ -431,7 +516,7 @@ class McpController {
           }),
         ),
     );
-    server.registerTool(
+    registerTool(
       "custom_domain_verify",
       {
         description: "Verify DNS ownership for a hostname request",
@@ -440,7 +525,7 @@ class McpController {
       async ({ request_id }) =>
         runCustomDomain(() => verifyCustomDomainRequest(db, auth, request_id)),
     );
-    server.registerTool(
+    registerTool(
       "domain_purchase_quote",
       {
         description: "Obtain a one-year purchase quote",
@@ -449,7 +534,7 @@ class McpController {
       async ({ site_id, hostname }) =>
         runCustomDomain(() => quotePurchase(db, auth, site_id, hostname)),
     );
-    server.registerTool(
+    registerTool(
       "domain_purchase_confirm",
       {
         description: "Confirm the quoted one-year purchase and registrant",
@@ -479,7 +564,7 @@ class McpController {
           }),
         ),
     );
-    server.registerTool(
+    registerTool(
       "domain_purchase_status",
       {
         description: "Read a purchase status",
@@ -507,7 +592,7 @@ class McpController {
         };
       }
     };
-    server.registerTool(
+    registerTool(
       "upload_start",
       {
         description:
@@ -543,7 +628,7 @@ class McpController {
           };
         }),
     );
-    server.registerTool(
+    registerTool(
       "upload_finalize",
       {
         description: "Finalize an upload after all file transfers complete.",
@@ -564,45 +649,100 @@ class McpController {
     const send = transport.send.bind(transport);
     transport.send = async (message, options) => {
       if (
+        !stopping &&
         initialization?.success &&
         "result" in message &&
         message.id === req.body.id &&
         (typeof req.body.id === "string" || typeof req.body.id === "number")
       ) {
-        await observe("connection", "success");
+        await trackOperation(() => observe("connection", "success"));
       }
       return send(message, options);
     };
-    res.on("close", () => {
-      void transport.close();
-      void server.close();
-    });
-    await server.connect(transport);
+    const connected = server.connect(transport);
+    let closing: Promise<void> | undefined;
+    const connection = {
+      standalone: req.method === "GET",
+      close(): Promise<void> {
+        // A response can close while connect is still attaching its transport.
+        closing ??= Promise.allSettled([connected])
+          .then(() => server.close())
+          .catch(() => {
+            serverCloseFailed = true;
+            console.error("MCP server close failed");
+            res.destroy();
+          })
+          .finally(() => {
+            mcpConnections.delete(connection);
+          });
+        return closing;
+      },
+    };
+    mcpConnections.add(connection);
+    res.once("close", connection.close);
+    try {
+      await connected;
+    } catch (error) {
+      void connection.close();
+      throw error;
+    }
+    if (res.destroyed) return connection.close();
+    if (stopping) return res.sendStatus(503);
     await transport.handleRequest(req, res, req.body);
   }
 }
 @Module({ controllers: [McpController] })
 class McpModule {}
+
+async function closeDependency(name: string, close: () => Promise<unknown>) {
+  try {
+    await close();
+  } catch {
+    console.error(`MCP ${name} close failed`);
+    process.exitCode = 1;
+  }
+}
 async function main() {
   await db.initialize();
   await settings.start();
   const app = await NestFactory.create(McpModule, { bodyParser: false });
   const json = require("express").json({ limit: "2mb" });
   app.use((req: Request, res: Response, next: () => void) => {
+    if (stopping) return res.sendStatus(503);
     if (req.path === "/mcp") return json(req, res, next);
     next();
+  });
+  const shutdown = new Promise<void>((resolve) => {
+    process.on("SIGTERM", () => {
+      stopping = true;
+      resolve();
+    });
   });
   await app.listen(
     Number(process.env.MCP_PORT || 3001),
     process.env.MCP_LISTEN_HOST || "0.0.0.0",
   );
-  process.on("SIGTERM", () => {
-    void (async () => {
-      await app.close();
-      await settings.close();
-      await db.destroy();
-    })();
-  });
+  await shutdown;
+  // SDK dispatch can outlive the HTTP response. Admission is closed before
+  // taking this snapshot, and every admitted operation owns its dependencies.
+  const completed = await Promise.all(activeOperations);
+  if (completed.includes(false)) {
+    console.error("An MCP operation failed during shutdown");
+    process.exitCode = 1;
+  }
+  // Finish connected responses normally; standalone streams have no final reply.
+  await Promise.all(
+    [...mcpConnections]
+      .filter((connection) => connection.standalone)
+      .map((connection) => connection.close()),
+  );
+  await closeDependency("HTTP listener", () => app.close());
+  await Promise.all(
+    [...mcpConnections].map((connection) => connection.close()),
+  );
+  if (serverCloseFailed) process.exitCode = 1;
+  await closeDependency("settings", () => settings.close());
+  await closeDependency("database", () => db.destroy());
 }
 main().catch((error) => {
   console.error(error);

@@ -62,7 +62,20 @@ Parent item: **T-005**. Full implementation and integration depend on [T-002](..
 | T-005/T38 | QA · Terra `low` | K2f–K2g | T37 | [QA PASS](teslim-kaydi.md#t38-qa-and-t39-scoped-acceptance) on exact `1abdced` after reviewing the independently captured rerun. | Tamamlandı |
 | T-005/T39 | Product Owner | K2f–K2g | T38 | [Scoped acceptance](teslim-kaydi.md#t38-qa-and-t39-scoped-acceptance) recorded; publication, merge and issue closeout pending. | Sürüyor |
 
+### MCP request drain — #68
+
+| ID | Owner | Criteria | Depends on | Completion | Status |
+|---|---|---|---|---|---|
+| T-005/T40 | Mimar · Sol `medium` | Partial K2 | #66 | [MCP request boundary](plan.md#mcp-request-drain-68) selected. | Tamamlandı |
+| T-005/T41 | Developer · Sol `high` | K2h–K2i | T40 | [`afa1c49` replacement](teslim-kaydi.md#t41-mcp-drain-replacement) on the same branch/worktree, with PUT failure and close settlement evidence. | Entegrasyona hazır |
+| T-005/T42 | Reviewer · Terra `medium` | K2h–K2i | T41 | [Clearance on `afa1c49`](teslim-kaydi.md#t42-mcp-drain-replacement-clearance) with Mimar's same-candidate assessment. | Tamamlandı |
+| T-005/T43 | Tester · Terra `low` | K2h–K2i | T42 | [Independent PASS](teslim-kaydi.md#t43-independent-mcp-drain-acceptance) on detached `afa1c49` with DB/file readback. | Tamamlandı |
+| T-005/T44 | QA · Terra `low` | K2h–K2i | T43 | [QA PASS](teslim-kaydi.md#t44-qa-and-t45-scoped-acceptance) on exact `afa1c49`. | Tamamlandı |
+| T-005/T45 | Product Owner | K2h–K2i | T44 | [Scoped acceptance](teslim-kaydi.md#t44-qa-and-t45-scoped-acceptance) granted; publication, merge and issue closure pending. | Sürüyor |
+
 ## Reopened tasks
+
+- T-005/T41–T42 · `7b8cfaf`: an unexpected failure during admitted upload work can lead to a successful process exit; asynchronous MCP server close settlement also needs evidence.
 
 - T-005/T37–T38 · `1abdced`: QA could not access the raw execution and readback evidence. T37 reran and captured both sets of checks on the unchanged candidate, PASS at 11:48:16 UTC; QA reassessment assigned.
 
