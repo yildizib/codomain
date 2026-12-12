@@ -6,6 +6,9 @@ const {
   mkdtempSync,
   mkdirSync,
   writeFileSync,
+  readFileSync,
+  readdirSync,
+  statSync,
   rmSync,
   symlinkSync,
 } = require("node:fs");
@@ -14,7 +17,7 @@ const { join } = require("node:path");
 const { database } = require("../build/database");
 const { verifyRestoredUploads } = require("../build/verify-restored-uploads");
 
-test("restored uploads require consistent read-only durable references", async () => {
+test("restored uploads require consistent read-only durable references", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "restore-uploads-"));
   const pg = join(root, "pg");
   const quarantine = join(root, "quarantine");
@@ -91,6 +94,93 @@ test("restored uploads require consistent read-only durable references", async (
         ],
       };
     }
+    async function assertRejectedWithoutMutation(filePath, message) {
+      const snapshot = async () => ({
+        uploads: await db.query("SELECT * FROM upload_sessions ORDER BY id"),
+        files: await db.query("SELECT * FROM upload_files ORDER BY id"),
+        operations: await db.query(
+          "SELECT * FROM upload_operations ORDER BY id",
+        ),
+        jobs: await db.query("SELECT * FROM upload_jobs ORDER BY id"),
+        history: await db.query("SELECT * FROM operation_history ORDER BY id"),
+        quarantine: readdirSync(quarantine).sort(),
+        content: readdirSync(content).sort(),
+        bytes: readFileSync(filePath),
+        mode: statSync(filePath).mode,
+        modified: statSync(filePath).mtimeMs,
+        changed: statSync(filePath).ctimeMs,
+      });
+      const before = await snapshot();
+      await assert.rejects(
+        verifyRestoredUploads(db, quarantine, content),
+        message,
+      );
+      assert.deepEqual(await snapshot(), before);
+    }
+    async function removeFixture(f) {
+      if (f.op) {
+        await db.query("DELETE FROM upload_jobs WHERE operation_id=$1", [
+          f.op.id,
+        ]);
+        await db.query("DELETE FROM operation_history WHERE operation_id=$1", [
+          f.op.id,
+        ]);
+        await db.query("DELETE FROM upload_operations WHERE id=$1", [f.op.id]);
+      }
+      await db.query("DELETE FROM upload_files WHERE upload_id=$1", [
+        f.upload.id,
+      ]);
+      await db.query("DELETE FROM upload_sessions WHERE id=$1", [f.upload.id]);
+      rmSync(f.filePath);
+    }
+    await t.test(
+      "accepted upload with missing operation is rejected without mutation",
+      async () => {
+        const f = await fixture("missing-operation", Buffer.from("ordinary"));
+        await db.query("DELETE FROM upload_jobs WHERE operation_id=$1", [
+          f.op.id,
+        ]);
+        await db.query("DELETE FROM operation_history WHERE operation_id=$1", [
+          f.op.id,
+        ]);
+        await db.query("DELETE FROM upload_operations WHERE id=$1", [f.op.id]);
+        f.op = undefined;
+        await assertRejectedWithoutMutation(f.filePath, /Missing upload links/);
+        await removeFixture(f);
+      },
+    );
+    await t.test(
+      "accepted upload with missing job is rejected without mutation",
+      async () => {
+        const f = await fixture("missing-job", Buffer.from("ordinary"));
+        await db.query("DELETE FROM upload_jobs WHERE operation_id=$1", [
+          f.op.id,
+        ]);
+        await assertRejectedWithoutMutation(f.filePath, /Missing upload links/);
+        await removeFixture(f);
+      },
+    );
+    await t.test(
+      "incompatible operation and job states are rejected without mutation",
+      async () => {
+        const f = await fixture("mismatched-states", Buffer.from("ordinary"));
+        await db.query(
+          "UPDATE upload_operations SET state='Scanning' WHERE id=$1",
+          [f.op.id],
+        );
+        await assertRejectedWithoutMutation(f.filePath, /Invalid upload state/);
+        await db.query(
+          "UPDATE upload_operations SET state='Pending' WHERE id=$1",
+          [f.op.id],
+        );
+        await db.query(
+          "UPDATE upload_jobs SET state='Processing',lease_token='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',lease_expires_at=now()+interval '1 day' WHERE id=$1",
+          [f.job.id],
+        );
+        await assertRejectedWithoutMutation(f.filePath, /Invalid upload state/);
+        await removeFixture(f);
+      },
+    );
     const pending = await fixture("pending", Buffer.from("abc"));
     const scanning = await fixture("scanning", Buffer.alloc(0));
     await db.query(
