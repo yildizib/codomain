@@ -33,6 +33,15 @@ The Architect recommended implementing the staged integrity check independently 
 
 The verifier reads a versioned manifest and four role directories for the PostgreSQL dump, quarantine, sealed content and HTTPS state. It requires exactly one nonempty database dump and accounts for each regular payload file by role, relative path, byte count and SHA-256. A complete staged set with all advertised bytes succeeds. Malformed manifests, unsupported versions, incomplete inventory, a missing or extra file, an unsafe path or filesystem entry, or a different digest fail. Run the read-only command against a private, static staging directory. See the [CLI contract](staged-verifier.md).
 
+### Local manifest producer ([#58](https://github.com/yildizib/codomain/issues/58))
+
+PO accepts the Mimar's recommendation to deliver the producer under K2 independently, using ADR-0005 and the existing v1 staging contract. The affected user is a recovery operator with an already assembled, private static stage. F-006 public first-publication evidence, backup policy, remote storage and VPS are gates for full T-005 acceptance; they are not needed for this slice. No live capture, encryption, upload, schedule, restore or ingress control is included.
+
+| Local acceptance | Expected result | Independent proof |
+|---|---|---|
+| K2a | Produce a deterministic v1 inventory with role, relative path, SHA-256 and byte count across the four role directories, including one nonempty dump. Leave payloads unchanged; the existing verifier accepts it and rejects a later byte change. | Tester, static synthetic stages and existing verifier, after Reviewer and before applicable CI. |
+| K2b | Fail for a missing role, bad dump count/size, unsafe paths or unsafe entries. Do not publish a partial manifest, overwrite an existing manifest or allow a second concurrent publisher to replace it. | Tester, isolated local fixtures after Reviewer and before applicable CI. |
+
 The full recovery set contains the PostgreSQL logical dump, accepted quarantined uploads, all committed sealed artifacts and manifests, and persistent Caddy HTTPS data. Fence ingress and coordinate backup, deploy and restore before pausing writers, cleanup and Caddy TLS writes. Capture only after a successful drain. Resume source writes after the capture attempt. Publish a recovery point only after encryption, upload and remote verification succeed.
 
 Restore into fresh private storage with the matching deployment and database schema. Authenticate the archive, validate the staged inventory, restore PostgreSQL privately, then check database references and smoke-test before enabling ingress. A staged tree can match its manifest while omitting a file referenced by PostgreSQL. The full restore must keep traffic closed in that case. Keep deployment configuration, backup access and decryption material independently recoverable. [GitHub issue #30](https://github.com/yildizib/codomain/issues/30)
