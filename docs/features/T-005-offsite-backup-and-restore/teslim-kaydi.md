@@ -12,6 +12,42 @@
 
 ## Current handoff
 
+2026-12-12 · T38 QA PASS and T39 scoped PO acceptance for `1abdced`. Developer assigned publication to `develop`; no PR yet. Web slice: 4 / 6 leaf tasks complete; integration and closeout pending.
+
+### T38 QA and T39 scoped acceptance
+
+**Accepted K2f–K2g for [#66](https://github.com/yildizib/codomain/issues/66)** on `1abdced26aa2ebf872ba7cb6d74f149fb2acdc5f` / tree `c704a071808e8eabe6ee4359dab7bd95e43a3f67`. T38 cleared the earlier evidence gap by reviewing the captured T37 rerun with pre-CI PASS at 11:48:16 UTC. [T36 Reviewer and Mimar](#t36-web-reconciliation-review) cleared the same candidate. [T35 build and checks](#t35-web-drain-candidate) include locked build, lint and formatting, 22/22 changed executable lines, and an ordinary `npm test` pass with 68 passing tests and two opt-in skips. Application CI N/A. The result establishes local Web reconciliation shutdown and restart recovery. It does not establish a fresh production image, production stop timing, public deployment or an ADR-0005 checkpoint.
+
+2026-12-12 · T37 reran K2f–K2g on exact `1abdced`, PASS at 11:48:16 UTC. Both three-case runs, candidate provenance, independent `psql` and disk-hash observations and fixture teardown were captured. T38 QA reassessment assigned. The revised pre-CI approval supersedes 11:43:51 UTC.
+
+2026-12-12 · T38 QA UNKNOWN on `1abdced` because the T37 execution and readback evidence was not accessible; only the instrumented test source was found. T37 is recovering the raw logs or rerunning the missing checks on the unchanged candidate. The prior PASS was reported by Tester; QA and PO acceptance remain open.
+
+2026-12-12 · T37 passed K2f–K2g on `1abdced` at 11:43:51 UTC. T38 QA assigned. Web slice: 3 / 6 leaf tasks complete, with T35 integration evidence pending. No PR.
+
+### T37 independent Web reconciliation acceptance
+
+Tester built exact `1abdced` / tree `c704a071808e8eabe6ee4359dab7bd95e43a3f67` and passed the three normal Web scenarios and an independently instrumented copy on disposable PostgreSQL 17.12, OpenSSL 3.5.9 and a controlled local Caddy-compatible fixture. **K2f PASS:** holding the admitted reload beyond the timer interval produced only one pass and one reload, with required dependencies open; clean exit followed verification and commit. Separate `psql` and file hashes confirmed the state change and selected bundle; idle and disabled cases admitted no final pass. **K2g PASS:** failed reload exited 1; the staged operation remained durable even though disk selection had changed. Restart reconciled it and preserved the committed bundle; the running process also retried as expected. Tester verified no tracked workflow, branch protection or ruleset requiring CI. No public Caddy, deployment or backup checkpoint evidence.
+
+2026-12-12 · T36 cleared `1abdced`; T37 independent Tester assigned on clean detached `.worktrees/t-005-web-https-drain-test`. Web slice: 2 / 6 leaf tasks complete. No PR.
+
+### T36 Web reconciliation review
+
+Reviewer cleared exact `1abdced` / tree `c704a071808e8eabe6ee4359dab7bd95e43a3f67` for K2f–K2g after review of the Web timer, shutdown ordering, durable retry and deterministic fixture. The same-candidate Mimar assessment found ADR-0005 and ADR-0017 compatibility. Standard `npm test` exited 0 with 68 passes and two optional skips. Independent acceptance and QA remain pending.
+
+2026-12-12 · T35 reran exact `npm test` with default concurrency on unchanged `1abdced`, Node 22.14.0, PostgreSQL 17.12 and OpenSSL 3.5.9: exit 0, 68 passed, two opt-in skips. The earlier failed run remains recorded; PostgreSQL shared-memory exhaustion and LibreSSL option incompatibility were observed, while the earlier purchase fixture's `pg_ctl` failure was not conclusively explained. T36 final clearance requested on the same candidate.
+
+2026-12-12 · Mimar confirmed `1abdced` fits ADR-0005 and ADR-0017: the admitted pass settles disk selection, Caddy reload, applicable TLS verification, DB transition and lock release before dependencies close. A failed pass remains durably retryable. The opinion was sent to T36; the standard test-command check remains open.
+
+2026-12-12 · Reviewer found no blocking code defect on `1abdced`. Requested standard `npm test` evidence: the prior default invocation failed, and the successful all-files run changed concurrency. T35 is verifying the unchanged candidate in the supported environment; T36 clearance and independent acceptance remain pending.
+
+2026-12-12 · T35 candidate `1abdced` verified and released to T36 review and Mimar. Web slice: 1 / 6 leaf tasks complete; development ready for integration. No PR.
+
+### T35 Web drain candidate
+
+`1abdced26aa2ebf872ba7cb6d74f149fb2acdc5f` / tree `c704a071808e8eabe6ee4359dab7bd95e43a3f67`. Developer reports three focused compiled-process passes with PostgreSQL and a controlled local Caddy dependency. An admitted pass held listeners and its advisory lock through completion; failed reload exited 1, retained a retry row and recovered on restart. Idle and disabled shutdown started no final pass; normal running retries continued. The suite reproduced early DB close and exit 0 on the prior base. Locked build, lint and formatting passed; the complete test file set passed with concurrency limited to two and Homebrew OpenSSL 3 (68 passed, two optional skips) after an unsuccessful initial run in the default environment. Developer reports 22/22 changed executable lines covered. All 74 output hashes matched between the host and cached Node 22 Alpine base; no fresh production image or independent acceptance yet.
+
+2026-12-12 · [#66](https://github.com/yildizib/codomain/issues/66): T34 architecture complete; T35 assigned at #65 merge `f287741` in `.worktrees/t-005-web-https-drain`. Web slice: 1 / 6 leaf tasks complete. Next output is a fixed candidate and build evidence for K2f–K2g.
+
 2026-12-12 · T32 QA PASS and T33 scoped PO acceptance for `e4e595e`. Publication handed to Developer for a non-closing PR with exact head/build and candidate equivalence. Worker slice: 4 / 6 leaf tasks complete; integration and closeout remain. No PR yet.
 
 ### T32 QA and T33 scoped acceptance
