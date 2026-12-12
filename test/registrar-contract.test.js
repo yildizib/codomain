@@ -175,6 +175,7 @@ function harness(
           item?.domain_name !== domain ||
           item?.status !== "active" ||
           !Number.isFinite(registered) ||
+          registered < notBefore ||
           !Number.isFinite(expires) ||
           expires <= registered
         )
@@ -326,6 +327,60 @@ test("404, unreadable, stale and conflicting documented reads remain unresolved"
     assert.equal(makeClient(transport).reconcile(), "unresolved");
     assert.ok(transport.trace.every(({ method }) => method === "GET"));
   }
+});
+
+test("fresh workflow cannot establish observation of a pre-intent registration", () => {
+  const transport = recordingTransport([
+    checkReply(),
+    response(202, workflow({ completed: false, state: "in_progress" })),
+    {
+      status: 200,
+      body: {
+        success: true,
+        errors: [],
+        messages: [],
+        result: {
+          state: "succeeded",
+          completed: true,
+          context: { domain_name: "example.com" },
+          created_at: "2025-10-27T10:00:00Z",
+          updated_at: "2025-10-27T10:00:03Z",
+          links: { self: "/other/status", resource: "/other/domain" },
+        },
+      },
+    },
+    {
+      status: 200,
+      body: {
+        success: true,
+        errors: [],
+        messages: [],
+        result: {
+          domain_name: "example.com",
+          status: "active",
+          created_at: "2025-10-26T10:00:00Z",
+          expires_at: "2026-10-26T10:00:00Z",
+          auto_renew: false,
+          locked: true,
+          privacy_mode: "redaction",
+        },
+      },
+    },
+  ]);
+  const client = makeClient(transport);
+  assert.equal(client.create(), "accepted");
+  assert.equal(client.reconcile(), "unresolved");
+  assert.equal(client.create(), "blocked");
+  const prefix = `/accounts/${account}/registrar-sandbox`;
+  assert.deepEqual(
+    transport.trace.map(({ method, path }) => [method, path]),
+    [
+      ["POST", `${prefix}/domain-check`],
+      ["POST", `${prefix}/registrations`],
+      ["GET", `${prefix}/registrations/${domain}/registration-status`],
+      ["GET", `${prefix}/registrations/${domain}`],
+    ],
+  );
 });
 
 test("lost create followed by 404 remains unresolved and cannot create again", () => {
