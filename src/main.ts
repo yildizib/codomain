@@ -1438,31 +1438,39 @@ async function main() {
   const live = startLiveServer(db);
   const app = await NestFactory.create(AppModule);
   app.use(require("express").urlencoded({ extended: false, limit: "300kb" }));
-  let reconciling = false;
-  const reconciliation = setInterval(() => {
-    if (!httpsRoot || !caddy || reconciling) return;
-    reconciling = true;
-    void reconcileCertificateInstalls(db, httpsRoot, caddy)
-      .catch(() => undefined)
-      .finally(() => {
-        reconciling = false;
-      });
-  }, 5000);
   await app.listen(
     Number(process.env.PORT || 3000),
     process.env.LISTEN_HOST || "127.0.0.1",
   );
-  process.on("SIGTERM", () => {
-    void (async () => {
-      permission?.close();
-      preview?.close();
-      live?.close();
+  let pendingReconciliation: Promise<boolean> | undefined;
+  const reconciliation = setInterval(() => {
+    if (!httpsRoot || !caddy || pendingReconciliation) return;
+    pendingReconciliation = reconcileCertificateInstalls(db, httpsRoot, caddy)
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(() => {
+        pendingReconciliation = undefined;
+      });
+  }, 5000);
+  await new Promise<void>((resolve) => {
+    process.on("SIGTERM", () => {
       clearInterval(reconciliation);
-      await app.close();
-      await settings.close();
-      await db.destroy();
-    })();
+      resolve();
+    });
   });
+  // Reconciliation still owns its database connection and local dependencies.
+  if ((await pendingReconciliation) === false) {
+    console.error("HTTPS reconciliation failed during shutdown");
+    process.exitCode = 1;
+  }
+  permission?.close();
+  preview?.close();
+  live?.close();
+  await app.close();
+  await settings.close();
+  await db.destroy();
 }
 main().catch((e) => {
   console.error(e);
