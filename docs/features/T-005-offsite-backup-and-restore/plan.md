@@ -25,6 +25,17 @@ A clean VPS can restore the live site and resume a pending upload. A missing ref
 
 ## Architecture and sequencing
 
+### Web HTTPS reconciliation drain ([#66](https://github.com/yildizib/codomain/issues/66))
+
+T34 and the PO selected the Web process's periodic HTTPS reconciliation as the next local K2 prerequisite under [ADR-0005](../../architecture/adr/0005-consistent-off-vps-recovery.md) and [ADR-0017](../../architecture/adr/0017-custom-certificates-and-linked-publication.md). The timer currently stops without awaiting the admitted pass. Preserve existing locks, storage and durable retry rules.
+
+| Local acceptance | Expected result | Independent proof |
+|---|---|---|
+| K2f | Once SIGTERM is observed, admit no new tick. An admitted pass can finish its HTTPS file selection, local reload, verification and durable DB transition before Web exits and closes its DB and required local dependencies. Idle or HTTPS-disabled shutdown starts no final pass. | Tester runs the compiled Web entry point with disposable migrated PostgreSQL, synthetic HTTPS files and a deterministic local Caddy fixture. Hold a pass at reload and read DB and disk separately. |
+| K2g | A failed admitted reconciliation is visible as an unsuccessful shutdown, remains durably retryable, and is reconciled on restart after the dependency recovers. Ordinary retries while running keep their existing behavior. | Tester observes the failed reload, exit status and retained retry state, then verifies restart and disk/DB agreement. |
+
+Dashboard and MCP request-driven writers, any separate purchase worker, ingress fencing and stable Caddy TLS storage remain separate from this process boundary. A successful Web drain does not authorize capture.
+
 ### Scan Worker drain ([#63](https://github.com/yildizib/codomain/issues/63))
 
 The Mimar and PO selected one partial K2 boundary under ADR-0005: the normal scan Worker settles its writes before closing the database. This slice is independent of staged manifest and restored-reference verification.

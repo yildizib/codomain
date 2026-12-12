@@ -51,7 +51,20 @@ Parent item: **T-005**. Full implementation and integration depend on [T-002](..
 | T-005/T32 | QA · Terra `low` | K2c–K2e | T31 | [QA PASS](teslim-kaydi.md#t32-qa-and-t33-scoped-acceptance) on exact `e4e595e`. | Tamamlandı |
 | T-005/T33 | Product Owner | K2c–K2e | T32 | [Scoped local acceptance](teslim-kaydi.md#t32-qa-and-t33-scoped-acceptance) granted; verify PR, merge, issue closure and eligible cleanup. | Sürüyor |
 
+### Web HTTPS reconciliation drain — #66
+
+| ID | Owner | Criteria | Depends on | Completion | Status |
+|---|---|---|---|---|---|
+| T-005/T34 | Mimar · Sol `medium` | Partial K2 | #63 | [Web reconciliation boundary](plan.md#web-https-reconciliation-drain-66) selected. | Tamamlandı |
+| T-005/T35 | Developer · Sol `high` | K2f–K2g | T34 | [`1abdced` candidate and build](teslim-kaydi.md#t35-web-drain-candidate) in `.worktrees/t-005-web-https-drain`, branch `fix/drain-web-https-66`; standard `npm test` passed on the unchanged tree. | Entegrasyona hazır |
+| T-005/T36 | Reviewer · Terra `medium` | K2f–K2g | T35 | [Clearance on `1abdced`](teslim-kaydi.md#t36-web-reconciliation-review), including same-candidate Mimar and standard test evidence. | Tamamlandı |
+| T-005/T37 | Tester · Terra `low` | K2f–K2g | T36 | [Independent rerun PASS](teslim-kaydi.md#t37-independent-web-reconciliation-acceptance) on detached `1abdced`; raw execution and readback records retained. | Tamamlandı |
+| T-005/T38 | QA · Terra `low` | K2f–K2g | T37 | [QA PASS](teslim-kaydi.md#t38-qa-and-t39-scoped-acceptance) on exact `1abdced` after reviewing the independently captured rerun. | Tamamlandı |
+| T-005/T39 | Product Owner | K2f–K2g | T38 | [Scoped acceptance](teslim-kaydi.md#t38-qa-and-t39-scoped-acceptance) recorded; publication, merge and issue closeout pending. | Sürüyor |
+
 ## Reopened tasks
+
+- T-005/T37–T38 · `1abdced`: QA could not access the raw execution and readback evidence. T37 reran and captured both sets of checks on the unchanged candidate, PASS at 11:48:16 UTC; QA reassessment assigned.
 
 - T-005/T29–T30 · `b7c88a3`: failure of admitted cleanup during shutdown can be logged while the process still exits successfully. K2e requires an unsuccessful drain to be distinguishable from a clean exit.
 
