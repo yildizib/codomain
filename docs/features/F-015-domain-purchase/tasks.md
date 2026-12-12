@@ -17,6 +17,19 @@ Parent item: **F-015**. Start after: [F-014](../F-014-connect-existing-domains/p
 | F-015/T7 | Product Owner | K1–K4 | F-015/T8 | [Accept local scope on exact e274bcc1](https://github.com/yildizib/codomain/issues/48#issuecomment-7585896206); real operating gate remains distinct. | Tamamlandı |
 | F-015/T9 | f014_developer | K1–K4 | F-015/T7 | [PR #50](https://github.com/yildizib/codomain/pull/50) integrated at `824ac89f` with delivery tree identical to `b204de3`; [#48 closure and scoped cleanup verified](https://github.com/yildizib/codomain/issues/48#issuecomment-7586003433). #49 remains open. | Tamamlandı |
 | F-015/T10 | Product Owner | K1–K4 | F-015/T9 | [Operating gate #49](https://github.com/yildizib/codomain/issues/49): authorized registrar account/config and credentialed sandbox verification, production enablement and real purchase/DNS evidence with separate authorization. Loopback-only code cannot perform them. | Engelli |
+| F-015/T11 | OpenCode Mimar · Sol `medium` | External readiness | F-015/T9 | ADR-0016 retained; documented public contract supports a synthetic stand-alone harness, live acceptance remains open. | Tamamlandı |
+| F-015/T12 | OpenCode Developer · Terra `low` | K49a–K49b | T11 | [Replacement `9cc70dc`](teslim-kaydi.md#t12-final-mocked-candidate) and exact locked-install/build/test proof verified on the accepted synthetic candidate. | Tamamlandı |
+| F-015/T13 | OpenCode Reviewer · Terra `medium` | K49a–K49b | T12 candidate, T17 opinion | [Cleared exact `9cc70dc`](teslim-kaydi.md#t13-final-review) with Mimar opinion. | Tamamlandı |
+| F-015/T14 | OpenCode Tester · Terra `low` | K49a–K49b | T13 | [Both synthetic criteria PASS](teslim-kaydi.md#t14-independent-synthetic-acceptance), exact `9cc70dc`, approval 09:44:50Z. | Tamamlandı |
+| F-015/T15 | OpenCode QA · Terra `low` | K49a–K49b | T14, applicable CI | [Synthetic QA PASS](teslim-kaydi.md#t15-qa-and-scoped-acceptance) on fixed `9cc70dc`. | Tamamlandı |
+| F-015/T16 | Product Owner | K49a–K49b | T15 | [Scoped acceptance recorded](teslim-kaydi.md#t15-qa-and-scoped-acceptance); #49 operating gate remains open. | Tamamlandı |
+| F-015/T17 | OpenCode Mimar · Sol `medium` | K49a–K49b | T12 candidate | [ADR-0016 isolation and residual freshness cleared](teslim-kaydi.md#t17-final-candidate-assessment) on exact `9cc70dc`. | Tamamlandı |
+| F-015/T18 | OpenCode Developer · Terra `low` | K49a–K49b delivery | T16 | [Synthetic preparation integrated and cleaned up](teslim-kaydi.md#t18-synthetic-publication). The operating gate #49 remains open. | Tamamlandı |
+
+## Reopened work for #49
+
+- F-015/T12, T13, T17 · `50ad6c8`: independent review must check corrected fixture fidelity; candidate baseline PASS is not sufficient when assertions omit documented fields.
+- F-015/T12, T13, T17 · `b45eebf`: wire/dispatch findings addressed. Return K49a for a conservative synthetic freshness check on both workflow and same-name resource; no claim of provider ownership through timestamps alone.
 
 ## Reopened tasks
 
