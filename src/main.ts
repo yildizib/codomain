@@ -4,7 +4,15 @@ import {
   verifyCustomDomainRequest,
 } from "./custom-domains";
 import "reflect-metadata";
-import { Controller, Get, Post, Req, Res, Module } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Post,
+  Req,
+  Res,
+  Module,
+  UseInterceptors,
+} from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Request, Response } from "express";
 import { randomBytes, scryptSync, createHash } from "crypto";
@@ -44,8 +52,10 @@ import {
 } from "./certificate-install";
 import { CaddyProvisioner } from "./caddy-provisioner";
 import { confirmSyntheticCertificateOrder } from "./certificate-orders";
+import { DashboardRequests } from "./dashboard-requests";
 
 const db = database();
+const dashboardRequests = new DashboardRequests();
 const httpsRoot = process.env.HTTPS_ROOT;
 const caddySocket = process.env.CADDY_ADMIN_SOCKET;
 const caddyIngress = process.env.CADDY_INGRESS_ADDRESS;
@@ -165,6 +175,14 @@ const observeDashboard = (
   outcome: Parameters<typeof observeActivity>[4],
 ) => observeActivity(db, accountId, "dashboard", action, outcome);
 @Controller()
+class HealthController {
+  @Get("health") async health() {
+    await db.query("SELECT 1");
+    return { ready: true };
+  }
+}
+@Controller()
+@UseInterceptors(dashboardRequests)
 class WebController {
   @Get("certificates") async certificates(
     @Req() req: Request,
@@ -379,10 +397,6 @@ class WebController {
       if (!(error instanceof SubdomainError)) throw error;
       return res.status(403).send("Forbidden");
     }
-  }
-  @Get("health") async health() {
-    await db.query("SELECT 1");
-    return { ready: true };
   }
   @Get() home(@Res() res: Response) {
     res.send(
@@ -1428,7 +1442,7 @@ class WebController {
     );
   }
 }
-@Module({ controllers: [WebController] })
+@Module({ controllers: [HealthController, WebController] })
 class AppModule {}
 async function main() {
   await db.initialize();
@@ -1454,17 +1468,19 @@ async function main() {
         pendingReconciliation = undefined;
       });
   }, 5000);
-  await new Promise<void>((resolve) => {
+  const reconciled = await new Promise<boolean | undefined>((resolve) => {
     process.on("SIGTERM", () => {
+      dashboardRequests.stopAccepting();
       clearInterval(reconciliation);
-      resolve();
+      resolve(pendingReconciliation);
     });
   });
   // Reconciliation still owns its database connection and local dependencies.
-  if ((await pendingReconciliation) === false) {
+  if (reconciled === false) {
     console.error("HTTPS reconciliation failed during shutdown");
     process.exitCode = 1;
   }
+  await dashboardRequests.drain();
   permission?.close();
   preview?.close();
   live?.close();
