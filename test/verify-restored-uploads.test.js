@@ -1,0 +1,190 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
+const {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+} = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { database } = require("../build/database");
+const { verifyRestoredUploads } = require("../build/verify-restored-uploads");
+
+test("restored uploads require consistent read-only durable references", async () => {
+  const root = mkdtempSync(join(tmpdir(), "restore-uploads-"));
+  const pg = join(root, "pg");
+  const quarantine = join(root, "quarantine");
+  const content = join(root, "content");
+  mkdirSync(pg);
+  mkdirSync(quarantine, { mode: 0o700 });
+  mkdirSync(content, { mode: 0o700 });
+  const old = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = "postgres://localhost:29659/postgres";
+  let db;
+  let started = false;
+  try {
+    execFileSync("initdb", ["-D", pg, "-A", "trust", "--no-locale"], {
+      stdio: "ignore",
+    });
+    execFileSync(
+      "pg_ctl",
+      [
+        "-D",
+        pg,
+        "-o",
+        "-p 29659 -h 127.0.0.1",
+        "-l",
+        join(root, "pg.log"),
+        "start",
+      ],
+      { stdio: "ignore" },
+    );
+    started = true;
+    db = database();
+    await db.initialize();
+    await db.runMigrations({ transaction: "all" });
+    const [account] = await db.query(
+      "INSERT INTO accounts(email,password_hash,registration_ip) VALUES ('fixture@example.test','hash','192.0.2.1') RETURNING id",
+    );
+    const [site] = await db.query(
+      "INSERT INTO sites(account_id,name) VALUES ($1,'fixture') RETURNING id",
+      [account.id],
+    );
+    const hash = (data) => createHash("sha256").update(data).digest("hex");
+    async function fixture(key, payload) {
+      const [upload] = await db.query(
+        "INSERT INTO upload_sessions(account_id,site_id,request_key,manifest_hash,state) VALUES ($1,$2,$3,'hash','Accepted') RETURNING id",
+        [account.id, site.id, key],
+      );
+      const [file] = await db.query(
+        "INSERT INTO upload_files(upload_id,path,size,sha256,ready) VALUES ($1,'index.html',$2,$3,true) RETURNING id",
+        [upload.id, payload.length, hash(payload)],
+      );
+      const [op] = await db.query(
+        "INSERT INTO upload_operations(upload_id,state) VALUES ($1,'Pending') RETURNING id",
+        [upload.id],
+      );
+      const [job] = await db.query(
+        "INSERT INTO upload_jobs(operation_id,state) VALUES ($1,'Pending') RETURNING id",
+        [op.id],
+      );
+      const filePath = join(quarantine, `${upload.id}-${file.id}`);
+      writeFileSync(filePath, payload, { mode: 0o600 });
+      return {
+        upload,
+        file,
+        op,
+        job,
+        filePath,
+        payload,
+        manifest: [
+          {
+            fileId: file.id,
+            path: "index.html",
+            size: payload.length,
+            sha256: hash(payload),
+          },
+        ],
+      };
+    }
+    const pending = await fixture("pending", Buffer.from("abc"));
+    const scanning = await fixture("scanning", Buffer.alloc(0));
+    await db.query(
+      "UPDATE upload_operations SET state='Scanning' WHERE id=$1",
+      [scanning.op.id],
+    );
+    await db.query(
+      "UPDATE upload_jobs SET state='Processing',lease_token='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',lease_expires_at=now()-interval '1 day' WHERE id=$1",
+      [scanning.job.id],
+    );
+    const ready = await fixture("ready", Buffer.from("sealed"));
+    const storageKey = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    const artifactDir = join(content, storageKey);
+    mkdirSync(artifactDir, { mode: 0o700 });
+    writeFileSync(join(artifactDir, ready.file.id), ready.payload, {
+      mode: 0o600,
+    });
+    writeFileSync(
+      join(artifactDir, "manifest.json"),
+      JSON.stringify(ready.manifest),
+      { mode: 0o600 },
+    );
+    await db.query("UPDATE upload_operations SET state='Ready' WHERE id=$1", [
+      ready.op.id,
+    ]);
+    await db.query("UPDATE upload_jobs SET state='Complete' WHERE id=$1", [
+      ready.job.id,
+    ]);
+    await db.query(
+      "INSERT INTO sealed_artifacts(operation_id,storage_key,manifest) VALUES ($1,$2,$3)",
+      [ready.op.id, storageKey, JSON.stringify(ready.manifest)],
+    );
+    const before = await db.query(
+      "SELECT state,lease_token,lease_expires_at FROM upload_jobs ORDER BY id",
+    );
+    await verifyRestoredUploads(db, quarantine, content);
+    assert.deepEqual(
+      await db.query(
+        "SELECT state,lease_token,lease_expires_at FROM upload_jobs ORDER BY id",
+      ),
+      before,
+    );
+    await db.query(
+      "UPDATE upload_jobs SET lease_expires_at=now()+interval '1 day' WHERE id=$1",
+      [scanning.job.id],
+    );
+    await verifyRestoredUploads(db, quarantine, content);
+    await db.query("UPDATE upload_jobs SET lease_token=NULL WHERE id=$1", [
+      scanning.job.id,
+    ]);
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    await db.query(
+      "UPDATE upload_jobs SET lease_token='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' WHERE id=$1",
+      [scanning.job.id],
+    );
+    await db.query(
+      "UPDATE sealed_artifacts SET manifest='[]'::jsonb WHERE operation_id=$1",
+      [ready.op.id],
+    );
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    await db.query(
+      "UPDATE sealed_artifacts SET manifest=$2 WHERE operation_id=$1",
+      [ready.op.id, JSON.stringify(ready.manifest)],
+    );
+    writeFileSync(pending.filePath, "xyz");
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    writeFileSync(pending.filePath, pending.payload);
+    rmSync(scanning.filePath);
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    symlinkSync(pending.filePath, scanning.filePath);
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    rmSync(scanning.filePath);
+    writeFileSync(scanning.filePath, scanning.payload, { mode: 0o600 });
+    writeFileSync(join(artifactDir, "manifest.json"), "[]");
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    writeFileSync(
+      join(artifactDir, "manifest.json"),
+      JSON.stringify(ready.manifest),
+    );
+    writeFileSync(join(artifactDir, ready.file.id), "broken");
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+    writeFileSync(join(artifactDir, ready.file.id), ready.payload);
+    await db.query("DELETE FROM sealed_artifacts WHERE operation_id=$1", [
+      ready.op.id,
+    ]);
+    await assert.rejects(verifyRestoredUploads(db, quarantine, content));
+  } finally {
+    if (db?.isInitialized) await db.destroy();
+    if (started)
+      execFileSync("pg_ctl", ["-D", pg, "-m", "immediate", "stop"], {
+        stdio: "ignore",
+      });
+    if (old === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = old;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
