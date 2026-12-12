@@ -12,6 +12,12 @@
 
 ## Current handoff
 
+2026-12-12 · Progress 18 / 19 leaf tasks complete. T18 synthetic publication and cleanup verified. The only remaining F-015 leaf task is T10, the authorized real operating gate [#49](https://github.com/yildizib/codomain/issues/49).
+
+### T18 synthetic publication
+
+[PR #61](https://github.com/yildizib/codomain/pull/61) merged to `develop` at `8b994c34cfe39221910409ef94fc7d437d6413bb`. Validated head `0983ad327a4745c0d31abd56e43666b7dbf3e971` and merge tree `fbae96aad559ab668131bc753a02dccc89c22497` match, and fixture bytes match accepted `9cc70dc`. The exact combined build, lint, format and locked install passed; eight focused tests and 55 baseline tests passed, with two optional skips. The local and remote `feature/registrar-contract-49` branches and both task worktrees were removed after evidence and generated artifacts were retained separately. See [merge evidence](https://github.com/yildizib/codomain/issues/49#issuecomment-7649534929) and [final cleanup](https://github.com/yildizib/codomain/issues/49#issuecomment-7649554849). No real provider, billing, DNS or ownership verification is claimed.
+
 2026-12-12 · T18 assigned after #58 PR #60 merged on `develop` at `f2418de`. Accepted harness `9cc70dc` remains the reference; compare the combined candidate harness to it and verify exact combined install/build/test results before PR. The actual registrar gate #49 will remain open.
 
 2026-12-12 · T15 QA PASS, T16 scoped PO acceptance on exact `9cc70dc`. Progress 17 / 19 leaf tasks complete. T18 publication follows #58 integration to validate against the new `develop` base; no registrar PR yet. Actual #49 operation remains blocked separately.
