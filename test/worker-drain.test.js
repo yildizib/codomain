@@ -181,6 +181,7 @@ async function fixture(t) {
         },
         async expectExit(code, signal = null) {
           assert.deepEqual(await this.closed, [code, signal], stderr);
+          return stderr;
         },
       };
       workers.push(worker);
@@ -298,36 +299,44 @@ async function restartAndComplete(f, upload, scanIndex) {
 
 const claimTrigger = `BEFORE UPDATE OF state ON upload_jobs
   FOR EACH ROW WHEN (OLD.state='Pending' AND NEW.state='Processing')`;
+const cleanupTrigger =
+  "BEFORE UPDATE OF cleanup_checked_at ON scan_attempts FOR EACH ROW";
+
+async function seedOrphan(f) {
+  await f.upload("orphan");
+  const old = await claimJob(f.db, 60);
+  const orphan = await beginScanAttempt(f.db, old);
+  mkdirSync(join(f.contentRoot, orphan));
+  writeFileSync(
+    join(f.contentRoot, orphan, "partial"),
+    "synthetic partial artifact",
+  );
+  assert.equal(await failJob(f.db, old), true);
+  return orphan;
+}
+
+async function expectCleanupCheck(db, storageKey, checked) {
+  assert.deepEqual(
+    await db.query(
+      "SELECT cleanup_checked_at IS NOT NULL AS checked FROM scan_attempts WHERE storage_key=$1",
+      [storageKey],
+    ),
+    [{ checked }],
+  );
+}
 
 test(
   "SIGTERM settles admitted cleanup without claiming the queued upload",
   { timeout: 30000 },
   async (t) => {
     const f = await fixture(t);
-    await f.upload("orphan");
-    const old = await claimJob(f.db, 60);
-    const orphan = await beginScanAttempt(f.db, old);
-    mkdirSync(join(f.contentRoot, orphan));
-    writeFileSync(
-      join(f.contentRoot, orphan, "partial"),
-      "synthetic partial artifact",
-    );
-    assert.equal(await failJob(f.db, old), true);
+    const orphan = await seedOrphan(f);
     const queued = await f.upload("queued-during-cleanup");
-    const cleanup = await f.gate(
-      "drain_cleanup",
-      "BEFORE UPDATE OF cleanup_checked_at ON scan_attempts FOR EACH ROW",
-    );
+    const cleanup = await f.gate("drain_cleanup", cleanupTrigger);
     const worker = f.startWorker();
     await cleanup.entered(worker);
     await worker.stop();
-    assert.deepEqual(
-      await f.db.query(
-        "SELECT cleanup_checked_at FROM scan_attempts WHERE storage_key=$1",
-        [orphan],
-      ),
-      [{ cleanup_checked_at: null }],
-    );
+    await expectCleanupCheck(f.db, orphan, false);
     await cleanup.release();
     const next = await waitFor(
       "DB close or unexpected work admission",
@@ -341,14 +350,74 @@ test(
     );
     await expectJob(f.db, queued, "Pending", ["Pending"]);
     assert.equal(existsSync(join(f.contentRoot, orphan)), false);
-    assert.deepEqual(
-      await f.db.query(
-        "SELECT cleanup_checked_at IS NOT NULL AS checked FROM scan_attempts WHERE storage_key=$1",
-        [orphan],
-      ),
-      [{ checked: true }],
-    );
+    await expectCleanupCheck(f.db, orphan, true);
     await restartAndComplete(f, queued, 0);
+  },
+);
+
+test(
+  "a cleanup failure after SIGTERM exits unsuccessfully and is retryable on restart",
+  { timeout: 30000 },
+  async (t) => {
+    const f = await fixture(t);
+    const orphan = await seedOrphan(f);
+    const queued = await f.upload("queued-after-cleanup-failure");
+    const cleanup = await f.gate(
+      "drain_failed_cleanup",
+      cleanupTrigger,
+      "RAISE EXCEPTION 'fixture cleanup failure';",
+    );
+    const worker = f.startWorker();
+    await cleanup.entered(worker);
+    await worker.stop();
+    // The file deletion precedes the failed transaction's bookkeeping update.
+    assert.equal(existsSync(join(f.contentRoot, orphan)), false);
+    await expectCleanupCheck(f.db, orphan, false);
+    await cleanup.release();
+    const stderr = await worker.expectExit(1);
+    assert.match(stderr, /Attempt reconciliation failed during shutdown/);
+    assert.match(stderr, /fixture cleanup failure/);
+    assert.deepEqual(
+      worker.messages.map(({ event }) => event),
+      ["reconcileScanAttempts", "signal", "database-close"],
+    );
+    await expectCleanupCheck(f.db, orphan, false);
+    await expectJob(f.db, queued, "Pending", ["Pending"]);
+    assert.deepEqual(readFileSync(queued.quarantineFile), queued.bytes);
+    assert.deepEqual(await f.db.query("SELECT id FROM sealed_artifacts"), []);
+
+    await f.db.query("DROP TRIGGER drain_failed_cleanup ON scan_attempts");
+    await restartAndComplete(f, queued, 0);
+    await expectCleanupCheck(f.db, orphan, true);
+    assert.equal(existsSync(join(f.contentRoot, orphan)), false);
+  },
+);
+
+test(
+  "a cleanup failure while running still allows the Worker to claim and complete a job",
+  { timeout: 30000 },
+  async (t) => {
+    const f = await fixture(t);
+    const orphan = await seedOrphan(f);
+    const queued = await f.upload("queued-after-running-cleanup-failure");
+    const cleanup = await f.gate(
+      "running_failed_cleanup",
+      cleanupTrigger,
+      "RAISE EXCEPTION 'fixture cleanup failure';",
+    );
+    const worker = f.startWorker();
+    await cleanup.entered(worker);
+    await cleanup.release();
+    const allowScan = await f.scan(0, queued);
+    await worker.stop();
+    allowScan();
+    const stderr = await worker.expectExit(0);
+    assert.match(
+      stderr,
+      /Attempt reconciliation failed.*fixture cleanup failure/,
+    );
+    await expectCleanupCheck(f.db, orphan, false);
+    await expectCompletion(f, queued);
   },
 );
 

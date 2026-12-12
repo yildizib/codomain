@@ -41,9 +41,13 @@ async function main() {
   });
   try {
     while (!stopping) {
-      await reconcileScanAttempts(db, contentRoot).catch((error) =>
-        console.error("Attempt reconciliation failed", error),
-      );
+      await reconcileScanAttempts(db, contentRoot).catch((error) => {
+        if (stopping)
+          throw new Error("Attempt reconciliation failed during shutdown", {
+            cause: error,
+          });
+        console.error("Attempt reconciliation failed", error);
+      });
       if (stopping) break;
       const claim = await claimJob(db, leaseSeconds);
       if (!claim) {
