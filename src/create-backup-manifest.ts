@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { link, lstat, open, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
+import { manifestName, registerManifestPath } from "./backup-manifest-path";
 
 const roles = ["postgres", "quarantine", "content", "https"] as const;
 type Role = (typeof roles)[number];
@@ -13,21 +14,23 @@ function fail(message: string): never {
 
 async function createManifest(stage: string): Promise<void> {
   if (!(await lstat(stage)).isDirectory()) fail("Stage must be a directory");
-  const top = await readdir(stage);
+  const top = (await readdir(stage, { encoding: "buffer" })).map(manifestName);
   if (top.length !== roles.length || !roles.every((role) => top.includes(role)))
     fail("Invalid stage inventory");
 
   const entries: Entry[] = [];
+  const seen = new Set<string>();
   async function visit(
     directory: string,
     role: Role,
     prefix = "",
   ): Promise<void> {
-    const names = (await readdir(directory)).sort();
+    const names = (await readdir(directory, { encoding: "buffer" }))
+      .map(manifestName)
+      .sort();
     for (const name of names) {
-      if (!name || name === "." || name === ".." || /[\\\0]/.test(name))
-        fail("Invalid payload path");
       const relative = prefix ? `${prefix}/${name}` : name;
+      registerManifestPath(seen, `${role}/${relative}`);
       const filename = path.join(directory, name);
       const stat = await lstat(filename);
       if (stat.isDirectory()) {
