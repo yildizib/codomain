@@ -41,7 +41,7 @@ import {
   markUploadSlotReady,
   UploadError,
 } from "./uploads";
-import { writeQuarantineFile } from "./upload-storage";
+import { UploadContentError, writeQuarantineFile } from "./upload-storage";
 import {
   allocateSubdomain,
   checkSubdomainAvailability,
@@ -52,16 +52,24 @@ import {
 const db = database();
 const settings = new SettingsCache(db);
 let stopping = false;
-const activeOperations = new Set<Promise<unknown>>();
-const standaloneServers = new Set<McpServer>();
+const activeOperations = new Set<Promise<boolean>>();
+const mcpConnections = new Set<{
+  standalone: boolean;
+  close: () => Promise<void>;
+}>();
+let serverCloseFailed = false;
 
-async function trackOperation<T>(operation: () => Promise<T>): Promise<T> {
+async function trackOperation<T>(
+  operation: () => Promise<T>,
+  completed: (result: T) => boolean = () => true,
+): Promise<T> {
   const pending = operation();
-  activeOperations.add(pending);
+  const outcome = pending.then(completed, () => false);
+  activeOperations.add(outcome);
   try {
     return await pending;
   } finally {
-    activeOperations.delete(pending);
+    activeOperations.delete(outcome);
   }
 }
 
@@ -104,19 +112,29 @@ class McpController {
     @Res() res: Response,
   ) {
     if (stopping) return res.sendStatus(503);
-    return trackOperation(() => this.transferFile(req, res));
+    await trackOperation(
+      () => this.transferFile(req, res),
+      (complete) => complete,
+    );
   }
-  private async transferFile(req: Request, res: Response) {
+  private async transferFile(req: Request, res: Response): Promise<boolean> {
     const identity = await authenticate(req);
-    if (!identity) return res.status(401).send("Unauthorized");
+    if (!identity) {
+      res.status(401).send("Unauthorized");
+      return true;
+    }
     const { uploadId, fileId } = req.params;
     if (
       typeof uploadId !== "string" ||
       typeof fileId !== "string" ||
       !identifier.test(uploadId) ||
       !identifier.test(fileId)
-    )
-      return res.status(400).send("invalid");
+    ) {
+      res.status(400).send("invalid");
+      return true;
+    }
+    let fileInstalled = false;
+    let cleanupFailed = false;
     try {
       const slot = await getUploadSlot(db, identity.auth, uploadId, fileId);
       await writeQuarantineFile(
@@ -126,9 +144,13 @@ class McpController {
         slot.size,
         slot.sha256,
         req,
+        () => {
+          cleanupFailed = true;
+        },
       );
+      fileInstalled = true;
       await markUploadSlotReady(db, identity.auth, uploadId, fileId);
-      await observeActivity(
+      const audited = await observeActivity(
         db,
         identity.credential.account_id,
         "mcp",
@@ -137,9 +159,10 @@ class McpController {
         identity.credential.id,
         { type: "upload", id: uploadId },
       );
-      return res.status(204).send();
+      res.status(204).send();
+      return audited;
     } catch (error) {
-      await observeActivity(
+      const audited = await observeActivity(
         db,
         identity.credential.account_id,
         "mcp",
@@ -148,7 +171,7 @@ class McpController {
         identity.credential.id,
       );
       if (error instanceof UploadError)
-        return res
+        res
           .status(
             error.code === "forbidden"
               ? 403
@@ -157,7 +180,14 @@ class McpController {
                 : 409,
           )
           .send(error.code);
-      return res.status(400).send("Transfer failed");
+      else res.status(400).send("Transfer failed");
+      // Once bytes are installed, a failed slot update is an incomplete transfer.
+      return (
+        audited &&
+        !fileInstalled &&
+        !cleanupFailed &&
+        (error instanceof UploadError || error instanceof UploadContentError)
+      );
     }
   }
   @All("mcp") async handle(@Req() req: Request, @Res() res: Response) {
@@ -629,19 +659,49 @@ class McpController {
       }
       return send(message, options);
     };
-    res.once("close", () => {
-      standaloneServers.delete(server);
-      void server.close();
-    });
-    await server.connect(transport);
+    const connected = server.connect(transport);
+    let closing: Promise<void> | undefined;
+    const connection = {
+      standalone: req.method === "GET",
+      close(): Promise<void> {
+        // A response can close while connect is still attaching its transport.
+        closing ??= Promise.allSettled([connected])
+          .then(() => server.close())
+          .catch(() => {
+            serverCloseFailed = true;
+            console.error("MCP server close failed");
+            res.destroy();
+          })
+          .finally(() => {
+            mcpConnections.delete(connection);
+          });
+        return closing;
+      },
+    };
+    mcpConnections.add(connection);
+    res.once("close", connection.close);
+    try {
+      await connected;
+    } catch (error) {
+      void connection.close();
+      throw error;
+    }
+    if (res.destroyed) return connection.close();
     if (stopping) return res.sendStatus(503);
-    if (res.destroyed) return;
-    if (req.method === "GET") standaloneServers.add(server);
     await transport.handleRequest(req, res, req.body);
   }
 }
 @Module({ controllers: [McpController] })
 class McpModule {}
+
+async function closeDependency(name: string, close: () => Promise<unknown>) {
+  try {
+    await close();
+  } catch {
+    console.error(`MCP ${name} close failed`);
+    process.exitCode = 1;
+  }
+}
 async function main() {
   await db.initialize();
   await settings.start();
@@ -665,15 +725,24 @@ async function main() {
   await shutdown;
   // SDK dispatch can outlive the HTTP response. Admission is closed before
   // taking this snapshot, and every admitted operation owns its dependencies.
-  const settled = await Promise.allSettled(activeOperations);
-  if (settled.some(({ status }) => status === "rejected")) {
+  const completed = await Promise.all(activeOperations);
+  if (completed.includes(false)) {
     console.error("An MCP operation failed during shutdown");
     process.exitCode = 1;
   }
-  await Promise.all([...standaloneServers].map((server) => server.close()));
-  await app.close();
-  await settings.close();
-  await db.destroy();
+  // Finish connected responses normally; standalone streams have no final reply.
+  await Promise.all(
+    [...mcpConnections]
+      .filter((connection) => connection.standalone)
+      .map((connection) => connection.close()),
+  );
+  await closeDependency("HTTP listener", () => app.close());
+  await Promise.all(
+    [...mcpConnections].map((connection) => connection.close()),
+  );
+  if (serverCloseFailed) process.exitCode = 1;
+  await closeDependency("settings", () => settings.close());
+  await closeDependency("database", () => db.destroy());
 }
 main().catch((error) => {
   console.error(error);

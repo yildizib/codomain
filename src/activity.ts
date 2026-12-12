@@ -23,6 +23,7 @@ type ObservationAction =
   | "approval_decision"
   | "publication_offline";
 type ObservationOutcome = "success" | "denied" | "failed" | "replayed";
+/** Record activity best effort; callers that require it can check the outcome. */
 export async function observeActivity(
   db: DataSource,
   accountId: string,
@@ -31,7 +32,7 @@ export async function observeActivity(
   outcome: ObservationOutcome,
   credentialId?: string,
   resource?: { type: "site" | "upload"; id: string },
-) {
+): Promise<boolean> {
   try {
     await db.query(
       "INSERT INTO customer_activity_observations(account_id,credential_id,action,source,outcome,resource_type,resource_id) VALUES ($1,$2,$3,$4,$5,$6,$7)",
@@ -45,8 +46,10 @@ export async function observeActivity(
         resource?.id ?? null,
       ],
     );
+    return true;
   } catch {
     console.error("Customer activity observation failed");
+    return false;
   }
 }
 
