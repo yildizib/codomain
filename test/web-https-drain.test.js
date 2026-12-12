@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync, fork } = require("node:child_process");
-const { createHash, X509Certificate } = require("node:crypto");
+const { createHash, randomBytes, X509Certificate } = require("node:crypto");
 const { once } = require("node:events");
 const { mkdtempSync, mkdirSync, readFileSync, rmSync } = require("node:fs");
 const http = require("node:http");
@@ -182,6 +182,9 @@ async function fixture(t) {
 
   return {
     committed,
+    db,
+    databaseUrl,
+    accountId: account.id,
     handshakes,
     reloads,
     async stage() {
@@ -250,12 +253,14 @@ async function fixture(t) {
       assert.equal(request.force, "must-revalidate");
       return request.finish;
     },
-    startWeb(enabled = true) {
+    startWeb(enabled = true, observeDashboard = false) {
+      const observers = ["observe-web-https-drain.js"];
+      if (observeDashboard) observers.push("observe-web-dashboard-drain.js");
       const child = fork("build/main.js", [], {
-        execArgv: [
+        execArgv: observers.flatMap((file) => [
           "--require",
-          join(__dirname, "fixtures", "observe-web-https-drain.js"),
-        ],
+          join(__dirname, "fixtures", file),
+        ]),
         env: {
           DATABASE_URL: databaseUrl,
           PATH: process.env.PATH,
@@ -303,8 +308,10 @@ async function fixture(t) {
       const event = (name, index = 0) =>
         waitFor(name, () => events(name)[index]);
       return {
+        messages,
         events,
         event,
+        send: (message) => child.send(message),
         async stop() {
           assert.ok(child.kill("SIGTERM"));
           await event("signal");
@@ -434,5 +441,166 @@ test(
     assert.equal(f.reloads.length, 2);
     await f.expectDatabase(true);
     f.expectDisk("staged");
+  },
+);
+
+function dashboardRequest(port, path, { body, cookie } = {}) {
+  const req = http.request({
+    host,
+    port,
+    path,
+    agent: false,
+    method: body === undefined ? "GET" : "POST",
+    headers:
+      body === undefined
+        ? {}
+        : {
+            cookie,
+            origin: "https://service.example.com",
+            "content-type": "application/x-www-form-urlencoded",
+            "content-length": Buffer.byteLength(body),
+          },
+  });
+  req.setTimeout(4000, () => req.destroy(new Error("Dashboard timed out")));
+  const response = new Promise((resolve, reject) => {
+    req.once("error", reject);
+    req.once("response", (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => (text += chunk));
+      res.once("end", () => resolve({ status: res.statusCode, text }));
+      res.once("error", reject);
+    });
+  });
+  req.end(body);
+  return { req, response };
+}
+
+test(
+  "Web gates dashboard requests on SIGTERM and drains a disconnected allocation",
+  { timeout: 30000 },
+  async (t) => {
+    const f = await fixture(t);
+    const session = randomBytes(32).toString("hex");
+    await f.db.query(
+      "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '10 minutes')",
+      [sha256(session), f.accountId],
+    );
+    const verification = randomBytes(32).toString("hex");
+    const [{ id: verificationAccountId }] = await f.db.query(
+      `INSERT INTO accounts(email,password_hash,registration_ip,verification_hash,verification_expires_at,verification_recipient)
+       VALUES ('web-verify@example.test','unused','192.0.2.1',$1,now()+interval '10 minutes','web-verify@example.test') RETURNING id`,
+      [sha256(verification)],
+    );
+    await f.stage();
+    const web = f.startWeb(true, true);
+    const { port } = await web.event("listen", 3);
+    const allocate = (label) =>
+      dashboardRequest(port, "/subdomains/allocate", {
+        body: `label=${label}`,
+        cookie: `__Host-session=${session}`,
+      });
+    const connected = await allocate("connected").response;
+    assert.equal(connected.status, 201);
+    assert.match(connected.text, /Allocated connected\.sites\.example\.net/);
+
+    const finishReload = await f.reload(0);
+    web.send("hold-dashboard-transaction");
+    await web.event("dashboard-gate-armed");
+    const disconnected = allocate("disconnected");
+    const aborted = assert.rejects(disconnected.response, {
+      code: "ECONNRESET",
+    });
+    await web.event("dashboard-before-checkout");
+    disconnected.req.destroy();
+    await aborted;
+    await web.event("dashboard-disconnected");
+
+    await web.stop();
+    const latePost = await allocate("late").response;
+    assert.equal(latePost.status, 503);
+    const lateGet = await dashboardRequest(
+      port,
+      `/verify?token=${verification}`,
+    ).response;
+    assert.equal(lateGet.status, 503);
+    assert.equal(web.events("dashboard-transaction").length, 1);
+    assert.equal(web.events("settled").length, 0);
+
+    finishReload(true);
+    assert.equal((await web.event("settled")).ok, true);
+    assert.equal(await probe(port), 200);
+    assert.equal(web.events("settings-close").length, 0);
+    assert.equal(web.events("database-close").length, 0);
+    const platformDomains = (db) =>
+      db.query(
+        "SELECT id,hostname,state FROM domains WHERE account_id=$1 AND source='platform' ORDER BY id",
+        [f.accountId],
+      );
+    assert.deepEqual(
+      (await platformDomains(f.db)).map(({ hostname }) => hostname),
+      ["connected.sites.example.net"],
+    );
+
+    web.send("release-dashboard-transaction");
+    await web.expectExit(0);
+    const events = web.messages.map(({ event }) => event);
+    assert.equal(web.events("pass").length, 1);
+    assert.equal(web.events("dashboard-transaction-settled").length, 2);
+    assert.equal(web.events("dashboard-form-read").length, 2);
+    assert.equal(web.events("settings-close").length, 1);
+    assert.ok(
+      events.lastIndexOf("dashboard-transaction-settled") <
+        events.lastIndexOf("dashboard-form-read"),
+    );
+    assert.ok(
+      events.lastIndexOf("dashboard-form-read") <
+        events.indexOf("settings-close"),
+    );
+    assert.ok(
+      events.indexOf("settings-close") < events.indexOf("database-close"),
+    );
+
+    const readback = database().setOptions({ url: f.databaseUrl });
+    await readback.initialize();
+    try {
+      const domains = await platformDomains(readback);
+      assert.deepEqual(
+        domains.map(({ hostname, state }) => [hostname, state]),
+        [
+          ["connected.sites.example.net", "Active"],
+          ["disconnected.sites.example.net", "Active"],
+        ],
+      );
+      assert.deepEqual(
+        await readback.query(
+          "SELECT previous_state,new_state,actor,source FROM domain_history WHERE domain_id=$1",
+          [domains[1].id],
+        ),
+        [
+          {
+            previous_state: null,
+            new_state: "Active",
+            actor: "customer",
+            source: "dashboard",
+          },
+        ],
+      );
+      assert.deepEqual(
+        await readback.query("SELECT verified_at FROM accounts WHERE id=$1", [
+          verificationAccountId,
+        ]),
+        [{ verified_at: null }],
+      );
+      assert.deepEqual(
+        await readback.query(
+          "SELECT id FROM account_history WHERE account_id=$1",
+          [verificationAccountId],
+        ),
+        [],
+      );
+    } finally {
+      await readback.destroy();
+    }
   },
 );
