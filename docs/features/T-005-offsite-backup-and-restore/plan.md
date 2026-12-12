@@ -25,6 +25,18 @@ A clean VPS can restore the live site and resume a pending upload. A missing ref
 
 ## Architecture and sequencing
 
+### Scan Worker drain ([#63](https://github.com/yildizib/codomain/issues/63))
+
+The Mimar and PO selected one partial K2 boundary under ADR-0005: the normal scan Worker settles its writes before closing the database. This slice is independent of staged manifest and restored-reference verification.
+
+| Local acceptance | Expected result | Independent proof |
+|---|---|---|
+| K2c | Once shutdown is observed, start no new reconciliation or claim. Let admitted cleanup finish and leave the queued upload recoverable. | Tester, normal Worker process, isolated migrated PostgreSQL and synthetic files with deterministic synchronization. |
+| K2d | Account for a claim already in progress when shutdown arrives. Wait for the active scan's durable transition and any in-flight lease renewal before closing the database. Restart the same entry point and complete the queued upload once. | Tester, separate DB and file readback for the job, committed artifact, hashes and completion count. |
+| K2e | A failed, interrupted or unobserved drain does not authorize a checkpoint. Existing lease expiry and stale-owner rules still apply. | Tester, bounded fixture and recovery readback. The fixture deadline does not establish a production timeout. |
+
+Full capture still requires maintenance ownership, an ingress and writer fence, and stable Caddy TLS data. This issue covers only the Worker lifecycle.
+
 Capture one recovery point across the database, accepted content and TLS data. [ADR-0003](../../architecture/adr/0003-durable-uploads-and-reviewed-artifacts.md) · [ADR-0004](../../architecture/adr/0004-private-services-and-persistent-deployment.md) · [ADR-0005](../../architecture/adr/0005-consistent-off-vps-recovery.md)
 
 Full backup and restore implementation requires an accepted first-publication candidate and an agreed backup destination, retention, acceptable data loss and recovery time before configuring a schedule. F-006 scoped implementation was merged in [PR #29](https://github.com/yildizib/codomain/pull/29); external K4 acceptance remains open. The production backup destination and operating policy await a decision.

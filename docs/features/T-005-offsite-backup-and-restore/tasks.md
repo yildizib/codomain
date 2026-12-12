@@ -40,6 +40,17 @@ Parent item: **T-005**. Full implementation and integration depend on [T-002](..
 | T-005/T26 | OpenCode Mimar · Sol `medium` | K3a–K4a | Fixed T21 candidate | [ADR-0005 confirmed](teslim-kaydi.md#t26-k4a-regression-assessment) on exact `d542c40`; only scoped regression tests changed. | Tamamlandı |
 | T-005/T28 | OpenCode Developer · Terra `low` | K3a–K4a delivery | T25 | Publish #59 to current `develop` with an exact combined build; verify merge, issue closure, and scoped cleanup. | Sürüyor |
 
+### Worker drain — #63
+
+| ID | Owner | Criteria | Depends on | Completion | Status |
+|---|---|---|---|---|---|
+| T-005/T27 | Mimar · Sol `medium` | Partial K2 planning | T12 | [Worker-only boundary](plan.md#scan-worker-drain-63) selected under ADR-0005. | Tamamlandı |
+| T-005/T29 | Developer · Sol `high` | K2c–K2e | T27 | Fixed candidate and full build in `.worktrees/t-005-worker-drain`, branch `fix/drain-scan-worker-63`. Reassigned to the approved concurrency-fix profile. | Sürüyor |
+| T-005/T30 | Reviewer · Terra `medium` | K2c–K2e | T29 | Same-candidate review with Mimar's assessment of ADR-0005 and lease semantics. | Bekliyor |
+| T-005/T31 | Tester · Terra `low` | K2c–K2e | T30 | Independent normal-process tests and DB/file readback; applicable CI or reason for N/A. | Bekliyor |
+| T-005/T32 | QA · Terra `low` | K2c–K2e | T31 | Evaluate the exact candidate and recorded evidence. | Bekliyor |
+| T-005/T33 | Product Owner | K2c–K2e | T32 | Scoped acceptance, merge, issue closure and eligible cleanup. | Bekliyor |
+
 ## Reopened tasks
 
 - T-005/T21, T22, T26 · `bc895ef` held for valid large manifest coverage, strict UTF-8, finite reclaimable lease metadata, and a database-enforced read-only consistent snapshot. Recheck corrected exact candidate.

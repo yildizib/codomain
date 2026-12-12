@@ -12,6 +12,8 @@
 
 ## Current handoff
 
+2026-12-12 · [#63](https://github.com/yildizib/codomain/issues/63): T27 planning complete; T29 reassigned to Sol `high` on `fix/drain-scan-worker-63` at base `c83ce7d`. The first Developer stopped before implementation. PO verified no source or test changes, only the three inherited plan, task and delivery records, and only Serena language-server processes in the worktree. Worker slice: 1 / 6 leaf tasks complete. Next: implement K2c–K2e and produce a fixed candidate with build evidence. No Worker drain acceptance or PR yet.
+
 2026-12-12 · T24 QA PASS and scoped T25 PO acceptance for exact `d542c40`. T28 assigned to publish against current `develop`; no PR yet. Full T-005 progress 21 / 31 leaf tasks in this delivery register; capture planning continues separately.
 
 ### T24 QA and T25 scoped acceptance
