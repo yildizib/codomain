@@ -308,7 +308,7 @@ export async function applyPublication(
           [domainId, siteId],
         );
         await m.query(
-          "INSERT INTO publications(domain_id,site_id,state,static_platform) SELECT d.id,$2,'Online',($3 AND d.source='platform' AND right(d.hostname,length($4)+1)='.' || $4) FROM domains d WHERE d.id=$1 ON CONFLICT(domain_id) DO UPDATE SET site_id=EXCLUDED.site_id,state='Online',static_platform=publications.static_platform OR EXCLUDED.static_platform",
+          "INSERT INTO publications(domain_id,site_id,state,static_platform) SELECT d.id,$2,'Online',($3 AND d.source='platform' AND right(d.hostname,length($4)+1)='.' || $4) FROM domains d WHERE d.id=$1 ON CONFLICT(domain_id) DO UPDATE SET site_id=EXCLUDED.site_id,state='Online'",
           [
             domainId,
             siteId,

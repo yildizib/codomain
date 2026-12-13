@@ -6,6 +6,7 @@ import {
   legacyPreviewLabel,
   pilotPreviewLabel,
   staticPilot,
+  checkStaticPilotCollisions,
 } from "./static-profile";
 
 const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -38,6 +39,16 @@ export function startTlsPermission(db: DataSource): Server | undefined {
     )
       return deny();
     const url = new URL(req.url || "/", "http://localhost");
+    if (url.pathname === "/tls/startup" && !url.search && staticPilot()) {
+      try {
+        await checkStaticPilotCollisions(db);
+        res.writeHead(200);
+        res.end();
+      } catch {
+        deny();
+      }
+      return;
+    }
     const domains = url.searchParams.getAll("domain");
     const domain = domains[0]?.toLowerCase();
     if (

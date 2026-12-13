@@ -42,7 +42,11 @@ const request = (server, host, path, cookie) =>
     req.on("error", reject);
   });
 
-test("static pilot preflight and namespace fail closed", async () => {
+test("static pilot preflight and namespace fail closed", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "codomain-selected-"));
+  mkdirSync(join(root, "selected"), { mode: 0o700 });
+  process.env.HTTPS_ROOT = root;
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   process.env.STATIC_PLATFORM_PREVIEW = "true";
   process.env.PLATFORM_BASE_DOMAIN = "sites.example.com";
   process.env.PREVIEW_BASE_DOMAIN = "sites.example.com";
@@ -259,6 +263,9 @@ test("PostgreSQL pilot sessions expire and revoke independently of capability", 
   process.env.PREVIEW_LISTEN_HOST = "127.0.0.1";
   process.env.PREVIEW_PORT = "0";
   process.env.CONTENT_ROOT = dir;
+  process.env.HTTPS_ROOT = join(dir, "https");
+  mkdirSync(process.env.HTTPS_ROOT, { mode: 0o700 });
+  mkdirSync(join(process.env.HTTPS_ROOT, "selected"), { mode: 0o700 });
   process.env.DATABASE_URL = "postgres://localhost:28697/postgres";
   const key = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
   let db;

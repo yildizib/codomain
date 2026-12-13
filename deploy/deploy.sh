@@ -47,6 +47,10 @@ for volume in codomain_quarantine codomain_content; do
     echo "volume is not writable by the application user: $volume" >&2; exit 1;
   }
 done
+if [ "${STATIC_PLATFORM_PREVIEW:-false}" = true ]; then
+  # Do not leave an older ingress serving while pilot application state changes.
+  compose -f compose.yml stop caddy
+fi
 compose -f compose.yml up -d --wait postgres
 compose -f compose.yml --profile migration run --rm --no-deps migrate
 compose -f compose.yml up -d --wait --remove-orphans

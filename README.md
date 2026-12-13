@@ -112,9 +112,18 @@ Compose passes the profile to both Web and MCP. Set
 old previews remain valid; verify this value from the prior deployment, as it
 cannot be inferred from preview records. Set `PLATFORM_LEGACY_BASE_DOMAINS` to
 the comma-separated former platform bases that still have allocations. Retain
-their DNS and ingress routing. Web fails pilot startup on conflicting platform
-names or selected custom certificates and when active legacy previews have no
-legacy base configured. Resolve any conflict without changing customer names.
+their DNS and ingress routing. Web checks both database allocations and the
+actual selected certificate bundles; a collision or unsafe/unreadable material
+blocks startup. Active legacy previews also require a configured legacy base.
+Resolve conflicts without changing customer names.
+
+Pilot deployment stops this Compose project's Caddy before changing application
+state, causing an ingress interruption. Every Caddy start or restart requests a
+fresh, fail-closed private Web preflight before loading the selected directory;
+Web also checks it at startup and before application-driven Caddy reloads.
+Keep the selected volume private to the authorized application and operator;
+do not modify it out of band while ingress is running or between preflight and
+load. Fence other ingress instances and older allocators during the transition.
 
 The pilot Caddyfile uses Let's Encrypt as the only automatic issuer for the
 exact dashboard and privately authorized active platform/preview hostnames; it

@@ -3,11 +3,13 @@ services:
   caddy:
     image: caddy:2.10.2-alpine
     user: "0:1000"
+    entrypoint: ["sh", "/etc/caddy/caddy-start.sh"]
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./caddy-start.sh:/etc/caddy/caddy-start.sh:ro
       - caddy_data:/data
       - content:/srv/content:ro
       - https_material:/srv/https:ro
@@ -16,12 +18,15 @@ services:
       SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
       PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
       PREVIEW_LEGACY_BASE_DOMAIN: ${PREVIEW_LEGACY_BASE_DOMAIN:-invalid.invalid}
+      STATIC_PLATFORM_PREVIEW: ${STATIC_PLATFORM_PREVIEW:-false}
+      CADDYFILE: ${CADDYFILE:-Caddyfile}
     networks:
       ingress:
         ipv4_address: 172.29.18.2
       caddy_egress: {}
     depends_on:
-      - web
+      web:
+        condition: service_healthy
   postgres:
     image: postgres:17.5-alpine
     environment:

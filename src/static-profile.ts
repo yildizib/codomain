@@ -1,4 +1,5 @@
 import { DataSource } from "typeorm";
+import { checkSelectedCertificates } from "./selected-certificate-preflight";
 
 export const pilotPreviewLabel = /^pv-[a-f0-9]{32}$/;
 export const legacyPreviewLabel = /^[a-f0-9]{32}$/;
@@ -24,6 +25,7 @@ export async function checkStaticPilotCollisions(
   const service = process.env.SERVICE_HOST;
   if (!base || process.env.PREVIEW_BASE_DOMAIN !== base || service !== base)
     throw new Error("Invalid static platform preview configuration");
+  await checkSelectedCertificates(process.env.HTTPS_ROOT, base);
   const [collision] = await db.query(
     `SELECT EXISTS (
       SELECT 1 FROM domains

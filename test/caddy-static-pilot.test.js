@@ -68,6 +68,7 @@ test(
         PREVIEW_BASE_DOMAIN: base,
         PREVIEW_LEGACY_BASE_DOMAIN: "preview.example.net",
         SERVICE_HOST: base,
+        HTTPS_ROOT: dir,
         CONTENT_ROOT: join(dir, "content"),
         PREVIEW_LISTEN_HOST: "0.0.0.0",
         PREVIEW_PORT: "0",
@@ -214,7 +215,7 @@ test(
         );
       assert.doesNotMatch(config, /letsencrypt|172\.29\.18\./);
       fs.writeFileSync(join(dir, "Caddyfile"), config);
-      fs.mkdirSync(join(dir, "selected"), { recursive: true });
+      fs.mkdirSync(join(dir, "selected"), { mode: 0o700 });
       fs.mkdirSync(join(dir, "data"), { recursive: true });
       execFileSync(
         "openssl",
@@ -241,37 +242,43 @@ test(
       fs.writeFileSync(
         join(dir, "selected", `${custom.id}.pem`),
         Buffer.concat([customCa, fs.readFileSync(join(dir, "custom.key"))]),
+        { mode: 0o600 },
       );
-      execFileSync(
-        "docker",
-        [
-          "run",
-          "-d",
-          "--rm",
-          "--name",
-          name,
-          "-p",
-          `127.0.0.1:${caddyPort}:443`,
-          "-v",
-          `${dir}:/fixture`,
-          "-v",
-          `${join(dir, "data")}:/data`,
-          "-v",
-          `${join(dir, "selected")}:/srv/https/custom/selected:ro`,
-          "-e",
-          `SERVICE_HOST=${base}`,
-          "-e",
-          `PREVIEW_BASE_DOMAIN=${base}`,
-          "-e",
-          "PREVIEW_LEGACY_BASE_DOMAIN=preview.example.net",
-          "caddy:2.10.2-alpine",
-          "caddy",
-          "run",
-          "--config",
-          "/fixture/Caddyfile",
-        ],
-        { stdio: "ignore" },
-      );
+      const startup = fs
+        .readFileSync("deploy/caddy-start.sh", "utf8")
+        .replace("172.29.18.3:3002", `host.docker.internal:${shimPort}`);
+      fs.writeFileSync(join(dir, "caddy-start.sh"), startup);
+      const dockerArgs = [
+        "--name",
+        name,
+        "-p",
+        `127.0.0.1:${caddyPort}:443`,
+        "-v",
+        `${dir}:/fixture`,
+        "-v",
+        `${join(dir, "Caddyfile")}:/etc/caddy/Caddyfile:ro`,
+        "-v",
+        `${join(dir, "data")}:/data`,
+        "-v",
+        `${join(dir, "selected")}:/srv/https/custom/selected:ro`,
+        "-e",
+        `SERVICE_HOST=${base}`,
+        "-e",
+        `PREVIEW_BASE_DOMAIN=${base}`,
+        "-e",
+        "PREVIEW_LEGACY_BASE_DOMAIN=preview.example.net",
+        "-e",
+        "STATIC_PLATFORM_PREVIEW=true",
+        "-e",
+        "CADDYFILE=Caddyfile.static-pilot",
+        "--entrypoint",
+        "sh",
+        "caddy:2.10.2-alpine",
+        "/fixture/caddy-start.sh",
+      ];
+      execFileSync("docker", ["run", "-d", "--rm", ...dockerArgs], {
+        stdio: "ignore",
+      });
       started = true;
       const root = join(
         dir,
@@ -353,6 +360,52 @@ test(
         logs.stdout + logs.stderr,
         new RegExp(previewUrl.pathname),
       );
+      execFileSync("docker", ["stop", name], { stdio: "ignore" });
+      started = false;
+      execFileSync(
+        "openssl",
+        [
+          "req",
+          "-x509",
+          "-newkey",
+          "rsa:2048",
+          "-nodes",
+          "-keyout",
+          join(dir, "collision.key"),
+          "-out",
+          join(dir, "collision.crt"),
+          "-days",
+          "1",
+          "-subj",
+          "/CN=fixture",
+          "-addext",
+          `subjectAltName=DNS:pv-${"e".repeat(32)}.${base}`,
+        ],
+        { stdio: "ignore" },
+      );
+      fs.writeFileSync(
+        join(dir, "selected", `${custom.id}.pem`),
+        Buffer.concat([
+          fs.readFileSync(join(dir, "collision.crt")),
+          fs.readFileSync(join(dir, "collision.key")),
+        ]),
+        { mode: 0o600 },
+      );
+      const collision = spawnSync("docker", ["run", "--rm", ...dockerArgs], {
+        encoding: "utf8",
+      });
+      assert.notEqual(collision.status, 0);
+      assert.match(collision.stderr, /static pilot ingress preflight failed/);
+      fs.writeFileSync(
+        join(dir, "selected", `${custom.id}.pem`),
+        "unreadable certificate",
+        { mode: 0o600 },
+      );
+      const rejected = spawnSync("docker", ["run", "--rm", ...dockerArgs], {
+        encoding: "utf8",
+      });
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /static pilot ingress preflight failed/);
     } finally {
       if (started) execFileSync("docker", ["stop", name], { stdio: "ignore" });
       await Promise.all(
