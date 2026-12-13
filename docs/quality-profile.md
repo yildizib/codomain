@@ -9,7 +9,7 @@ Scope: `yildizib/codomain` in OpenCode. Sources: [roadmap](PLAN.md), [Git workfl
 | Tests | `npm test` plus focused PostgreSQL/Caddy regression and independent browser acceptance with trusted fixture TLS | Report passes and skips, including opt-in `PUBLICATION_TEST_CADDY`, `F016_INTEGRATION`, and `F005_REAL_CLAMAV` evidence where applicable. Validate the adapted Caddy configuration and effective Compose wiring separately. |
 | Changed production line coverage | On the built candidate run `npm exec -- c8 --all --src build --include='build/**/*.js' --exclude-after-remap=false --reporter=json --reporter=lcov npm test`. Intersect remapped results with new-side production TypeScript lines in the zero-context diff from the reviewed base. Reconcile executable continuations and missing mappings; capture separate app runtime coverage from the same build where needed. | Report executed/total changed executable lines and unrounded percentage against the existing F-006 80% gate. This does not measure Caddy behavior. |
 | CI | F-006 recorded no application workflow on its accepted local candidate | Developer verifies current candidate and target requirements before any operation that could start CI. |
-| Release and public environment | [Roadmap](PLAN.md) and [F-006/T10](features/F-006-approved-publication/tasks.md) | Local acceptance does not establish public DNS, public CA issuance, separate-host ingress, or VPS readiness. |
+| Release and public environment | [Roadmap](PLAN.md) and [F-006/T10](features/F-006-approved-publication/tasks-prev1.md) | Local acceptance does not establish public DNS, public CA issuance, separate-host ingress, or VPS readiness. |
 
 ## Tools
 

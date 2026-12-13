@@ -1,7 +1,7 @@
 # Delivery record · F-016
 
 **Item:** Custom HTTPS and linked publication · **Phase:** 4 · **Status:** Engelli (local accepted; external final gate) · [Local #52](https://github.com/yildizib/codomain/issues/52) · [External #53](https://github.com/yildizib/codomain/issues/53)
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-4) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-4) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |

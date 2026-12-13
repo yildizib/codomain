@@ -20,6 +20,13 @@ Codomain is designed to help you publish static websites built with your own AI 
 
 [Ürün detayları / Product details](docs/product.md)
 
+[Active product plan](docs/PLAN.md) · [Active tasks](docs/TASKS.md) · [Previous plan](docs/PLAN-prev1.md)
+
+The revised rollout uses Let’s Encrypt HTTPS for the exact dashboard and MCP host
+`codomain.ibrahimyildiz.dev`. Customer live, draft and preview addresses on its
+subdomains use HTTP. See the active plan for readiness and acceptance status.
+The deployment instructions below describe the existing profiles.
+
 ## Web registration (local development)
 
 Install with `npm ci`, configure `DATABASE_URL`, `PUBLIC_ORIGIN`,
@@ -61,11 +68,10 @@ by reverting the image, so take and verify a compatible backup first.
 
 Only Caddy publishes ports. Caddy stores certificates on its external volume.
 The private permission listener gates on-demand certificates for active platform
-hostnames; these hosts return 404 until publication is implemented. MCP supports
+hostnames; an allocated hostname returns 404 until a version is published. MCP supports
 credentials, subdomain allocation and durable uploads. The Worker validates and
 scans uploads, seals clean artifacts, and the dashboard can issue revocable previews.
-Approval and publication are not yet implemented, so this is not a completed
-production service. The fixed 172.29.18.0/24 ingress subnet must not overlap another
+The existing pilot uses explicit dashboard approval before publication. The fixed 172.29.18.0/24 ingress subnet must not overlap another
 Docker network. Keep service and platform DNS and public ports pointed at the
 server for ACME validation.
 
@@ -75,8 +81,7 @@ identical values. `PLATFORM_RESERVED_LABELS` optionally lists additional
 comma-separated labels; the service hostname and built-in reserved labels cannot
 be allocated. Configure public DNS for platform names and preserve Caddy's
 certificate volume. Caddy requests certificates on demand only after the private
-permission listener verifies an active platform hostname. Newly allocated names
-currently return 404 until publication is implemented.
+permission listener verifies an active platform hostname. Newly allocated names return 404 until their first publication.
 
 For MCP uploads, `PUBLIC_ORIGIN` is the externally reachable HTTPS origin and
 `QUARANTINE_ROOT` is the pre-provisioned private, durable directory shared by

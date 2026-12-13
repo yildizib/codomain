@@ -1,7 +1,7 @@
 # Delivery record · F-005
 
 **Item:** Scanning and preview · **Phase:** 1 · **Status:** Tamamlandı
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-1) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Current handoff
 
-2026-12-05 · 7 / 7 leaf tasks complete. The Product Owner accepted 5496aa7f63c1be1688a5f0ff2c76a71caedc80b4. The Developer owns the final merge and cleanup for [PR 27](https://github.com/yildizib/codomain/pull/27) and [issue 26](https://github.com/yildizib/codomain/issues/26). The user requested a pause immediately after this delivery. On explicit resume, verify develop and read the [F-006 plan](../F-006-approved-publication/plan.md). Public DNS, public CA and VPS verification remain open. Preserve the older dirty F-004 channels worktree.
+2026-12-05 · 7 / 7 leaf tasks complete. The Product Owner accepted 5496aa7f63c1be1688a5f0ff2c76a71caedc80b4. The Developer owns the final merge and cleanup for [PR 27](https://github.com/yildizib/codomain/pull/27) and [issue 26](https://github.com/yildizib/codomain/issues/26). The user requested a pause immediately after this delivery. On explicit resume, verify develop and read the [F-006 plan](../F-006-approved-publication/plan-prev1.md). Public DNS, public CA and VPS verification remain open. Preserve the older dirty F-004 channels worktree.
 
 ## Final acceptance
 

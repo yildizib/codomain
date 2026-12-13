@@ -1,7 +1,7 @@
 # Delivery record · T-003
 
 **Item:** Worker and MCP recovery verification · **Phase:** 5 · **Status:** Tamamlandı · [Issue #55](https://github.com/yildizib/codomain/issues/55)
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-5) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-5) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |

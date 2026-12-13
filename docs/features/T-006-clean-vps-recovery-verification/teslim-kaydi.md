@@ -1,7 +1,7 @@
 # Delivery record · T-006
 
 **Item:** Clean VPS recovery verification · **Phase:** 5 · **Status:** Pending
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-5) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-5) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |
