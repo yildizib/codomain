@@ -15,7 +15,24 @@ Parent item: **F-006**. Start after: [F-005](../F-005-scanning-and-preview/plan.
 | F-006/T8 | Developer | K1–K4 local | F-006/T5 | CI inapplicable. The candidate has no application workflow and `develop` has no required application check. | Tamamlandı |
 | F-006/T7 | Product Owner | K1–K4 local | F-006/T8 | [Acceptance record](teslim-kaydi.md#final-acceptance) records the user-authorized `develop` merge on local evidence. | Tamamlandı |
 | F-006/T9 | f006_publication | K1–K4 local | F-006/T7 | [PR #29](https://github.com/yildizib/codomain/pull/29) merged into `develop` at `a2b3e8f`. Issue #28 closed. Both task worktrees and both local and remote branch refs were removed after archiving. [Closure record](https://github.com/yildizib/codomain/issues/28#issuecomment-7433372445). | Tamamlandı |
-| F-006/T10 | Tester | K4 public | Authorized public test environment | Verify public DNS and CA, Caddy-managed TLS, matching bytes and ingress from a separate machine. Coordinate the external ingress evidence with [T-006](../T-006-clean-vps-recovery-verification/plan.md). | Engelli |
+| F-006/T10 | Independent Tester | K4 public, K9 | T27, T31 | Independent external HTTPS, access isolation, owner approval and matching sealed preview/live bytes passed on the accepted pilot. | Completed |
+| F-006/P1 | Developer | #72 preparation | Prior work | Prepared and verified the working environment. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T11 | Architect | K5–K8 | P1 | ADR-0018 architecture accepted. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T12 | Developer | K5–K8 | T11, T29 | Implemented the static pilot and browser correction. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T18 | Developer | K6, K8 | T11, T12 | Implemented certificate collision checks. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T19 | Developer | K5–K8 | T11, T12, T18 | Integrated and froze the accepted candidate. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T20 | Reviewer and Architect | K5–K8 | T19 | Review passed and architecture aligned on the accepted candidate. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T21 | Developer | K5–K8 | T20 | Built and verified the locked application image. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T22 | Independent Tester | K5–K8 | T21 | Independent acceptance passed on the accepted candidate. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T23 | Developer | K5–K8 | T22 | Mandatory application CI was inapplicable under the checked requirements. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T24 | Independent Tester | K5–K8 | T23 | Final local acceptance passed. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T25 | QA | K5–K8 | T20, T21, T24 | Local quality assessment passed. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T26 | Product Owner | K5–K8 | T25 | Accepted the local candidate. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T27 | Deployment Developer | Platform pilot, K9 | T26, T30, T31 | Completed the authorized deployment and retained its operating resources. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T28 | Product Owner | Platform pilot | T10, T27 | Accepted the public synthetic pilot. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T29 | Architect | K5 | T22 | Approved the browser-policy correction. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T30 | Reviewer and Architect | K9 | T27 bundle | Reviewed the pilot operational configuration. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
+| F-006/T31 | Independent Tester | K9 | T30 | Passed private pilot access and mail checks. [Acceptance record](teslim-kaydi.md#f-006t28-public-pilot-acceptance). | Completed |
 
 ## Reopened tasks
 
