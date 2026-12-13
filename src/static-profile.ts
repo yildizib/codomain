@@ -4,7 +4,7 @@ import { checkSelectedCertificates } from "./selected-certificate-preflight";
 export const pilotPreviewLabel = /^pv-[a-f0-9]{32}$/;
 export const legacyPreviewLabel = /^[a-f0-9]{32}$/;
 export const staticContentPolicy =
-  "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'none'; connect-src 'none'; img-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; sandbox";
+  "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'none'; connect-src 'none'; img-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; sandbox allow-same-origin";
 
 export function staticPilot(): boolean {
   const value = process.env.STATIC_PLATFORM_PREVIEW;

@@ -147,7 +147,13 @@ test("pilot preview exchanges capability, authorizes each static asset, and isol
       opening.headers["content-security-policy"],
       /form-action 'none'/,
     );
-    assert.match(opening.headers["content-security-policy"], /sandbox/);
+    const policy = opening.headers["content-security-policy"];
+    assert.match(policy, /(?:^|;)\s*sandbox allow-same-origin(?:;|$)/);
+    assert.doesNotMatch(policy, /allow-scripts|allow-forms/);
+    assert.match(policy, /worker-src 'none'/);
+    assert.match(policy, /object-src 'none'/);
+    assert.match(policy, /frame-src 'none'/);
+    assert.match(policy, /connect-src 'none'/);
     assert.equal(
       (await request(preview, host, "/", cookie)).body,
       "<p>hello</p>",
