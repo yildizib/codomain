@@ -13,3 +13,5 @@
 | T-011/T7 | QA | K1–K3 | T-011/T6 | Evaluate the candidate and required evidence. | Waiting |
 | T-011/T8 | Product Owner | K1–K3 | T-011/T7 | Record candidate acceptance. | Waiting |
 | T-011/T9 | Developer | K1–K3 | T-011/T8 | Publish the accepted candidate and close authorized resources. | Waiting |
+
+T-011/T1 reopened on `704ce9c`. The Architect found stale references to superseded recovery tasks and an ambiguous HTTP browser test fixture. The successor candidate requires fresh review.

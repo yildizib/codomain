@@ -70,13 +70,14 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md), [0016](adr/0016-durable-domain-purchase-and-reconciliation.md), [0017](adr/0017-custom-certificates-and-linked-publication.md) |
 | Working drafts, platform deployment and panel setup (F-017–F-019) | [0019](adr/0019-working-drafts-and-platform-deployment.md) |
 | Custom DNS proof and uploaded SSL (F-020) | [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md), [0017](adr/0017-custom-certificates-and-linked-publication.md) and [0019](adr/0019-working-drafts-and-platform-deployment.md) |
-| Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0017](adr/0017-custom-certificates-and-linked-publication.md) and [0019](adr/0019-working-drafts-and-platform-deployment.md). T-004 reviews all accepted decisions against the integrated candidate. |
+| Historical off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md) and [0017](adr/0017-custom-certificates-and-linked-publication.md). |
+| Offsite checkpoint, clean VPS recovery and first general release (T-007, T-008, T-009) | [0005](adr/0005-consistent-off-vps-recovery.md) and [0019](adr/0019-working-drafts-and-platform-deployment.md). T-009 reviews the applicable decisions against the integrated candidate. |
 
 ## Decisions still open
 
 | Before | Decision |
 | --- | --- |
-| T-005 | Off-VPS backup destination, retention, maximum data loss and recovery time. |
+| T-007 (carried forward from T-005) | Off-VPS backup destination, retention, maximum data loss and recovery time. |
 | Future history expiration | Agree an expiration policy before adding automatic deletion. [ADR 0012](adr/0012-account-private-activity-history.md) retains history without an automatic expiry for F-011. |
 | Phase 5 release | Registrar and SSL provider operational access, actual purchase authorization, registrant privacy, payment fulfillment, public DNS and trusted HTTPS acceptance. [ADR 0016](adr/0016-durable-domain-purchase-and-reconciliation.md) and [ADR 0017](adr/0017-custom-certificates-and-linked-publication.md) establish the local synthetic contracts. |
 | Public platform draft, preview and live rollout | Verify authoritative DNS at both customer hostname depths, panel Let's Encrypt issuance and renewal readiness, and customer HTTP route isolation. Normal-browser release acceptance is blocked by the `.dev` HSTS preload under [ADR 0019](adr/0019-working-drafts-and-platform-deployment.md). |
