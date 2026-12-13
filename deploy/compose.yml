@@ -7,7 +7,7 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - content:/srv/content:ro
       - https_material:/srv/https:ro
@@ -15,6 +15,7 @@ services:
     environment:
       SERVICE_HOST: ${SERVICE_HOST:?set SERVICE_HOST}
       PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
+      PREVIEW_LEGACY_BASE_DOMAIN: ${PREVIEW_LEGACY_BASE_DOMAIN:-invalid.invalid}
     networks:
       ingress:
         ipv4_address: 172.29.18.2
@@ -55,6 +56,9 @@ services:
       TRUSTED_PROXY_IP: 172.29.18.2
       TLS_PERMISSION_HOST: 172.29.18.3
       PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
+      PREVIEW_LEGACY_BASE_DOMAIN: ${PREVIEW_LEGACY_BASE_DOMAIN:-}
+      PLATFORM_LEGACY_BASE_DOMAINS: ${PLATFORM_LEGACY_BASE_DOMAINS:-}
+      STATIC_PLATFORM_PREVIEW: ${STATIC_PLATFORM_PREVIEW:-false}
       PREVIEW_LISTEN_HOST: 172.29.18.3
       LIVE_LISTEN_HOST: 172.29.18.3
       PREVIEW_TTL_SECONDS: ${PREVIEW_TTL_SECONDS:-3600}
@@ -103,6 +107,7 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
       QUARANTINE_ROOT: /srv/quarantine
       PREVIEW_BASE_DOMAIN: ${PREVIEW_BASE_DOMAIN:?set PREVIEW_BASE_DOMAIN}
+      STATIC_PLATFORM_PREVIEW: ${STATIC_PLATFORM_PREVIEW:-false}
       PLATFORM_BASE_DOMAIN: ${PLATFORM_BASE_DOMAIN:?set PLATFORM_BASE_DOMAIN}
       PLATFORM_RESERVED_LABELS: ${PLATFORM_RESERVED_LABELS:-}
       CUSTOM_DOMAIN_DNS_SERVERS: ${CUSTOM_DOMAIN_DNS_SERVERS:-}

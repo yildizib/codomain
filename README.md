@@ -87,10 +87,57 @@ relative paths, each up to 512 MiB, with lowercase SHA-256 and exact byte size.
 The request key is 1–128 ASCII letters, digits, `.`, `_`, `:` or `-`. No upload
 is accepted until every file is durable and the operation and job commit.
 
-Preview deployment requires `PREVIEW_BASE_DOMAIN` on a separate registrable
-domain from both the service and platform domains. Each preview receives its own
-hostname and expires after `PREVIEW_TTL_SECONDS` (default 3600). Caddy and the
+By default, preview deployment requires `PREVIEW_BASE_DOMAIN` on a separate
+registrable domain from both the service and platform domains. Each preview
+receives its own hostname and expires after `PREVIEW_TTL_SECONDS` (default
+3600). Caddy and the
 private permission listener must be reachable as configured; preview hosts need
 DNS and certificate validation. Worker Compose waits for healthy ClamAV and uses
 `deploy/clamd.conf` to treat encrypted and limit-exceeding content as scan failures.
 A scan failure leaves the operation failed with no preview.
+
+### Opt-in static platform preview
+
+This pilot is disabled by default. Before activation, verify the current image,
+all allocated hostnames, selected customer certificates, persistent volumes,
+and a tested rollback. Fence old allocators: they must not run concurrently
+after the `pv-<32 lowercase hex>` namespace is reserved. Preserve the existing
+database and certificate data; never reassign an allocated name to the pilot.
+
+Set `CADDYFILE=Caddyfile.static-pilot`, `STATIC_PLATFORM_PREVIEW=true`, and set
+`SERVICE_HOST`, `PLATFORM_BASE_DOMAIN`, and `PREVIEW_BASE_DOMAIN` to the same
+lowercase dashboard hostname. Set `PUBLIC_ORIGIN` to its exact HTTPS origin.
+Compose passes the profile to both Web and MCP. Set
+`PREVIEW_LEGACY_BASE_DOMAIN` to the actual former separate preview base while
+old previews remain valid; verify this value from the prior deployment, as it
+cannot be inferred from preview records. Set `PLATFORM_LEGACY_BASE_DOMAINS` to
+the comma-separated former platform bases that still have allocations. Retain
+their DNS and ingress routing. Web fails pilot startup on conflicting platform
+names or selected custom certificates and when active legacy previews have no
+legacy base configured. Resolve any conflict without changing customer names.
+
+The pilot Caddyfile uses Let's Encrypt as the only automatic issuer for the
+exact dashboard and privately authorized active platform/preview hostnames; it
+does not use DNS credentials or automatically issue for customer hostnames.
+Customer certificates continue to load from the existing selected-material
+directory. The Caddy data volume must persist. For public issuance and renewal,
+confirm authoritative DNS and CAA, all advertised address paths, public ports
+80 and 443, and outbound ACME connectivity. Each new preview can consume an
+issuance slot; stop and reassess the issuer limits before increasing pilot use.
+Local validation is not proof of public issuance or renewal.
+
+To avoid leaking preview capabilities in either access or error request logs,
+the pilot Caddyfile discards Caddy's default runtime log and does not enable
+access logging. Startup messages may appear before the configuration loads.
+This removes Caddy error and ACME diagnostics; arrange independent availability monitoring without
+recording capability URLs, and do not enable another request logger for this
+profile. Other proxies and external telemetry must likewise omit request paths.
+
+Rollback is an operator-controlled, coordinated change: first stop issuing
+pilot previews and disable pilot ingress, then restore the prior Caddyfile,
+image and environment together. Keep the additive migration, PostgreSQL,
+sealed content, selected customer material, and Caddy data in place. Restore
+previous preview and platform bases and their routing; do not reinterpret pilot
+URLs under the former preview domain. Confirm old allocations and customer TLS
+still serve before reopening traffic. Do not downgrade the database or delete
+volumes as part of this rollback.

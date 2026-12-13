@@ -8,6 +8,18 @@ case "$APP_IMAGE" in
 esac
 case "$digest" in *[!0-9a-f]*|'') echo 'invalid image digest' >&2; exit 1;; esac
 [ "${#digest}" -eq 64 ] || { echo 'invalid image digest' >&2; exit 1; }
+case "${STATIC_PLATFORM_PREVIEW:-false}:${CADDYFILE:-Caddyfile}" in
+  false:Caddyfile) ;;
+  true:Caddyfile.static-pilot)
+    : "${SERVICE_HOST:?set SERVICE_HOST}"
+    [ "${PLATFORM_BASE_DOMAIN:-}" = "$SERVICE_HOST" ] &&
+      [ "${PREVIEW_BASE_DOMAIN:-}" = "$SERVICE_HOST" ] &&
+      [ "${PUBLIC_ORIGIN:-}" = "https://$SERVICE_HOST" ] || {
+        echo 'static pilot requires the same service, platform and preview hostname and matching HTTPS origin' >&2
+        exit 1
+      };;
+  *) echo 'CADDYFILE and STATIC_PLATFORM_PREVIEW must select the same profile' >&2; exit 1;;
+esac
 if docker compose version >/dev/null 2>&1; then
   compose() { docker compose "$@"; }
 elif command -v docker-compose >/dev/null 2>&1; then
