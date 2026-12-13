@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { DataSource, EntityManager } from "typeorm";
 import { UploadAuth } from "./uploads";
 import { lockSite, pruneVersions } from "./version-retention";
+import { staticPilot } from "./static-profile";
 
 export class PublicationError extends Error {
   constructor(public readonly code: string) {
@@ -307,8 +308,13 @@ export async function applyPublication(
           [domainId, siteId],
         );
         await m.query(
-          "INSERT INTO publications(domain_id,site_id,state) VALUES ($1,$2,'Online') ON CONFLICT(domain_id) DO UPDATE SET site_id=EXCLUDED.site_id,state='Online'",
-          [domainId, siteId],
+          "INSERT INTO publications(domain_id,site_id,state,static_platform) SELECT d.id,$2,'Online',($3 AND d.source='platform' AND right(d.hostname,length($4)+1)='.' || $4) FROM domains d WHERE d.id=$1 ON CONFLICT(domain_id) DO UPDATE SET site_id=EXCLUDED.site_id,state='Online'",
+          [
+            domainId,
+            siteId,
+            staticPilot(),
+            process.env.PLATFORM_BASE_DOMAIN || "",
+          ],
         );
         await m.query(
           "INSERT INTO publication_history(approval_id,domain_id,version_id,actor,source,previous_state,new_state,previous_version_id) VALUES ($1,$2,$3,$4,'mcp',$5,'Online',$6)",

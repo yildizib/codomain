@@ -3,6 +3,7 @@ import { constants } from "fs";
 import { open } from "fs/promises";
 import { extname, join } from "path";
 import { DataSource } from "typeorm";
+import { staticContentPolicy, staticFile } from "./static-profile";
 
 const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const id = /^[1-9][0-9]{0,18}$/;
@@ -43,7 +44,7 @@ export function startLiveServer(db: DataSource): Server | undefined {
       return deny();
     try {
       const [record] = await db.query(
-        "SELECT sa.storage_key,sa.manifest FROM domains d JOIN sites s ON s.id=d.site_id AND s.account_id=d.account_id JOIN publications p ON p.domain_id=d.id AND p.site_id=s.id AND p.state='Online' JOIN site_versions v ON v.id=s.current_version_id AND v.site_id=s.id JOIN sealed_artifacts sa ON sa.id=v.artifact_id JOIN upload_operations o ON o.id=sa.operation_id AND o.state='Ready' JOIN upload_sessions u ON u.id=o.upload_id AND u.site_id=s.id AND u.account_id=s.account_id WHERE d.hostname=$1 AND d.state='Active' AND (d.source='platform' OR (d.source IN ('custom_domain','custom_subdomain') AND EXISTS (SELECT 1 FROM custom_certificates c WHERE c.domain_id=d.id AND c.state='Ready' AND c.not_before<=clock_timestamp() AND c.not_after>clock_timestamp() AND NOT EXISTS (SELECT 1 FROM certificate_install_operations i WHERE i.domain_id=d.id)))) LIMIT 1",
+        "SELECT sa.storage_key,sa.manifest,p.static_platform FROM domains d JOIN sites s ON s.id=d.site_id AND s.account_id=d.account_id JOIN publications p ON p.domain_id=d.id AND p.site_id=s.id AND p.state='Online' JOIN site_versions v ON v.id=s.current_version_id AND v.site_id=s.id JOIN sealed_artifacts sa ON sa.id=v.artifact_id JOIN upload_operations o ON o.id=sa.operation_id AND o.state='Ready' JOIN upload_sessions u ON u.id=o.upload_id AND u.site_id=s.id AND u.account_id=s.account_id WHERE d.hostname=$1 AND d.state='Active' AND (d.source='platform' OR (d.source IN ('custom_domain','custom_subdomain') AND EXISTS (SELECT 1 FROM custom_certificates c WHERE c.domain_id=d.id AND c.state='Ready' AND c.not_before<=clock_timestamp() AND c.not_after>clock_timestamp() AND NOT EXISTS (SELECT 1 FROM certificate_install_operations i WHERE i.domain_id=d.id)))) LIMIT 1",
         [hostname],
       );
       if (!record) return deny();
@@ -55,6 +56,11 @@ export function startLiveServer(db: DataSource): Server | undefined {
         );
       } catch {
         return deny();
+      }
+      if (record.static_platform) {
+        res.setHeader("Content-Security-Policy", staticContentPolicy);
+        res.setHeader("Referrer-Policy", "no-referrer");
+        if (!staticFile(path)) return deny();
       }
       const files = record.manifest as {
         path: string;

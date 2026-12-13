@@ -41,6 +41,7 @@ import {
 } from "./subdomains";
 import { startTlsPermission } from "./tls-permission";
 import { startLiveServer } from "./live";
+import { checkStaticPilotCollisions } from "./static-profile";
 import { siteStatus } from "./site-status";
 import { removeVersion } from "./version-retention";
 import { PublicationError } from "./publication";
@@ -1446,6 +1447,7 @@ class WebController {
 class AppModule {}
 async function main() {
   await db.initialize();
+  await checkStaticPilotCollisions(db);
   await settings.start();
   const permission = startTlsPermission(db);
   const preview = startPreviewServer(db);

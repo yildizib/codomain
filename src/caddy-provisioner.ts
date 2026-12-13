@@ -2,6 +2,8 @@ import { createHash } from "crypto";
 import { readFile } from "fs/promises";
 import { request } from "http";
 import { connect } from "tls";
+import { staticPilot } from "./static-profile";
+import { checkSelectedCertificates } from "./selected-certificate-preflight";
 
 function adminRequest(
   socketPath: string,
@@ -56,6 +58,11 @@ export class CaddyProvisioner {
 
   async reload(): Promise<void> {
     try {
+      if (staticPilot())
+        await checkSelectedCertificates(
+          process.env.HTTPS_ROOT,
+          process.env.PLATFORM_BASE_DOMAIN || "",
+        );
       const config = await adminRequest(this.socketPath, "GET", "/config/");
       await adminRequest(this.socketPath, "POST", "/load", config);
     } catch {

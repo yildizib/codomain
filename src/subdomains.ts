@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { DataSource, EntityManager } from "typeorm";
+import { pilotPreviewLabel } from "./static-profile";
 
 export type AllocationAuth =
   | { kind: "dashboard"; sessionHash: string }
@@ -40,7 +41,8 @@ function hostnameFor(label: string): string {
       .map((x) => x.trim())
       .filter(Boolean),
   ]);
-  if (reserved.has(normalized)) throw new SubdomainError("reserved");
+  if (reserved.has(normalized) || pilotPreviewLabel.test(normalized))
+    throw new SubdomainError("reserved");
   const hostname = `${normalized}.${base}`;
   if (hostname.length > 253) throw new SubdomainError("invalid");
   if (process.env.SERVICE_HOST?.toLowerCase() === hostname)

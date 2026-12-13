@@ -152,11 +152,23 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       await decidePublication(db, sessionHash, second.id, "Approved"),
       true,
     );
+    process.env.STATIC_PLATFORM_PREVIEW = "true";
+    process.env.PLATFORM_BASE_DOMAIN = "example.test";
     const [a, b] = await Promise.all([
       applyPublication(db, auth, second.id, site.id, operation.id),
       applyPublication(db, auth, second.id, site.id, operation.id),
     ]);
+    delete process.env.STATIC_PLATFORM_PREVIEW;
     assert.deepEqual(a, b);
+    assert.equal(
+      (
+        await db.query(
+          "SELECT bool_and(static_platform) AS enabled FROM publications WHERE site_id=$1",
+          [site.id],
+        )
+      )[0].enabled,
+      true,
+    );
     assert.equal(
       (await db.query("SELECT count(*)::int AS n FROM site_versions"))[0].n,
       1,
@@ -319,6 +331,11 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       "UPDATE sessions SET expires_at=clock_timestamp()+interval '1 hour' WHERE token_hash=$1",
       [sessionHash],
     );
+    await db.query(
+      "UPDATE publications SET static_platform=false WHERE domain_id=$1",
+      [domain.id],
+    );
+    process.env.STATIC_PLATFORM_PREVIEW = "true";
     // Retained rollback and per-host offline are serialized with publication.
     const publishedB = await requestPublication(
       db,
@@ -339,6 +356,15 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       operationB.id,
     );
     assert.notEqual(secondVersion.versionId, a.versionId);
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT static_platform FROM publications WHERE site_id=$1 ORDER BY domain_id",
+          [site.id],
+        )
+      ).map((row) => row.static_platform),
+      [false, true],
+    );
     const domains = await db.query(
       "SELECT domain_id::text FROM publications WHERE site_id=$1 ORDER BY publications.domain_id",
       [site.id],
@@ -436,6 +462,16 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       ),
       { versionId: a.versionId },
     );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT static_platform FROM publications WHERE site_id=$1 ORDER BY domain_id",
+          [site.id],
+        )
+      ).map((row) => row.static_platform),
+      [false, true],
+    );
+    delete process.env.STATIC_PLATFORM_PREVIEW;
     assert.equal(
       (
         await db.query("SELECT state FROM publications WHERE domain_id=$1", [
