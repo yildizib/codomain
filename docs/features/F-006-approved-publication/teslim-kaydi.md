@@ -35,3 +35,11 @@ For `000b3097163747406a0661f40239a2f5ae84e71d`, T4 reported build, lint includin
 | Independent Tester and Reviewer reports | [Tester](test-000b309.md) and [Reviewer](review-000b309.md) for the same candidate. |
 | Repository CI | The candidate has no tracked application workflow, the `develop` branch exposes no required checks, and PR #29 showed no checks. GitHub reports Pages workflows. T8 is inapplicable for this local integration. |
 | Product Owner decision, rationale and closure | User authorized integration and issue closure on local verification. The phase and release gates still require public HTTPS evidence. Existing dashboard sessions require signing in again after the cookie name change. |
+
+## F-006/T28 public pilot acceptance
+
+2026-12-13 · The Product Owner accepted the authorized synthetic public pilot for [#72](https://github.com/yildizib/codomain/issues/72). The accepted application commit is `73940d183da27fe98868efc9fec2f04465bf56aa` and its Linux/amd64 OCI manifest is `sha256:eed1fd7db96826c7b2795b2dddb733643dc7e70836acf9c116635e36f1501b19`. The candidate received Reviewer PASS, an aligned Architect assessment, a locked build, independent K5–K8 local acceptance and QA PASS. Application CI was inapplicable under the checked requirements.
+
+The independent external test passed K4 and K9. It verified publicly trusted HTTPS, pilot access and mail isolation, protected preview authorization, required owner approval, and matching sealed HTML/CSS across preview and publication. Applying the original approval to a changed artifact was rejected and live content stayed unchanged. K5–K8 retain their same-candidate local acceptance, including the controlled custom-domain and customer-certificate fixture. Clean-VPS recovery and general enrollment remain separate work.
+
+The accepted code was merged to `develop` by [PR #73](https://github.com/yildizib/codomain/pull/73) as merge commit `d615871e2cda37858cc18efdcb946c68c8bdfe8f`.
