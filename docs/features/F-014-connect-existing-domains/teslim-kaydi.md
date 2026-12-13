@@ -1,7 +1,7 @@
 # Delivery record · F-014
 
 **Item:** Connect existing domains · **Phase:** 4 · **Status:** Tamamlandı · [Issue #46](https://github.com/yildizib/codomain/issues/46)
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-4) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-4) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |

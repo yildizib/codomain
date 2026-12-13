@@ -12,7 +12,7 @@ Customers operate from the dashboard and through their own MCP client. Account a
 
 ## Decision
 
-Require email verification for sign-in and explicit acceptance of versioned policies at registration. Apply the [product capability matrix](../../product.md#accounts-and-access). Each protected MCP request checks active account status, token validity and resource ownership. Reveal raw tokens only at issuance. An inactive customer retains dashboard read access and can take one publication offline through the dashboard. Existing publications otherwise keep their state.
+Require email verification for sign-in and explicit acceptance of versioned policies at registration. Apply the [product capability matrix](../../product-prev1.md#accounts-and-access). Each protected MCP request checks active account status, token validity and resource ownership. Reveal raw tokens only at issuance. An inactive customer retains dashboard read access and can take one publication offline through the dashboard. Existing publications otherwise keep their state.
 
 Commit every state transition and its history entry together. Track authenticated MCP connections and dashboard and MCP activity with time, resource, source and outcome. Keep activity account-private and omit raw tokens, passwords and preview secrets. Record the administrator on privileged changes.
 

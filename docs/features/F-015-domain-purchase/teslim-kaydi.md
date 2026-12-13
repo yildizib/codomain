@@ -1,7 +1,7 @@
 # Delivery record · F-015
 
 **Item:** Domain purchase · **Phase:** 4 · **Status:** Engelli (local slice accepted; external gate) · [Local issue #48](https://github.com/yildizib/codomain/issues/48) · [Operating gate #49](https://github.com/yildizib/codomain/issues/49)
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-4) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-4) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |

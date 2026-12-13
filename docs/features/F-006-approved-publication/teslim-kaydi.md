@@ -1,7 +1,7 @@
 # Delivery record · F-006
 
 **Item:** Approved publication · **Phase:** 1 · **Status:** Accepted for develop integration. External acceptance pending · [Issue #28](https://github.com/yildizib/codomain/issues/28)
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-1) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-1) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |

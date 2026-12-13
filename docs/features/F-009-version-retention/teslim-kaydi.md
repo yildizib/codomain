@@ -1,7 +1,7 @@
 # Delivery record · F-009
 
 **Item:** Version retention · **Phase:** 2 · **Status:** Accepted for develop integration · [Issue #36](https://github.com/yildizib/codomain/issues/36)
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-2) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-2) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |

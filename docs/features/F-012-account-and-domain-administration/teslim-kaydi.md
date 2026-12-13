@@ -1,7 +1,7 @@
 # Delivery record · F-012
 
 **Item:** Account and domain administration · **Phase:** 3 · **Status:** Accepted for develop integration · [Issue #42](https://github.com/yildizib/codomain/issues/42)
-**Product Owner:** primary agent · [Main task](../../TASKS.md#phase-3) · [Scope](plan.md) · [Tasks](tasks.md)
+**Product Owner:** primary agent · [Main task](../../TASKS-prev1.md#phase-3) · [Scope](plan-prev1.md) · [Tasks](tasks-prev1.md)
 
 | Criterion | Expected result | Evidence and candidate | Result |
 | --- | --- | --- | --- |

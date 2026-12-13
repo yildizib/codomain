@@ -30,6 +30,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 11. Web and MCP accept confirmed, owner-bound domain purchase intents. PostgreSQL durably queues and reserves authorized purchases; Worker reconciles the designated registrar by account and exact name, attaches a confirmed registration as Pending, then separately reconciles configured DNS records. Real registrar operations remain disabled pending separate deployment authorization.
 
 12. The trusted HTTPS provisioning path validates owner-supplied or synthetic paid certificate material for one exact allocated hostname, stages immutable generations and reconciles Caddy through its private Unix socket. A ready Pending custom address joins only a fresh explicitly approved publication. All Online addresses share the site version while independently Offline addresses remain nonserving. Recovery validates selected HTTPS material together with PostgreSQL. Real SSL provider and public ingress evidence remain Phase 5 gates.
+13. [ADR 0019](adr/0019-working-drafts-and-platform-deployment.md) defines the new platform flow. MCP durably accepts draft batches, Worker validates and seals a complete revision, and PostgreSQL advances the visible draft head after a clean scan. Deploying creates an immutable preview snapshot. An active customer's MCP token can publish that snapshot to the existing platform address. Caddy serves the exact panel, MCP and authenticated upload hostname with Let's Encrypt HTTPS. New customer routes use explicit HTTP with exact database authorization. The `.dev` HSTS preload blocks normal-browser release acceptance for HTTP-only routes. Existing routes follow the transition in ADR 0019.
 
 ## Decision index
 
@@ -53,6 +54,7 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | [0016](adr/0016-durable-domain-purchase-and-reconciliation.md) | Durable domain purchase and reconciliation | Accepted |
 | [0017](adr/0017-custom-certificates-and-linked-publication.md) | Custom certificates and linked publication | Accepted |
 | [0018](adr/0018-opt-in-static-platform-preview.md) | Opt-in static preview under the platform domain | Accepted |
+| [0019](adr/0019-working-drafts-and-platform-deployment.md) | Working drafts and platform deployment | Accepted |
 
 ## Decisions by work group
 
@@ -66,7 +68,9 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | Customer activity (F-011) | [0006](adr/0006-shared-access-rules-and-activity.md), [0009](adr/0009-approved-rollback-and-publication-outcomes.md), [0010](adr/0010-site-version-retention.md) and [0012](adr/0012-account-private-activity-history.md) |
 | Administration and quota (F-012–F-013) | [0001](adr/0001-application-runtime-and-postgresql.md), [0002](adr/0002-site-versions-and-hostname-state.md), [0006](adr/0006-shared-access-rules-and-activity.md), [0013](adr/0013-account-domain-administration.md), [0014](adr/0014-live-quota-configuration.md) |
 | Custom domains and certificates (F-014–F-016) | [0002](adr/0002-site-versions-and-hostname-state.md), [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md), [0016](adr/0016-durable-domain-purchase-and-reconciliation.md), [0017](adr/0017-custom-certificates-and-linked-publication.md) |
-| Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0017](adr/0017-custom-certificates-and-linked-publication.md). T-004 reviews all accepted decisions against the integrated candidate. |
+| Working drafts, platform deployment and panel setup (F-017–F-019) | [0019](adr/0019-working-drafts-and-platform-deployment.md) |
+| Custom DNS proof and uploaded SSL (F-020) | [0015](adr/0015-existing-custom-domain-proof-and-pending-attachment.md), [0017](adr/0017-custom-certificates-and-linked-publication.md) and [0019](adr/0019-working-drafts-and-platform-deployment.md) |
+| Off-VPS restore and release acceptance (T-005, T-006, T-004) | [0003](adr/0003-durable-uploads-and-reviewed-artifacts.md), [0004](adr/0004-private-services-and-persistent-deployment.md), [0005](adr/0005-consistent-off-vps-recovery.md), [0017](adr/0017-custom-certificates-and-linked-publication.md) and [0019](adr/0019-working-drafts-and-platform-deployment.md). T-004 reviews all accepted decisions against the integrated candidate. |
 
 ## Decisions still open
 
@@ -75,5 +79,6 @@ Web, MCP and Worker run as separate NestJS entry points from one versioned appli
 | T-005 | Off-VPS backup destination, retention, maximum data loss and recovery time. |
 | Future history expiration | Agree an expiration policy before adding automatic deletion. [ADR 0012](adr/0012-account-private-activity-history.md) retains history without an automatic expiry for F-011. |
 | Phase 5 release | Registrar and SSL provider operational access, actual purchase authorization, registrant privacy, payment fulfillment, public DNS and trusted HTTPS acceptance. [ADR 0016](adr/0016-durable-domain-purchase-and-reconciliation.md) and [ADR 0017](adr/0017-custom-certificates-and-linked-publication.md) establish the local synthetic contracts. |
+| Public platform draft, preview and live rollout | Verify authoritative DNS at both customer hostname depths, panel Let's Encrypt issuance and renewal readiness, and customer HTTP route isolation. Normal-browser release acceptance is blocked by the `.dev` HSTS preload under [ADR 0019](adr/0019-working-drafts-and-platform-deployment.md). |
 
-The [delivery plan](../PLAN.md#decisions-before-implementation) records the implementation gates.
+The [delivery plan](../PLAN-prev1.md#decisions-before-implementation) records the implementation gates.
