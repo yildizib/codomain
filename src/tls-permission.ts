@@ -2,6 +2,11 @@ import { createServer, Server } from "http";
 import { isIP } from "net";
 import { DataSource } from "typeorm";
 import { previewBase } from "./preview";
+import {
+  legacyPreviewLabel,
+  pilotPreviewLabel,
+  staticPilot,
+} from "./static-profile";
 
 const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -42,26 +47,48 @@ export function startTlsPermission(db: DataSource): Server | undefined {
       domain.length > 253
     )
       return deny();
-    const platformSuffix = `.${base}`;
-    const previewSuffix = preview ? `.${preview}` : undefined;
-    const platformLabel = domain.endsWith(platformSuffix)
-      ? domain.slice(0, -platformSuffix.length)
-      : "";
-    const previewLabel =
-      previewSuffix && domain.endsWith(previewSuffix)
-        ? domain.slice(0, -previewSuffix.length)
+    const extractLabel = (candidate: string | undefined) =>
+      candidate && domain.endsWith(`.${candidate}`)
+        ? domain.slice(0, -(candidate.length + 1))
         : "";
+    const platformBases = [
+      base,
+      ...(process.env.PLATFORM_LEGACY_BASE_DOMAINS || "")
+        .split(",")
+        .filter(Boolean),
+    ];
+    const platformLabels = platformBases.map((candidate) => ({
+      candidate,
+      part: extractLabel(candidate),
+    }));
+    const pilotLabel = staticPilot() ? extractLabel(preview) : "";
+    const legacyLabel = extractLabel(
+      staticPilot() ? process.env.PREVIEW_LEGACY_BASE_DOMAIN : preview,
+    );
     try {
       let rows;
-      if (label.test(platformLabel))
+      if (
+        pilotPreviewLabel.test(pilotLabel) ||
+        legacyPreviewLabel.test(legacyLabel)
+      )
+        rows = await db.query(
+          "SELECT 1 FROM previews WHERE host_label=$1 AND revoked_at IS NULL AND expires_at>now() LIMIT 1",
+          [pilotLabel || legacyLabel],
+        );
+      else if (
+        platformLabels.some(
+          ({ candidate, part }) =>
+            label.test(part) &&
+            !(
+              staticPilot() &&
+              candidate === base &&
+              pilotPreviewLabel.test(part)
+            ),
+        )
+      )
         rows = await db.query(
           "SELECT 1 FROM domains WHERE hostname=$1 AND source='platform' AND state='Active' LIMIT 1",
           [domain],
-        );
-      else if (/^[a-f0-9]{32}$/.test(previewLabel))
-        rows = await db.query(
-          "SELECT 1 FROM previews WHERE host_label=$1 AND revoked_at IS NULL AND expires_at>now() LIMIT 1",
-          [previewLabel],
         );
       else return deny();
       if (!rows.length) return deny();

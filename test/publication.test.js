@@ -152,11 +152,23 @@ test("approval binds targets and artifact and applies exactly once", async () =>
       await decidePublication(db, sessionHash, second.id, "Approved"),
       true,
     );
+    process.env.STATIC_PLATFORM_PREVIEW = "true";
+    process.env.PLATFORM_BASE_DOMAIN = "example.test";
     const [a, b] = await Promise.all([
       applyPublication(db, auth, second.id, site.id, operation.id),
       applyPublication(db, auth, second.id, site.id, operation.id),
     ]);
+    delete process.env.STATIC_PLATFORM_PREVIEW;
     assert.deepEqual(a, b);
+    assert.equal(
+      (
+        await db.query(
+          "SELECT bool_and(static_platform) AS enabled FROM publications WHERE site_id=$1",
+          [site.id],
+        )
+      )[0].enabled,
+      true,
+    );
     assert.equal(
       (await db.query("SELECT count(*)::int AS n FROM site_versions"))[0].n,
       1,

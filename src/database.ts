@@ -462,6 +462,23 @@ export class CustomCertificates1700000000019 implements MigrationInterface {
     );
   }
 }
+export class StaticPlatformPublication1700000000020 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE publications ADD COLUMN static_platform BOOLEAN NOT NULL DEFAULT false",
+    );
+    await q.query("ALTER TABLE previews ADD COLUMN session_hash TEXT");
+    await q.query(
+      "ALTER TABLE previews ADD COLUMN session_expires_at TIMESTAMPTZ",
+    );
+  }
+  async down(q: QueryRunner): Promise<void> {
+    await q.query(
+      "ALTER TABLE previews DROP COLUMN session_hash, DROP COLUMN session_expires_at",
+    );
+    await q.query("ALTER TABLE publications DROP COLUMN static_platform");
+  }
+}
 export function database(): DataSource {
   return new DataSource({
     type: "postgres",
@@ -487,6 +504,7 @@ export function database(): DataSource {
       ExistingCustomDomains1700000000017,
       DomainPurchase1700000000018,
       CustomCertificates1700000000019,
+      StaticPlatformPublication1700000000020,
     ],
     synchronize: false,
   });
