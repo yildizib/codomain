@@ -1,0 +1,19 @@
+# F-023 · T00.02 — Baseline reconciliation
+
+[Main register](../../tasks.md) · [Quality profile, V1](../../quality-profile.md) · [Task checklist](tasks.md) · [Delivery record](delivery-record.md) · [Issue #78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs`
+
+The owner needs a locally usable V1 roadmap and work register that adopt Engineering Skills Lab while preserving the approved product and delivery baseline. Implementation remains blocked on owner review of the register (T00.01). The owner separately approved this documentation migration before that review.
+
+| Criterion | Required result | Evidence owner and stage |
+| --- | --- | --- |
+| K1 | AGENTS.md has 20–30 lines, retains the project rules (including G01–G05 and TypeORM-only persistence), and refers to Engineering Skills Lab for generic procedures. The quality profile retains project check requirements. Retire the superseded workflow and quality guides. | Developer local diff and link checks; Reviewer and Tester local candidate verification. |
+| K2 | The lowercase roadmap gives each phase a goal, exit and dependencies and links to the corresponding register heading. The register has 46 visible parent rows with stable T IDs. Preserve the two F-023 leaf descriptions in its checklist and the other 91 verbatim with stable IDs in compact deferred detail in the register. The parent row is the only displayed status for deferred work. Reserve F-022–F-067 in source order; prepare a work folder only when its work starts. Only F-023 gets a plan, checklist and delivery record now. | Developer source-to-candidate inventory and dependency comparison; Reviewer and Tester local candidate verification. |
+| K3 | The 261 baseline decisions and amendments K01–K20 remain traceable; the lean roadmap retains a short index of all D01–D25 and their targets. Trim repetitive procedures without changing product or architecture decisions. Relative links and anchors resolve with exact casing; whitespace is clean. A rename on a case-insensitive checkout must preserve pending edits and be representable in Git. | Developer local case, link, whitespace and decision comparison; Reviewer and Tester local candidate verification. |
+
+Use the current task branch and working copy; preserve pending tracked and untracked owner changes. Stop after the local documentation changes and checks for explicit owner approval. The owner identified the archived restart and these docs as the scope of a future #78 delivery to `develop`; staging, commit, push, PR, CI, merge, closure and cleanup are held. Product implementation, CI setup and bulk issue creation are outside this migration. If a conflict or missing source prevents preservation, retain the source and record the affected criterion as pending.
+
+## Architecture decision
+
+On 2026-12-15 the Architect recommended a documentation-only migration, preserving the original wording before transforming or moving records. The PO approved this approach. No architecture decision or ADR changes. Preserve the split between phase 12's infrastructure start after phase 03 and closure with phase 09 serving and phase 11 administration evidence. Compare source and candidate inventories, decision mappings, phase dependencies, exact filename casing, Markdown links and whitespace, including previously untracked files and deferred comments. For #78, the owner approved a one-time exception to GitHub CI; clarify server CI/CD placement in a later plan without changing K19 or future project requirements.
+
+Freeze the scoped Git revision; formal review, independent testing, QA and acceptance follow their ordered gates. Documentation checks apply; no application build, test or executable line coverage applies to the documentation-only changes. The owner approved a one-time no-GitHub-CI exception for #78; clarify server CI/CD placement in a later plan and retain K19 and future project requirements unless separately decided.

@@ -1,0 +1,238 @@
+# Codomain V1 task register
+
+Owner review of this register is pending. Priorities and mandatory status remain **to confirm at owner review**. Product implementation is blocked on T00.01.
+
+F-022–F-067 retain the original task sequence; F-001–F-021 are archived. F-023 links to its active plan and checklist; other work records are deferred until their parent starts. When a parent starts, move its deferred leaf details into that task's checklist, keeping IDs and descriptions unchanged; the parent row remains the central status.
+
+## How to use this register
+
+Track status only on each visible parent row. Deferred leaf descriptions and stable IDs are preserved in the structured comment at the end of this file; they are not independent status rows. T00.02 remains blocked on T00.01 and linked to issue #78 / `codomain-jqs`.
+
+## Task records
+
+## M1 — Product definition
+
+### Phase 00 — Product discovery and requirements
+
+Prerequisites: none. Source: [product decisions](product.md).
+
+- [ ] **F-022 · T00.01 — Review the task register with the owner.**
+- [ ] **F-023 · T00.02 — Reconcile the approved baseline.** After T00.01. [#78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs` · **Paused**. [Plan](features/F-023-reconcile-baseline/plan.md) · [Checklist](features/F-023-reconcile-baseline/tasks.md)
+
+### Phase 01 — System architecture and technical design
+
+Prerequisite: phase 00. Source: [architecture](architecture.md).
+
+- [ ] **F-024 · T01.01 — Validate ownership and public contracts.**
+- [ ] **F-025 · T01.02 — Trace failure and recovery paths.** After T01.01.
+
+### Phase 02 — Engineering standards and quality
+
+Prerequisite: phase 01. Sources: [quality](quality-profile.md), Engineering Skills Lab workflow.
+
+- [ ] **F-026 · T02.01 — Establish the first PR checks with the owner (K19).**
+- [ ] **F-027 · T02.02 — Approve engineering and delivery gates.** After T02.01.
+
+## M2 — Foundation
+
+### Phase 03 — Project foundation
+
+Prerequisite: phase 02. Sources: [runtime topology](architecture.md#1-runtime-topology), [quality](quality-profile.md).
+
+- [ ] **F-028 · T03.01 — Bootstrap independently buildable applications.**
+- [ ] **F-029 · T03.02 — Bring up isolated local infrastructure.** After T03.01.
+- [ ] **F-030 · T03.03 — Establish reliable job execution.** After T03.02.
+- [ ] **F-031 · T03.04 — Build the verification and cleanup harness.** After T03.01.
+- [ ] **F-032 · T03.05 — Measure delivery feasibility.** After T03.02, T03.04.
+- [ ] **F-033 · T03.06 — Establish shared interface conventions.** After T03.01.
+
+### Phase 04 — Identity and authentication
+
+Prerequisite: phase 03. Source: [account access](product.md#3-account-access-and-security).
+
+- [ ] **F-034 · T04.01 — Deliver the password identity reference journey.**
+- [ ] **F-035 · T04.02 — Complete customer access controls.** After T04.01.
+- [ ] **F-036 · T04.03 — Bootstrap local administration.** After T04.01.
+
+## M3 — Connected platform
+
+### Phase 05 — Sites and platform domains
+
+Prerequisite: phase 04. Source: [site lifecycle](product.md#4-sites-names-and-addresses).
+
+- [ ] **F-037 · T05.01 — Allocate sites and addresses atomically.**
+- [ ] **F-038 · T05.02 — Implement rename, trash and restoration.** After T05.01.
+
+### Phase 06 — AI integration and MCP
+
+Prerequisite: phase 05. Source: [Dashboard and MCP](product.md#11-customer-dashboard-and-mcp).
+
+- [ ] **F-039 · T06.01 — Authenticate assistants.**
+- [ ] **F-040 · T06.02 — Expose site tools and operation status.** After T06.01.
+- [ ] **F-041 · T06.03 — Verify client setup prompts.** After T06.02.
+
+## M4 — Publishing engine
+
+### Phase 07 — Content and drafts
+
+Prerequisite: phase 06. Source: [editing and uploads](product.md#7-editing-and-upload-integrity).
+
+- [ ] **F-042 · T07.01 — Protect the shared draft.**
+- [ ] **F-043 · T07.02 — Admit atomic batches and reserve storage (K15–K16).** After T07.01.
+- [ ] **F-044 · T07.03 — Verify, scan and commit uploads.** After T07.02.
+- [ ] **F-045 · T07.04 — Serve and revoke the draft link.** After T07.03.
+
+### Phase 08 — Versions and previews
+
+Prerequisite: phase 07. Source: [version history](product.md#6-version-history-and-retention).
+
+- [ ] **F-046 · T08.01 — Capture immutable snapshots.**
+- [ ] **F-047 · T08.02 — Enforce retention and safe resets (K12).** After T08.01.
+- [ ] **F-048 · T08.03 — Analyze static technical SEO.** After T08.01.
+
+### Phase 09 — Publication and hosting
+
+Prerequisites: phase 08 and T03.05. Source: [delivery and analytics](product.md#10-serving-analytics-and-search-visibility).
+
+- [ ] **F-049 · T09.01 — Publish and roll back safely (K12).**
+- [ ] **F-050 · T09.02 — Resolve and serve customer content (K13, K17).** After T09.01.
+- [ ] **F-051 · T09.03 — Enforce measured traffic limits.** After T09.02.
+- [ ] **F-052 · T09.04 — Report usage and demonstrate the publishing journey.** After T09.03.
+
+## M5 — Complete product
+
+### Phase 10 — Customer Dashboard
+
+Prerequisite: phase 09. Source: [customer controls](product.md#11-customer-dashboard-and-mcp).
+
+- [ ] **F-053 · T10.01 — Complete customer navigation and onboarding.**
+- [ ] **F-054 · T10.02 — Deliver notifications and activity.**
+- [ ] **F-055 · T10.03 — Deliver privacy and export controls (K18).**
+
+### Phase 11 — Super Admin and platform management
+
+Prerequisites: phase 09 and T04.03. Source: [administration](product.md#14-super-admin-and-operations).
+
+- [ ] **F-056 · T11.01 — Protect administrator and support access.**
+- [ ] **F-057 · T11.02 — Apply restrictions and operating controls.** After T11.01.
+- [ ] **F-058 · T11.03 — Manage email and announcements.** After T11.01.
+- [ ] **F-059 · T11.04 — Enforce export restrictions end to end (K18).** After T10.03, T11.02.
+
+## M6 — Production readiness and release
+
+### Phase 12 — Platform operations and infrastructure
+
+Start after phase 03, in parallel with product work. Only the integration checks below wait for their listed product dependencies (K20). Source: [operations and recovery](architecture.md#9-deployment-and-operations).
+
+- [ ] **F-060 · T12.01 — Prepare controlled deployment with the owner (K14).**
+- [ ] **F-061 · T12.02 — Protect independent recovery state (K11).**
+- [ ] **F-062 · T12.03 — Demonstrate full recovery (K11, K14).** After phase 09, T12.01, T12.02.
+- [ ] **F-063 · T12.04 — Verify scoped administrator recovery (K20).** After phase 09, T11.02, T12.02.
+
+### Phase 13 — Quality assurance and product acceptance
+
+Prerequisites: phases 10, 11 and 12. Source: [acceptance scenarios](product.md#17-v1-acceptance-scenarios).
+
+- [ ] **F-064 · T13.01 — Qualify one release candidate with all seven clients.**
+- [ ] **F-065 · T13.02 — Review release evidence and blockers.** After T13.01.
+
+### Phase 14 — Production release
+
+Prerequisites: phase 13 and explicit owner authorization. Source: [release procedure](plan.md#phase-14--production-release).
+
+- [ ] **F-066 · T14.01 — Perform the first deployment with the owner (K14).**
+- [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
+
+<!-- Deferred leaf details; descriptions preserved from the source register.
+F-022 · T00.01a: Check coverage of the V1 journeys, exclusions, milestones and acceptance checks.
+F-022 · T00.01b: Confirm task boundaries, dependencies and safe parallel work before creating the execution backlog.
+F-024 · T01.01a: Map web, API, MCP and Worker entry points to shared use cases and persistence boundaries.
+F-024 · T01.01b: Review REST, SSE, MCP, private delivery and error contracts for cross-account isolation.
+F-025 · T01.02a: Walk through upload, publication and restore with explicit commit points, lock order and failure outcomes.
+F-025 · T01.02b: Assign unresolved runtime checks to phases 03, 07, 09 and 12. Record owner approval for any design departure.
+F-026 · T02.01a: Configure GitHub Actions for PRs to `develop` with a documentation build, link and anchor checks, whitespace checks and secret scanning.
+F-026 · T02.01b: Demonstrate a failing check and a passing revision. Distinguish unavailable required checks from application checks with no inputs yet.
+F-027 · T02.02a: Define changed-line coverage, exclusions, dependency and SQL restrictions, cleanup evidence and review requirements.
+F-027 · T02.02b: Review M1 with the owner. Map approved tasks and subtasks to Beads with explicit blockers and links; verify the ready queue.
+F-028 · T03.01a: Create the pnpm workspace, one lockfile, strict TypeScript and web, API, MCP and Worker entry points.
+F-028 · T03.01b: Add applicable builds, lint, formatting, tests, coverage, dependency and security checks in the introducing PR. Prove prohibited imports and raw SQL fail, including in migrations.
+F-029 · T03.02a: Configure private Compose networking, PostgreSQL, Redis, Caddy, ClamAV, persistent file storage and isolated SMTP.
+F-029 · T03.02b: Migrate an empty database through TypeORM. Verify restart persistence, readiness, shutdown, validated settings, redacted logs and blocked external customer mail.
+F-030 · T03.03a: Persist critical operations and dispatch intent transactionally. Dispatch to BullMQ after commit.
+F-030 · T03.03b: Interrupt before and after enqueue and after a side effect. Verify safe recovery without duplicated effects or blind retries.
+F-031 · T03.04a: Isolate test directories, processes, images, networks and disposable volumes by run. Retain required evidence.
+F-031 · T03.04b: Verify cleanup on success, failure and cancellation, including interrupted-run recovery and preservation of unrelated resources.
+F-032 · T03.05a: Exercise real Caddy compression, range responses, concurrent transfers, disconnects and restarts.
+F-032 · T03.05b: Record whether actual outgoing bytes can govern the next request immediately. Carry unresolved measurement gaps into T09.03.
+F-033 · T03.06a: Generate a typed web client from validated REST contracts and detect contract drift in CI.
+F-033 · T03.06b: Prove request correlation, localized errors and authenticated SSE reconnection without leaking secrets.
+F-034 · T04.01a: Implement registration, policy acceptance, language selection, verification, login, logout and password reset through the browser, API and Worker.
+F-034 · T04.01b: Test expired and replaced links, unverified access, login throttling and session invalidation. Review the reference implementation before reuse.
+F-035 · T04.02a: Add verified Google sign-in, safe account linking, optional email OTP and device alerts.
+F-035 · T04.02b: Exercise session limits, Remember me, immediate revocation, sign-in history and OTP retry boundaries.
+F-036 · T04.03a: Restrict the single-use CLI token to the setup wizard. Configure SMTP, verify email and issue recovery codes.
+F-036 · T04.03b: Prove setup cannot be reused, normal login requires email OTP and emergency recovery works during SMTP failure.
+F-037 · T05.01a: Validate names, reserved subdomains, suggestions and limits. Create the site, hostname claim and empty draft together.
+F-037 · T05.01b: Race two owners for one address and two requests for the last slot. Verify no orphan or duplicate claims.
+F-038 · T05.02a: Preserve identity, usage and history through rename. Test timed reservations, reversion and rate limits.
+F-038 · T05.02b: Test seven-day trash, capacity checks, offline restoration and confirmed purge. Record permanent deletion independently and never revive old links.
+F-039 · T06.01a: Expose HTTPS Streamable HTTP at `/mcp`. Implement hashed credentials, one-time display, expiry, deactivation, revocation and token limits.
+F-039 · T06.01b: Reject plaintext, cookie-only and unauthorized access. Verify issuance replay hides the secret and password changes leave MCP credentials independent.
+F-040 · T06.02a: Use shared site use cases for discovery and permitted management. Enforce owner scope, channel restrictions and layered rate limits.
+F-040 · T06.02b: Exercise idempotent retries, conflicting requests, progress, cancellation and disconnects.
+F-041 · T06.03a: Prepare separate templates for Codex, Claude Code, OpenCode, Cursor, VS Code with GitHub Copilot, Gemini CLI and Antigravity.
+F-041 · T06.03b: Record per-client connection and discovery results. Demonstrate real site discovery and creation; carry missing client evidence into T13.01.
+F-042 · T07.01a: Bind leases to work sessions, revisions and draft generations. Test two assistants sharing one token.
+F-042 · T07.01b: Exercise expiry, forced release, cancellation, permitted completion and late writes after revocation.
+F-043 · T07.02a: Validate the whole manifest and reserve net unique-byte growth per account and capped site. Separate staging space from billable usage.
+F-043 · T07.02b: Race reservations, test equal-sized replacement with surviving trash references and verify both five-minute admission paths and processing clocks.
+F-044 · T07.03a: Resume verified files with the original token. Check hashes, permitted content, scan results and signature updates before exposure.
+F-044 · T07.03b: Interrupt processing, change references and revoke access during scanning. Prove atomic commit, preservation of the last clean draft and resource reclamation.
+F-045 · T07.04a: Add MCP editing and sharing tools. Issue a stable link on the first clean change and implement explicit revocation.
+F-045 · T07.04b: Verify private staging, access restrictions, `no-store`, no indexing and no changes to the live site.
+F-046 · T08.01a: Validate root content, summary and versioned settings. Allocate a monotonic number, rotate the draft and create a fixed preview atomically.
+F-046 · T08.01b: Verify unchanged snapshot reuse, settings-only changes, preview revocation and continued draft editing.
+F-047 · T08.02a: Implement rolling retention, reduced limits, protected live versions, trash, restore and Dashboard-only purge.
+F-047 · T08.02b: Test save-before-reset at limits two and fifty. Reject target eviction before any change and offer explicit alternatives.
+F-048 · T08.03a: Validate sitemap routes and run non-blocking per-page and version checks with localized findings.
+F-048 · T08.03b: Compare reports, flag broken references and leave unverifiable SPA routes unpenalized. Verify no automatic publication.
+F-049 · T09.01a: Separate capture from live selection. Support retained publication, unpublishing and rollback with explicit draft replacement.
+F-049 · T09.01b: Interrupt each commit boundary. Check prior live access, preview expiry, draft state and the protected rollback target.
+F-050 · T09.02a: Implement host and access checks, redirects, manifest lookup, directory indexes, SPA fallback, custom 404s and live indexing controls.
+F-050 · T09.02b: Test case-only mismatches, stale links, rename, ranges, conditional requests and warm-cache publication and rollback at unchanged URLs.
+F-051 · T09.03a: Measure actual compressed and partial bytes. Update site and account counters together and block new requests immediately on exhaustion.
+F-051 · T09.03b: Test pooled, independent and hybrid limits, top-ups, UTC rollover, in-flight overage, disconnects and restarts.
+F-052 · T09.04a: Aggregate requests, page views and traffic separately from enforcement. Verify bot exclusions, retention and alert thresholds.
+F-052 · T09.04b: Have a real assistant edit, preview, continue editing, publish and roll back. Verify the public result independently in a browser.
+F-053 · T10.01a: Build the public landing page, resumable onboarding, overview, site management, analytics, MCP controls and account settings.
+F-053 · T10.01b: Verify responsive layouts, both themes, keyboard access, Turkish and English, and consistency with MCP results.
+F-054 · T10.02a: Implement the notification center, live updates, reconnect recovery, activity history and channel preferences.
+F-054 · T10.02b: Check optional and mandatory quota notices, per-token throttling, retention and authenticated event isolation.
+F-055 · T10.03a: Implement owner deletion, cancellation, offline recovery, permanent deletion and independent deletion records.
+F-055 · T10.03b: Prepare OTP-authorized ZIP and JSON exports. Verify owner-only access, deadlines, expiry and cancellation on permanent deletion.
+F-055 · T10.03c: Support automatic scoped regeneration without a new charge or deadline extension. Verify administrator integration in T11.04.
+F-056 · T11.01a: Add administrator management, last-admin protection, fresh challenges and time-limited read-only support.
+F-056 · T11.01b: Verify direct mutation denial, credential exclusion, owner notification, real-actor audit and retention.
+F-057 · T11.02a: Implement overrides, suspension, administrator deletion, emergency revocation, maintenance and scoped restore authorization.
+F-057 · T11.02b: Verify overlapping blocks, automatic expiry, independent session and token revocation, service availability and operator health views.
+F-058 · T11.03a: Test encrypted SMTP replacement, retries, audited resends, template previews and mail metadata cleanup.
+F-058 · T11.03b: Verify localized announcements, targeting, preferences, scheduling, resurfacing, version rollback and CSV metrics.
+F-059 · T11.04a: Restrict one site after a two-site archive is ready. Deny the old ZIP immediately and verify filtered files and metadata.
+F-059 · T11.04b: Race a second restriction or permanent deletion against regeneration. Verify stale results cannot be downloaded.
+F-060 · T12.01a: Build versioned GHCR images, validate configuration and secrets, coordinate TypeORM migrations and require manual approval.
+F-060 · T12.01b: Rehearse empty installation, upgrades, incompatible schemas, failed health checks and compatible rollback in isolation.
+F-061 · T12.02a: Verify NFS mounts, consistent full and incremental backups, retention, checksums, independent keys and failure alerts.
+F-061 · T12.02b: Protect current deletion and security records outside dated backups. Prove unavailable or incomplete records prevent unsafe access.
+F-062 · T12.03a: Exercise CLI recovery on verified empty and occupied targets. Restore linked files and database state without restoring Redis.
+F-062 · T12.03b: Verify deletion, revocation, suspension, password and recovery-code changes. Rebuild safe work only and prepare the timed clean-VPS procedure.
+F-063 · T12.04a: Preview and audit account, site and version restores. Protect existing state and unrelated accounts.
+F-063 · T12.04b: Test conflicts, failed validation, rollback and current restrictions. Require this evidence before closing phase 12.
+F-064 · T13.01a: Record revision, image identities, client versions, environments, inputs and redacted evidence.
+F-064 · T13.01b: Verify prompt setup through rollback for each real client and compare the result in a browser.
+F-065 · T13.02a: Exercise negative access, concurrency, quota, interruption, recovery, accessibility and localization paths on the candidate.
+F-065 · T13.02b: Review migrations, security, coverage and cleanup. Resolve blockers, repeat affected checks and obtain candidate acceptance.
+F-066 · T14.01a: Verify the approved images, target state, DNS, SMTP, NFS, secrets, legal documents, monitoring and support access.
+F-066 · T14.01b: Keep registration closed. Complete setup, verify administrator recovery and validate the initial full backup. Keep service closed on failure.
+F-067 · T14.02a: Verify public HTTP delivery, HTTPS management, MCP, mail, publication and rollback. Measure clean-VPS recovery against 24-hour RPO and 8-hour RTO with controlled data.
+F-067 · T14.02b: Review evidence and remaining risks with the owner. Open registration only after release approval; monitor service and backup health.
+-->

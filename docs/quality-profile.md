@@ -1,31 +1,52 @@
-# Codomain project quality profile
+# Codomain quality profile
 
-Scope: `yildizib/codomain` in OpenCode. Sources: [roadmap](PLAN.md), [Git workflow](git-flow.md), `package.json`, `Dockerfile`, and the [F-006 delivery record](features/F-006-approved-publication/teslim-kaydi.md). Updated 2026-12-13. T11 confirmed the #72 commands and environments.
+**V1 · 2026-12-15 · Planning draft.** Applies to `yildizib/codomain` in OpenCode. Architect verification is pending. Sources: [project rules](../AGENTS.md), [engineering requirements](product.md#16-engineering-and-release-requirements) and [verification matrix](architecture.md#11-verification-and-release-gates). Engineering Skills Lab supplies role responsibilities and gate order.
 
-| Check | Command or environment | Required evidence |
+## Required checks
+
+Use the repository root unless a package specifies another directory. Use pinned repository commands and report missing tools; never invent commands or claim unverifiable checks passed. Application manifests and CI workflows are not yet present. The phase 02 CI owner and phase 03 foundation owner must record actual commands and evidence here as they introduce them. Failed required checks block merge and deployment; skipped or unavailable applicable checks are missing evidence and block acceptance.
+
+| Check | Method and scope | Required evidence |
 | --- | --- | --- |
-| Build | `npm run build` from the candidate root; the Dockerfile targets Node 22.14.0 Alpine | Targeted Developer results and a full build or valid artifact for the same fixed revision after Review PASS. |
-| Type checks and formatting | `npm run lint`, `npm run format:check` | Passing checks on the fixed revision. `lint` runs TypeScript without emitting output. |
-| Tests | `npm test` plus focused PostgreSQL/Caddy regression and independent browser acceptance with trusted fixture TLS | Report passes and skips, including opt-in `PUBLICATION_TEST_CADDY`, `F016_INTEGRATION`, and `F005_REAL_CLAMAV` evidence where applicable. Validate the adapted Caddy configuration and effective Compose wiring separately. |
-| Changed production line coverage | On the built candidate run `npm exec -- c8 --all --src build --include='build/**/*.js' --exclude-after-remap=false --reporter=json --reporter=lcov npm test`. Intersect remapped results with new-side production TypeScript lines in the zero-context diff from the reviewed base. Reconcile executable continuations and missing mappings; capture separate app runtime coverage from the same build where needed. | Report executed/total changed executable lines and unrounded percentage against the existing F-006 80% gate. This does not measure Caddy behavior. |
-| CI | F-006 recorded no application workflow on its accepted local candidate | Developer verifies current candidate and target requirements before any operation that could start CI. |
-| Release and public environment | [Roadmap](PLAN.md) and [F-006/T10](features/F-006-approved-publication/tasks-prev1.md) | Local acceptance does not establish public DNS, public CA issuance, separate-host ingress, or VPS readiness. |
+| Documentation | Render GFM and check links, anchors, whitespace, decision references and task dependencies locally and in CI | Reviewed diff, broken-link and inventory results, including new files |
+| Build | Use pinned pnpm scripts for affected packages and full candidate; regenerate affected OpenAPI clients | Revision, environment, command, artifact identity and contract diff |
+| Static analysis | Strict TypeScript, ESLint including unused imports, Prettier and dependency boundaries | Reject server imports in web, infrastructure imports in domain and hand-written SQL even in TypeORM migrations; review migration data preservation, concurrency and prior-release compatibility |
+| Unit and integration | Jest/Vitest, Supertest, Testcontainers with real PostgreSQL and Redis where applicable | Critical paths, independent connections for races, clean install, upgrade, rollback and interruption |
+| Regression and acceptance | Testing Library and Playwright plus real client journeys | Candidate-specific results, browser and seven AI client versions; Supertest/API contracts, regenerated clients as applicable, localized and accessible behavior |
+| Coverage | Map changed executable TypeScript lines to original sources | Numerator, denominator, exclusions and unrounded result of at least 80% |
+| Security | Secret scanning from the first PR; dependency vulnerability checks as dependencies appear | Findings and resolution for the candidate |
+| Performance | Measure Caddy compressed bytes, simultaneous requests, disconnects and immediate quota enforcement | Measured behavior in phases 03 and 09; delayed logs alone are insufficient |
+| Release | Validate NFS, backup chain, independent security state, migration compatibility and rollback | Rehearsal in phase 12; owner-authorized clean-VPS measurement in phase 14 against 24-hour RPO and 8-hour RTO |
+
+## Phased CI (K19)
+
+Set up GitHub Actions with the owner. Require documentation build, link, anchor, whitespace and basic security checks on PRs to `develop` from the first phase 02 PR. Add application builds, tests and applicable gates in the same phase 03 PR that introduces their inputs. Record application-only gates as not applicable while no application exists. A skipped required gate never counts as a pass. Preserve the candidate SHA, Tester pre-approval time, CI run and criterion-level results.
+
+## Changed-line coverage
+
+Compare the immutable candidate with its merge base against the intended target. For local estimates include pending changes and new files. Count each added or modified executable production line once, including unexecuted files missing from the report. Exclude tests, generated artifacts and non-executable text; justify other exclusions. A zero denominator is N/A, not 100%. Test critical behavior independently.
 
 ## Tools
 
-Basic Memory: project `main`, folder `Projects/yildizib/codomain`. The 2026-12-13 F-006/P1 Developer reports verified local data protection, Serena, Context Mode, RTK, Beads, Basic Memory, and offline ccusage in the current clone. The Beads database remains local; a backup entry points within ignored `.beads/`. `tasks.md` is authoritative. Verify each subsequent worktree separately.
+- Basic Memory: `main`, `Projects/yildizib/codomain/` for all worktrees. OpenCode registered six Lab skills and six commands on 2026-12-15. The Execution PO verified access to the approved model note in this scope.
+- F-023/PREP, 2026-12-15, primary Codomain checkout: Developer verified all shared-tool ignores and found no tracked or staged local-tool paths. Context Mode returned the exact checkout path; the approved Basic Memory note was readable; RTK recorded commands; Guard doctor/discover and offline OpenCode usage worked. RTK has no hook; offline pricing is incomplete. Serena activation could not be verified; use local `rtk rg` for documentation references. Beads resolved the project and read `codomain-jqs`, with an incomplete embedded Dolt directory warning. See the [delivery record](features/F-023-reconcile-baseline/delivery-record.md).
 
 ## Model decisions
 
-Approved on 2026-12-12 for this repository in OpenCode. The execution PO verified active Sol `medium` on 2026-12-13 and took ownership of #72. Per-assignment actual profiles belong in the delivery record. Unmeasured cost and token figures are unknown.
+Approved by the owner on 2026-12-15 for `yildizib/codomain` in OpenCode. Catalog support verified; actual effort must be checked at handoff. The pre-selection bootstrap session used Astra, not the approved execution profile. No alternate profiles approved. Pricing and project-only usage are unknown. Memory: `main:Projects/yildizib/codomain/model-secimi.md`.
 
-| Role | Model | Reasoning effort | Approved alternative |
+| Role | Model | Effort | Scope |
 | --- | --- | --- | --- |
-| Planning and execution PO | `openai/gpt-6.2-sol` | `medium` | — |
-| Architect | `openai/gpt-6.2-sol` | `medium` | — |
-| Developer | `openai/gpt-6.1-terra` | `low` | Luna `low` for record-only updates; Sol `high` for concurrency fixes. |
-| Reviewer | `openai/gpt-6.1-terra` | `medium` | Sol `high` for Worker locking, retries, or data consistency findings. |
-| Tester | `openai/gpt-6.1-terra` | `low` | Terra `medium` for conflicting evidence or rebuilding the scenario. |
-| QA | `openai/gpt-6.1-terra` | `low` | Terra `medium` for missing or conflicting release evidence. |
+| Initial-planning PO | `openai/gpt-6.2-sol` | medium | Product and dependency planning |
+| Execution PO | `openai/gpt-6.2-sol` | medium | Coordination and acceptance |
+| Architect | `openai/gpt-6.1-terra` | medium | Design and dependency risks |
+| Reviewer | `openai/gpt-6.1-terra` | medium | Independent change assessment |
+| Developer | `openai/gpt-6-luna` | low | Implementation and tools |
+| Tester | `openai/gpt-6-luna` | low | Independent verification |
+| QA | `openai/gpt-6-luna` | low | Evidence and release risk |
 
-Source: [approved model decision](memory://main/projects/yildizib/codomain/model-secimi).
+## Environments and evidence
+
+Use isolated local fixtures and mail on the development laptop; no staging. Only authorized checks run on the production VPS. Record tool versions, capacity, concurrency, candidate and artifact IDs in the relevant `delivery-record.md`. Never treat a local simulation as client or production evidence.
+
+For G05, apply cleanup after every test or build, including failure and cancellation. Isolate `TMPDIR`, `TMP` and `TEMP`, outputs, processes and Docker resources by task/run; track ownership and use unique Compose identifiers. Preserve diagnostics first, then stop owned processes and remove only run-owned temporary files, logs, builds, caches, coverage, screenshots, traces, containers, networks, disposable volumes and test images. Never sweep broad temp, Docker or Git paths or remove shared images, persistent data/volumes or release artifacts. Verify cleanup, report leftovers and retry only identified run-owned resources; never let cleanup hide a failed check.
