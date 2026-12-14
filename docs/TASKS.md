@@ -8,9 +8,9 @@ Progress counts completed leaf tasks only. Historical deliveries are credited on
 
 | Item | Priority | Required | Status | Dependencies | Records |
 | --- | --- | --- | --- | --- | --- |
-| T-011 | P0 | Yes | In progress | None | Plan transition · [Plan](features/T-011-plan-transition/plan.md) · [Tasks](features/T-011-plan-transition/tasks.md) · [Record](features/T-011-plan-transition/delivery-record.md) |
+| T-011 | P0 | Yes | Completed | None | Plan transition · [Plan](features/T-011-plan-transition/plan.md) · [Tasks](features/T-011-plan-transition/tasks.md) · [Record](features/T-011-plan-transition/delivery-record.md) |
 | T-010 | P0 | Yes | Completed | None | Adopted foundations · [Plan](features/T-010-adopted-foundations/plan.md) · [Tasks](features/T-010-adopted-foundations/tasks.md) · [Record](features/T-010-adopted-foundations/delivery-record.md) |
-| F-017 | P0 | Yes | Waiting | T-010, T-011 | Working drafts · [Plan](features/F-017-working-drafts/plan.md) · [Tasks](features/F-017-working-drafts/tasks.md) · [Record](features/F-017-working-drafts/delivery-record.md) |
+| F-017 | P0 | Yes | In progress | T-010, T-011 | Working drafts · [Plan](features/F-017-working-drafts/plan.md) · [Tasks](features/F-017-working-drafts/tasks.md) · [Record](features/F-017-working-drafts/delivery-record.md) |
 | F-018 | P0 | Yes | Waiting | F-017 | Version preview and direct publication · [Plan](features/F-018-direct-version-deployment/plan.md) · [Tasks](features/F-018-direct-version-deployment/tasks.md) · [Record](features/F-018-direct-version-deployment/delivery-record.md) |
 
 ## Phase 2. Customer onboarding and domain preparation

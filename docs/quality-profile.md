@@ -15,17 +15,21 @@ Scope: `yildizib/codomain` in OpenCode. Sources: [roadmap](PLAN.md), [Git workfl
 
 Basic Memory: project `main`, folder `Projects/yildizib/codomain`. The 2026-12-13 F-006/P1 Developer reports verified local data protection, Serena, Context Mode, RTK, Beads, Basic Memory, and offline ccusage in the current clone. The Beads database remains local; a backup entry points within ignored `.beads/`. `tasks.md` is authoritative. Verify each subsequent worktree separately.
 
+2026-12-14 · F-017/T3 Developer verified local data protection, Context Mode, and RTK for `.worktrees/f-017-working-drafts`, and verified the isolated Beads mirror, Basic Memory, and offline ccusage. Serena initialized against the main checkout; the available client tools could not activate the assigned worktree. For this worktree, use repository search scoped to its absolute path for symbol and reference lookup, as permitted by the shared tools guide. Fixture connectivity and effective Caddy configuration still require technical evidence.
+
+2026-12-14 · F-017/T13 preparation confirmed a clean candidate worktree and Docker client/server 29.5.2. A fresh Linux probe verified a read-only mount of T12's candidate, Node 22.14.0, all 88 build hashes, PostgreSQL connectivity, ClamAV readiness, and Caddy 2.10.2 availability. The independent Tester verifies candidate identity, fixture CA trust, and application-specific wiring in its own fixture. The Developer reported an untracked `.srl` in the main checkout, with contents unopened; confirm its origin and handling before sharing. [Preparation record](features/F-017-working-drafts/delivery-record.md#current-handoff-note).
+
 ## Model decisions
 
-Approved on 2026-12-12 for this repository in OpenCode. The execution PO verified active Sol `medium` on 2026-12-13 and took ownership of #72. Per-assignment actual profiles belong in the delivery record. Unmeasured cost and token figures are unknown.
+The current OpenCode allocation follows the approved project memory. The execution PO verified active Sol `medium` for the F-017 resumption on 2026-12-14. Per-assignment actual profiles belong in the delivery record. Unmeasured cost and token figures are unknown.
 
-| Role | Model | Reasoning effort | Approved alternative |
-| --- | --- | --- | --- |
-| Planning and execution PO | `openai/gpt-6.2-sol` | `medium` | — |
-| Architect | `openai/gpt-6.2-sol` | `medium` | — |
-| Developer | `openai/gpt-6.1-terra` | `low` | Luna `low` for record-only updates; Sol `high` for concurrency fixes. |
-| Reviewer | `openai/gpt-6.1-terra` | `medium` | Sol `high` for Worker locking, retries, or data consistency findings. |
-| Tester | `openai/gpt-6.1-terra` | `low` | Terra `medium` for conflicting evidence or rebuilding the scenario. |
-| QA | `openai/gpt-6.1-terra` | `low` | Terra `medium` for missing or conflicting release evidence. |
+| Role | Model | Reasoning effort |
+| --- | --- | --- |
+| Planning and execution PO | `openai/gpt-6.2-sol` | `medium` |
+| Architect | `openai/gpt-6.1-terra` | `medium` |
+| Developer, including CI/CD and delivery | `openai/gpt-6-luna` | `low`; `medium` when needed |
+| Reviewer | `openai/gpt-6-luna` | `low`; `medium` when needed |
+| Independent Tester | `openai/gpt-6-luna` | `low`; `medium` when needed |
+| QA | `openai/gpt-6-luna` | `low`; `medium` when needed |
 
 Source: [approved model decision](memory://main/projects/yildizib/codomain/model-secimi).
