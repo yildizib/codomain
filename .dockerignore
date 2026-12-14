@@ -1,8 +1,0 @@
-.git
-.worktrees
-node_modules
-build
-.env
-.env.*
-
-.test-deploy
