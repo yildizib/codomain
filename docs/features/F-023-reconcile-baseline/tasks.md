@@ -17,7 +17,7 @@ The original baseline leaves T00.02a and T00.02b remain unaccepted (0/2). The lo
 | PREP | Verify actual-worktree tools and safe rename method (K3) | Developer | Verified execution PO handoff | [Tool and case-hop evidence](delivery-record.md#evidence-and-open-items) | Completed |
 | DESIGN | Assess migration boundaries and preservation approach (K1–K3) | Architect | PREP | [Architecture decision](plan.md#architecture-decision) | Completed |
 | MIGRATE | Transform and check documentation in the primary checkout on `docs/78-reconcile-v1-decisions` (K1–K3) | Developer | DESIGN | [Local inventory and preservation evidence](delivery-record.md#evidence-and-open-items) | Completed |
-| FREEZE | Freeze authorized delivery candidate | Developer | MIGRATE and owner authorization | Git revision and scoped changes | In progress |
+| FREEZE | Freeze authorized delivery candidate | Developer | MIGRATE and owner authorization | Git revision and scoped changes | Completed |
 | REVIEW | Review the fixed candidate | Reviewer | FREEZE | Candidate-specific PASS and architectural assessment | Waiting |
 | BUILD | Verify full build applicability | Developer | REVIEW | Full build artifact or no-build rationale | Waiting |
 | TEST | Independently verify the candidate and CI applicability | Tester | BUILD | Criterion-level local results and CI disposition | Waiting |
