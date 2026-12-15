@@ -2,6 +2,8 @@
 
 **Status:** Target architecture for V1. [product.md](product.md) defines the required behavior, limits and acceptance scenarios. This document assigns responsibilities, identifies the authoritative data for each operation and describes how to preserve that behavior across failures. It is not evidence that the system has been deployed or tested.
 
+Decision records and their reasons are indexed in [architecture/README.md](architecture/README.md).
+
 Codomain is a **modular monolith with separate process entry points**. A browser, an AI assistant and a background job can invoke the same publishing rules. None can bypass those rules by writing directly to a live directory. A publication changes which immutable snapshot visitors see.
 
 | Question | Start here |
@@ -38,9 +40,15 @@ flowchart TB
     Worker --> Content
     Worker -->|Active SMTP| Mail[Postfix or external SMTP]
     Worker -->|Backup jobs| NFS[(Mounted NFS)]
+    API -->|Read only| Content
+    MCP -->|Read only| Content
+    Worker --> Archive[(Private export archives)]
+    API -->|Read only| Archive
 ```
 
 The diagram shows runtime connections, not source dependencies. The API, MCP server and Worker each load the same application code in their own process. They communicate through committed state and jobs; an MCP tool does not call the public REST API to perform a second copy of a use case.
+
+API and MCP read verified files only through the Content manifest reader, after authorization. Export archives live in a private area outside every public root; the API serves them to the signed-in owner.
 
 | Entry point | Responsibility | Excluded responsibility |
 | --- | --- | --- |
@@ -49,6 +57,7 @@ The diagram shows runtime connections, not source dependencies. The API, MCP ser
 | `api` | REST, panel authentication, SSE and internal site resolution | Running scans, builds or long jobs inside requests |
 | `mcp` | Authenticate assistants, expose tools, receive uploads and report progress | Managing accounts, issuing tokens or overriding publication policy |
 | `worker` | Scheduled and queued work, scanning, materializing content, notifications, cleanup and backups | Trusting an old authorization decision merely because a job was queued |
+| `cli` (commands in the Worker image, run on the host) | Bootstrap token, SMTP repair, administrator recovery and full restore through shared use cases | Any network interface; a fifth deployable application |
 
 Expose only the intended Caddy routes publicly. PostgreSQL, Redis, ClamAV, local SMTP and internal delivery endpoints stay on private networks. Local Postfix listens at `smtp:25` inside Compose and has a persistent outbound queue. NFS is a backup destination, never a live serving dependency.
 
@@ -88,15 +97,32 @@ Organize each layer by feature rather than creating a class per table or an inte
 
 | Capability | Owns | Example invariant |
 | --- | --- | --- |
-| Identity and access | Accounts, credentials, sessions, tokens, challenges, support grants | A support grant can never authorize a mutation as the customer. |
-| Sites | Names, host reservations, lifecycle and restrictions | An address and initial draft exist when site creation succeeds. |
+| Identity and access | Accounts, credentials, sessions, sign-in history, tokens, challenges, support grants | A support grant can never authorize a mutation as the customer. |
+| Sites | Names, host reservations, lifecycle, restrictions and the live indexing setting | An address and initial draft exist when site creation succeeds. |
 | Content | Draft revisions, edit leases, upload sessions, immutable files and references | A failed batch never replaces the last clean draft. |
-| Publishing | Versions, previews, live selection, redirects and versioned SEO settings | A preview remains tied to its original version. |
+| Publishing | Versions, previews, live selection, redirects, versioned SEO settings, SEO reports and all shared links, including draft links | A preview remains tied to its original version. |
 | Usage | Limits, reservations, traffic periods, top-ups and analytics | Concurrent uploads cannot spend the same free capacity. |
-| Communications | Preferences, delivery attempts, announcements and notification state | Required messages cannot be disabled by a preference. |
-| Operations | Administrative actions, job reconciliation, audit, recovery and maintenance | Restoring a backup cannot reactivate permanently deleted data. |
+| Communications | Preferences, delivery attempts, announcements, notification state and SMTP configuration | Required messages cannot be disabled by a preference. |
+| Operations | Administrative actions, job reconciliation, audit, customer activity, export requests and archives, recovery records and maintenance | Restoring a backup cannot reactivate permanently deleted data. |
 
 One business operation may use several capabilities. For example, creating a site checks account capacity, reserves its name and address and establishes the draft in a single database transaction. Do not split that operation into independent network calls.
+
+### Shared ports
+
+The named task introduces each contract; later tasks extend it.
+
+| Port (owner) | Introduced by |
+| --- | --- |
+| Operation and dispatch (Operations) | T03.03 |
+| Authorization context and eligibility, OTP challenge (Identity and access) | T04.01 |
+| Effective limits (Usage) | T04.01 |
+| Delivery attempt (Communications) | T04.01 |
+| Audit append, `RecoveryLedger` (Operations) | T04.01 |
+| Account-capacity lock (Usage), activity append (Operations) | T05.01 |
+| Manifest reader (Content) | T07.03 |
+| Shared link issue and revoke (Publishing) | T07.04 |
+
+The independent-storage adapter behind `RecoveryLedger` arrives in T12.02. Until then its entries stay pending in PostgreSQL and are not protected against server loss.
 
 ## 3. Interfaces and identity
 
@@ -106,13 +132,30 @@ One business operation may use several capabilities. For example, creating a sit
 | --- | --- |
 | Panel | HTTPS. Next.js statically generates the landing page and renders interactive dashboards. Use TanStack Query for server state; introduce local shared state only when needed. |
 | REST | `/api/v1/` on the panel origin. Validate DTOs, publish OpenAPI, generate the TypeScript client and check the generated contract in CI. |
-| Events | `/api/v1/events` on the same origin. SSE carries authorized notification and job updates. Reconnect automatically and refresh authoritative state after a gap. |
+| Events | `/api/v1/events` on the same origin. SSE carries authorized notification and job updates. Derive the recipient only from the session, never from a client-supplied account or channel; scope replay to it and close the stream when the session ends. Reconnect automatically and refresh authoritative state after a gap. |
 | MCP | `/mcp` on the same HTTPS origin, Streamable HTTP and Bearer tokens. Reject plaintext MCP requests. Never substitute a panel cookie for a token. |
 | Customer sites | HTTP on an HTTP-compatible customer suffix. Match live, draft and preview hosts separately from management routes. Never serve customer files on the panel origin. |
 
 Use one application error classification across transports. Return a stable English machine code, localized message and actionable context, such as the current revision, remaining quota, invalid paths or retry time. REST distinguishes invalid input, authentication failure, forbidden action, missing resource, state conflict, rate limit and temporary unavailability. MCP maps the same outcomes into structured tool results without leaking another account's data. Use `429` with `Retry-After` for request limits and `503` with `Retry-After` for maintenance.
 
 Keep wire changes additive within an API version. Test the generated client and each supported AI-client prompt against its actual transport. Never put a real credential in a repository template, fixture, URL, telemetry field or error response.
+
+### Account isolation
+
+- A resource outside the effective account is indistinguishable from a missing one: same code, status, message and context (REST `404`). This includes nested IDs such as versions, uploads, leases, jobs and cursors. "Forbidden" applies only to the caller's own resources or channel.
+- Return context such as revision, quota or invalid paths only after ownership passes. An unavailable address never reveals who holds it or why.
+- Upload transfer uses the panel origin and checks the Bearer token on every request. An upload ID alone grants nothing.
+- Cover each surface with a two-account negative test.
+
+| Surface | Identity source | Ownership check | What another account sees |
+| --- | --- | --- | --- |
+| REST | Panel session cookie, with CSRF and origin checks | The use case scopes every lookup to the effective account | `404`, identical to a missing resource |
+| Administrator and support | Administrator session; the grant is held on the server | Application authorization enforces read-only access and the granted account, including direct requests | Customers never reach these routes; the client never selects the account |
+| SSE | The same panel session | Only the session's own notification and job events, replayed within that scope | No events from another account |
+| MCP | Bearer token, authenticated on every request | The token covers its owner's sites only; transport and work sessions belong to their token | A structured not-found result, identical to a missing resource |
+| Upload transfer | Bearer token, authenticated on every request | The upload is bound to account, site and issuing token | The same not-found result |
+| Private delivery | Hostname and path; the link host is the capability, with no account | Hostname claim, site, surface, restriction and revocation, all before any file lookup | An invalid, revoked or unknown link host returns the standard 404 and reveals nothing about the site |
+| Errors | Not applicable | Context such as revision, quota or paths is added only after ownership passes | The same code, status, message and context as a missing resource |
 
 ### Authorization sequence
 
@@ -121,13 +164,13 @@ Keep wire changes additive within an API version. Test the generated client and 
 3. Check the operation's specific constraints: support mode, OTP, rate limit, lease, expected revision, upload state or quota. Recheck mutable authority immediately before committing asynchronous effects.
 4. Attribute activity and audit records to the real actor. Keep customer activity, sign-in history, administrative audit and mail metadata separate, with the retention policies in [the product specification](product.md#13-account-lifecycle-privacy-and-export).
 
-**Panel sessions.** Use opaque session identifiers in host-only `Secure`, `HttpOnly`, `SameSite` cookies, CSRF protection on mutations and server-side session records in Redis. Validate the request origin for authenticated browser operations. Do not rely on sibling customer hosts being cross-site. Expire sessions and revoke them centrally, including SSE access. Password changes end panel sessions, not independent MCP tokens.
+**Panel sessions.** Use opaque session identifiers in host-only `Secure`, `HttpOnly`, `SameSite` cookies, CSRF protection on mutations and server-side session records in Redis. Validate the request origin for authenticated browser operations. Do not rely on sibling customer hosts being cross-site. Customer hosts may share the panel's parent domain: use `__Host-` cookie names, bind the CSRF token to the server-side session, match the exact origin and grant no CORS access to customer hosts. Expire sessions and revoke them centrally, including SSE access. Password changes end panel sessions, not independent MCP tokens.
 
-**MCP credentials.** Store only token hashes and metadata. Render the real token into the selected client's prompt once, in the initial issuance response. Mark sensitive responses non-cacheable. Replaying an issuance request returns confirmation, never the secret. Separate the token identity from the AI work-session identity used for editing leases.
+**MCP credentials.** Store only token hashes and metadata. Render the real token into the selected client's prompt once, in the initial issuance response. Mark sensitive responses non-cacheable. Replaying an issuance request returns confirmation, never the secret. Separate the token identity from the AI work-session identity used for editing leases. Authenticate the token on every request. Bind each MCP transport session and work session to the token that created it; presented with another token they are treated as missing.
 
 **Administration.** Super Admin accounts are local only. A single-use CLI bootstrap token grants 30 minutes of setup-wizard access, not an administrator session. Verify SMTP and email, issue hashed recovery codes and disable bootstrap. Normal sign-in requires password and email OTP. Emergency access uses a password and recovery code. CLI SMTP repair remains available independently of email.
 
-An impersonation grant records both identities, reason, expiry and read-only scope. Require fresh administrator OTP, notify the owner and audit access. Enforce the restriction in application authorization, including direct requests that bypass the UI. Do not expose credentials, bearer tokens or customer mutations through this grant.
+An impersonation grant records both identities, reason, expiry and read-only scope. Require fresh administrator OTP, notify the owner and audit access. Enforce the restriction in application authorization, including direct requests that bypass the UI. Do not expose credentials, bearer tokens or customer mutations through this grant. Bind the grant to the administrator session on the server; the client never selects the customer account. Support may inspect content but never receives draft or preview link URLs.
 
 ### Web presentation
 
@@ -163,7 +206,19 @@ Versioned settings include SPA mode, redirects and explicit sitemap routes. A se
 
 Use **TypeORM only**, including migrations. Use mapped entities, repository operations, typed find options, transaction-scoped managers, supported lock options and schema APIs. No hand-written SQL, raw predicates, raw query escape hatches or SQL strings in migrations. Review generated migrations against this rule. Set `synchronize: false` in production.
 
-Use database constraints as the final guard against races. For a mutation touching several records, lock the necessary rows in a stable order: account capacity, affected sites in ID order, draft or publication state, then dependent reservations or references. Do not lock account capacity for an unrelated read. Check the expected revision and affected-row count on conditional writes. A conflict requires a fresh read, not a silent overwrite.
+Use database constraints as the final guard against races. For a mutation touching several records, lock only the necessary rows, always in this order:
+
+1. Operation or idempotency record.
+2. Account capacity: a row separate from account state and tokens. Required to change reserved bytes, usage, site slots or a set of file references.
+3. Account restriction, token and support-grant rows. Mutations take shared locks; revocation, deactivation, suspension and deletion update exclusively, then cancel pending work in later transactions.
+4. Sites in ID order.
+5. Draft, then lease.
+6. Version rows.
+7. Publication state.
+8. Upload session, reservation, blob, file reference and link records.
+9. Appended dispatch, audit, activity, notification and recovery entries.
+
+Rows of one kind lock in ascending ID order. Keep traffic counters out of these transactions; when both are locked, lock the pool before the site. Do not lock account capacity for an unrelated read. Check the expected revision and affected-row count on conditional writes. A conflict requires a fresh read, not a silent overwrite.
 
 Keep database transactions short. Never hold one during an upload, scanner call, SMTP exchange, backup or full filesystem copy. Where a required constraint or lock cannot be expressed through supported ORM APIs, revisit the model and demonstrate the replacement with real PostgreSQL tests.
 
@@ -201,7 +256,7 @@ sequenceDiagram
 ### Admission and transfer
 
 - Validate every manifest path, type, depth, count and size before transfer. Return all detectable violations together. Resolve paths against the manifest, not arbitrary client-supplied filesystem locations.
-- Resolve verified hashes only within the owner. Under lock, compare unique byte totals before and after the whole batch for the account and separately for a capped site. Credit only last-reference removals, including references in trash. Reserve each positive delta against capacity after other reservations. Never lend pending savings to another operation. Recompute both deltas under lock at commit and reject any unauthorized increase. Check physical staging space separately.
+- Resolve verified hashes only within the owner. Under lock, compare unique byte totals before and after the whole batch for the account and separately for a capped site. Credit only last-reference removals, including references in trash. Reserve each positive delta against capacity after other reservations. Never lend pending savings to another operation. In the same transaction, the upload session records references to every already stored file it will use, so cleanup cannot remove it before commit. Recompute both deltas under lock at commit and reject any unauthorized increase. Check physical staging space separately.
 - Use the current effective limits at admission. Keep those limits for the admitted operation, but recheck authorization and concurrent changes at commit. New traffic periods follow their separate UTC rules.
 - Within five minutes of preflight require the first transfer, or explicit commit if no bytes are missing. That event starts the default 30-minute processing clock. Persist the deadline; reconnects and retries cannot extend it. Expire abandoned sessions and release reservations. Both paths require explicit commit and reference validation.
 - Scope resume to the original active token and upload ID. Keep verified complete files, restart partial files and return the missing list. The lease normally expires after 15 minutes of inactivity; an active upload protects it through its original processing deadline.
@@ -210,9 +265,9 @@ sequenceDiagram
 
 Stage bytes outside every public root. Verify the digest, content policy and ClamAV result before promoting a file to the account's immutable content store. A scanner outage may delay work until the deadline; it must never convert an unscanned file to a clean one.
 
-Write complete verified files before committing references. Use atomic filesystem operations on the same volume. A database rollback may leave an unreferenced file, but must never expose a partially written file. Reconcile orphans only after checking live references, drafts, trash and in-flight work. A completed commit changes the draft pointer, revision, usage and job outcome together.
+Write complete verified files before committing references. Use atomic filesystem operations on the same volume. A database rollback may leave an unreferenced file, but must never expose a partially written file. Reconcile orphans only after checking live references, drafts, trash and in-flight work. Cleanup takes the account-capacity lock, rechecks, marks the blob, commits, removes the file and then removes the record, so a committed reference never points at a missing file. A completed commit changes the draft pointer, revision, usage and job outcome together.
 
-On release or expiry, fence the old writer using the lease generation. If the owner allows an already-running operation to finish, authorize that operation alone and wait before granting the next lease. Revocation or suspension takes precedence: block late commits, cancel pending work and reclaim temporary resources. A network disconnect alone is not a cancellation.
+On release or expiry, fence the old writer using the lease generation. If the owner allows an already-running operation to finish, authorize that operation alone and wait before granting the next lease. Revocation or suspension takes precedence: block late commits, cancel pending work and reclaim temporary resources. The final commit holds shared locks on the token and restriction rows, so it either completes before a revocation or is rejected. A network disconnect alone is not a cancellation.
 
 ## 6. Publication and rollback
 
@@ -227,7 +282,7 @@ Keep **snapshot creation** and **public selection** as separate durable steps, e
 
 An unchanged draft reuses its matching retained version without rotating the draft or spending a slot. A revoked preview never becomes valid again. Publishing a retained version bypasses capture. Rollback is a new choice of an existing version, not a new snapshot.
 
-For save-before-reset or save-before-rollback, resolve the requested target to a stable version ID before saving. Under the same lock as capture, check capacity and the normal eviction candidate. If saving would remove that target, reject before allocating a number, rotating the draft, moving a version or changing publication. Do not silently evict a different version.
+For save-before-reset or save-before-rollback, resolve the requested target to a stable version ID before saving. Under the same lock as capture, check capacity and the normal eviction candidate. If saving would remove that target, reject before allocating a number, rotating the draft, moving a version or changing publication. Do not silently evict a different version. Verify the target content first, then commit the save, the draft replacement and, for rollback, the live switch in one transaction. A failure changes nothing.
 
 For example, if V4 is live, V5 is under review and the draft contains later work, publishing V5 must leave that draft untouched. Rolling back to V4 also keeps it unless the customer explicitly chooses replacement. Before overwriting unversioned changes, require a decision to save, discard or cancel.
 
@@ -237,7 +292,7 @@ Treat publication selection and serving eligibility separately. Quota exhaustion
 
 ### Request path
 
-1. Caddy classifies the host and removes any client-supplied internal routing metadata. The private resolver maps the normalized hostname and path to a site, surface and permitted snapshot. Reject invalid hosts, revoked links and blocked requests before resolving redirects or files.
+1. Caddy classifies the host and removes any client-supplied internal routing metadata. The private resolver maps the normalized hostname and path to a site, surface and permitted snapshot. Reject invalid hosts, revoked links and blocked requests before resolving redirects or files. Serve the resolver on a listener or path that Caddy never exposes publicly. A request path never becomes a filesystem path, and storage keys are partitioned by account.
 2. Apply the [product routing order](product.md#10-serving-analytics-and-search-visibility). Managed robots and sitemap paths bypass redirects. After exact resolution fails, detect case-only file or directory matches in the manifest before SPA fallback. Never serve the differently cased path. Keep a custom 404 response at status 404.
 3. Resolve the logical path through that snapshot's manifest. Return an internal content reference and response policy, a managed response, a redirect or an error. Never expose a filesystem root, private upload, arbitrary digest lookup or directory listing.
 4. Caddy serves verified bytes from a read-only mount. Preserve the logical file's type and download disposition even when the stored name is a digest. Apply range, compression and indexing policy. Only live assets with a verified content hash in the URL qualify for immutable caching. Revalidate other live responses against the selected representation before returning 304, including after rollback. An internal digest filename alone is insufficient. Draft and preview policies override asset defaults.
@@ -260,7 +315,7 @@ Use BullMQ through `@nestjs/bullmq` with persistent Redis for execution. Postgre
 
 ### Reliable dispatch
 
-1. Validate the mutation's idempotency key and request fingerprint within the actor and operation scope. MCP callers supply the key. All Dashboard mutations use one shared idempotency policy and automatically generated keys (00.172). A matching replay returns progress or the recorded result. Reject conflicting input.
+1. Validate the mutation's idempotency key and request fingerprint within the actor and operation scope. MCP callers supply the key. All Dashboard mutations use one shared idempotency policy and automatically generated keys (00.172). The scope is the effective account, real actor and operation. A matching replay returns progress or the recorded result only after authentication, ownership and restrictions are checked again. Reject conflicting input.
 2. In the same TypeORM transaction as the business change, write the critical operation and a dispatch record. Commit before submitting to Redis. If submission fails, a reconciler can find and resubmit undispatched work.
 3. Use the operation ID as a stable queue identity. A processor checks current state and claims the operation before side effects. Recheck the claim and authorization when committing. Multiple deliveries must not create multiple publications or release the same reservation twice.
 4. Persist the outcome before acknowledging completion. A restart can distinguish completed work, safe retries and uncertain external effects. Retain idempotency records until 24 hours after completion; never expire a running operation's key.
@@ -300,19 +355,21 @@ The recovery targets are **24 hours RPO** (maximum target data loss) and **8 hou
 - Pair a consistent PostgreSQL backup with the immutable files referenced by that point in time. Retain those files until copying and verification finish. Include required configuration, TLS material and audit history. Record the release, schema version, parent backup and checksums in the recovery manifest.
 - Compress and deduplicate full and incremental sets. Do **not** add backup-file encryption. Protect the share with restricted access. Fields encrypted in PostgreSQL stay encrypted. Keep application encryption keys out of Git and backup sets; provide them read-only through Docker Compose Secrets and maintain independent, versioned recovery copies.
 - Validate checksums, file integrity and incremental dependencies after each backup. Prune only data no retained restore point needs. Notify administrators on failure. Integrity checks do not prove a successful full restore.
-- Preserve permanent account, site and version deletion IDs in a separately protected, current record without customer content or personal details. Retain each entry until the last backup containing the deleted data expires.
-- Protect current security changes independently of the production database and dated backups. Record affected IDs, ordered restrictions and credential invalidations, never raw credentials. Include token and share-link revocations, account and site suspensions, password changes and consumed recovery codes. Ensure a completed change survives server loss; gaps or unavailable records must block affected access until reconciled.
+- Preserve permanent account, site and version deletion IDs in a separately protected, current record without customer content or personal details. A version entry also carries its number. Retain each entry until the last backup containing the deleted data expires.
+- Protect current security changes independently of the production database and dated backups. Record affected IDs, ordered restrictions and lifts, and credential invalidations, never raw credentials. Include token revocations and deactivations, share-link revocations, account and site suspensions, pending owner deletion, password changes and consumed recovery codes. Ensure a completed change survives server loss; gaps or unavailable records must block affected access until reconciled.
+- Both kinds go through the `RecoveryLedger` port. The use case writes a pending entry in the same transaction as the change; after commit the Worker appends it to independent recovery storage and marks it protected. Appends are ordered and idempotent. Permanent deletion ends access and restore at once, and destroys rows and bytes after its entry is protected.
+- If independent recovery storage is unavailable, revocations, suspensions, password changes and deletions take effect immediately and are shown as pending protection. A change still pending when the server is lost can be undone by a restore.
 
 ### Restore sequence
 
 Full restoration uses the CLI. Scoped account, site or version restoration uses the Super Admin panel. Require appropriate authentication, preview the impact and audit the real operator. Before replacement, back up existing state incrementally or take a full backup if there is no usable base. Skip the pre-restore backup only for a verified empty target.
 
-1. Isolate the affected scope from serving and writes. Resolve the selected date into a verified full and incremental chain. Confirm compatible images and access to the required key versions.
-2. Restore database records and referenced files into an isolated working area. For scoped restoration, reconcile only the selected ownership boundary and its dependencies. Do not overwrite unrelated accounts.
-3. Apply the **current** independent deletion records. Remove permanently deleted content before exposure. If the deletion records are unavailable or inconsistent, hold the affected restoration for reconciliation.
-4. Reconcile the restored scope with the current independent security records. Reject superseded credentials and keep unverified access closed. Check hostname ownership, references, publication state, quota usage and link validity. Never reassign an occupied hostname. Preserve any previous state for rollback if validation fails.
+1. Isolate the affected scope from serving and writes. Resolve the selected date into a verified full and incremental chain. Confirm compatible images and access to the required key versions. For full restore, keep the closed state outside the database and volumes being replaced, so a restart stays closed, and keep a restore log on independent recovery storage: operation, operator, recovery point, step and result. Import it into audit after the switch-over.
+2. Restore database records and referenced files into an isolated working area. For scoped restoration, reconcile only the selected ownership boundary and its dependencies. Do not overwrite unrelated accounts. A scoped restore replaces the selected scope after an impact preview and a backup of the current state; the preview lists what will be lost, and the replacement commits in one transaction. A result above a current limit is allowed and shown as overage.
+3. Apply the **current** independent deletion records. Remove permanently deleted content before exposure. A restore never lowers a site's next version number: keep the highest of the restored value, the current value where one exists, and the numbers in deletion records. If the deletion records are unavailable or inconsistent, hold the affected restoration for reconciliation.
+4. Reconcile the restored scope with the current independent security records. Reject superseded credentials and keep unverified access closed. Check hostname ownership, references, publication state, quota usage and link validity. Never reassign an occupied hostname. A full restore invalidates all restored draft and preview links. A scoped restore does the same for the links in its scope. Preserve any previous state for rollback if validation fails.
 5. Start with fresh Redis state on full recovery. Rebuild caches, require fresh sign-ins and reconstruct only verified repeatable work from PostgreSQL. Never replay old mail, OTPs or operations with unknown outcomes. Do not flush unrelated users' sessions for a scoped content restore.
-6. Verify access and representative content before reopening traffic. Record the recovery point, measured data loss, duration and result. Report progress and failures to the operator.
+6. A full restore switches over with one atomic change of the active database and content volume, recorded in the restore log. Access stays closed and the previous volumes are kept for rollback until acceptance. Verify access and representative content before reopening traffic. Record the recovery point, measured data loss, duration and result. Report progress and failures to the operator.
 
 ## 11. Verification and release gates
 

@@ -6,7 +6,9 @@ F-022–F-067 retain the original task sequence; F-001–F-021 are archived. Wor
 
 ## How to use this register
 
-Track status only on each visible parent row. Deferred leaf descriptions and stable IDs are preserved in the structured comment at the end of this file; they are not independent status rows. T00.01 was delivered in PR #81; T00.02 has resumed under issue #82.
+Track status only on each visible parent row. Deferred leaf descriptions and stable IDs are preserved in the structured comment at the end of this file; they are not independent status rows. T00.01 was delivered in PR #81 and T00.02 in PR #83.
+
+"Start after" replaces the phase prerequisite for starting a row; "Accept after" adds an acceptance condition. A row without "Start after" keeps its phase prerequisite and its "After" conditions. A phase closes only when its tasks are accepted and its prerequisite phases are closed.
 
 ## Task records
 
@@ -17,14 +19,14 @@ Track status only on each visible parent row. Deferred leaf descriptions and sta
 Prerequisites: none. Source: [product decisions](product.md).
 
 - [x] **F-022 · T00.01 — Review the task register with the owner.** **Completed** · First priority · Mandatory · [#80](https://github.com/yildizib/codomain/issues/80) · [PR #81](https://github.com/yildizib/codomain/pull/81) · [Plan](features/F-022-review-task-register/plan.md) · [Checklist](features/F-022-review-task-register/tasks.md) · [Delivery record](features/F-022-review-task-register/delivery-record.md)
-- [ ] **F-023 · T00.02 — Reconcile the approved baseline.** **In progress** · Next after T00.01 · Mandatory · [#82](https://github.com/yildizib/codomain/issues/82) · `codomain-jqs` · [Plan](features/F-023-reconcile-baseline/plan.md) · [Checklist](features/F-023-reconcile-baseline/tasks.md)
+- [x] **F-023 · T00.02 — Reconcile the approved baseline.** **Completed** · Next after T00.01 · Mandatory · [#82](https://github.com/yildizib/codomain/issues/82) · [PR #83](https://github.com/yildizib/codomain/pull/83) · `codomain-jqs` · [Plan](features/F-023-reconcile-baseline/plan.md) · [Checklist](features/F-023-reconcile-baseline/tasks.md) · [Delivery record](features/F-023-reconcile-baseline/delivery-record.md)
 
 ### Phase 01 — System architecture and technical design
 
 Prerequisite: phase 00. Source: [architecture](architecture.md).
 
-- [ ] **F-024 · T01.01 — Validate ownership and public contracts.**
-- [ ] **F-025 · T01.02 — Trace failure and recovery paths.** After T01.01.
+- [ ] **F-024 · T01.01 — Validate ownership and public contracts.** **In progress** · Mandatory · [#84](https://github.com/yildizib/codomain/issues/84) · [Plan](features/F-024-ownership-and-contracts/plan.md) · [Checklist](features/F-024-ownership-and-contracts/tasks.md) · [Delivery record](features/F-024-ownership-and-contracts/delivery-record.md)
+- [ ] **F-025 · T01.02 — Trace failure and recovery paths.** **In progress** · After T01.01 · Mandatory · [#84](https://github.com/yildizib/codomain/issues/84) · [Plan](features/F-025-failure-and-recovery/plan.md) · [Checklist](features/F-025-failure-and-recovery/tasks.md) · [Delivery record](features/F-025-failure-and-recovery/delivery-record.md)
 
 ### Phase 02 — Engineering standards and quality
 
@@ -50,9 +52,9 @@ Prerequisite: phase 02. Sources: [runtime topology](architecture.md#1-runtime-to
 
 Prerequisite: phase 03. Source: [account access](product.md#3-account-access-and-security).
 
-- [ ] **F-034 · T04.01 — Deliver the password identity reference journey.**
-- [ ] **F-035 · T04.02 — Complete customer access controls.** After T04.01.
-- [ ] **F-036 · T04.03 — Bootstrap local administration.** After T04.01.
+- [ ] **F-034 · T04.01 — Deliver the password identity reference journey.** Start after phase 02, T03.02, T03.03, T03.04, T03.06.
+- [ ] **F-035 · T04.02 — Complete customer access controls.** Start after T04.01.
+- [ ] **F-036 · T04.03 — Bootstrap local administration.** Start after T04.01.
 
 ## M3 — Connected platform
 
@@ -60,16 +62,16 @@ Prerequisite: phase 03. Source: [account access](product.md#3-account-access-and
 
 Prerequisite: phase 04. Source: [site lifecycle](product.md#4-sites-names-and-addresses).
 
-- [ ] **F-037 · T05.01 — Allocate sites and addresses atomically.**
-- [ ] **F-038 · T05.02 — Implement rename, trash and restoration.** After T05.01.
+- [ ] **F-037 · T05.01 — Allocate sites and addresses atomically.** Start after T04.01.
+- [ ] **F-038 · T05.02 — Implement rename, trash and restoration.** Start after T05.01.
 
 ### Phase 06 — AI integration and MCP
 
 Prerequisite: phase 05. Source: [Dashboard and MCP](product.md#11-customer-dashboard-and-mcp).
 
-- [ ] **F-039 · T06.01 — Authenticate assistants.**
-- [ ] **F-040 · T06.02 — Expose site tools and operation status.** After T06.01.
-- [ ] **F-041 · T06.03 — Verify client setup prompts.** After T06.02.
+- [ ] **F-039 · T06.01 — Authenticate assistants.** Start after T04.01.
+- [ ] **F-040 · T06.02 — Expose site tools and operation status.** Start after T05.01, T06.01. Accept after T05.02.
+- [ ] **F-041 · T06.03 — Verify client setup prompts.** Start after T06.02.
 
 ## M4 — Publishing engine
 
@@ -77,27 +79,33 @@ Prerequisite: phase 05. Source: [Dashboard and MCP](product.md#11-customer-dashb
 
 Prerequisite: phase 06. Source: [editing and uploads](product.md#7-editing-and-upload-integrity).
 
-- [ ] **F-042 · T07.01 — Protect the shared draft.**
-- [ ] **F-043 · T07.02 — Admit atomic batches and reserve storage (K15–K16).** After T07.01.
-- [ ] **F-044 · T07.03 — Verify, scan and commit uploads.** After T07.02.
-- [ ] **F-045 · T07.04 — Serve and revoke the draft link.** After T07.03.
+Scope note: T07.04 delivers the minimal private draft resolver and Caddy route: draft link lookup, revocation and account/site eligibility, exact file and directory index, 404, `no-store` and no indexing, failing closed.
+
+- [ ] **F-042 · T07.01 — Protect the shared draft.** Start after T05.01, T06.01.
+- [ ] **F-043 · T07.02 — Admit atomic batches and reserve storage (K15–K16).** Start after T07.01.
+- [ ] **F-044 · T07.03 — Verify, scan and commit uploads.** Start after T07.02.
+- [ ] **F-045 · T07.04 — Serve and revoke the draft link.** Start after T07.03, T06.02. Accept after T05.02.
 
 ### Phase 08 — Versions and previews
 
 Prerequisite: phase 07. Source: [version history](product.md#6-version-history-and-retention).
 
-- [ ] **F-046 · T08.01 — Capture immutable snapshots.**
-- [ ] **F-047 · T08.02 — Enforce retention and safe resets (K12).** After T08.01.
-- [ ] **F-048 · T08.03 — Analyze static technical SEO.** After T08.01.
+Scope note: T08.01 extends the T07.04 resolver to previews. T09.02 later adds live serving, redirects, SPA routing, custom 404s and caching.
+
+- [ ] **F-046 · T08.01 — Capture immutable snapshots.** Start after T07.04.
+- [ ] **F-047 · T08.02 — Enforce retention and safe resets (K12).** Start after T08.01.
+- [ ] **F-048 · T08.03 — Analyze static technical SEO.** Start after T07.03. Accept after T08.01.
 
 ### Phase 09 — Publication and hosting
 
 Prerequisites: phase 08 and T03.05. Source: [delivery and analytics](product.md#10-serving-analytics-and-search-visibility).
 
-- [ ] **F-049 · T09.01 — Publish and roll back safely (K12).**
-- [ ] **F-050 · T09.02 — Resolve and serve customer content (K13, K17).** After T09.01.
-- [ ] **F-051 · T09.03 — Enforce measured traffic limits.** After T09.02.
-- [ ] **F-052 · T09.04 — Report usage and demonstrate the publishing journey.** After T09.03.
+Scope note: T09.03 owns all traffic counting and quota enforcement for live, draft and preview. Before it, nothing is counted; the resolver's eligibility step is where it adds enforcement. No release precedes it.
+
+- [ ] **F-049 · T09.01 — Publish and roll back safely (K12).** Start after T08.02, T03.05. Accept after phase 08.
+- [ ] **F-050 · T09.02 — Resolve and serve customer content (K13, K17).** Start after T09.01.
+- [ ] **F-051 · T09.03 — Enforce measured traffic limits.** Start after T09.02.
+- [ ] **F-052 · T09.04 — Report usage and demonstrate the publishing journey.** Start after T09.03.
 
 ## M5 — Complete product
 
@@ -105,17 +113,17 @@ Prerequisites: phase 08 and T03.05. Source: [delivery and analytics](product.md#
 
 Prerequisite: phase 09. Source: [customer controls](product.md#11-customer-dashboard-and-mcp).
 
-- [ ] **F-053 · T10.01 — Complete customer navigation and onboarding.**
-- [ ] **F-054 · T10.02 — Deliver notifications and activity.**
+- [ ] **F-053 · T10.01 — Complete customer navigation and onboarding.** Start after T04.02, T05.02, T06.03. Accept after T09.04.
+- [ ] **F-054 · T10.02 — Deliver notifications and activity.** Start after T04.02. Accept after T09.04.
 - [ ] **F-055 · T10.03 — Deliver privacy and export controls (K18).**
 
 ### Phase 11 — Super Admin and platform management
 
 Prerequisites: phase 09 and T04.03. Source: [administration](product.md#14-super-admin-and-operations).
 
-- [ ] **F-056 · T11.01 — Protect administrator and support access.**
+- [ ] **F-056 · T11.01 — Protect administrator and support access.** Start after T04.03. Accept after T08.01, T09.01, T10.02.
 - [ ] **F-057 · T11.02 — Apply restrictions and operating controls.** After T11.01.
-- [ ] **F-058 · T11.03 — Manage email and announcements.** After T11.01.
+- [ ] **F-058 · T11.03 — Manage email and announcements.** Start after T04.02, T04.03. Accept after T09.04, T10.02, T11.01.
 - [ ] **F-059 · T11.04 — Enforce export restrictions end to end (K18).** After T10.03, T11.02.
 
 ## M6 — Production readiness and release
@@ -126,8 +134,8 @@ Start after phase 03, in parallel with product work. Only the integration checks
 
 - [ ] **F-060 · T12.01 — Prepare controlled deployment with the owner (K14).**
 - [ ] **F-061 · T12.02 — Protect independent recovery state (K11).**
-- [ ] **F-062 · T12.03 — Demonstrate full recovery (K11, K14).** After phase 09, T12.01, T12.02.
-- [ ] **F-063 · T12.04 — Verify scoped administrator recovery (K20).** After phase 09, T11.02, T12.02.
+- [ ] **F-062 · T12.03 — Demonstrate full recovery (K11, K14).** After phase 09, T12.01, T12.02, T10.03, T11.02.
+- [ ] **F-063 · T12.04 — Verify scoped administrator recovery (K20).** After phase 09, T11.02, T12.02, T10.03.
 
 ### Phase 13 — Quality assurance and product acceptance
 
@@ -144,10 +152,6 @@ Prerequisites: phase 13 and explicit owner authorization. Source: [release proce
 - [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
 
 <!-- Deferred leaf details; descriptions preserved from the source register.
-F-024 · T01.01a: Map web, API, MCP and Worker entry points to shared use cases and persistence boundaries.
-F-024 · T01.01b: Review REST, SSE, MCP, private delivery and error contracts for cross-account isolation.
-F-025 · T01.02a: Walk through upload, publication and restore with explicit commit points, lock order and failure outcomes.
-F-025 · T01.02b: Assign unresolved runtime checks to phases 03, 07, 09 and 12. Record owner approval for any design departure.
 F-026 · T02.01a: Configure GitHub Actions for PRs to `develop` with a documentation build, link and anchor checks, whitespace checks and secret scanning.
 F-026 · T02.01b: Demonstrate a failing check and a passing revision. Distinguish unavailable required checks from application checks with no inputs yet.
 F-027 · T02.02a: Define changed-line coverage, exclusions, dependency and SQL restrictions, cleanup evidence and review requirements.
