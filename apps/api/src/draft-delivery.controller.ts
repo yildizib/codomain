@@ -48,7 +48,7 @@ export class DraftDeliveryController {
     response.setHeader("X-Codomain-Draft-File", file.path);
     response.setHeader("X-Codomain-Draft-Type", file.type);
     response.setHeader("X-Codomain-Draft-Disposition", file.disposition);
-    response.setHeader("X-Codomain-Draft-ETag", `"${file.path.slice(-64)}"`);
+    response.setHeader("X-Codomain-Draft-Etag", `"${file.path.slice(-64)}"`);
     response.setHeader("X-Codomain-Private-Cache", file.cache ?? "no-store");
     if ("live" in file) response.setHeader("X-Codomain-Draft-Live", "1");
     if (file.status === 404)

@@ -70,7 +70,7 @@
 								header Cache-Control {rp.header.X-Codomain-Private-Cache}
 								header Content-Type {rp.header.X-Codomain-Draft-Type}
 								header Content-Disposition {rp.header.X-Codomain-Draft-Disposition}
-								header ETag {rp.header.X-Codomain-Draft-ETag}
+								header ETag {rp.header.X-Codomain-Draft-Etag}
 								@noIndex expression `{rp.header.X-Codomain-Draft-Robots} == "noindex, nofollow"`
 								header @noIndex X-Robots-Tag "noindex, nofollow"
 								# Blob timestamps do not track live selection, especially after rollback.
