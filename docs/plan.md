@@ -104,7 +104,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 - Start from a clean checkout, migrate an empty database, build each app and restart the stack without losing persistent data. Demonstrate that development mail cannot reach customers.
 - Verify automatic cleanup after successful, failed and cancelled test runs. Compare temporary paths and Docker resources before and after each run. Confirm that unrelated files, shared images and persistent development volumes survive.
 - Show that a prohibited dependency or hand-written SQL fails the checks, including in migrations. Verify a legitimate TypeORM transaction passes.
-- Before introducing the first business module, align the workspace with [D26](architecture/adr/0005-domain-first-modules.md) and prove the expanded dependency rules in CI.
+- Complete T03.04 on the current layout first to establish the PostgreSQL/Redis verification baseline. Then adopt [D26](architecture/adr/0005-domain-first-modules.md) in T03.08: move existing reliable-job code to Operations, enforce the new dependency boundaries in CI and rerun the same fixture before introducing the first new product capability.
 - With real PostgreSQL and Redis, interrupt dispatch after database commit and again after enqueue. Recover the job without duplicating its effect. Distinguish ordinary Redis restart from backup restoration.
 - Establish the Caddy test harness for compressed transfers, partial responses, simultaneous requests and disconnects. Record what is measurable before committing to a metering design.
 
