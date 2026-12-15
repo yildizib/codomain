@@ -104,7 +104,7 @@ Prerequisites: phase 08 and T03.05. Source: [delivery and analytics](product.md#
 
 Scope note: T09.03 owns all traffic counting and quota enforcement for live, draft and preview. Before it, nothing is counted; the resolver's eligibility step is where it adds enforcement. No release precedes it.
 
-- [ ] **F-049 · T09.01 — Publish and roll back safely (K12).** **In progress** · After T08.02 and T03.05; accept after phase 08 · [#153](https://github.com/yildizib/codomain/issues/153) · `codomain-ctk` · [Plan](features/F-049-safe-publication/plan.md) · [Checklist](features/F-049-safe-publication/tasks.md) · [Delivery record](features/F-049-safe-publication/delivery-record.md)
+- [x] **F-049 · T09.01 — Publish and roll back safely (K12).** After T08.02 and T03.05; accept after phase 08 · [#153](https://github.com/yildizib/codomain/issues/153) · `codomain-ctk` · [Plan](features/F-049-safe-publication/plan.md) · [Checklist](features/F-049-safe-publication/tasks.md) · [Delivery record](features/F-049-safe-publication/delivery-record.md)
 - [ ] **F-050 · T09.02 — Resolve and serve customer content (K13, K17).** Start after T09.01.
 - [ ] **F-051 · T09.03 — Enforce measured traffic limits.** Start after T09.02.
 - [ ] **F-052 · T09.04 — Report usage and demonstrate the publishing journey.** Start after T09.03.
