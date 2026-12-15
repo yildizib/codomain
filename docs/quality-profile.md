@@ -30,6 +30,7 @@ Compare the immutable candidate with its merge base against the intended target.
 
 - Basic Memory: `main`, `Projects/yildizib/codomain/` for all worktrees. OpenCode registered six Lab skills and six commands on 2026-12-15. The Execution PO verified access to the approved model note in this scope.
 - F-023/PREP, 2026-12-15, primary Codomain checkout: Developer verified all shared-tool ignores and found no tracked or staged local-tool paths. Context Mode returned the exact checkout path; the approved Basic Memory note was readable; RTK recorded commands; Guard doctor/discover and offline OpenCode usage worked. RTK has no hook; offline pricing is incomplete. Serena activation could not be verified; use local `rtk rg` for documentation references. Beads resolved the project and read `codomain-jqs`, with an incomplete embedded Dolt directory warning. See the [delivery record](features/F-023-reconcile-baseline/delivery-record.md).
+- F-022/T00.01, 2026-12-15, `codomain-80` task worktree: Developer verified tool directory exclusions with `git check-ignore --no-index`, the worktree path with Context Mode, RTK measurement, the main Beads database path, the approved Basic Memory note and offline OpenCode usage. Serena activation remains unverified; `rtk rg` verified documentation references in the task worktree. See the [delivery record](features/F-022-review-task-register/delivery-record.md).
 
 ## Model decisions
 
