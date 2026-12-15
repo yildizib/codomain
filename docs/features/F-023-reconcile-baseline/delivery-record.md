@@ -4,7 +4,7 @@
 
 ## Current handoff note
 
-2026-12-15 · F-023 resumed after [F-022 PR #81](https://github.com/yildizib/codomain/pull/81). The Developer verified the isolated `codomain-82-reconcile-approved-baseline` worktree, branch `docs/82-reconcile-approved-baseline`, based on `7a673cc2c903746ff47eaafea919073ebe0cd709`. The PO verified 261 distinct decisions and 20 amendment mappings from read-only evidence. K11–K20 predecessor IDs are not explicit in the amendment note; record supported relationships as related rather than superseded. **0/2 original leaves completed**: consolidate the trace and produce fixed-candidate evidence. No current PR or accepted revision exists. The older #78 handoff below is historical.
+2026-12-15 · F-023 resumed after [F-022 PR #81](https://github.com/yildizib/codomain/pull/81). The Developer verified the isolated `codomain-82-reconcile-approved-baseline` worktree, branch `docs/82-reconcile-approved-baseline`, based on `7a673cc2c903746ff47eaafea919073ebe0cd709`. The PO verified 261 distinct decisions and 20 amendment mappings from read-only evidence. K11–K20 predecessor IDs are not explicit in the amendment note; record supported relationships as related rather than superseded. Review of `dfe311c` failed on two blocking findings: nine decision rows still said precedence checks were pending, and the trace header claimed an unfrozen candidate. The trace now records each row's amendment, predecessor status and destination, and the header states the base. A corrected candidate follows; its SHA is recorded in the PR and in this record after acceptance. No PR or accepted revision exists yet. The older #78 handoff below is historical.
 
 ## Historical documentation migration handoff
 

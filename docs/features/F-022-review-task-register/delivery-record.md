@@ -19,3 +19,4 @@
 
 - The F-023 notes and untracked content in the primary `develop` checkout were preserved.
 - Issue #80 is closed. The local worktree `codomain-80` is retained for shared tools.
+- Earlier preparation details (the pre-freeze handoff, preparation checks and model notes) are in Git history at `7a673cc2c903746ff47eaafea919073ebe0cd709`, on `develop`: `git show 7a673cc:docs/features/F-022-review-task-register/delivery-record.md`.
