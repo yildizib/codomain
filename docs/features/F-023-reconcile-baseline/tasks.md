@@ -10,22 +10,13 @@
 
 | Task | Owner | Criterion | Dependency and completion evidence | Status |
 | --- | --- | --- | --- | --- |
-| T00.02a | Developer | K1 | Combine the five source inventories and amendment evidence into the lasting trace. Retain exact citations and unresolved dispositions. Worktree `codomain-82-reconcile-approved-baseline`, branch `docs/82-reconcile-approved-baseline`. | In progress |
-| T00.02b | PO | K2 | The task graph review and memory reconciliation provide planning evidence. The fixed candidate still needs link, rendering, whitespace, security and dependency checks. | In progress |
+| T00.02a | Developer | K1 | [Decision trace](decision-trace.md): 261 unique base decisions and 20 amendments, each with its source, destination section and disposition. K11–K20 predecessors are cited as context only. | Completed |
+| T00.02b | PO | K2 | The task-graph review found no cycle. The Phase 03 gate for Phase 12 and the separate production authorization are explicit. Project memory records the approved amendments, process revision and model profile. | Completed |
+| T00.02-D1 | Developer | K1, K2 | Close the trace gaps 00.107, 00.109, 00.122, 00.144 and 00.156 from approved source wording. Record the final F-022 state and complete the historical #78 rows. Ignore `.DS_Store`. Freeze the candidate after documentation checks pass: inventory, exact-case links and anchors, GFM rendering, whitespace and Gitleaks. Beads `codomain-jqs.1`. | Completed |
+| T00.02-D2 | Reviewer | K1, K2 | D1; independent review of the fixed SHA, including architectural alignment. Beads `codomain-jqs.2`. | In progress |
+| T00.02-D3 | PO, then Developer | K1, K2 | D2; PO acceptance, then PR, squash merge, closure of #82 and verified local and remote cleanup. Beads `codomain-jqs.3`. | Waiting |
 
-The PO verified that the five inventory slices contain exactly 261 unique IDs covering 00.001–00.261. The separate amendment audit mapped 20/20 amendments to source and destination sections. T00.02a remains open for the partial dispositions and amendment provenance. Recheck those narrowly across all relevant documents before proposing edits; no overlap with completed inventory work. The graph review found no cycle and confirmed separate production authorization. The roadmap now states the already-approved Phase 03 gate for Phase 12. Candidate link, anchor, render and whitespace evidence is still pending.
-
-The first 00.001–00.093 assignment ended without an inventory or repository writes. The PO split the unfinished range at its source-note boundary into 00.001–00.051 and 00.052–00.093, with separate read-only evidence owners. This does not change the criterion or count partial mapping as acceptance.
-
-The first 00.094–00.190 assignment delivered a 97-ID register without verifying exact destinations. The PO split the remaining verification by source note into 00.094–00.145 and 00.146–00.190. Placeholder rows do not count as mapped decisions.
-
-Final wording review found explicit documentation for all eight queried traffic, SEO, redirect and delivery decisions (00.104, 00.106, 00.108, 00.120, 00.144, 00.150–00.152). Real delivery checks for Range responses, compression and revalidation remain in the existing runtime verification gate. The access and recovery review found six cross-document matches (00.163, 00.166, 00.168, 00.178, 00.179 and 00.186); the architecture now makes the existing shared Dashboard mutation policy explicit (00.172). The K11–K20 provenance supplement found no explicit predecessor ID in the amendment note. Related decisions may be cited as context, but must not be labeled superseded without explicit evidence.
-
-| T00.02-D1 | Developer | K1, K2 | Close the five remaining trace gaps (00.107, 00.109, 00.122, 00.144, 00.156) using approved source wording. Persist F-022 acceptance and closure evidence in its repository records and mark the historical #78 steps completed. Ignore `.DS_Store`, then freeze one candidate with documentation checks. Beads `codomain-jqs.1`. | In progress |
-| T00.02-D2 | Reviewer | K1, K2 | Independent review of the fixed SHA, including architectural alignment. | Waiting |
-| T00.02-D3 | PO, then Developer | K1, K2 | PO acceptance; PR, squash merge, closure of #82 and verified local and remote cleanup. | Waiting |
-
-**Progress: 0/5 leaf tasks completed.** The owner approved the [documentation-only delivery gate](../../quality-profile.md#documentation-only-delivery-gate) on 2026-12-15. The historical #78 documentation migration is tracked separately below.
+**Progress: 3/5 leaf tasks completed.** Delivery follows the owner-approved [documentation-only delivery gate](../../quality-profile.md#documentation-only-delivery-gate) from 2026-12-15. The PR records the candidate SHA. Gap-closure history: the mapping was split into five source-note ranges after two stalled assignments. Narrow follow-ups resolved the partial rows; six required only cross-document citations, and 00.026, 00.037, 00.086, 00.089 and 00.172 needed wording that the approved sources already contained. No owner decision or behavior change was required. The historical #78 documentation migration is tracked separately below.
 
 ## Documentation migration
 
