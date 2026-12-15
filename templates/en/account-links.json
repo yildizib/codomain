@@ -1,0 +1,10 @@
+{
+  "verify-email": {
+    "subject": "Verify your Codomain email address",
+    "message": "Open the link to verify your email address. It expires 15 minutes after it was issued."
+  },
+  "reset-password": {
+    "subject": "Reset your Codomain password",
+    "message": "Open the link to reset your password. It expires 15 minutes after it was issued."
+  }
+}

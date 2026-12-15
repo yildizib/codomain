@@ -5,6 +5,13 @@ x-workspace: &workspace
     dockerfile: deployment/local/Dockerfile
   networks: [backend]
 
+x-identity: &identity
+  CODOMAIN_DB_HOST: postgres
+  CODOMAIN_DB_PASSWORD: ${CODOMAIN_DB_PASSWORD:?Set a local PostgreSQL password}
+  CODOMAIN_REDIS_HOST: redis
+  CODOMAIN_IDENTITY_KEY: ${CODOMAIN_IDENTITY_KEY:-}
+  CODOMAIN_PANEL_ORIGIN: ${CODOMAIN_PANEL_ORIGIN:-http://localhost:8080}
+
 services:
   web:
     <<: *workspace
@@ -19,6 +26,12 @@ services:
   api:
     <<: *workspace
     command: ["node", "apps/api/dist/main.js"]
+    environment:
+      <<: *identity
+      CODOMAIN_TERMS_VERSION: ${CODOMAIN_TERMS_VERSION:-}
+      CODOMAIN_PRIVACY_VERSION: ${CODOMAIN_PRIVACY_VERSION:-}
+      CODOMAIN_ACCOUNT_LINK_LIMITS: ${CODOMAIN_ACCOUNT_LINK_LIMITS:-}
+      CODOMAIN_TRUSTED_PROXY_IP: ${CODOMAIN_TRUSTED_PROXY_IP:-}
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:net').connect(3001, '127.0.0.1').on('connect', function () { this.end() })"]
       interval: 3s
@@ -37,7 +50,7 @@ services:
   migrate:
     <<: *workspace
     profiles: [tools]
-    command: ["node", "modules/operations/dist/infrastructure/migrate.js"]
+    command: ["node", "apps/worker/dist/migrate.js"]
     environment:
       CODOMAIN_DB_HOST: postgres
       CODOMAIN_DB_PASSWORD: ${CODOMAIN_DB_PASSWORD:?Set a local PostgreSQL password}
@@ -49,6 +62,10 @@ services:
     <<: *workspace
     profiles: [tools]
     command: ["node", "apps/worker/dist/main.js"]
+    environment:
+      <<: *identity
+      CODOMAIN_SMTP_HOST: smtp
+      CODOMAIN_MAIL_FROM: no-reply@codomain.test
     volumes:
       - file-data:/var/lib/codomain
   postgres:

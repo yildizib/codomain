@@ -8,8 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit",
-    "migrate": "node dist/infrastructure/migrate.js"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "bullmq": "6.7.14",

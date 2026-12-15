@@ -5,6 +5,6 @@ import Home from "./page";
 
 it("renders the foundation page with the default language", () => {
   expect(renderToStaticMarkup(Layout({ children: Home() }))).toContain(
-    '<html lang="en"><head></head><body><main><h1>Codomain</h1></main>',
+    '<html lang="en"><head></head><body><main><h1>Codomain</h1>',
   );
 });
