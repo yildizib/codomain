@@ -72,7 +72,7 @@ Prerequisite: phase 04. Source: [site lifecycle](product.md#4-sites-names-and-ad
 Prerequisite: phase 05. Source: [Dashboard and MCP](product.md#11-customer-dashboard-and-mcp).
 
 - [x] **F-039 · T06.01 — Authenticate assistants.** **Complete** · [#124](https://github.com/yildizib/codomain/issues/124) · [PR #125](https://github.com/yildizib/codomain/pull/125) · `codomain-2ez` · [Plan](features/F-039-mcp-assistant-auth/plan.md) · [Checklist](features/F-039-mcp-assistant-auth/tasks.md) · [Delivery record](features/F-039-mcp-assistant-auth/delivery-record.md)
-- [ ] **F-040 · T06.02 — Expose site tools and operation status.** Start after T05.01, T06.01. Accept after T05.02.
+- [ ] **F-040 · T06.02 — Expose site tools and operation status.** **In progress** · After T05.01, T05.02, T06.01 · [#126](https://github.com/yildizib/codomain/issues/126) · `codomain-oy5` · [Plan](features/F-040-mcp-site-tools/plan.md) · [Checklist](features/F-040-mcp-site-tools/tasks.md) · [Delivery record](features/F-040-mcp-site-tools/delivery-record.md)
 - [ ] **F-041 · T06.03 — Verify client setup prompts.** Start after T06.02.
 
 ## M4 — Publishing engine

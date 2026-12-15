@@ -32,3 +32,9 @@ export {
   protectPendingMcpChanges,
   recordMcpSecurityChange,
 } from "./infrastructure/mcp-security-ledger.js";
+export {
+  mcpOperationUpdatesChannel,
+  PostgresMcpOperations,
+  pruneMcpOperations,
+  type McpOperationActor,
+} from "./infrastructure/mcp-operation.js";

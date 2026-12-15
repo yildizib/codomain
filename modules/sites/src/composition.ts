@@ -7,6 +7,10 @@ import {
 } from "./infrastructure/site-schema.js";
 
 export { PostgresSiteAllocation } from "./infrastructure/postgres-site-allocation.js";
+export {
+  createSiteCommands,
+  readPlatformAddresses,
+} from "./infrastructure/site-commands.js";
 export { PostgresSiteAddress } from "./infrastructure/postgres-site-address.js";
 export {
   finalizeSiteDeletion,

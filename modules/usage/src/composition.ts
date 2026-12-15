@@ -5,6 +5,7 @@ import { siteCapacity, siteLimit } from "./infrastructure/site-capacity.js";
 
 export { lockSiteCapacity } from "./infrastructure/site-capacity.js";
 export { readSiteAddressChangeLimit } from "./infrastructure/site-address-limit.js";
+export { RedisMcpAdmission } from "./infrastructure/mcp-admission.js";
 
 export const usagePersistence = {
   entities: [siteCapacity, siteLimit, siteAddressLimits],

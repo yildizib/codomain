@@ -16,6 +16,7 @@ import {
   mcpCredentialsRoute,
 } from "@codomain/contracts/mcp-credentials";
 import { restPrefix } from "@codomain/contracts/rest";
+import { mcpOperationsRoute } from "@codomain/contracts/mcp-sites";
 import { accountRuntimeToken } from "./account.controller.js";
 import type { AccountRuntime } from "./account-runtime.js";
 import {
@@ -38,6 +39,16 @@ export class McpCredentialsController {
       request,
     );
     return runtime.mcpCredentialManagement.list(owner.id);
+  }
+
+  @Get(mcpOperationsRoute)
+  @Header("Cache-Control", "no-store")
+  async listOperations(@Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    return runtime.mcpOperations(owner.id);
   }
 
   @Post(mcpCredentialsRoute)

@@ -42,6 +42,16 @@ const copy = {
     limit: "Active credential limit reached",
     changed: "Credential updated.",
     protectionPending: "Recovery protection pending",
+    recentOperations: "Recent assistant operations",
+    operationsUnavailable: "Assistant operations could not be loaded.",
+    site_create: "Create site",
+    site_rename: "Change site address",
+    site_trash: "Move site to trash",
+    pending: "Queued",
+    running: "Running",
+    completed: "Completed",
+    failedOperation: "Failed",
+    cancelled: "Cancelled",
     confirm: "Permanently revoke this credential?",
   },
   tr: {
@@ -70,6 +80,16 @@ const copy = {
     limit: "Etkin anahtar sınırına ulaşıldı",
     changed: "Anahtar güncellendi.",
     protectionPending: "Kurtarma kaydı korumaya alınmayı bekliyor",
+    recentOperations: "Son asistan işlemleri",
+    operationsUnavailable: "Asistan işlemleri yüklenemedi.",
+    site_create: "Site oluşturma",
+    site_rename: "Site adresini değiştirme",
+    site_trash: "Siteyi çöp kutusuna taşıma",
+    pending: "Sırada",
+    running: "Çalışıyor",
+    completed: "Tamamlandı",
+    failedOperation: "Başarısız",
+    cancelled: "İptal edildi",
     confirm: "Bu anahtar kalıcı olarak iptal edilsin mi?",
   },
 };
@@ -309,6 +329,82 @@ export default function AssistantCredentialsPage() {
           )}
         </section>
       ))}
+      <McpOperationHistory language={language} />
     </main>
+  );
+}
+
+async function loadOperations(signal: AbortSignal) {
+  return api.GET("/api/v1/account/mcp-operations", { signal });
+}
+type RecentOperations = NonNullable<
+  Awaited<ReturnType<typeof loadOperations>>["data"]
+>;
+
+function McpOperationHistory({ language }: { language: keyof typeof copy }) {
+  const [operations, setOperations] = useState<RecentOperations>([]);
+  const [unavailable, setUnavailable] = useState(false);
+  const text = copy[language];
+  useEffect(() => {
+    let request: AbortController | undefined;
+    function refresh() {
+      request?.abort();
+      const active = new AbortController();
+      request = active;
+      void loadOperations(active.signal)
+        .then(({ data }) => {
+          if (active.signal.aborted) return;
+          setUnavailable(!data);
+          if (data) setOperations(data);
+        })
+        .catch(() => {
+          if (!active.signal.aborted) setUnavailable(true);
+        });
+    }
+    const events =
+      typeof window.EventSource === "function"
+        ? new window.EventSource("/api/v1/events")
+        : undefined;
+    events?.addEventListener("refresh", refresh);
+    events?.addEventListener("jobs.changed", refresh);
+    refresh();
+    return () => {
+      events?.close();
+      request?.abort();
+    };
+  }, []);
+
+  return (
+    <aside aria-label={text.recentOperations}>
+      <h2>{text.recentOperations}</h2>
+      {unavailable && <p role="alert">{text.operationsUnavailable}</p>}
+      <ul>
+        {operations.map((operation) => {
+          const tool = operation.tool;
+          const title =
+            tool === "site_create" ||
+            tool === "site_rename" ||
+            tool === "site_trash"
+              ? text[tool]
+              : tool;
+          const status =
+            text[
+              operation.status === "failed"
+                ? "failedOperation"
+                : operation.status
+            ];
+          return (
+            <li key={operation.operationId}>
+              {title} · {status} ·{" "}
+              <progress
+                aria-label={`${title}: ${status}`}
+                value={operation.progress}
+                max={100}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
   );
 }

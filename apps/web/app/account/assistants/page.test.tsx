@@ -40,10 +40,33 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
   let listed = false;
   let verified = false;
   const requests: (string | null)[] = [];
+  let completed = false;
+  const eventStream = new EventTarget();
+  const close = vi.fn();
+  Object.defineProperty(browser, "EventSource", {
+    value: class {
+      addEventListener = eventStream.addEventListener.bind(eventStream);
+      close = close;
+    },
+  });
   const secret = `cdm_${"a".repeat(43)}`;
   respond.mockImplementation(async (request) => {
     if (!(request instanceof Request))
       throw new Error("Expected an HTTP request");
+    if (request.url.endsWith("/account/mcp-operations"))
+      return Response.json(
+        completed
+          ? [
+              {
+                operationId: id,
+                tool: "site_create",
+                status: "completed",
+                progress: 100,
+                updatedAt: new Date().toISOString(),
+              },
+            ]
+          : [],
+      );
     if (request.url.endsWith("/account/session"))
       return Response.json({ verified, csrfToken: "proof" });
     if (request.method === "GET") return Response.json(listed ? [row] : []);
@@ -88,6 +111,12 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
     });
   try {
     await act(async () => root.render(<AssistantCredentialsPage />));
+    expect(document.querySelector("progress")).toBeNull();
+    completed = true;
+    await act(async () => eventStream.dispatchEvent(new Event("jobs.changed")));
+    expect(document.querySelector("progress")?.getAttribute("value")).toBe(
+      "100",
+    );
     await submit("main > form", "work");
     expect(requests).toHaveLength(0);
     verified = true;

@@ -58,7 +58,10 @@ import {
   mcpCredentialLimits,
   mcpCredentials,
 } from "./infrastructure/mcp-credential.js";
-export { PostgresMcpCredentials } from "./infrastructure/mcp-credential.js";
+export {
+  lockActiveMcpCredential,
+  PostgresMcpCredentials,
+} from "./infrastructure/mcp-credential.js";
 
 export const identityPersistence = {
   entities: [

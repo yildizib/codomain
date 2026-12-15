@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mcpOperationHistorySchema, mcpOperationsRoute } from "./mcp-sites.ts";
 import {
   mcpCredentialCommandSchema,
   mcpCredentialListSchema,
@@ -193,6 +194,13 @@ export const openApiDocument = {
         "Verify the setup email and issue recovery codes",
         adminRecoveryResultSchema,
         adminFinishSchema,
+      ),
+    },
+    [`/${restPrefix}/${mcpOperationsRoute}`]: {
+      get: accountOperation(
+        "listMcpOperations",
+        "Read recent MCP operations for the verified owner",
+        mcpOperationHistorySchema,
       ),
     },
     [`/${restPrefix}/${mcpCredentialsRoute}`]: {
