@@ -1,4 +1,7 @@
-import type { DispatchStore, OperationStore } from "@codomain/application";
+import type {
+  DispatchStore,
+  OperationStore,
+} from "../application/reliable-jobs.js";
 import { IsNull, LessThan, type DataSource, type EntityManager } from "typeorm";
 import { criticalDispatch, criticalOperation } from "./critical-job-schema.js";
 

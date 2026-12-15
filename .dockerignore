@@ -14,6 +14,16 @@
 !packages/**/package.json
 !packages/**/tsconfig.json
 !packages/**/src/**/*.ts
+!modules/
+!modules/**/
+!modules/**/package.json
+!modules/**/tsconfig.json
+!modules/**/src/**/*.ts
+!contracts/
+!contracts/**/
+!contracts/package.json
+!contracts/tsconfig.json
+!contracts/src/**/*.ts
 **/node_modules/
 **/.next/
 **/dist/

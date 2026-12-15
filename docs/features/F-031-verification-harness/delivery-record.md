@@ -2,7 +2,7 @@
 
 ## Current handoff note
 
-2026-12-15 · [Issue #96](https://github.com/yildizib/codomain/issues/96), updated base `10681f6a54e3aba638e654868c70567774d54571`. Run-owned verification is wired into the PostgreSQL/Redis fixture. Local verification passed; fixed-candidate CI is pending.
+2026-12-15 · [Issue #96](https://github.com/yildizib/codomain/issues/96), updated base `10681f6a54e3aba638e654868c70567774d54571`. Run-owned verification is wired into the PostgreSQL/Redis fixture. Local verification and fixed-candidate CI passed.
 
 ## Running checks and recovering interruptions
 
@@ -26,4 +26,4 @@ Run ownership and exit receipts are kept under `~/.local/state/codomain/verifica
 
 ## Final acceptance
 
-Pending.
+2026-12-15 · [PR #100](https://github.com/yildizib/codomain/pull/100) merged into `develop` as `000a84d14f8497dae7a1a34e6948c5a78eda6d2f`. The reviewed head `e18be7222406625b5ffd96a3677ff845481f3f91` passed all four [CI jobs](https://github.com/yildizib/codomain/actions/runs/49529633003). The merge tree matched the reviewed head. The issue and Beads records were closed, local `develop` was fast-forwarded and both delivery branches were removed.

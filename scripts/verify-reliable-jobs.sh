@@ -18,6 +18,7 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
 docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" \
   -t "$CODOMAIN_VERIFICATION_RUN-scanner:local" deployment/local/clamav
 "${compose[@]}" up -d --wait --wait-timeout 45 postgres redis
+"${compose[@]}" run --rm --no-deps migrate
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/reliable-jobs.integration.ts
 "${compose[@]}" restart redis

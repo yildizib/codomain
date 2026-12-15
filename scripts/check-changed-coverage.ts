@@ -17,7 +17,7 @@ const diff = execFileSync(
     "-c",
     "core.quotePath=false",
     "diff",
-    "--no-renames",
+    "--find-renames",
     "--unified=0",
     ...(compareIndex ? ["--cached", mergeBase] : [mergeBase, target]),
     "--",
@@ -47,7 +47,7 @@ for (const line of diff.split("\n")) {
   if (line.startsWith("+++ ")) {
     const filename = line.slice(4).replace(/^b\//, "").replace(/\t$/, "");
     const production =
-      /^(apps\/[^/]+\/(?:src|app)|packages\/[^/]+\/src)\/.*\.tsx?$/.test(
+      /^(?:apps\/[^/]+\/(?:src|app)|(?:modules|packages)\/[^/]+\/src|contracts\/src)\/.*\.tsx?$/.test(
         filename,
       );
     path =

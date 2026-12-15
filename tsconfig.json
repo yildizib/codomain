@@ -12,6 +12,7 @@
     "*.ts",
     "scripts/*.ts",
     "tests/**/*.ts",
+    "modules/*/test/*.ts",
     "packages/*/test/*.ts",
     "apps/*/test/*.ts"
   ]

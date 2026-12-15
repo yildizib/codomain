@@ -6,18 +6,16 @@ import { Module, type INestApplicationContext } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Queue, QueueEvents, type Job } from "bullmq";
 import { Redis } from "ioredis";
-import { dispatchPending, executeClaimed } from "@codomain/application";
+import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
   BullMqCriticalQueue,
   criticalQueueName,
-  type CriticalJobPayload,
-} from "@codomain/infrastructure/critical-queue";
-import {
   PostgresCriticalJobs,
   recordCriticalIntent,
-} from "@codomain/infrastructure/critical-jobs";
-import { criticalOperation } from "@codomain/infrastructure/critical-job-schema";
-import { createLocalDataSource } from "@codomain/infrastructure/database";
+  criticalOperation,
+  createLocalDataSource,
+  type CriticalJobPayload,
+} from "@codomain/operations/composition";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
   throw new Error("Run only against disposable integration services.");
@@ -171,7 +169,11 @@ async function verifyInterruptions(): Promise<void> {
 
 try {
   await database.initialize();
-  await database.runMigrations();
+  assert.equal(
+    await database.showMigrations(),
+    false,
+    "Compose must apply migrations before the fixture",
+  );
   await events.waitUntilReady();
   if (process.argv.includes("--after-restart")) {
     const pending = await broker.getJob(restartOperation);

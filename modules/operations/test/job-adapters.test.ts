@@ -1,11 +1,11 @@
 import { expect, it, vi } from "vitest";
 import type { DataSource, EntityManager, QueryRunner } from "typeorm";
-import { BullMqCriticalQueue } from "../src/bullmq-critical-queue";
+import { BullMqCriticalQueue } from "../src/infrastructure/bullmq-critical-queue";
 import {
   PostgresCriticalJobs,
   recordCriticalIntent,
-} from "../src/critical-jobs";
-import { CriticalJobs1765756800000 } from "../src/migrations/1765756800000-critical-jobs";
+} from "../src/infrastructure/critical-jobs";
+import { CriticalJobs1765756800000 } from "../src/infrastructure/migrations/1765756800000-critical-jobs";
 
 const queue = vi.hoisted(() => ({
   add: vi.fn(),

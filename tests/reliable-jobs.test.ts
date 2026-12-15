@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   dispatchPending,
   executeClaimed,
-} from "../packages/application/src/reliable-jobs";
+} from "../modules/operations/src/index";
 
 it("records dispatch only after the queue accepts the stable operation ID", async () => {
   const store = {

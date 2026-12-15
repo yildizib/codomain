@@ -1,5 +1,5 @@
 import { Queue, type ConnectionOptions } from "bullmq";
-import type { OperationQueue } from "@codomain/application";
+import type { OperationQueue } from "../application/reliable-jobs.js";
 
 export const criticalQueueName = "critical-operations";
 

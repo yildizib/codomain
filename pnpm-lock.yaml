@@ -115,12 +115,9 @@ importers:
         specifier: 7.8.2
         version: 7.8.2
     devDependencies:
-      '@codomain/application':
+      '@codomain/operations':
         specifier: workspace:*
-        version: link:../../packages/application
-      '@codomain/infrastructure':
-        specifier: workspace:*
-        version: link:../../packages/infrastructure
+        version: link:../../modules/operations
       '@nestjs/bullmq':
         specifier: 12.0.2
         version: 12.0.2(@nestjs/common@12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.0)(bullmq@6.7.14(ioredis@6.2.0)(pg@8.23.1))
@@ -131,15 +128,8 @@ importers:
         specifier: 6.2.0
         version: 6.2.0
 
-  packages/application: {}
-
-  packages/bootstrap: {}
-
-  packages/infrastructure:
+  modules/operations:
     dependencies:
-      '@codomain/application':
-        specifier: workspace:*
-        version: link:../application
       bullmq:
         specifier: 6.7.14
         version: 6.7.14(ioredis@6.2.0)(pg@8.23.1)
@@ -155,6 +145,8 @@ importers:
       typeorm:
         specifier: 1.1.4
         version: 1.1.4(ioredis@6.2.0)(pg@8.23.1)
+
+  packages/bootstrap: {}
 
 packages:
 
