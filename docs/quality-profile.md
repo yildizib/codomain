@@ -22,7 +22,7 @@ Use the repository root unless a package specifies another directory. Use pinned
 
 Set up GitHub Actions with the owner. Require documentation build, link, anchor, whitespace and basic security checks on PRs to `develop` from the first phase 02 PR. Add application builds, tests and applicable gates in the same phase 03 PR that introduces their inputs. Record application-only gates as not applicable while no application exists. A skipped required gate never counts as a pass. Preserve the candidate SHA, Tester pre-approval time, CI run and criterion-level results.
 
-GitHub-hosted GitHub Actions runners are acceptable for the K19 checks; CI never runs on the production VPS.
+Owner decision, 2026-12-15: GitHub-hosted GitHub Actions runners are acceptable for the K19 checks, and CI never runs on the production VPS. This settles the CI placement question deferred in #78.
 
 ## Documentation-only delivery gate
 
