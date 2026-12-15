@@ -25,8 +25,29 @@ jobs:
           set -euo pipefail
           export CODOMAIN_DB_PASSWORD="$(openssl rand -hex 24)"
           docker compose -f deployment/local/compose.yml --profile tools config --quiet
-          docker build -t codomain-local-ci:check -f deployment/local/Dockerfile .
+          docker build -t codomain-local-ci-workspace:local -f deployment/local/Dockerfile .
           docker build -t codomain-scanner-ci:check deployment/local/clamav
+      - name: Verify durable dispatch with PostgreSQL and Redis
+        run: |
+          set -euo pipefail
+          export CODOMAIN_DB_PASSWORD="$(openssl rand -hex 24)"
+          compose=(docker compose -p codomain-local-ci -f deployment/local/compose.yml)
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            "${compose[@]}" ps --all || true
+            "${compose[@]}" --profile tools down --volumes || status=1
+            docker image rm codomain-local-ci-workspace:local codomain-scanner-ci:check || status=1
+            return "$status"
+          }
+          trap cleanup EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 45 postgres redis
+          "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE=disposable \
+            --entrypoint node migrate apps/worker/test/reliable-jobs.integration.ts
+          "${compose[@]}" restart redis
+          "${compose[@]}" up -d --wait --wait-timeout 45 redis
+          "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE=disposable \
+            --entrypoint node migrate apps/worker/test/reliable-jobs.integration.ts --after-restart
 
   applications:
     name: Application checks

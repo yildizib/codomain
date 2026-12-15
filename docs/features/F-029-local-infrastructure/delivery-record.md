@@ -2,7 +2,7 @@
 
 ## Current handoff note
 
-2026-12-15 · [Issue #92](https://github.com/yildizib/codomain/issues/92), base `2a19717f4ad750958211cd4c52944e73164d226a`. Local verification passed; the fixed candidate awaits GitHub CI.
+2026-12-15 · 2/2 complete. [Issue #92](https://github.com/yildizib/codomain/issues/92) closed after [PR #93](https://github.com/yildizib/codomain/pull/93) merged. Continue with [reliable jobs](../F-030-reliable-jobs/plan.md).
 
 ## Local operation
 
@@ -22,7 +22,9 @@ The migration runner initializes TypeORM's migration history and runs pending mi
 
 ## Final acceptance
 
-Pending.
+Accepted candidate `f325f0a218d6b0090fabc64a5916cc32265d0723` and same-tree squash merge `5d84faf5703120a97c3af60f3047916cd303b094`. K1–K3 passed in the local verification below. All four required jobs passed in [run 49521820944](https://github.com/yildizib/codomain/actions/runs/49521820944). Single-agent verification; no independent review claimed.
+
+The local and remote delivery branches were removed; the primary checkout advanced to `origin/develop` fast-forward only. Both disposable image tags and all test-owned containers, networks and volumes were verified absent. Shared registry images and user resources were retained.
 
 ## Local evidence
 

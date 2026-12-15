@@ -42,8 +42,8 @@ Prerequisite: phase 01. Sources: [quality](quality-profile.md), Engineering Skil
 Prerequisite: phase 02. Sources: [runtime topology](architecture.md#1-runtime-topology), [quality](quality-profile.md).
 
 - [x] **F-028 · T03.01 — Bootstrap independently buildable applications.** **Completed** · Mandatory · [#90](https://github.com/yildizib/codomain/issues/90) · [PR #91](https://github.com/yildizib/codomain/pull/91) · [Plan](features/F-028-bootstrap/plan.md) · [Checklist](features/F-028-bootstrap/tasks.md) · [Delivery record](features/F-028-bootstrap/delivery-record.md)
-- [ ] **F-029 · T03.02 — Bring up isolated local infrastructure.** **In progress** · After T03.01 · [#92](https://github.com/yildizib/codomain/issues/92) · [Plan](features/F-029-local-infrastructure/plan.md) · [Checklist](features/F-029-local-infrastructure/tasks.md) · [Delivery record](features/F-029-local-infrastructure/delivery-record.md)
-- [ ] **F-030 · T03.03 — Establish reliable job execution.** After T03.02.
+- [x] **F-029 · T03.02 — Bring up isolated local infrastructure.** **Completed** · After T03.01 · [#92](https://github.com/yildizib/codomain/issues/92) · [PR #93](https://github.com/yildizib/codomain/pull/93) · [Plan](features/F-029-local-infrastructure/plan.md) · [Checklist](features/F-029-local-infrastructure/tasks.md) · [Delivery record](features/F-029-local-infrastructure/delivery-record.md)
+- [ ] **F-030 · T03.03 — Establish reliable job execution.** **In progress** · After T03.02 · [#94](https://github.com/yildizib/codomain/issues/94) · [Plan](features/F-030-reliable-jobs/plan.md) · [Checklist](features/F-030-reliable-jobs/tasks.md) · [Delivery record](features/F-030-reliable-jobs/delivery-record.md)
 - [ ] **F-031 · T03.04 — Build the verification and cleanup harness.** After T03.01.
 - [ ] **F-032 · T03.05 — Measure delivery feasibility.** After T03.02, T03.04.
 - [ ] **F-033 · T03.06 — Establish shared interface conventions.** After T03.01.
@@ -152,8 +152,6 @@ Prerequisites: phase 13 and explicit owner authorization. Source: [release proce
 - [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
 
 <!-- Deferred leaf details; descriptions preserved from the source register.
-F-030 · T03.03a: Persist critical operations and dispatch intent transactionally. Dispatch to BullMQ after commit.
-F-030 · T03.03b: Interrupt before and after enqueue and after a side effect. Verify safe recovery without duplicated effects or blind retries.
 F-031 · T03.04a: Isolate test directories, processes, images, networks and disposable volumes by run. Retain required evidence.
 F-031 · T03.04b: Verify cleanup on success, failure and cancellation, including interrupted-run recovery and preservation of unrelated resources.
 F-032 · T03.05a: Exercise real Caddy compression, range responses, concurrent transfers, disconnects and restarts.
