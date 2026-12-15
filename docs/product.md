@@ -152,7 +152,7 @@ If work is already processing, the owner may cancel it or let only that operatio
 2. **Reserve.** Atomically reserve the positive net increase in unique bytes. Concurrent requests see existing reservations. Within five minutes of successful preflight, start transferring missing content or, if all files are already verified for this account, submit explicit commit. Otherwise expire the session and release the reservation.
 3. **Transfer and verify.** Start the default 30-minute processing deadline at transfer start, or at explicit commit when no transfer is needed. Recompute uploaded hashes server-side. A valid upload protects its lease through that deadline even if disconnected. The owner can still force release.
 4. **Resume.** Require the original active token and upload session ID. Recheck revision and lease. Retain verified complete files and report missing ones; restart partial files. Preserve the reservation and original deadline. An expired, inactive or revoked token cannot resume.
-5. **Inspect.** Keep pending files private. Workers validate actual content and scan it with ClamAV before exposure. Keep signatures current. If scanning is unavailable, hold the operation within its deadline. Reject and clean infected files, notify the customer and Super Admin and record the event.
+5. **Inspect.** Keep pending files private. Workers validate actual content and scan it with ClamAV before exposure. Keep signatures current through automatic updates in the independent ClamAV container. If scanning is unavailable, hold the operation within its deadline. Reject and clean infected files, notify the customer and Super Admin and record the event.
 6. **Commit.** Require explicit commit even when no transfer was needed. Recheck authorization, references, lease and revision. Expose all changes together and reconcile the reservation against actual unique bytes. On failure, cancellation or timeout, remove temporary files, release reservations and preserve the last clean draft.
 
 A ten-file batch becomes visible as ten changes or none. Larger projects use multiple atomic batches. A connection loss alone does not cancel a job. Revoking the token or suspending access cancels pending work, stops unfinished mutations, prevents late writes and releases temporary resources and locks. Preserve completed versions and publications and audit the intervention.
@@ -285,7 +285,7 @@ Classify results as critical, high, medium, suggestion or pass. Mark unverifiabl
 
 *Decisions: 00.018–023, 00.103, 00.135, 00.170–173, 00.235–242, K10.*
 
-The responsive Dashboard supports light and dark themes. Keep the common tasks accessible to nontechnical customers. A skippable onboarding guide can be resumed or restarted. It walks through the first site and address, token creation, connection verification, an example prompt and the draft-to-publication workflow.
+The responsive Dashboard supports light and dark themes. Keep the Dashboard simple and AI/MCP-first, revealing advanced tools progressively. A skippable onboarding guide can be resumed or restarted. It begins with a short product introduction, then walks through the first site and address, token creation, connection verification, an example prompt and the draft-to-publication workflow.
 
 | Area | Customer controls |
 | --- | --- |
@@ -301,7 +301,7 @@ The responsive Dashboard supports light and dark themes. Keep the common tasks a
 
 V1 supports **Codex, Claude Code, OpenCode, Cursor, VS Code (GitHub Copilot), Gemini CLI and Antigravity**. Maintain a separately tested prompt template for each client in the repository.
 
-At issuance, give the customer a single copyable, client-specific prompt containing the actual token, endpoint, authentication, setup, connection test, tool discovery and examples. The assistant configures the connection with the necessary permissions. Do not require a separate manual setup flow. Tell the customer the token can remain in the AI conversation history.
+At issuance, give the customer a single copyable, client-specific prompt containing the actual token, endpoint, authentication, setup, connection test, tool discovery and examples. The assistant configures the connection with the necessary permissions. Do not require a separate manual setup flow, a one-time pairing code or a manual environment-variable step. Tell the customer the token can remain in the AI conversation history.
 
 Show the secret only in the initial issuance response. Store only its hash. Never persist the raw token in logs, the database or idempotency records. A replay confirms issuance without revealing the secret; revoke and reissue a lost token.
 
@@ -333,7 +333,7 @@ Fast calls return directly. Long operations return a unique job ID with progress
 
 Ship Turkish and English across the landing page, sign-in, registration, customer and administrator interfaces, email, notifications, help, validation and system error pages. English is the default and fallback. At registration, use the first supported browser preference, allow an override, send the first verification message in that language and persist the selection. The profile preference takes precedence thereafter. Keep machine-readable API and MCP error codes stable in English and localize human explanations.
 
-Maintain language and feature JSON files under `locales/` and localized email templates in the repository. Add languages, edit, version and revert these through Git and deployment. Templates support a subject, HTML, plain text, dynamic variables and required placeholder validation. Administrators can preview and send test messages. They cannot edit translations or templates in the panel. Dynamic announcements are stored separately in the database.
+Maintain language and feature JSON files under `locales/` and localized email templates in the repository. Add languages, edit, version and revert these through Git and deployment. Templates support a subject, HTML, plain text, dynamic variables and required placeholder validation. Administrators can preview and send test messages. They cannot edit translations or templates in the panel. Dynamic announcements are stored separately in the database. Translations are never stored in the database.
 
 ### Notification center
 
@@ -350,13 +350,13 @@ Lock required preferences. Let customers change optional channels independently 
 
 ### SMTP and failed delivery
 
-Use standard SMTP. Bundle Postfix on the internal Docker network at `smtp:25` with a persistent outbound queue and no published SMTP port. Super Admins may switch to external SMTP. Use only the active configuration; no automatic fallback.
+Use standard SMTP. Bundle Postfix as an independent container on the internal Docker network at `smtp:25` with a persistent outbound queue and no published SMTP port. Super Admins may switch to external SMTP. Use only the active configuration; no automatic fallback.
 
 Encrypt all SMTP settings in PostgreSQL: host, port, username, password, TLS/SSL, sender name and address, Reply-To and connection timeout. Test changes by sending to the verified administrator address. Keep the previous configuration active until success, mask sensitive errors and audit changes. Initial setup is described in section 14.
 
-Retry transient failures up to five times by default, waiting 1, 5, 15, 30 and 60 minutes between attempts. Administrators can configure the policy. Never retry permanent failures or expired messages. Allow audited individual or bulk resends of still-relevant failed messages, excluding security and time-sensitive verification mail.
+Retry transient failures up to five times by default, waiting 1, 5, 15, 30 and 60 minutes between attempts. Administrators can configure the policy. Never retry permanent failures or expired time-sensitive messages. Super Admins may resend still-relevant failed messages individually or in bulk, excluding security and time-sensitive verification mail, and each resend is audited.
 
-Record recipient, type, template, language, timestamps, status, retry count, next attempt, masked error, SMTP response code and message ID. Distinguish pending, processing, sent, failed and retrying. Exclude message bodies, codes, verification links and secrets. Default retention is six months, configurable. Clean daily without deleting pending or retrying work.
+Record recipient, type, template, language, timestamps, status, retry count, next attempt, masked error, SMTP response code and message ID. Distinguish pending, processing, sent, failed and retrying. Exclude message bodies, codes, verification links and secrets. Default retention is six months, configurable by Super Admins. Clean daily without deleting pending or retrying work.
 
 ### Announcements
 
@@ -364,7 +364,7 @@ Super Admins can draft, preview, schedule and send informational, maintenance, w
 
 - Target an individual, group or everyone. Combine account/email, account status, registration range, last sign-in, language, site count, storage/traffic utilization, active sites and MCP usage. Preview recipients and counts.
 - Dynamic targeting evaluates filters at send time by default. Static targeting freezes the initial selection. Both recheck account status and preferences, exclude deleted accounts and retain actual recipient history.
-- Choose notification (default), banner, modal, toast or a combination. Configure banner and modal dismissal. Remove expired announcements. Preserve read and dismissed states unless explicitly resurfaced.
+- Choose notification (default), banner, modal, toast or a combination. Configure banner and modal dismissal. Remove expired announcements. Preserve read and dismissed states unless an administrator explicitly resurfaces an announcement or marks it unread.
 - Keep version history and support rollback. Update Dashboard content without automatically resending email. Explicit resend and resurfacing are independent. Preserve earlier metrics and audit administrative changes.
 - Report target counts, delivery successes and failures, Dashboard views, reads, dismissals, read rate, language/version breakdown and per-user view/read times. Export CSV. No email tracking pixels.
 
@@ -410,7 +410,7 @@ Expire records automatically. Administrative audit records cannot be edited or d
 
 1. At first installation, issue a single-use, 30-minute bootstrap token from the CLI. It grants access only to the setup wizard.
 2. Create the first local Super Admin. Configure local SMTP by default or choose external SMTP. Send a test and verify the administrator's address by email OTP before opening normal Dashboard access or customer registration.
-3. Issue ten single-use recovery codes. Show them once and store hashes. Disable bootstrap after setup.
+3. Issue ten single-use recovery codes to each Super Admin. Show them once and store hashes. Disable bootstrap after setup.
 
 Super Admins have independent accounts and equal permissions. They may create other administrators but cannot disable or delete the last active one. Google sign-in is for customers only. When email is unavailable, an administrator can use a password and recovery code. The CLI can repair SMTP settings or explicitly restore local SMTP. Audit all recovery actions.
 
@@ -422,7 +422,7 @@ Super Admins have independent accounts and equal permissions. They may create ot
 - **Emergency intervention:** end customer sessions and permanently revoke MCP tokens independently for one customer or platform-wide. Require password renewal when needed. Require administrator password, OTP and a reason. Notify affected users.
 - **Maintenance:** independently schedule or immediately restrict the landing page, registration, Dashboard, MCP, uploads, publishing, draft/preview or live serving. Keep administration accessible. Leave live sites unaffected by default. Show a description and expected end time; affected services return HTTP 503 with `Retry-After`.
 
-Audit all administrative actions. The integrated health view covers CPU, memory, disk, containers, PostgreSQL, Redis, jobs and queues, API/MCP latency, failures, SMTP, certificate expiry and the last successful backup. Send critical alerts automatically.
+Audit all administrative actions. The integrated health view covers CPU, memory, disk, containers, PostgreSQL, Redis, jobs and queues, API/MCP latency, failures, SMTP, certificate expiry and the last successful backup. No separate monitoring stack is selected. Send critical alerts automatically.
 
 <a id="15-previous-mvp-and-rollout"></a>
 
@@ -430,9 +430,9 @@ Audit all administrative actions. The integrated health view covers CPU, memory,
 
 *Decisions: 00.243–251, 00.258–260, K06–K11, K14.*
 
-There are two environments: a local development laptop and one production VPS. Isolate configuration, secrets, PostgreSQL, Redis and file volumes. Development must not email real customers. Production uses Docker Compose with independent Caddy, web, API, MCP, Worker, PostgreSQL, Redis, Postfix and ClamAV containers. Use persistent mounts, health checks and automatic restarts.
+There are two environments: a local development laptop and one production VPS. Isolate configuration, secrets, PostgreSQL, Redis and file volumes. Development must not email real customers. Production uses Docker Compose with independent Caddy, web, API, MCP, Worker, PostgreSQL, Redis, Postfix and ClamAV containers. Use persistent mounts, health checks and automatic restarts. Keep production services separable by design for future separation; V1 remains one production VPS, not a multi-host deployment.
 
-GitHub Actions runs tests, lint, builds and security checks. Tag images in GHCR by version and Git commit SHA. Require manual production approval and controlled migrations. Normal upgrades require a successful pre-deployment backup and a compatible rollback target. Minimize interruption to published sites. On failed health checks, roll back automatically to a compatible previous release.
+GitHub Actions runs tests, lint, builds and security checks. These checks are introduced in phases, as described in [quality-profile.md](quality-profile.md#phased-ci-k19), and run on GitHub-hosted runners, never on the production VPS. Tag images in GHCR by version and Git commit SHA. Require manual production approval and controlled migrations. Normal upgrades require a successful pre-deployment backup and a compatible rollback target. Minimize interruption to published sites. On failed health checks, roll back automatically to a compatible previous release.
 
 On first installation, verify the target is empty before omitting the pre-deployment backup. Keep service closed on failure. After setup, take and verify an initial full backup before opening registration.
 
@@ -469,16 +469,16 @@ Allow Super Admin configuration of scheduling and retention. Compress and dedupl
 
 | Area | V1 requirement |
 | --- | --- |
-| Structure | Strict TypeScript, a modular monolith in one pnpm workspace with one lockfile. Independently buildable and deployable web, API, MCP and Worker applications. |
+| Structure | Strict TypeScript, a modular monolith in one Git monorepo with pnpm workspaces and one lockfile. Nx and Turborepo are not required. Independently buildable and deployable web, API, MCP and Worker applications. |
 | Backend | NestJS modules and dependency injection. Domain, Application, Infrastructure and Presentation boundaries. API, MCP and Worker share use cases. Keep the domain independent of the framework and ORM. |
 | Data | PostgreSQL through TypeORM only, including migrations. No hand-written native or raw SQL. Disable production schema synchronization. Keep persistence and mapping in Infrastructure. |
 | Web | Next.js App Router. Static generation for the landing page; interactive customer and administrator panels. NestJS owns authorization and business rules. No direct web access to the database or duplicate backend. |
 | UI | Tailwind CSS, shadcn/ui, Lucide, TanStack Query and Table, React Hook Form, Zod, next-intl and Recharts. Add Zustand only where needed. |
 | Interfaces | NestJS REST controllers, validated DTOs, consistent errors, Swagger/OpenAPI and a generated TypeScript client. Share relevant contracts with the frontend. |
 | Jobs | BullMQ with persistent Redis and `@nestjs/bullmq`. Separate email, notification, file-processing, publishing, backup, cleanup, export and analytics queues. Support retries, backoff, priorities, concurrency limits, failure handling, schedules and idempotency. Track critical jobs in PostgreSQL. |
-| Files | Local filesystem on a persistent Docker bind mount, PostgreSQL metadata, atomic writes and publication, centralized storage handling, Worker cleanup of unreferenced files. NFS is the backup destination. |
+| Files | Local filesystem on a persistent Docker bind mount, PostgreSQL metadata, atomic writes and publication, a central storage service with future portability, Worker cleanup of unreferenced files. NFS is the backup destination. |
 
-Apply Clean Code, Clean Architecture, SOLID, KISS, DRY and YAGNI in review. Prefer clear responsibilities and simple dependencies. Use design patterns to solve demonstrated problems; avoid speculative abstractions and uncontrolled `any`.
+Apply Clean Code, Clean Architecture, SOLID, KISS, DRY and YAGNI in review, with separation of concerns. Prefer clear responsibilities and simple dependencies. Use design patterns to solve demonstrated problems; avoid speculative abstractions, unnecessary wrappers and dependencies, and uncontrolled `any`.
 
 Require unit, integration and end-to-end tests using Jest/Vitest, Testing Library, Testcontainers, Supertest and Playwright as appropriate. Cover at least **80% of changed executable production lines** and test critical behavior regardless of that number. Do not add tests solely to raise coverage.
 

@@ -41,19 +41,17 @@ Compare the immutable candidate with its merge base against the intended target.
 
 ## Model decisions
 
-Revision 2, approved by the owner on 2026-12-15 for `yildizib/codomain` in OpenCode. It replaces the earlier OpenAI profile after Developers stalled repeatedly at low effort on analysis-heavy F-023 decision mapping. Catalog support for the aliases and the `medium` variant is verified. Aliases may resolve to newer models; record the actual model and effort for each assignment, or mark it unknown. No alternate profiles are approved. Pricing and project-only usage are unknown. Memory: `main:Projects/yildizib/codomain/model-secimi.md`.
+Approved by the owner on 2026-12-15 for `yildizib/codomain` in OpenCode. Catalog support verified; actual effort must be checked at handoff. The pre-selection bootstrap session used Astra, not the approved execution profile. No alternate profiles approved. Pricing and project-only usage are unknown. Memory: `main:Projects/yildizib/codomain/model-secimi.md`.
 
 | Role | Model | Effort | Scope |
 | --- | --- | --- | --- |
-| Initial-planning PO | `claude-agent/opus` | medium | Product and dependency planning |
-| Execution PO | `claude-agent/opus` | medium | Coordination and acceptance |
-| Architect | `claude-agent/sonnet` | medium | Design and dependency risks |
-| Reviewer | `claude-agent/haiku` | medium | Independent change assessment |
-| Developer | `claude-agent/haiku` | medium | Implementation and tools |
-| Tester | `claude-agent/haiku` | medium | Independent verification |
-| QA | `claude-agent/haiku` | medium | Evidence and release risk |
-
-The PO recommended Sonnet for Reviewer as the independent final code gate; the owner kept Haiku. Present any role change to the owner if a profile proves insufficient.
+| Initial-planning PO | `openai/gpt-6.2-sol` | medium | Product and dependency planning |
+| Execution PO | `openai/gpt-6.2-sol` | medium | Coordination and acceptance |
+| Architect | `openai/gpt-6.1-terra` | medium | Design and dependency risks |
+| Reviewer | `openai/gpt-6.1-terra` | medium | Independent change assessment |
+| Developer | `openai/gpt-6-luna` | low | Implementation and tools |
+| Tester | `openai/gpt-6-luna` | low | Independent verification |
+| QA | `openai/gpt-6-luna` | low | Evidence and release risk |
 
 ## Environments and evidence
 
