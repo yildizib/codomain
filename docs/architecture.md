@@ -260,7 +260,7 @@ Use BullMQ through `@nestjs/bullmq` with persistent Redis for execution. Postgre
 
 ### Reliable dispatch
 
-1. Validate the mutation's idempotency key and request fingerprint within the actor and operation scope. MCP callers supply the key; the Dashboard generates it. A matching replay returns progress or the recorded result. Reject conflicting input.
+1. Validate the mutation's idempotency key and request fingerprint within the actor and operation scope. MCP callers supply the key. All Dashboard mutations use one shared idempotency policy and automatically generated keys (00.172). A matching replay returns progress or the recorded result. Reject conflicting input.
 2. In the same TypeORM transaction as the business change, write the critical operation and a dispatch record. Commit before submitting to Redis. If submission fails, a reconciler can find and resubmit undispatched work.
 3. Use the operation ID as a stable queue identity. A processor checks current state and claims the operation before side effects. Recheck the claim and authorization when committing. Multiple deliveries must not create multiple publications or release the same reservation twice.
 4. Persist the outcome before acknowledging completion. A restart can distinguish completed work, safe retries and uncertain external effects. Retain idempotency records until 24 hours after completion; never expire a running operation's key.
