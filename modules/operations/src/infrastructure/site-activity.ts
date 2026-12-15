@@ -6,7 +6,11 @@ export interface SiteActivityRow {
   accountId: string;
   siteId: string;
   channel: "panel" | "mcp";
-  action: "site.created" | "site.trashed" | "site.restored";
+  action:
+    | "site.created"
+    | "site.trashed"
+    | "site.restored"
+    | "draft.lease-force-released";
   occurredAt: Date;
 }
 

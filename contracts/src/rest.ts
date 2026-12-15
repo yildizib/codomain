@@ -48,6 +48,10 @@ import {
   siteLifecycleRoute,
   siteLifecycleResultSchema,
   siteLifecycleSchema,
+  siteDraftLeaseRoute,
+  siteDraftLeaseSchema,
+  releaseDraftLeaseSchema,
+  releaseDraftLeaseResultSchema,
 } from "./sites.ts";
 
 export const restPrefix = "api/v1";
@@ -256,6 +260,39 @@ export const openApiDocument = {
           "Rename, trash, restore or permanently delete an owned site",
           siteLifecycleResultSchema,
           siteLifecycleSchema,
+        ),
+        parameters: [
+          {
+            name: createSiteHeaders.requestKey,
+            in: "header",
+            required: true,
+            schema: z.toJSONSchema(siteRequestKeySchema),
+          },
+        ],
+      },
+    },
+    [`/${restPrefix}/${siteDraftLeaseRoute.replace(":siteId", "{siteId}")}`]: {
+      parameters: [
+        {
+          name: "siteId",
+          in: "path",
+          required: true,
+          schema: z.toJSONSchema(z.uuid()),
+        },
+      ],
+      get: accountOperation(
+        "readDraftLease",
+        "Read the current draft and its editing lease",
+        siteDraftLeaseSchema.options[0],
+      ),
+      post: {
+        ...accountOperation(
+          "forceReleaseDraftLease",
+          "Confirm forced release of the selected editing lease",
+          releaseDraftLeaseResultSchema.extend({
+            status: z.enum(["released", "finishing", "stale"]),
+          }),
+          releaseDraftLeaseSchema,
         ),
         parameters: [
           {

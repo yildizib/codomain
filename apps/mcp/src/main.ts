@@ -11,7 +11,10 @@ import {
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { startHttpProcess } from "@codomain/bootstrap";
-import { contentPersistence } from "@codomain/content/composition";
+import {
+  contentPersistence,
+  readDraftLeaseSeconds,
+} from "@codomain/content/composition";
 import {
   identityPersistence,
   PostgresMcpCredentials,
@@ -34,6 +37,9 @@ import { createMcpSiteTools } from "./mcp-site-tools.js";
 
 const databaseToken = Symbol("MCP database");
 async function createContext(env: NodeJS.ProcessEnv) {
+  const inactivitySeconds = readDraftLeaseSeconds(
+    env.CODOMAIN_DRAFT_LEASE_SECONDS,
+  );
   const origin = env.CODOMAIN_MCP_ORIGIN ?? "https://localhost:8443";
   const addresses = readPlatformAddresses(
     env,
@@ -58,8 +64,12 @@ async function createContext(env: NodeJS.ProcessEnv) {
     credentials: new PostgresMcpCredentials(database.manager),
     tools: {
       admission,
-      call: createMcpSiteTools(database, admission, addresses, (accountId) =>
-        redis.publish(mcpOperationUpdatesChannel, accountId),
+      call: createMcpSiteTools(
+        database,
+        admission,
+        addresses,
+        (accountId) => redis.publish(mcpOperationUpdatesChannel, accountId),
+        inactivitySeconds,
       ),
     },
   };

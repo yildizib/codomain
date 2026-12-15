@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
 import { mcpSiteTools } from "@codomain/contracts/mcp-sites";
-import { createEmptySiteDraft } from "@codomain/content/composition";
+import {
+  createEmptySiteDraft,
+  discardSiteDraftLease,
+  PostgresDraftLeases,
+  readDraftLeaseSeconds,
+} from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
 import {
   createLocalDataSource,
@@ -13,6 +18,7 @@ import {
 import {
   createSiteCommands,
   listOwnedSites,
+  lockOwnedActiveSite,
   readPlatformAddresses,
 } from "@codomain/sites/composition";
 import {
@@ -47,8 +53,10 @@ export function createMcpSiteTools(
   admission: Pick<RedisMcpAdmission, "creation">,
   addresses: ReturnType<typeof readPlatformAddresses>,
   notify: (accountId: string) => Promise<unknown>,
+  inactivitySeconds = readDraftLeaseSeconds(undefined),
 ) {
   const store = new PostgresMcpOperations(database.manager);
+  const drafts = new PostgresDraftLeases(database.manager, inactivitySeconds);
 
   async function mutation(actor: McpOperationActor, command: Mutation) {
     const owner = { accountId: actor.accountId, channel: "mcp" } as const;
@@ -71,6 +79,7 @@ export function createMcpSiteTools(
               lockCapacity: lockSiteCapacity,
               lockEligibleOwner: authorize,
               createDraft: createEmptySiteDraft,
+              discardDraftLease: discardSiteDraftLease,
               recordCreation: recordSiteCreation,
               recordActivity: recordSiteActivity,
               addressChangeLimit: readSiteAddressChangeLimit,
@@ -134,7 +143,70 @@ export function createMcpSiteTools(
     name: string,
     input: unknown,
   ): Promise<Record<string, unknown>> => {
+    const authorizeDraft = async (manager: Manager, siteId: string) =>
+      (await lockActiveMcpCredential(manager, actor)) &&
+      (await lockOwnedActiveSite(manager, actor.accountId, siteId));
+    async function draftMutation(
+      {
+        idempotencyKey,
+        ...command
+      }: { idempotencyKey: string; siteId: string },
+      execute: (draftCommands: PostgresDraftLeases) => Promise<unknown>,
+    ) {
+      const fingerprint = createHash("sha256")
+        .update(JSON.stringify([name, command]))
+        .digest("hex");
+      const outcome = await store.run(
+        actor,
+        idempotencyKey,
+        fingerprint,
+        name,
+        (manager) =>
+          execute(new PostgresDraftLeases(manager, inactivitySeconds)),
+        (manager) => authorizeDraft(manager, command.siteId),
+      );
+      if (outcome.status !== "result") return outcome;
+      await notify(actor.accountId);
+      const { operationId, result } = outcome.operation;
+      return { operationId, result };
+    }
     switch (name) {
+      case "draft_read": {
+        const parsed = mcpSiteTools.draft_read.input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, guard } = parsed.data;
+        return guard
+          ? drafts.touch(siteId, actor.tokenId, guard, "read", authorizeDraft)
+          : drafts.read(siteId, authorizeDraft);
+      }
+      case "draft_lease_acquire": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const command = parsed.data;
+        return draftMutation(command, (draftCommands) =>
+          draftCommands.acquire(
+            command.siteId,
+            actor.tokenId,
+            command,
+            authorizeDraft,
+          ),
+        );
+      }
+      case "draft_lease_heartbeat":
+      case "draft_lease_release": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const command = parsed.data;
+        return draftMutation(command, (draftCommands) =>
+          draftCommands.touch(
+            command.siteId,
+            actor.tokenId,
+            command,
+            name === "draft_lease_heartbeat" ? "heartbeat" : "release",
+            authorizeDraft,
+          ),
+        );
+      }
       case "sites_list": {
         const parsed = mcpSiteTools.sites_list.input.safeParse(input ?? {});
         if (!parsed.success) return { status: "invalid-input" };

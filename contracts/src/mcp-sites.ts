@@ -16,6 +16,16 @@ const mutation = z.strictObject({
   siteId: z.uuid(),
   idempotencyKey: siteRequestKeySchema,
 });
+const draftRevision = z.strictObject({
+  draftId: z.uuid(),
+  revision: z.int().min(0),
+});
+const draftLeaseGuard = draftRevision.extend({
+  leaseId: z.uuid(),
+  workSessionId: z.uuid(),
+});
+const draftLeaseToolInput = draftLeaseGuard.extend(mutation.shape);
+
 export const mcpSiteTools = {
   sites_list: {
     description:
@@ -46,5 +56,26 @@ export const mcpSiteTools = {
   operation_cancel: {
     description: "Cancel a queued operation if it still supports cancellation.",
     input: operationId,
+  },
+  draft_read: {
+    description:
+      "Read the current draft revision and lease status. Include your lease guard to renew it with this read.",
+    input: z.strictObject({
+      siteId: z.uuid(),
+      guard: draftLeaseGuard.optional(),
+    }),
+  },
+  draft_lease_acquire: {
+    description:
+      "Start a distinct work session and acquire the site's exclusive editing lease for the observed draft revision.",
+    input: draftRevision.extend(mutation.shape),
+  },
+  draft_lease_heartbeat: {
+    description: "Renew the editing lease while actively working.",
+    input: draftLeaseToolInput,
+  },
+  draft_lease_release: {
+    description: "Release your editing lease when work is complete.",
+    input: draftLeaseToolInput,
   },
 } as const;

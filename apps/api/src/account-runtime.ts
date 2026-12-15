@@ -3,7 +3,10 @@ import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
 import {
   createSiteResultSchema,
+  releaseDraftLeaseResultSchema,
+  type releaseDraftLeaseSchema,
   siteCatalogSchema,
+  siteDraftLeaseSchema,
   siteLifecycleResultSchema,
   type siteLifecycleSchema,
 } from "@codomain/contracts/sites";
@@ -18,12 +21,16 @@ import {
 import {
   contentPersistence,
   createEmptySiteDraft,
+  discardSiteDraftLease,
+  PostgresDraftLeases,
+  readDraftLeaseSeconds,
 } from "@codomain/content/composition";
 import {
   createSiteCommands,
   readPlatformAddresses,
   PostgresSitePurge,
   listOwnedSites,
+  lockOwnedActiveSite,
   sitesPersistence,
 } from "@codomain/sites/composition";
 import {
@@ -215,6 +222,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       lockCapacity: lockSiteCapacity,
       lockEligibleOwner: lockVerifiedSiteOwner,
       createDraft: createEmptySiteDraft,
+      discardDraftLease: discardSiteDraftLease,
       recordCreation: recordSiteCreation,
       recordActivity: recordSiteActivity,
       addressChangeLimit: readSiteAddressChangeLimit,
@@ -267,6 +275,58 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           hostname: `${site.label}.${platformAddresses.suffix}`,
           trashExpiresAt: site.trashExpiresAt?.toISOString() ?? null,
         })),
+      );
+    const draftCommands = new PostgresDraftLeases(
+      database.manager,
+      readDraftLeaseSeconds(undefined),
+    );
+    const authorizeDraft =
+      (accountId: string) =>
+      async (manager: typeof database.manager, siteId: string) =>
+        (await lockVerifiedSiteOwner(manager, accountId)) &&
+        (await lockOwnedActiveSite(manager, accountId, siteId));
+    const readDraftLease = async (accountId: string, siteId: string) =>
+      siteDraftLeaseSchema.parse(
+        await draftCommands.read(siteId, authorizeDraft(accountId)),
+      );
+    const releaseDraftLease = (
+      accountId: string,
+      siteId: string,
+      key: string,
+      input: z.infer<typeof releaseDraftLeaseSchema>,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(JSON.stringify(["force-draft-lease", siteId, input]))
+          .digest("hex"),
+        async (manager) =>
+          releaseDraftLeaseResultSchema.parse(
+            await new PostgresDraftLeases(
+              manager,
+              readDraftLeaseSeconds(undefined),
+            ).forceRelease(
+              siteId,
+              input.leaseId,
+              input.processing,
+              authorizeDraft(accountId),
+              (transaction, now) =>
+                recordSiteActivity(
+                  transaction,
+                  { accountId, channel: "panel" },
+                  siteId,
+                  now,
+                  "draft.lease-force-released",
+                ),
+            ),
+          ),
+        releaseDraftLeaseResultSchema.parse,
+        {
+          authorize: (manager) => authorizeDraft(accountId)(manager, siteId),
+          denied: { status: "not-found" },
+        },
       );
     const changeSiteLifecycle = (
       accountId: string,
@@ -521,6 +581,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       mcpOperations: (accountId: string) =>
         new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,
+      readDraftLease,
+      releaseDraftLease,
       changeSiteLifecycle,
       panelOrigin: runtime.panelOrigin,
       trustedProxy,

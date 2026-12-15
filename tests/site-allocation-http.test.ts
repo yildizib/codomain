@@ -24,6 +24,18 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     })
     .mockResolvedValueOnce({ status: "conflict" });
   const siteCatalog = vi.fn().mockResolvedValue([]);
+  const readDraftLease = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "read", revision: 0, lease: null })
+    .mockResolvedValueOnce({ status: "not-found" });
+  const releaseDraftLease = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "result", result: { status: "released" } })
+    .mockResolvedValueOnce({ status: "conflict" })
+    .mockResolvedValueOnce({
+      status: "result",
+      result: { status: "not-found" },
+    });
   const listCredentials = vi.fn().mockResolvedValue([]);
   const changeCredentials = vi
     .fn()
@@ -40,6 +52,8 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     createSite,
     changeSiteLifecycle,
     siteCatalog,
+    readDraftLease,
+    releaseDraftLease,
     mcpCredentialManagement: {
       list: listCredentials,
       change: changeCredentials,
@@ -109,6 +123,40 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
       purge,
     );
     expect((await post(verified, purge, lifecycle)).status).toBe(409);
+    const draftLease = `${url}/${purge.siteId}/draft-lease`;
+    const forceRelease = { leaseId: crypto.randomUUID(), processing: "cancel" };
+    expect((await fetch(draftLease)).status).toBe(401);
+    expect(
+      (await fetch(`${url}/invalid/draft-lease`, { headers: cookie })).status,
+    ).toBe(400);
+    const lease = await fetch(draftLease, { headers: cookie });
+    expect(lease.headers.get("cache-control")).toBe("no-store");
+    expect(await lease.json()).toEqual({
+      status: "read",
+      revision: 0,
+      lease: null,
+    });
+    expect(readDraftLease).toHaveBeenCalledExactlyOnceWith(
+      owner.id,
+      purge.siteId,
+    );
+    expect((await fetch(draftLease, { headers: cookie })).status).toBe(404);
+    expect((await post(cookie, forceRelease, draftLease)).status).toBe(403);
+    expect(
+      (await post(verified, { ...forceRelease, owner: "forged" }, draftLease))
+        .status,
+    ).toBe(400);
+    expect(
+      await (await post(verified, forceRelease, draftLease)).json(),
+    ).toEqual({ status: "released" });
+    expect(releaseDraftLease).toHaveBeenCalledExactlyOnceWith(
+      owner.id,
+      purge.siteId,
+      key,
+      forceRelease,
+    );
+    expect((await post(verified, forceRelease, draftLease)).status).toBe(409);
+    expect((await post(verified, forceRelease, draftLease)).status).toBe(404);
     const credentials = `${await app.getUrl()}/api/v1/account/mcp-credentials`;
     expect((await fetch(credentials)).status).toBe(401);
     const credentialList = await fetch(credentials, { headers: cookie });

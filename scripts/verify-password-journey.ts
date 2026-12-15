@@ -298,7 +298,15 @@ function toolResult(response: Awaited<ReturnType<typeof callTool>>) {
     status?: string;
     operationId?: string;
     progress?: number;
-    result?: { status: string; siteId?: string };
+    draftId?: string;
+    revision?: number;
+    result?: {
+      status: string;
+      siteId?: string;
+      draftId?: string;
+      leaseId?: string;
+      workSessionId?: string;
+    };
     sites?: { siteId: string; name: string }[];
   };
 }
@@ -387,6 +395,73 @@ assert.equal(
 assert.equal(
   toolResult(await callTool("site_purge", { siteId })).status,
   "not-found",
+);
+const draft = toolResult(await callTool("draft_read", { siteId }));
+assert.ok(draft.draftId && draft.revision === 0);
+const acquire = {
+  siteId,
+  draftId: draft.draftId,
+  revision: draft.revision,
+  idempotencyKey: randomUUID(),
+};
+const contenders = await Promise.all([
+  callTool("draft_lease_acquire", acquire),
+  callTool("draft_lease_acquire", { ...acquire, idempotencyKey: randomUUID() }),
+]);
+const acquired = contenders
+  .map(toolResult)
+  .find((result) => result.result?.status === "acquired");
+assert.equal(
+  contenders
+    .map(toolResult)
+    .filter((result) => result.result?.status === "busy").length,
+  1,
+);
+const lease = acquired?.result;
+assert.ok(lease?.leaseId && lease.workSessionId);
+const guard = {
+  draftId: draft.draftId,
+  revision: draft.revision,
+  leaseId: lease.leaseId,
+  workSessionId: lease.workSessionId,
+};
+assert.equal(
+  toolResult(
+    await callTool(
+      "draft_read",
+      { siteId, guard },
+      `Bearer ${independentCredential.secret}`,
+    ),
+  ).status,
+  "not-found",
+);
+const draftLeasePath = `sites/${siteId}/draft-lease`;
+const forceRelease = { leaseId: lease.leaseId, processing: "cancel" };
+const releaseHeaders = { ...independent, "Idempotency-Key": randomUUID() };
+const releaseDenied = await request(draftLeasePath, forceRelease, {
+  ...releaseHeaders,
+  "X-CSRF-Token": "invalid",
+});
+assert.equal(releaseDenied.status, 403);
+for (const result of await Promise.all([
+  request(draftLeasePath, forceRelease, releaseHeaders),
+  request(draftLeasePath, forceRelease, releaseHeaders),
+])) {
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { status: "released" });
+}
+assert.equal(
+  toolResult(
+    await callTool("draft_lease_heartbeat", {
+      siteId,
+      ...guard,
+      idempotencyKey: randomUUID(),
+    }),
+  ).result?.status,
+  "stale",
+);
+console.log(
+  "PASS: TLS MCP drafting lease race, foreign token denial, confirmed owner release and stale heartbeat",
 );
 assert.equal(
   toolResult(

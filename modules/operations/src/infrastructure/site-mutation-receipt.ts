@@ -35,6 +35,10 @@ export function runSiteMutation<Result>(
   fingerprint: string,
   run: (manager: EntityManager) => Promise<Result>,
   read: (result: unknown) => Result,
+  replay?: {
+    authorize: (manager: EntityManager) => Promise<boolean>;
+    denied: Result;
+  },
 ): Promise<{ status: "result"; result: Result } | { status: "conflict" }> {
   return database.transaction(async (manager) => {
     const receipts = manager.getRepository(siteMutationReceipt);
@@ -51,6 +55,12 @@ export function runSiteMutation<Result>(
       lock: { mode: "pessimistic_write" },
     });
     if (receipt.expiresAt.getTime() > Date.now()) {
+      if (
+        receipt.result !== null &&
+        replay &&
+        !(await replay.authorize(manager))
+      )
+        return { status: "result", result: replay.denied };
       if (receipt.fingerprint !== fingerprint) return { status: "conflict" };
       if (receipt.result !== null)
         return {

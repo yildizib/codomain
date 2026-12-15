@@ -92,3 +92,33 @@ export const siteCatalogSchema = z.array(
 export type SiteCatalogEntry = z.infer<typeof siteCatalogSchema>[number];
 export type SiteLifecycleRequest = z.infer<typeof siteLifecycleSchema>;
 export type SiteLifecycleResult = z.infer<typeof siteLifecycleResultSchema>;
+
+export const siteDraftLeaseRoute = "sites/:siteId/draft-lease";
+export const siteDraftLeaseSchema = z.discriminatedUnion("status", [
+  z.strictObject({
+    status: z.literal("read"),
+    draftId: z.uuid(),
+    revision: z.int().nonnegative(),
+    lease: z
+      .strictObject({
+        id: z.uuid(),
+        expiresAt: z.iso.datetime(),
+        processingUntil: z.iso.datetime().optional(),
+        released: z.boolean(),
+      })
+      .nullable(),
+  }),
+  z.strictObject({ status: z.literal("not-found") }),
+]);
+export const releaseDraftLeaseSchema = z.strictObject({
+  leaseId: z.uuid(),
+  processing: z.enum(["cancel", "finish"]),
+});
+export const releaseDraftLeaseResultSchema = z.strictObject({
+  status: z.enum(["released", "finishing", "stale", "not-found"]),
+});
+export type SiteDraftLease = Extract<
+  z.infer<typeof siteDraftLeaseSchema>,
+  { status: "read" }
+>["lease"];
+export type DraftLeaseRelease = z.infer<typeof releaseDraftLeaseSchema>;
