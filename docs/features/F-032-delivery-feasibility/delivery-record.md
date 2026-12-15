@@ -28,3 +28,7 @@ Caddy 2.10.2, pinned image from local Compose. Run `codomain-check-dfc98600715c4
 Reject completed access logs as the sole enforcement input: a later request can finish while a previous transfer has no record, and a forced process stop can lose the in-flight record altogether. The probe does not prove immediate quota enforcement or durable accounting. T09.03 must explicitly define the byte-observation boundary, coordinate response progress and admission across concurrent transfers, and prove recovery after interruption. No production metering implementation was selected.
 
 The same fixture runs in the required local infrastructure CI job.
+
+## Final acceptance
+
+[PR #103](https://github.com/yildizib/codomain/pull/103) merged into `develop` as `92a70acc9ac91b6e1f930d444677625b1cb3ca4d`. The fixed head `47f5eb3d6fe58ccaf011355f316da6772811a0c0` passed all four [CI jobs](https://github.com/yildizib/codomain/actions/runs/49532091596), including both disposable fixtures. The pre-merge rerun `codomain-check-d84dfd79f4244659913b0f0bdb3f92f8` exited `0` with verified cleanup. The merge tree matched the reviewed candidate; local `develop` was fast-forwarded and both implementation branches were removed.
