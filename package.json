@@ -14,7 +14,8 @@
     "test": "vitest run --coverage",
     "test:docs": "node --test scripts/check-doc-links.test.mjs",
     "check:boundaries": "git ls-files -z -- 'apps/**/*.ts' 'apps/**/*.tsx' 'packages/**/*.ts' 'packages/**/*.tsx' | xargs -0 node scripts/check-boundaries.ts",
-    "check:coverage": "node scripts/check-changed-coverage.ts"
+    "check:coverage": "node scripts/check-changed-coverage.ts",
+    "check:dependencies": "node scripts/check-dependencies.ts"
   },
   "devDependencies": {
     "@codomain/bootstrap": "workspace:*",

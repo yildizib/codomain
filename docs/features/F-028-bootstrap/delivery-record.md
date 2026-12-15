@@ -2,7 +2,7 @@
 
 ## Current handoff note
 
-2026-12-15 · [Issue #90](https://github.com/yildizib/codomain/issues/90), base `7459528589a054d711c65b7f490cb5b703711c75`. The four entry points and checks are implemented. Complete fixed-candidate verification and CI before accepting the [quality gates](plan.md). The dependency audit severity remains an owner decision; the current audit is unfiltered and reports any finding.
+2026-12-15 · [Issue #90](https://github.com/yildizib/codomain/issues/90), base `7459528589a054d711c65b7f490cb5b703711c75`. The four entry points and checks are implemented. [PR #91](https://github.com/yildizib/codomain/pull/91) tracks fixed-candidate verification and CI. The audit reports all findings and blocks high and critical findings or an unavailable report.
 
 ## Final acceptance
 

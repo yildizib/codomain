@@ -17,4 +17,4 @@ Out of scope: new numeric thresholds, application tooling (F-028) and Beads reco
 
 - **Owner, 2026-12-15.** Map only M1 and M2 to Beads now. Map later milestones when their turn comes.
 - **PO, 2026-12-15.** T02.02b follows the merge, because the owner reviews the merged baseline. F-027 stays open until K3 and K4 pass, and the next PR records the result.
-- **Open.** The severity at which a dependency vulnerability blocks a merge. The owner decides before T03.01b is accepted.
+- **Resolved in F-028 under the owner's autonomous delivery direction.** High and critical dependency vulnerabilities block merge; lower-severity findings are reported. An unavailable or invalid audit blocks merge.
