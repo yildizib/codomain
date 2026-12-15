@@ -19,22 +19,19 @@ function slugHeading(text) {
     .replace(/\s/g, "-");
 }
 
-// Blanks HTML comments and fenced code blocks, keeping newlines so line numbers hold.
-function stripBlocks(text) {
-  text = text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, " "));
-  return text.replace(/(^|\n)( {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n\2\3[^\n]*|$)/g, (m) => m.replace(/[^\n]/g, " "));
-}
-
-// Blanks inline code spans as well, for link scanning only.
-function stripIgnored(text) {
-  return stripBlocks(text).replace(/(`+)(.*?)\1/g, (m) => m.replace(/[^\n]/g, " "));
+// One left-to-right scan: a fence (at line start), an HTML comment or an inline code span
+// blanks its own text, so a marker inside an earlier construct is literal. Newlines are kept
+// so line numbers hold. Inline code keeps its text when keepCode is set (headings).
+const markup = /(?<![^\n])[ ]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*|$)|<!--[\s\S]*?-->|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`)/g;
+function mask(text, keepCode) {
+  return text.replace(markup, (m, fence, code) => (keepCode && code !== undefined ? m : m.replace(/[^\n]/g, " ")));
 }
 
 function headingsFor(source) {
   const used = new Map();
   const anchors = new Set();
-  // Headings are read from the block-stripped text, so fenced or commented lines are not anchors.
-  for (const line of stripBlocks(source).split(/\r?\n/)) {
+  // Headings are read from the masked text, so fenced or commented lines are not anchors.
+  for (const line of mask(source, true).split(/\r?\n/)) {
     const match = line.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/);
     if (!match) continue;
     const slug = slugHeading(match[1]);
@@ -84,7 +81,7 @@ function run() {
   for (const relFile of files) {
     const file = path.resolve(root, relFile);
     const source = contents.get(file);
-    const text = stripIgnored(source);
+    const text = mask(source, false);
     const lines = text.split(/\r?\n/);
     const links = /!?\[[^\]]*\]\((?:<([^>]+)>|((?:\\.|[^()\s])*(?:\([^)]*\)(?:\\.|[^()\s])*)*))(?:(?:\s+["'][^"']*["'])?)\)/g;
     for (let n = 0; n < lines.length; n++) {

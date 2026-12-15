@@ -34,7 +34,8 @@ jobs:
           pandoc_bin="$(find "$tmp" -type f -name pandoc -perm -u+x -print -quit)"
           test -n "$pandoc_bin"
           echo "Node $(node --version)"
-          "$pandoc_bin" --version | head -n 1
+          version="$("$pandoc_bin" --version)"
+          echo "${version%%$'\n'*}"
           while IFS= read -r -d '' file; do
             "$pandoc_bin" -f gfm -t html5 "$file" -o /dev/null
           done < <(git ls-files -z -- '*.md')

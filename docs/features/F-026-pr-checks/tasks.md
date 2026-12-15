@@ -16,3 +16,5 @@
 | T02.01-D8 | Accept, merge and clean up. Covers T02.02a. | PO, then Developer | All | After D7; merge and cleanup evidence | Waiting |
 
 **Progress: 0/10 leaf tasks completed.** Branch `ci/86-phase-02-pr-checks`. The PR changes CI, so the full gate sequence applies.
+
+Reopened: T02.01a and T02.01-D1 on `068e69c2df6f2013ba89ea8c960275cc3a7a1c45`. The review passed, but found that a literal `<!--` inside code hid later broken links from the checker (K2). The PO required the correction before the PR.

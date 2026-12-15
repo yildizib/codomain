@@ -24,4 +24,4 @@ Out of scope: application code, F-028 tooling, branch protection, checks on PRs 
 
 ## Known limits
 
-The checker does not read reference-style link definitions, HTML `href` or `src` attributes, or the outer link of a linked image. Pandoc proves that each file can be rendered; it does not reject malformed Markdown.
+The checker does not read reference-style link definitions, HTML `href` or `src` attributes, or the outer link of a linked image. It is stricter than GitHub in some cases: anchors are case-sensitive, links to directories are reported as missing, and a heading that ends with an underscore loses it. Pandoc proves that each file can be rendered; it does not reject malformed Markdown.

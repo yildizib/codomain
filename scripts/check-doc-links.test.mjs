@@ -130,6 +130,39 @@ test("G4: underscores inside a word are kept", () => {
   assert.equal(check("## foo_bar\n\n[x](#foo_bar)\n").status, 0);
 });
 
+// G5: the first construct to start (fence, inline code or HTML comment) wins; markers inside it are literal.
+test("G5 F1: a comment marker inside a fence does not hide a later broken link", () => {
+  const result = check("```md\n<!--\n```\n\n[bad](nope.md)\n\n-->\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:5: missing file: nope\.md/);
+});
+test("G5 F2: a comment marker inside inline code does not hide a later broken link", () => {
+  const result = check("Use `<!--` here.\n\n[bad](nope.md)\n\n<!-- c -->\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:3: missing file: nope\.md/);
+});
+test("G5: a fence marker inside an HTML comment does not open a fence", () => {
+  const result = check("<!--\n```\n-->\n\n[bad](nope.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:5: missing file: nope\.md/);
+});
+test("G5: an unclosed fence hides the rest of the file", () => {
+  assert.equal(check("```md\n\n[x](absent.md)\n").status, 0);
+});
+test("G5: an unclosed HTML comment hides nothing", () => {
+  const result = check("<!-- open\n\n[bad](nope.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:3: missing file: nope\.md/);
+});
+test("G5: a link inside a real multi-line comment is ignored", () => {
+  assert.equal(check("<!--\n[x](absent.md)\n-->\n").status, 0);
+});
+test("G5: a single unmatched backtick does not hide a following link", () => {
+  const result = check("A ` tick [x](absent.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:1: missing file: absent\.md/);
+});
+
 // Internal failure: the checker must exit 2, not 1, when it cannot read the repository.
 test("internal failure outside a Git repository exits 2", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "doc-links-nogit-"));
