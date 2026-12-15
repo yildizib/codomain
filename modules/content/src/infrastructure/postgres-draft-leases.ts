@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EntityManager } from "typeorm";
+import { Not, type EntityManager } from "typeorm";
 import {
   authorizesDraftWrite,
   isDraftLeaseHeld,
@@ -9,11 +9,22 @@ import {
 } from "../domain/draft-lease.js";
 import { draftLeases, type DraftLeaseRow } from "./draft-lease-schema.js";
 import { siteDraft, type SiteDraftRow } from "./site-draft.js";
+import { uploadSessions } from "./upload-schema.js";
 
 type AuthorizeSite = (
   manager: EntityManager,
   siteId: string,
 ) => Promise<boolean>;
+
+async function discardLeaseUploads(
+  manager: EntityManager,
+  leaseId: string,
+  finishingId: string | null,
+) {
+  await manager
+    .getRepository(uploadSessions)
+    .delete(finishingId ? { leaseId, id: Not(finishingId) } : { leaseId });
+}
 
 export async function invalidateTokenDraftLeases(
   manager: EntityManager,
@@ -27,6 +38,7 @@ export async function invalidateTokenDraftLeases(
       processingExpiresAt: null,
     },
   );
+  await manager.getRepository(uploadSessions).delete({ tokenId });
 }
 
 export async function discardSiteDraftLease(
@@ -37,8 +49,10 @@ export async function discardSiteDraftLease(
     where: { siteId },
     lock: { mode: "pessimistic_write" },
   });
-  if (draft)
+  if (draft) {
     await manager.getRepository(draftLeases).delete({ draftId: draft.id });
+    await manager.getRepository(uploadSessions).delete({ draftId: draft.id });
+  }
 }
 
 interface DraftProcessing {
@@ -154,10 +168,12 @@ export class PostgresDraftLeases {
         const repository = manager.getRepository(draftLeases);
         if (action === "release") {
           await repository.update({ draftId: draft.id }, { released: true });
+          const finishingId = isDraftLeaseProcessing(lease, now)
+            ? lease.processingOperationId
+            : null;
+          await discardLeaseUploads(manager, lease.id, finishingId);
           return {
-            status: isDraftLeaseProcessing(lease, now)
-              ? "finishing"
-              : "released",
+            status: finishingId ? "finishing" : "released",
           } as const;
         }
         const activityExpiresAt = this.inactivityDeadline(now);
@@ -199,6 +215,11 @@ export class PostgresDraftLeases {
                 processingExpiresAt: null,
               },
         );
+        await discardLeaseUploads(
+          manager,
+          lease.id,
+          allowCompletion ? lease.processingOperationId : null,
+        );
         await record(manager, now);
         return { status: allowCompletion ? "finishing" : "released" } as const;
       },
@@ -207,7 +228,8 @@ export class PostgresDraftLeases {
 
   startProcessing(
     processing: DraftProcessing,
-    deadline: Date,
+    prepare:
+      Date | ((manager: EntityManager, now: Date) => Promise<Date | null>),
     authorize: AuthorizeSite,
   ) {
     const { siteId, tokenId, guard, operationId } = processing;
@@ -225,10 +247,12 @@ export class PostgresDraftLeases {
           } as const;
         if (
           lease.processingOperationId === operationId ||
-          !authorizesDraftWrite(draft, lease, guard, tokenId, now) ||
-          !(deadline > now)
+          !authorizesDraftWrite(draft, lease, guard, tokenId, now)
         )
           return { status: "stale" } as const;
+        const deadline =
+          prepare instanceof Date ? prepare : await prepare(manager, now);
+        if (!deadline || !(deadline > now)) return { status: "stale" } as const;
         await manager.getRepository(draftLeases).update(
           { draftId: draft.id },
           {
@@ -283,6 +307,35 @@ export class PostgresDraftLeases {
           },
         );
         return { status: commit ? "committed" : "settled" } as const;
+      },
+    );
+  }
+
+  withActiveWriter<Result>(
+    siteId: string,
+    tokenId: string,
+    guard: DraftLeaseGuard,
+    authorize: AuthorizeSite,
+    action: (
+      manager: EntityManager,
+      now: Date,
+      renew: () => Promise<unknown>,
+    ) => Promise<Result>,
+  ) {
+    return this.withDraft(
+      siteId,
+      authorize,
+      async (manager, draft, lease, now) => {
+        if (!lease || !authorizesDraftWrite(draft, lease, guard, tokenId, now))
+          return { status: "stale" } as const;
+        return action(manager, now, () =>
+          manager
+            .getRepository(draftLeases)
+            .update(
+              { draftId: draft.id },
+              { activityExpiresAt: this.inactivityDeadline(now) },
+            ),
+        );
       },
     );
   }

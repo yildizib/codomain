@@ -5,6 +5,7 @@ import {
   createEmptySiteDraft,
   discardSiteDraftLease,
   PostgresDraftLeases,
+  PostgresUploadAdmission,
   readDraftLeaseSeconds,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
@@ -23,6 +24,7 @@ import {
 } from "@codomain/sites/composition";
 import {
   lockSiteCapacity,
+  lockStorageCapacity,
   readSiteAddressChangeLimit,
   type RedisMcpAdmission,
 } from "@codomain/usage/composition";
@@ -151,7 +153,7 @@ export function createMcpSiteTools(
         idempotencyKey,
         ...command
       }: { idempotencyKey: string; siteId: string },
-      execute: (draftCommands: PostgresDraftLeases) => Promise<unknown>,
+      execute: (manager: Manager) => Promise<unknown>,
     ) {
       const fingerprint = createHash("sha256")
         .update(JSON.stringify([name, command]))
@@ -161,8 +163,7 @@ export function createMcpSiteTools(
         idempotencyKey,
         fingerprint,
         name,
-        (manager) =>
-          execute(new PostgresDraftLeases(manager, inactivitySeconds)),
+        execute,
         (manager) => authorizeDraft(manager, command.siteId),
       );
       if (outcome.status !== "result") return outcome;
@@ -171,6 +172,33 @@ export function createMcpSiteTools(
       return { operationId, result };
     }
     switch (name) {
+      case "upload_preflight": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const command = parsed.data;
+        const { siteId, files, draftId, revision, leaseId, workSessionId } =
+          command;
+        return draftMutation(command, async (manager) => {
+          const admission = new PostgresUploadAdmission(
+            manager,
+            inactivitySeconds,
+            {
+              lockCapacity: lockStorageCapacity,
+              authorize: (transaction, _actor, id) =>
+                authorizeDraft(transaction, id),
+            },
+          );
+          const result = await admission.admit(
+            actor,
+            siteId,
+            { draftId, revision, leaseId, workSessionId },
+            files,
+          );
+          if (result.status === "upload-limit")
+            throw new McpRateLimited(result.retryAfter, 0);
+          return result;
+        });
+      }
       case "draft_read": {
         const parsed = mcpSiteTools.draft_read.input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
@@ -183,8 +211,8 @@ export function createMcpSiteTools(
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
         const command = parsed.data;
-        return draftMutation(command, (draftCommands) =>
-          draftCommands.acquire(
+        return draftMutation(command, (manager) =>
+          new PostgresDraftLeases(manager, inactivitySeconds).acquire(
             command.siteId,
             actor.tokenId,
             command,
@@ -197,8 +225,8 @@ export function createMcpSiteTools(
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
         const command = parsed.data;
-        return draftMutation(command, (draftCommands) =>
-          draftCommands.touch(
+        return draftMutation(command, (manager) =>
+          new PostgresDraftLeases(manager, inactivitySeconds).touch(
             command.siteId,
             actor.tokenId,
             command,

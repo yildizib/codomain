@@ -1,0 +1,41 @@
+import { EntitySchema, type EntityManager } from "typeorm";
+import { lockSiteCapacity } from "./site-capacity.js";
+
+const defaultAccountStorageBytes = 1_000_000_000;
+
+export interface StorageLimitRow {
+  scope: "account" | "site";
+  ownerId: string;
+  bytes: number;
+}
+
+export const storageLimits = new EntitySchema<StorageLimitRow>({
+  name: "StorageLimit",
+  tableName: "usage_storage_limit",
+  columns: {
+    scope: { type: "varchar", primary: true },
+    ownerId: { name: "owner_id", type: "uuid", primary: true },
+    bytes: {
+      type: "bigint",
+      transformer: { to: (value: number) => value, from: Number },
+    },
+  },
+});
+
+export async function lockStorageCapacity(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+) {
+  await lockSiteCapacity(manager, accountId);
+  const limits = manager.getRepository(storageLimits);
+  const account = await limits.findOneBy({
+    scope: "account",
+    ownerId: accountId,
+  });
+  const site = await limits.findOneBy({ scope: "site", ownerId: siteId });
+  return {
+    accountBytes: account?.bytes ?? defaultAccountStorageBytes,
+    siteBytes: site?.bytes ?? null,
+  };
+}

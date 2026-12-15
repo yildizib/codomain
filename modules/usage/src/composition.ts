@@ -2,12 +2,19 @@ import { SiteCapacity1765756806000 } from "./infrastructure/1765756806000-site-c
 import { SiteAddressLimit1765756806510 } from "./infrastructure/1765756806510-site-address-limit.js";
 import { siteAddressLimits } from "./infrastructure/site-address-limit.js";
 import { siteCapacity, siteLimit } from "./infrastructure/site-capacity.js";
+import { StorageLimits1765756806580 } from "./infrastructure/1765756806580-storage-limits.js";
+import { storageLimits } from "./infrastructure/storage-capacity.js";
 
 export { lockSiteCapacity } from "./infrastructure/site-capacity.js";
 export { readSiteAddressChangeLimit } from "./infrastructure/site-address-limit.js";
 export { RedisMcpAdmission } from "./infrastructure/mcp-admission.js";
+export { lockStorageCapacity } from "./infrastructure/storage-capacity.js";
 
 export const usagePersistence = {
-  entities: [siteCapacity, siteLimit, siteAddressLimits],
-  migrations: [SiteCapacity1765756806000, SiteAddressLimit1765756806510],
+  entities: [siteCapacity, siteLimit, siteAddressLimits, storageLimits],
+  migrations: [
+    SiteCapacity1765756806000,
+    SiteAddressLimit1765756806510,
+    StorageLimits1765756806580,
+  ],
 };
