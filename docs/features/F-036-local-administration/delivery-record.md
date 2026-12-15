@@ -29,7 +29,14 @@ Fresh databases deny new customer registration and sign-in until administrator s
 
 Identity owns administrator credentials and the setup grant. Communications owns the active encrypted SMTP settings, and Operations owns the append-only administrative audit. Setup activates SMTP and records the audit through transaction-scoped ports, so the administrator account, recovery digests, and active configuration commit together.
 
-## Verification in progress
+## Verification
 
-- Disposable run `codomain-check-3d34370041e5474b90ec782d612bf951` passed the initial bootstrap claim race and F-034/F-035 HTTP regressions. The wrapper verified cleanup. The later setup, normal sign-in, recovery and repair paths require their own candidate evidence.
+- Disposable run `codomain-check-3d34370041e5474b90ec782d612bf951` passed the initial bootstrap claim race and F-034/F-035 HTTP regressions. The wrapper verified cleanup.
 - Disposable run `codomain-check-cb5ec9dc34eb42a6acd6ae8f52436fb4` passed the restricted setup grant, concurrent one-use exchanges, SMTP test and email OTP, normal sign-in OTP, emergency recovery with SMTP stopped, CLI SMTP repair, and F-034/F-035 regression checks. Cleanup verified.
+- Final run `codomain-check-d57cab4354744e11a217358fa3ca240d` passed Android 17 Chrome `159.0.8154.58` on a Pixel 10a emulator: setup, email OTP gating, recovery during SMTP outage, replay denial and logout. The F-034 and F-035 HTTP regressions, including SSE revocation, also passed. Disposable Docker cleanup and emulator removal were verified.
+- The final local candidate passed build, typecheck, lint, formatting, contracts, dependencies, boundaries and documentation links. The 107-test suite covered 441 of 547 changed executable production lines (80.62157221206581%). A separate single-agent review checked transaction boundaries, one-use claims and recovery codes, upgrade compatibility, separate administrator cookies and capability ownership.
+
+## Acceptance and cleanup
+
+- [PR #116](https://github.com/yildizib/codomain/pull/116) merged to `develop` as `981e7794396de55b6a376a4ab4356ff64568edfd` from reviewed head `105771d7483e7a8374bebf83d37e3cc700b8d104`. [All four fixed-head CI jobs](https://github.com/yildizib/codomain/actions/runs/49560653351) passed, including audited SMTP repair.
+- The squash tree matched the delivered head. Local `develop` was fast-forwarded, and local and remote implementation refs were removed after their heads were verified.
