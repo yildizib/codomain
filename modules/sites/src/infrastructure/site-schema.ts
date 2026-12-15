@@ -53,13 +53,47 @@ export async function lockOwnedActiveSite(
   manager: EntityManager,
   accountId: string,
   siteId: string,
+  mode: "pessimistic_read" | "pessimistic_write" = "pessimistic_read",
 ): Promise<boolean> {
   const site = await manager.getRepository(sites).findOne({
     where: { id: siteId, accountId, state: In(["online", "offline"]) },
     select: { id: true },
-    lock: { mode: "pessimistic_read" },
+    lock: { mode },
   });
   return site !== null;
+}
+
+export async function lockDraftLinkSite(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+  mode: "pessimistic_read" | "pessimistic_write" = "pessimistic_write",
+) {
+  const site = await manager.getRepository(sites).findOne({
+    where: { id: siteId, accountId, state: In(["online", "offline"]) },
+    select: { id: true, linkGeneration: true },
+    lock: { mode },
+  });
+  if (!site) return undefined;
+  const address = await manager.getRepository(hostnameClaims).findOneByOrFail({
+    siteId,
+  });
+  return { label: address.label, generation: site.linkGeneration };
+}
+
+export async function readDraftDeliverySite(
+  manager: EntityManager,
+  label: string,
+) {
+  const address = await manager
+    .getRepository(hostnameClaims)
+    .findOneBy({ label });
+  if (!address?.siteId) return undefined;
+  const site = await manager.getRepository(sites).findOneBy({
+    id: address.siteId,
+    state: In(["online", "offline"]),
+  });
+  return site ?? undefined;
 }
 
 export const hostnameClaims = new EntitySchema<HostnameClaimRow>({

@@ -70,6 +70,16 @@ export const mcpSiteTools = {
       guard: draftLeaseGuard.optional(),
     }),
   },
+  draft_share: {
+    description:
+      "Return the current private draft link or issue a new one for an existing clean draft.",
+    input: mutation,
+  },
+  draft_link_revoke: {
+    description:
+      "Permanently revoke the current private draft link without changing draft content.",
+    input: mutation,
+  },
   draft_lease_acquire: {
     description:
       "Start a distinct work session and acquire the site's exclusive editing lease for the observed draft revision.",

@@ -65,6 +65,9 @@ importers:
       '@codomain/operations':
         specifier: workspace:*
         version: link:../../modules/operations
+      '@codomain/publishing':
+        specifier: workspace:*
+        version: link:../../modules/publishing
       '@codomain/sites':
         specifier: workspace:*
         version: link:../../modules/sites
@@ -110,6 +113,9 @@ importers:
       '@codomain/operations':
         specifier: workspace:*
         version: link:../../modules/operations
+      '@codomain/publishing':
+        specifier: workspace:*
+        version: link:../../modules/publishing
       '@codomain/sites':
         specifier: workspace:*
         version: link:../../modules/sites
@@ -183,6 +189,9 @@ importers:
       '@codomain/operations':
         specifier: workspace:*
         version: link:../../modules/operations
+      '@codomain/publishing':
+        specifier: workspace:*
+        version: link:../../modules/publishing
       '@codomain/sites':
         specifier: workspace:*
         version: link:../../modules/sites
@@ -278,6 +287,12 @@ importers:
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
+      typeorm:
+        specifier: 1.1.4
+        version: 1.1.4(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(supports-color@10.2.2)
+
+  modules/publishing:
+    dependencies:
       typeorm:
         specifier: 1.1.4
         version: 1.1.4(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(supports-color@10.2.2)

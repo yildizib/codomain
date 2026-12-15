@@ -12,6 +12,7 @@ import {
   PostgresUploadAdmission,
   type UploadTransfer,
   readDraftLeaseSeconds,
+  readSiteDraft,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
 import {
@@ -22,8 +23,15 @@ import {
   type McpOperationActor,
 } from "@codomain/operations/composition";
 import {
+  draftUrl,
+  ensureDraftLink,
+  revokeDraftLink,
+  rotateDraftLink,
+} from "@codomain/publishing/composition";
+import {
   createSiteCommands,
   listOwnedSites,
+  lockDraftLinkSite,
   lockOwnedActiveSite,
   readPlatformAddresses,
 } from "@codomain/sites/composition";
@@ -90,6 +98,8 @@ export function createMcpSiteTools(
               lockEligibleOwner: authorize,
               createDraft: createEmptySiteDraft,
               discardDraftLease: discardSiteDraftLease,
+              revokeDraftLink,
+              rotateDraftLink,
               recordCreation: recordSiteCreation,
               recordActivity: recordSiteActivity,
               addressChangeLimit: readSiteAddressChangeLimit,
@@ -163,6 +173,7 @@ export function createMcpSiteTools(
       }: { idempotencyKey: string; siteId: string },
       execute: (manager: Manager) => Promise<Result>,
       deferred?: (result: Result) => boolean,
+      authorize = authorizeDraft,
     ) {
       const fingerprint = createHash("sha256")
         .update(JSON.stringify([name, command]))
@@ -173,7 +184,7 @@ export function createMcpSiteTools(
         fingerprint,
         name,
         execute,
-        (manager) => authorizeDraft(manager, command.siteId),
+        (manager) => authorize(manager, command.siteId),
         deferred,
       );
       if (outcome.status !== "result") return outcome;
@@ -184,6 +195,51 @@ export function createMcpSiteTools(
         : { operationId, result };
     }
     switch (name) {
+      case "draft_share":
+      case "draft_link_revoke": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId } = parsed.data;
+        return draftMutation(
+          parsed.data,
+          async (manager) => {
+            const site = await lockDraftLinkSite(
+              manager,
+              actor.accountId,
+              siteId,
+            );
+            if (!site) return { status: "not-found" };
+            if (name === "draft_link_revoke")
+              return {
+                status: (await revokeDraftLink(manager, siteId))
+                  ? "revoked"
+                  : "no-link",
+              };
+
+            const draft = await readSiteDraft(manager, siteId);
+            if (!draft || draft.revision === 0) return { status: "no-link" };
+            const token = await ensureDraftLink(
+              manager,
+              siteId,
+              draft.id,
+              site.generation,
+            );
+            return {
+              status: "shared",
+              draftUrl: draftUrl(token, site.label, addresses.suffix),
+            };
+          },
+          undefined,
+          async (manager) =>
+            (await lockActiveMcpCredential(manager, actor)) &&
+            (await lockOwnedActiveSite(
+              manager,
+              actor.accountId,
+              siteId,
+              "pessimistic_write",
+            )),
+        );
+      }
       case "upload_resume": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };

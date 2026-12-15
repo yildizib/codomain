@@ -26,6 +26,11 @@ interface SiteAddressPorts {
     accountId: string,
   ): Promise<number>;
   availableLabels(labels: string[]): Promise<string[]>;
+  rotateDraftLink?(
+    manager: EntityManager,
+    siteId: string,
+    generation: number,
+  ): Promise<void>;
 }
 
 export class PostgresSiteAddress implements SiteAddressStore {
@@ -111,6 +116,11 @@ export class PostgresSiteAddress implements SiteAddressStore {
           await claimHostname(manager, label, siteId, now);
         }
         await siteRows.increment({ id: siteId }, "linkGeneration", 1);
+        await this.ports.rotateDraftLink?.(
+          manager,
+          siteId,
+          site.linkGeneration + 1,
+        );
         await history.insert({
           id: randomUUID(),
           siteId,

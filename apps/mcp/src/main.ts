@@ -30,6 +30,7 @@ import {
   createLocalDataSource,
   mcpOperationUpdatesChannel,
 } from "@codomain/operations/composition";
+import { publishingPersistence } from "@codomain/publishing/composition";
 import {
   readPlatformAddresses,
   lockOwnedActiveSite,
@@ -59,6 +60,7 @@ async function createContext(env: NodeJS.ProcessEnv) {
     sitesPersistence,
     usagePersistence,
     contentPersistence,
+    publishingPersistence,
   ]);
   await database.initialize();
   const redis = new Redis({

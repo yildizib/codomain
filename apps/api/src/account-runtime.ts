@@ -26,6 +26,12 @@ import {
   readDraftLeaseSeconds,
 } from "@codomain/content/composition";
 import {
+  publishingPersistence,
+  revokeDraftLink,
+  rotateDraftLink,
+} from "@codomain/publishing/composition";
+import { createDraftDelivery } from "./draft-delivery.js";
+import {
   createSiteCommands,
   readPlatformAddresses,
   PostgresSitePurge,
@@ -204,6 +210,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     usagePersistence,
     sitesPersistence,
     contentPersistence,
+    publishingPersistence,
   ]);
   await database.initialize();
   const redis = new Redis({ host: runtime.redisHost, maxRetriesPerRequest: 1 });
@@ -221,6 +228,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     const sitePorts = {
       lockCapacity: lockSiteCapacity,
       lockEligibleOwner: lockVerifiedSiteOwner,
+      revokeDraftLink,
+      rotateDraftLink,
       createDraft: createEmptySiteDraft,
       discardDraftLease: discardSiteDraftLease,
       recordCreation: recordSiteCreation,
@@ -573,6 +582,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminAccess,
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
+      draftDelivery: createDraftDelivery(database, platformAddresses.suffix),
       createSite,
       mcpCredentialManagement: createMcpCredentialManagement(
         database,

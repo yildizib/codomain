@@ -42,7 +42,7 @@ type AllocationPorts = ConstructorParameters<typeof PostgresSiteAllocation>[1];
 type AddressPorts = ConstructorParameters<typeof PostgresSiteAddress>[1];
 type TrashPorts = ConstructorParameters<typeof PostgresSiteTrash>[1];
 type SiteCommandPorts = Pick<AllocationPorts, "createDraft"> &
-  Pick<AddressPorts, "addressChangeLimit"> &
+  Pick<AddressPorts, "addressChangeLimit" | "rotateDraftLink"> &
   TrashPorts & {
     recordCreation: AllocationPorts["recordActivity"];
   };
@@ -70,6 +70,9 @@ export function createSiteCommands(
         {
           lockEligibleOwner: ports.lockEligibleOwner,
           addressChangeLimit: ports.addressChangeLimit,
+          ...(ports.rotateDraftLink && {
+            rotateDraftLink: ports.rotateDraftLink,
+          }),
           availableLabels: (labels) => allocation.availableLabels(labels),
         },
         addresses.labels,

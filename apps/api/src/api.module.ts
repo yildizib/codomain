@@ -18,6 +18,7 @@ import { AdminController } from "./admin.controller.js";
 import { CustomerAccessController } from "./customer-access.controller.js";
 import { SitesController } from "./sites.controller.js";
 import { McpCredentialsController } from "./mcp-credentials.controller.js";
+import { DraftDeliveryController } from "./draft-delivery.controller.js";
 import {
   PanelEventsController,
   panelEventsDependencies,
@@ -46,6 +47,7 @@ class RestContractController {
     AdminController,
     SitesController,
     McpCredentialsController,
+    DraftDeliveryController,
   ],
 })
 class ApiModule {}

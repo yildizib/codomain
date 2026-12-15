@@ -26,6 +26,7 @@ const stubs = vi.hoisted(() => ({
   activity: vi.fn(),
   alert: vi.fn(),
   lock: vi.fn(),
+  link: vi.fn(),
 }));
 
 vi.mock("../modules/content/dist/composition.js", () => ({
@@ -62,11 +63,23 @@ vi.mock("../modules/usage/dist/composition.js", () => ({
   lockStorageCapacity: stubs.lock,
   lockAccountCapacity: stubs.lock,
 }));
+vi.mock("../modules/sites/dist/composition.js", async (original) => ({
+  ...(await original<typeof import("../modules/sites/src/composition")>()),
+  lockDraftLinkSite: vi
+    .fn()
+    .mockResolvedValue({ label: "fixture", generation: 0 }),
+}));
+vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
+  ...(await original<typeof import("../modules/publishing/src/composition")>()),
+  ensureDraftLink: stubs.link,
+}));
 
 it("processes durable upload receipts, keeps scanner outages retryable and records infection alerts", async () => {
   const accountId = crypto.randomUUID();
   const tokenId = crypto.randomUUID();
   const siteId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const linkToken = "a".repeat(48);
   const job = () => ({
     id: crypto.randomUUID(),
     accountId,
@@ -115,8 +128,9 @@ it("processes durable upload receipts, keeps scanner outages retryable and recor
     return true;
   });
   stubs.commit
-    .mockResolvedValueOnce({ status: "committed", revision: 1 })
+    .mockResolvedValueOnce({ status: "committed", draftId, revision: 1 })
     .mockResolvedValueOnce({ status: "infected" });
+  stubs.link.mockResolvedValue(linkToken);
   stubs.files.readStaged.mockResolvedValue(Buffer.alloc(10));
   stubs.files.readVerified.mockResolvedValue(Buffer.alloc(10));
   stubs.files.stagedUploadIds.mockResolvedValue([
@@ -143,7 +157,15 @@ it("processes durable upload receipts, keeps scanner outages retryable and recor
     expect(observed).toEqual([
       [
         clean.id,
-        { status: "completed", result: { status: "committed", revision: 1 } },
+        {
+          status: "completed",
+          result: {
+            status: "committed",
+            draftId,
+            revision: 1,
+            draftUrl: `http://draft-${linkToken}.fixture.codomain.test`,
+          },
+        },
       ],
       [infected.id, { status: "failed", result: { status: "infected" } }],
       [missing.id, { status: "failed", result: { status: "stale" } }],
