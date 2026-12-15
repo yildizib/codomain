@@ -24,6 +24,9 @@
 !contracts/package.json
 !contracts/tsconfig.json
 !contracts/src/**/*.ts
+!locales/
+!locales/**/
+!locales/**/errors.json
 **/node_modules/
 **/.next/
 **/dist/

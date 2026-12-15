@@ -1,0 +1,10 @@
+{
+  "INVALID_INPUT": "Check the request and try again.",
+  "AUTH_REQUIRED": "Sign in to continue.",
+  "FORBIDDEN": "You cannot perform this action.",
+  "NOT_FOUND": "The requested resource was not found.",
+  "CONFLICT": "The current state conflicts with this action.",
+  "RATE_LIMITED": "Too many requests. Try again later.",
+  "UNAVAILABLE": "The service is temporarily unavailable.",
+  "INTERNAL_ERROR": "An unexpected error occurred."
+}

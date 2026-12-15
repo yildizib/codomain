@@ -8,6 +8,12 @@ import {
   serviceStatusRoute,
   serviceStatusSchema,
 } from "@codomain/contracts/rest";
+import { configureHttpErrors } from "./http-errors.js";
+import {
+  PanelEventsController,
+  panelEventsDependencies,
+  type PanelEventsDependencies,
+} from "./panel-events.js";
 
 @Controller(restPrefix)
 class RestContractController {
@@ -22,9 +28,19 @@ class RestContractController {
   }
 }
 
-@Module({ controllers: [RestContractController] })
+@Module({ controllers: [RestContractController, PanelEventsController] })
 class ApiModule {}
 
-export function createApiApplication() {
-  return NestFactory.create(ApiModule, { abortOnError: false, logger: false });
+export async function createApiApplication(events?: PanelEventsDependencies) {
+  const app = await NestFactory.create(
+    {
+      module: ApiModule,
+      providers: [
+        { provide: panelEventsDependencies, useValue: events ?? null },
+      ],
+    },
+    { abortOnError: false, logger: false },
+  );
+  configureHttpErrors(app);
+  return app;
 }
