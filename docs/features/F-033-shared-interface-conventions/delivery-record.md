@@ -22,4 +22,6 @@ REST responses carry a server-generated correlation ID. Public errors use the En
 - Real HTTP tests verified localization and fallback, error and log redaction, foreign-origin and invalid-cursor rejection, scoped reconnection, two-account isolation and stream closure on revocation. A compiled API smoke check returned `200` for status and localized `401` for SSE without a configured adapter.
 - All 56 tests passed; changed executable production coverage was **75/77 (97.40%)**. Build, format, lint, types, boundaries, contract drift, documentation links and the dependency audit passed. Started HTTP servers and event streams were closed after testing.
 
-Fixed-candidate CI is pending.
+- The local Docker image served localized `401` with matching `X-Request-Id` and body `requestId` using the packaged catalog. Verification run `codomain-check-c07a3192e0cb4249abd0b31b2ceac3d1` exited `0` with verified cleanup.
+
+[PR #107](https://github.com/yildizib/codomain/pull/107) merged into `develop` as `1c81466fb00e9e3fa5e417f9fd677b7a616c82cd`. Reviewed head `46b4982cf5c14a9b17938ceeaae456718d4fcd87` passed all four [CI checks](https://github.com/yildizib/codomain/actions/runs/49535042332). The merge tree matched the candidate and both implementation branches were removed. Production panel sessions and product event sources are separate deliveries.
