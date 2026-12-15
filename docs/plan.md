@@ -9,7 +9,7 @@ Codomain's first release must let a customer connect their own AI assistant, cre
 | [Product specification](product.md) | Customer behavior, defaults, restrictions and V1 acceptance scenarios |
 | [Target architecture](architecture.md) | Component boundaries, authoritative state, failure handling and technical verification |
 | [Delivery phases](#4-delivery-phases) | Implementation order, dependencies and evidence required to advance |
-| [Decision register](#7-decision-register) | Stable references for delivery decisions D01–D25 |
+| [Decision register](#7-decision-register) | Stable references for delivery decisions D01–D26 |
 
 **Current position:** The 261 Phase 00 decisions and amendments K01–K20 are recorded. The product specification, target architecture, [engineering guidance](../AGENTS.md) and D25 task workflow are written. Baseline review precedes task breakdown in Beads. Documented requirements do not constitute implementation, test results or release approval.
 
@@ -104,6 +104,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 - Start from a clean checkout, migrate an empty database, build each app and restart the stack without losing persistent data. Demonstrate that development mail cannot reach customers.
 - Verify automatic cleanup after successful, failed and cancelled test runs. Compare temporary paths and Docker resources before and after each run. Confirm that unrelated files, shared images and persistent development volumes survive.
 - Show that a prohibited dependency or hand-written SQL fails the checks, including in migrations. Verify a legitimate TypeORM transaction passes.
+- Before introducing the first business module, align the workspace with [D26](architecture/adr/0005-domain-first-modules.md) and prove the expanded dependency rules in CI.
 - With real PostgreSQL and Redis, interrupt dispatch after database commit and again after enqueue. Recover the job without duplicating its effect. Distinguish ordinary Redis restart from backup restoration.
 - Establish the Caddy test harness for compressed transfers, partial responses, simultaneous requests and disconnects. Record what is measurable before committing to a metering design.
 
@@ -243,7 +244,7 @@ Use Engineering Skills Lab for generic workflow and role gates. Apply the [proje
 
 ## 7. Decision register
 
-These references retain the original D01–D25 numbering. They summarize the delivery baseline; detailed behavior remains in the product and architecture documents.
+These references retain the original D01–D25 numbering and include later decisions. They summarize the delivery baseline; detailed behavior remains in the product and architecture documents.
 
 | ID | Area | V1 decision |
 | --- | --- | --- |
@@ -272,6 +273,7 @@ These references retain the original D01–D25 numbering. They summarize the del
 | [D23](architecture.md#9-deployment-and-operations) | Environments | Local laptop and single production VPS with Docker Compose; mounted NFS backups |
 | [D24](quality-profile.md#changed-line-coverage) | Coverage | At least 80% of changed executable production lines plus direct critical-path tests |
 | [D25](../AGENTS.md) | Delivery | GitHub CLI issue → task branch or dedicated worktree → push → PR to `develop` → green build and required checks → squash and merge → verified cleanup → close issue. GitHub Actions and GHCR; production requires manual approval. |
+| [D26](architecture/adr/0005-domain-first-modules.md) | Code ownership | Capability-first server modules with internal Clean Architecture, separate application entry points and public contracts; explicit interfaces and acyclic dependencies |
 
 ## 8. Review checkpoints and next steps
 

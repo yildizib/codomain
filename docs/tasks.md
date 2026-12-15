@@ -47,6 +47,9 @@ Prerequisite: phase 02. Sources: [runtime topology](architecture.md#1-runtime-to
 - [ ] **F-031 · T03.04 — Build the verification and cleanup harness.** After T03.01.
 - [ ] **F-032 · T03.05 — Measure delivery feasibility.** After T03.02, T03.04.
 - [ ] **F-033 · T03.06 — Establish shared interface conventions.** After T03.01.
+- [ ] **F-068 · T03.07 — Record the domain-first architecture decision.** [#97](https://github.com/yildizib/codomain/issues/97) · `codomain-3ie` · [Plan](features/F-068-domain-first-architecture/plan.md) · [Checklist](features/F-068-domain-first-architecture/tasks.md) · [Delivery record](features/F-068-domain-first-architecture/delivery-record.md)
+
+Before introducing the first business module, adopt [D26](architecture/adr/0005-domain-first-modules.md) in a separate implementation delivery. Move existing code according to concrete ownership, preserve independent builds and the migration chain, and extend the [dependency checks](quality-profile.md#engineering-gates) to the new paths and rules.
 
 ### Phase 04 — Identity and authentication
 
