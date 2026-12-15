@@ -1864,6 +1864,18 @@ export interface operations {
               /** @enum {string} */
               surface: "live" | "draft" | "preview";
             }[];
+            trafficNotices: {
+              /** @enum {string} */
+              scope: "site" | "pool";
+              siteId: string | null;
+              /** @enum {number} */
+              threshold: 80 | 90 | 100;
+              month: string;
+              usedBytes: string;
+              limitBytes: string;
+              /** Format: date-time */
+              occurredAt: string;
+            }[];
           };
         };
       };

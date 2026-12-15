@@ -43,6 +43,7 @@ function reports() {
     ["CustomerUsageHour", hours],
     ["UsageReportBucket", buckets],
     ["TrafficTransfer", transfers],
+    ["TrafficNotice", { find: vi.fn().mockResolvedValue([]) }],
   ]);
   const transaction = vi
     .fn()
@@ -103,6 +104,7 @@ it("does not query unowned reports and returns precision-safe totals without int
   ).toEqual({
     refreshedAt: now.toISOString(),
     totals,
+    trafficNotices: [],
     buckets: [{ ...totals, start: start.toISOString(), surface: "preview" }],
   });
   expect(authorize).toHaveBeenCalledWith(manager);

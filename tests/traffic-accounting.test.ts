@@ -95,11 +95,18 @@ function ledger() {
   };
   const months = {
     createQueryBuilder: () => insertMonth,
-    findOneOrFail: vi.fn(async ({ where }: { where: object }) => ({
-      ...where,
-      confirmedBytes: "0",
-      topUpBytes: "0",
-    })),
+    findOneOrFail: vi.fn(
+      async ({
+        where,
+      }: {
+        where: { scope: string; ownerId: string; month: string };
+      }) => ({
+        ...where,
+        confirmedBytes: "0",
+        topUpBytes: "0",
+        notifiedThrough: 0,
+      }),
+    ),
     update: vi.fn().mockResolvedValue(undefined),
   };
   const policies = {
@@ -117,11 +124,13 @@ function ledger() {
     increment: vi.fn(),
     update: vi.fn(),
   };
+  const notices = { insert: vi.fn() };
   const repos = new Map<string, object>([
     ["TrafficMonth", months],
     ["TrafficPolicy", policies],
     ["TrafficTransfer", transfers],
     ["CustomerUsageHour", hours],
+    ["TrafficNotice", notices],
   ]);
   const manager = {
     getRepository: ({ options }: { options: { name: string } }) => {
@@ -133,11 +142,12 @@ function ledger() {
       action(entityManager),
   };
   const entityManager = manager as unknown as EntityManager;
-  return { entityManager, months, policies, transfers, hours };
+  return { entityManager, months, policies, transfers, hours, notices };
 }
 
 it("applies effective model and site limits before creating a receipt for a response body", async () => {
-  const { entityManager, months, policies, transfers, hours } = ledger();
+  const { entityManager, months, policies, transfers, hours, notices } =
+    ledger();
   policies.findOne
     .mockResolvedValueOnce({
       model: "hybrid",
@@ -150,10 +160,18 @@ it("applies effective model and site limits before creating a receipt for a resp
     .mockResolvedValueOnce({
       confirmedBytes: "99",
       topUpBytes: "0",
+      scope: "account",
+      ownerId: scope.accountId,
+      month: "2026-12",
+      notifiedThrough: 0,
     })
     .mockResolvedValueOnce({
       confirmedBytes: "1",
       topUpBytes: "0",
+      scope: "site",
+      ownerId: scope.siteId,
+      month: "2026-12",
+      notifiedThrough: 0,
     });
   expect(await admitTraffic(entityManager, scope, now)).toEqual({
     status: "exhausted",
@@ -172,7 +190,17 @@ it("applies effective model and site limits before creating a receipt for a resp
     ...scope,
     month: "2026-12",
     usageHour: new Date("2026-12-31T23:00:00Z"),
+    noticeSiteLimit: "10000000000",
+    noticePoolLimit: null,
   });
+  expect(
+    notices.insert.mock.calls.map(([batch]) =>
+      batch.map(({ threshold }: { threshold: number }) => threshold),
+    ),
+  ).toEqual([
+    [80, 90],
+    [80, 90, 100],
+  ]);
   expect(hours.increment).toHaveBeenCalledTimes(3);
   expect(hours.increment).toHaveBeenLastCalledWith(
     { ...scope, hour: new Date("2026-12-31T23:00:00Z") },
@@ -189,6 +217,8 @@ it("updates both period totals with only the cumulative delta and retires receip
     month: "2026-11",
     confirmedBytes: "2",
     usageHour: new Date("2026-11-30T23:00:00Z"),
+    noticeSiteLimit: "10000000000",
+    noticePoolLimit: null,
   };
   transfers.findOne
     .mockResolvedValueOnce(receipt)

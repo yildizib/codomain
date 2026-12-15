@@ -45,6 +45,17 @@ it("loads an account report, applies owned-site and surface filters, and renders
     return Response.json({
       refreshedAt: "2027-03-01T12:15:00.000Z",
       totals: total,
+      trafficNotices: [
+        {
+          scope: "site",
+          siteId,
+          threshold: 90,
+          month: "2027-03",
+          usedBytes: "90",
+          limitBytes: "100",
+          occurredAt: "2027-03-01T12:15:00Z",
+        },
+      ],
       buckets: [
         { start: "2027-03-01T00:00:00.000Z", surface: "preview", ...total },
       ],
@@ -87,6 +98,7 @@ it("loads an account report, applies owned-site and surface filters, and renders
     expect(queries[1]?.get("from")).toMatch(/T00:00:00Z$/);
     expect(document.body.textContent).toContain("Son yenileme (UTC)");
     expect(document.querySelector("tbody")?.textContent).toContain("Önizleme");
+    expect(document.body.textContent).toContain("Atlas: %90 eşiğine ulaştı");
     await submit();
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       "Kullanım yüklenemedi",

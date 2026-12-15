@@ -4,5 +4,5 @@
 
 | Task | Beads | Status |
 | --- | --- | --- |
-| T09.04a — Aggregate requests, page views and traffic; verify retention and thresholds | `codomain-cmo.1` | Capture and report retention verified in PostgreSQL; public reporting and thresholds remain open |
-| T09.04b — Demonstrate publishing and rollback with a real assistant and independent browser | `codomain-cmo.2` | Waiting for T09.04a |
+| T09.04a — Aggregate requests, page views and traffic; verify retention and thresholds | `codomain-cmo.1` | Capture, retention, report authorization and traffic thresholds verified locally; candidate CI pending |
+| T09.04b — Demonstrate publishing and rollback with a real assistant and independent browser | `codomain-cmo.2` | Next after traffic threshold verification |

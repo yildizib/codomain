@@ -7,6 +7,8 @@ import { storageLimits } from "./infrastructure/storage-capacity.js";
 import { TrafficAccounting1765756806660 } from "./infrastructure/1765756806660-traffic-accounting.js";
 import { CustomerUsage1765756806670 } from "./infrastructure/1765756806670-customer-usage.js";
 import { UsageReport1765756806680 } from "./infrastructure/1765756806680-usage-report.js";
+import { TrafficNotice1765756806690 } from "./infrastructure/1765756806690-traffic-notice.js";
+import { trafficNotices } from "./infrastructure/traffic-notices.js";
 import { customerUsageHours } from "./infrastructure/customer-usage.js";
 import {
   usageRefreshState,
@@ -52,6 +54,7 @@ export const usagePersistence = {
     customerUsageHours,
     usageRefreshState,
     usageReportBuckets,
+    trafficNotices,
   ],
   migrations: [
     SiteCapacity1765756806000,
@@ -60,5 +63,6 @@ export const usagePersistence = {
     TrafficAccounting1765756806660,
     CustomerUsage1765756806670,
     UsageReport1765756806680,
+    TrafficNotice1765756806690,
   ],
 };

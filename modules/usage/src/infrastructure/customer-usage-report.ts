@@ -21,6 +21,7 @@ import {
   type CustomerUsageHourRow,
 } from "./customer-usage.js";
 import { trafficTransfers } from "./traffic-accounting.js";
+import { readTrafficNotices } from "./traffic-notices.js";
 
 interface UsageReportKey {
   accountId: string;
@@ -283,6 +284,12 @@ export function readAuthorizedCustomerUsage(
         surface,
         ...totalsOf(row),
       })),
+      trafficNotices: await readTrafficNotices(
+        transaction,
+        accountId,
+        new Date(),
+        query.siteId,
+      ),
     };
   });
 }

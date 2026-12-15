@@ -13,6 +13,7 @@ it("uses the verified panel owner for account and site usage and rejects injecte
     refreshedAt: null,
     totals: { requests: "0", pageViews: "0", confirmedBytes: "0" },
     buckets: [],
+    trafficNotices: [],
   };
   const runtime = {
     usageReport: vi

@@ -34,6 +34,10 @@ const copy = {
     refreshed: "Last refreshed (UTC)",
     pending: "The first report has not been published yet.",
     empty: "No usage for these filters.",
+    notices: "Traffic quota notices for the current UTC month",
+    pool: "Account traffic pool",
+    site: "Site traffic quota",
+    reached: (threshold: string) => `reached ${threshold}`,
     requests: "Requests",
     pageViews: "Page views",
     bytes: "Confirmed bytes",
@@ -64,6 +68,10 @@ const copy = {
     refreshed: "Son yenileme (UTC)",
     pending: "İlk rapor henüz yayımlanmadı.",
     empty: "Bu filtrelere uyan kullanım yok.",
+    notices: "Geçerli UTC ayının trafik kotası bildirimleri",
+    pool: "Hesap trafik havuzu",
+    site: "Site trafik kotası",
+    reached: (threshold: string) => `${threshold} eşiğine ulaştı`,
     requests: "İstekler",
     pageViews: "Sayfa görüntülemeleri",
     bytes: "Doğrulanmış bayt",
@@ -257,6 +265,29 @@ export default function UsagePage() {
       {invalid && <p role="alert">{text.invalid}</p>}
       {failed && <p role="alert">{text.failed}</p>}
       {!report && !failed && <p role="status">{text.loading}</p>}
+      {report && report.trafficNotices.length > 0 && (
+        <section aria-label={text.notices}>
+          <h2>{text.notices}</h2>
+          <ul>
+            {report.trafficNotices.map((notice) => {
+              const site = sites.find(({ id }) => id === notice.siteId);
+              const scope =
+                notice.scope === "pool" ? text.pool : (site?.name ?? text.site);
+              const threshold = new Intl.NumberFormat(language, {
+                style: "percent",
+              }).format(notice.threshold / 100);
+              return (
+                <li
+                  key={`${notice.scope}:${notice.siteId}:${notice.month}:${notice.threshold}`}
+                >
+                  {scope}: {text.reached(threshold)} ({number(notice.usedBytes)}{" "}
+                  / {number(notice.limitBytes)})
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {report && (
         <section aria-label={text.totals}>
           {report.refreshedAt ? (

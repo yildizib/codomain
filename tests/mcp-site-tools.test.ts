@@ -111,6 +111,7 @@ it("requires a still-active credential on every usage read and an owned site whe
     refreshedAt: null,
     totals: { requests: "0", pageViews: "0", confirmedBytes: "0" },
     buckets: [],
+    trafficNotices: [],
   };
   const call = createMcpSiteTools(
     { manager } as Parameters<typeof createMcpSiteTools>[0],

@@ -65,6 +65,17 @@ export const usageReportSchema = z.strictObject({
       surface: usageReportQuerySchema.shape.surface.unwrap(),
     }),
   ),
+  trafficNotices: z.array(
+    z.strictObject({
+      scope: z.enum(["site", "pool"]),
+      siteId: z.uuid().nullable(),
+      threshold: z.literal([80, 90, 100]),
+      month: z.string().regex(/^\d{4}-\d{2}$/),
+      usedBytes: usageTotalsSchema.shape.confirmedBytes,
+      limitBytes: usageTotalsSchema.shape.confirmedBytes,
+      occurredAt: z.iso.datetime(),
+    }),
+  ),
 });
 export const siteIndexingSchema = z.strictObject({ enabled: z.boolean() });
 export const siteIndexingResultSchema = z.union([

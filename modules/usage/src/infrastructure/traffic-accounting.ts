@@ -13,6 +13,8 @@ import {
   type TrafficModel,
   type TrafficSurface,
 } from "../domain/traffic.js";
+import { newlyReachedTrafficThresholds } from "../domain/traffic-thresholds.js";
+import { trafficNotices } from "./traffic-notices.js";
 import {
   incrementCustomerUsage,
   recordCustomerRequest,
@@ -28,6 +30,7 @@ export interface TrafficMonthRow {
   month: string;
   confirmedBytes: string;
   topUpBytes: string;
+  notifiedThrough: number;
 }
 export interface TrafficPolicyRow {
   scope: TrafficScope | "global";
@@ -46,6 +49,8 @@ export interface TrafficTransferRow {
   confirmedBytes: string;
   updatedAt: Date;
   usageHour: Date | null;
+  noticeSiteLimit: string | null;
+  noticePoolLimit: string | null;
 }
 export const trafficMonths = new EntitySchema<TrafficMonthRow>({
   name: "TrafficMonth",
@@ -56,6 +61,7 @@ export const trafficMonths = new EntitySchema<TrafficMonthRow>({
     month: { type: "varchar", length: 7, primary: true },
     confirmedBytes: { name: "confirmed_bytes", type: "bigint", default: 0 },
     topUpBytes: { name: "top_up_bytes", type: "bigint", default: 0 },
+    notifiedThrough: { name: "notified_through", type: "smallint", default: 0 },
   },
 });
 export const trafficPolicies = new EntitySchema<TrafficPolicyRow>({
@@ -82,6 +88,16 @@ export const trafficTransfers = new EntitySchema<TrafficTransferRow>({
     confirmedBytes: { name: "confirmed_bytes", type: "bigint", default: 0 },
     updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
     usageHour: { name: "usage_hour", type: "timestamptz", nullable: true },
+    noticeSiteLimit: {
+      name: "notice_site_limit",
+      type: "bigint",
+      nullable: true,
+    },
+    noticePoolLimit: {
+      name: "notice_pool_limit",
+      type: "bigint",
+      nullable: true,
+    },
   },
   indices: [
     { name: "usage_traffic_transfer_updated_at", columns: ["updatedAt"] },
@@ -117,11 +133,9 @@ async function readTrafficPolicy(
       where: { scope: kind, ownerId, month: LessThanOrEqual(month) },
       order: { month: "DESC" },
     });
-  const [global, account, site] = await Promise.all([
-    read("global", globalTrafficOwner),
-    read("account", scope.accountId),
-    read("site", scope.siteId),
-  ]);
+  const global = await read("global", globalTrafficOwner);
+  const account = await read("account", scope.accountId);
+  const site = await read("site", scope.siteId);
   const poolLimit = account?.poolLimit ?? global?.poolLimit;
   return {
     model: account?.model ?? global?.model ?? "independent",
@@ -133,6 +147,53 @@ async function readTrafficPolicy(
     ),
     poolLimit: poolLimit == null ? null : BigInt(poolLimit),
   };
+}
+function trafficNoticeLimits(
+  policy: Awaited<ReturnType<typeof readTrafficPolicy>>,
+) {
+  return {
+    noticeSiteLimit:
+      policy.model === "pool" ? null : policy.siteLimit.toString(),
+    noticePoolLimit:
+      policy.model === "independent"
+        ? null
+        : (policy.poolLimit?.toString() ?? null),
+  };
+}
+
+async function observeTrafficThresholds(
+  manager: EntityManager,
+  accountId: string,
+  row: TrafficMonthRow,
+  baseLimit: string | null,
+  used: bigint,
+  occurredAt: Date,
+) {
+  if (baseLimit === null) return;
+  const limit = BigInt(baseLimit) + BigInt(row.topUpBytes);
+  const thresholds = newlyReachedTrafficThresholds(
+    used,
+    limit,
+    row.notifiedThrough,
+  );
+  const notifiedThrough = thresholds.at(-1);
+  if (notifiedThrough === undefined) return;
+  const { scope, ownerId, month } = row;
+  await manager.getRepository(trafficNotices).insert(
+    thresholds.map((threshold) => ({
+      accountId,
+      scope,
+      ownerId,
+      month,
+      threshold,
+      usedBytes: used.toString(),
+      limitBytes: limit.toString(),
+      occurredAt,
+    })),
+  );
+  await manager
+    .getRepository(trafficMonths)
+    .update({ scope, ownerId, month }, { notifiedThrough });
 }
 
 type TrafficPolicyTarget =
@@ -263,6 +324,23 @@ export async function admitTraffic(
   );
   const site = await lockTrafficMonth(manager, "site", scope.siteId, month);
   const policy = await readTrafficPolicy(manager, scope, month);
+  const noticeLimits = trafficNoticeLimits(policy);
+  await observeTrafficThresholds(
+    manager,
+    scope.accountId,
+    account,
+    noticeLimits.noticePoolLimit,
+    BigInt(account.confirmedBytes),
+    now,
+  );
+  await observeTrafficThresholds(
+    manager,
+    scope.accountId,
+    site,
+    noticeLimits.noticeSiteLimit,
+    BigInt(site.confirmedBytes),
+    now,
+  );
   const usageHour = await recordCustomerRequest(manager, scope, now);
   if (
     trafficIsExhausted(policy, {
@@ -277,7 +355,7 @@ export async function admitTraffic(
   const transferId = randomUUID();
   await manager
     .getRepository(trafficTransfers)
-    .insert({ id: transferId, ...scope, month, usageHour });
+    .insert({ id: transferId, ...scope, month, usageHour, ...noticeLimits });
   return { status: "admitted", transferId } as const;
 }
 
@@ -341,15 +419,35 @@ export function confirmTraffic(
       transfer.month,
     );
     const months = transaction.getRepository(trafficMonths);
-    for (const row of [account, site]) {
+    const legacyLimits =
+      transfer.noticeSiteLimit === null && transfer.noticePoolLimit === null
+        ? trafficNoticeLimits(
+            await readTrafficPolicy(transaction, transfer, transfer.month),
+          )
+        : undefined;
+    const noticeLimits = legacyLimits ?? transfer;
+    const now = new Date();
+    for (const [row, baseLimit] of [
+      [account, noticeLimits.noticePoolLimit],
+      [site, noticeLimits.noticeSiteLimit],
+    ] as const) {
+      const used = BigInt(row.confirmedBytes) + increase;
       await months.update(
         { scope: row.scope, ownerId: row.ownerId, month: row.month },
-        { confirmedBytes: (BigInt(row.confirmedBytes) + increase).toString() },
+        { confirmedBytes: used.toString() },
+      );
+      await observeTrafficThresholds(
+        transaction,
+        transfer.accountId,
+        row,
+        baseLimit,
+        used,
+        now,
       );
     }
     await transfers.update(
       { id: transferId },
-      { confirmedBytes: cumulativeBytes.toString() },
+      { confirmedBytes: cumulativeBytes.toString(), ...legacyLimits },
     );
     await incrementCustomerUsage(
       transaction,
