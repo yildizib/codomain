@@ -33,6 +33,7 @@ import {
   recordAdminAudit,
   pruneAdminAudit,
   pruneSiteMutationReceipts,
+  pruneMcpOperations,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
@@ -227,6 +228,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await adminAccess.pruneExpired(now);
         await pruneAdminAudit(database, now);
         await pruneSiteMutationReceipts(database, now);
+        await pruneMcpOperations(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {

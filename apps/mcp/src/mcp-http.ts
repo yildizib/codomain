@@ -1,11 +1,54 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { mcpSiteTools } from "@codomain/contracts/mcp-sites";
+import type { RedisMcpAdmission } from "@codomain/usage/composition";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { McpRateLimited, type createMcpSiteTools } from "./mcp-site-tools.js";
 
 type Authenticate = (
   secret: string,
 ) => Promise<{ accountId: string; tokenId: string } | undefined>;
+
+interface McpHttpTools {
+  admission: Pick<RedisMcpAdmission, "request" | "operation">;
+  call: ReturnType<typeof createMcpSiteTools>;
+}
+
+function rateLimited(
+  response: ServerResponse,
+  limit: McpRateLimited,
+  body: unknown,
+) {
+  const id =
+    body &&
+    typeof body === "object" &&
+    "id" in body &&
+    (typeof body.id === "number" || typeof body.id === "string")
+      ? body.id
+      : null;
+  response
+    .writeHead(429, {
+      "Content-Type": "application/json",
+      "Retry-After": String(limit.retryAfter),
+      "X-RateLimit-Remaining": String(limit.remaining),
+    })
+    .end(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: -32029,
+          message: limit.message,
+          data: { retryAfter: limit.retryAfter, remaining: limit.remaining },
+        },
+      }),
+    );
+}
 
 export async function handleMcpRequest(
   request: IncomingMessage,
@@ -13,6 +56,7 @@ export async function handleMcpRequest(
   body: unknown,
   authenticate: Authenticate,
   panelOrigin: string,
+  tools: McpHttpTools,
 ) {
   response.setHeader("Cache-Control", "no-store");
   if (request.headers["x-forwarded-proto"] !== "https") {
@@ -28,7 +72,8 @@ export async function handleMcpRequest(
   const credential = /^Bearer (cdm_[A-Za-z0-9_-]{43})$/i.exec(
     authorization ?? "",
   )?.[1];
-  if (!credential || !(await authenticate(credential))) {
+  const actor = credential && (await authenticate(credential));
+  if (!actor) {
     response.writeHead(401, { "WWW-Authenticate": "Bearer" }).end();
     return;
   }
@@ -36,17 +81,81 @@ export async function handleMcpRequest(
     response.writeHead(405, { Allow: "POST" }).end();
     return;
   }
+  const admitted = await tools.admission.request(actor);
+  if (!admitted.allowed) {
+    rateLimited(
+      response,
+      new McpRateLimited(admitted.retryAfter, admitted.remaining),
+      body,
+    );
+    return;
+  }
+  response.setHeader("X-RateLimit-Remaining", String(admitted.remaining));
   const server = new Server(
     { name: "Codomain", version: "1.0.0" },
     { capabilities: { tools: {} } },
   );
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }));
-  const transport = new StreamableHTTPServerTransport({
+  server.setRequestHandler(ListToolsRequestSchema, () => ({
+    tools: Object.entries(mcpSiteTools).map(
+      ([name, { description, input }]) => ({
+        name,
+        description,
+        inputSchema: { ...z.toJSONSchema(input), type: "object" as const },
+      }),
+    ),
+  }));
+  let throttle: McpRateLimited | undefined;
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    const operation = await tools.admission.operation(actor.accountId);
+    if (!("release" in operation)) {
+      if (!operation.allowed)
+        throttle = new McpRateLimited(
+          operation.retryAfter,
+          operation.remaining,
+        );
+      return { content: [], isError: true };
+    }
+    try {
+      const result = await tools.call(actor, params.name, params.arguments);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result) }],
+        structuredContent: result,
+      };
+    } catch (error) {
+      if (error instanceof McpRateLimited) {
+        throttle = error;
+        return { content: [], isError: true };
+      }
+      throw new Error("MCP tool execution failed.");
+    } finally {
+      await operation.release();
+    }
+  });
+  const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
   });
   try {
     await server.connect(transport);
-    await transport.handleRequest(request, response, body);
+    const headers = new Headers();
+    for (const key of [
+      "accept",
+      "content-type",
+      "mcp-protocol-version",
+      "mcp-session-id",
+    ]) {
+      const value = request.headers[key];
+      if (typeof value === "string") headers.set(key, value);
+    }
+    const result = await transport.handleRequest(
+      new Request(`${panelOrigin}/mcp`, { method: "POST", headers }),
+      { parsedBody: body },
+    );
+    if (throttle) {
+      rateLimited(response, throttle, body);
+      return;
+    }
+    response.writeHead(result.status, Object.fromEntries(result.headers));
+    response.end(await result.text());
   } finally {
     await server.close();
   }

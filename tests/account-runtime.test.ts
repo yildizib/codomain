@@ -48,6 +48,11 @@ vi.mock("../modules/operations/dist/composition.js", async (importOriginal) => {
 vi.mock("../modules/sites/dist/composition.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   listOwnedSites: dependencies.catalog,
+  createSiteCommands: () => ({
+    address: { execute: dependencies.address },
+    trash: { change: dependencies.trash },
+    hostname: (label: string) => `${label}.codomain.test`,
+  }),
   PostgresSiteAddress: class {
     change = dependencies.address;
   },
@@ -118,6 +123,22 @@ it("rejects unverified or raced-away sessions and aborts streams on account and 
     const first = await runtime.events.authenticate(token);
     expect(first?.recipient).toBe("customer");
     expect(first?.revoked.aborted).toBe(false);
+    const events: string[] = [];
+    const stream = runtime.events
+      .eventsFor("customer", undefined)
+      .subscribe((event) => {
+        if (
+          event &&
+          typeof event === "object" &&
+          "kind" in event &&
+          typeof event.kind === "string"
+        )
+          events.push(event.kind);
+      });
+    subscriber.emit("message", "operations:mcp-changed", "somebody-else");
+    subscriber.emit("message", "operations:mcp-changed", "customer");
+    expect(events).toEqual(["refresh", "jobs.changed"]);
+    stream.unsubscribe();
     subscriber.emit("message", "identity:panel-revocations", "account:other");
     expect(first?.revoked.aborted).toBe(false);
     subscriber.emit(

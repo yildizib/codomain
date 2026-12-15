@@ -98,12 +98,24 @@ importers:
       '@codomain/bootstrap':
         specifier: workspace:*
         version: link:../../packages/bootstrap
+      '@codomain/content':
+        specifier: workspace:*
+        version: link:../../modules/content
+      '@codomain/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@codomain/identity':
         specifier: workspace:*
         version: link:../../modules/identity
       '@codomain/operations':
         specifier: workspace:*
         version: link:../../modules/operations
+      '@codomain/sites':
+        specifier: workspace:*
+        version: link:../../modules/sites
+      '@codomain/usage':
+        specifier: workspace:*
+        version: link:../../modules/usage
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@10.2.2)(zod@4.6.7)
@@ -116,12 +128,18 @@ importers:
       '@nestjs/platform-express':
         specifier: 12.7.0
         version: 12.7.0(@nestjs/common@12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nestjs/core@12.7.0)(rxjs@7.8.2)(supports-color@10.2.2)
+      ioredis:
+        specifier: 6.2.0
+        version: 6.2.0(supports-color@10.2.2)
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   apps/web:
     dependencies:

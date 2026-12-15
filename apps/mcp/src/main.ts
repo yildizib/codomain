@@ -11,19 +11,64 @@ import {
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { startHttpProcess } from "@codomain/bootstrap";
+import { contentPersistence } from "@codomain/content/composition";
 import {
   identityPersistence,
   PostgresMcpCredentials,
 } from "@codomain/identity/composition";
-import { createLocalDataSource } from "@codomain/operations/composition";
+import {
+  createLocalDataSource,
+  mcpOperationUpdatesChannel,
+} from "@codomain/operations/composition";
+import {
+  readPlatformAddresses,
+  sitesPersistence,
+} from "@codomain/sites/composition";
+import {
+  RedisMcpAdmission,
+  usagePersistence,
+} from "@codomain/usage/composition";
+import { Redis } from "ioredis";
 import { handleMcpRequest } from "./mcp-http.js";
+import { createMcpSiteTools } from "./mcp-site-tools.js";
 
 const databaseToken = Symbol("MCP database");
-type McpDatabase = ReturnType<typeof createLocalDataSource>;
+async function createContext(env: NodeJS.ProcessEnv) {
+  const origin = env.CODOMAIN_MCP_ORIGIN ?? "https://localhost:8443";
+  const addresses = readPlatformAddresses(
+    env,
+    env.CODOMAIN_PANEL_ORIGIN ?? origin,
+  );
+  const database = createLocalDataSource(env, [
+    identityPersistence,
+    sitesPersistence,
+    usagePersistence,
+    contentPersistence,
+  ]);
+  await database.initialize();
+  const redis = new Redis({
+    host: env.CODOMAIN_REDIS_HOST ?? "redis",
+    maxRetriesPerRequest: 1,
+  });
+  const admission = new RedisMcpAdmission(redis);
+  return {
+    database,
+    redis,
+    origin,
+    credentials: new PostgresMcpCredentials(database.manager),
+    tools: {
+      admission,
+      call: createMcpSiteTools(database, admission, addresses, (accountId) =>
+        redis.publish(mcpOperationUpdatesChannel, accountId),
+      ),
+    },
+  };
+}
+type McpContext = Awaited<ReturnType<typeof createContext>>;
 
 @Controller("mcp")
 class McpController {
-  constructor(@Inject(databaseToken) private readonly database: McpDatabase) {}
+  constructor(@Inject(databaseToken) private readonly context: McpContext) {}
 
   @All()
   async handle(
@@ -31,18 +76,19 @@ class McpController {
     @Res() response: ServerResponse,
     @Body() body: unknown,
   ) {
-    const credentials = new PostgresMcpCredentials(this.database.manager);
     await handleMcpRequest(
       request,
       response,
       body,
-      (secret) => credentials.authenticate(secret),
-      process.env.CODOMAIN_MCP_ORIGIN ?? "https://localhost:8443",
+      (secret) => this.context.credentials.authenticate(secret),
+      this.context.origin,
+      this.context.tools,
     );
   }
 
   async onApplicationShutdown() {
-    await this.database.destroy();
+    this.context.redis.disconnect();
+    await this.context.database.destroy();
   }
 }
 
@@ -51,13 +97,7 @@ class McpController {
   providers: [
     {
       provide: databaseToken,
-      useFactory: async () => {
-        const database = createLocalDataSource(process.env, [
-          identityPersistence,
-        ]);
-        await database.initialize();
-        return database;
-      },
+      useFactory: () => createContext(process.env),
     },
   ],
 })

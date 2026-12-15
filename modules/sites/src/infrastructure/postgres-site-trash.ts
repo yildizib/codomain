@@ -1,5 +1,6 @@
 import { In, type EntityManager } from "typeorm";
 import type { SiteOwner } from "../application/allocate-site.js";
+import { siteName } from "../domain/site-address.js";
 import { hostnameClaims, sites } from "./site-schema.js";
 
 const trashRetentionMs = 7 * 24 * 60 * 60 * 1000;
@@ -7,9 +8,19 @@ const trashRetentionMs = 7 * 24 * 60 * 60 * 1000;
 export async function listOwnedSites(
   manager: EntityManager,
   accountId: string,
+  discovery?: { name?: string },
 ) {
+  const name =
+    discovery?.name === undefined ? undefined : siteName(discovery.name);
+  if (discovery?.name !== undefined && !name) return [];
+  const filters = { accountId, ...(name ? { nameKey: name.ownerKey } : {}) };
   const owned = await manager.getRepository(sites).find({
-    where: { accountId },
+    where: discovery
+      ? [
+          { ...filters, state: "online" },
+          { ...filters, state: "offline" },
+        ]
+      : filters,
     order: { createdAt: "DESC", id: "ASC" },
   });
   if (owned.length === 0) return [];

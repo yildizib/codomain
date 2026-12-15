@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { expect, it, vi } from "vitest";
 import { handleMcpRequest } from "../apps/mcp/src/mcp-http";
+import { McpRateLimited } from "../apps/mcp/src/mcp-site-tools";
 
 it("uses authenticated Streamable HTTP and rejects insecure, foreign-origin and cookie-only requests", async () => {
   const credential = `cdm_${"a".repeat(43)}`;
@@ -8,13 +9,22 @@ it("uses authenticated Streamable HTTP and rejects insecure, foreign-origin and 
   const authenticate = vi
     .fn()
     .mockResolvedValue({ accountId: "owner", tokenId: "token" });
+  const admit = vi.fn().mockResolvedValue({ allowed: true, remaining: 299 });
+  const release = vi.fn();
+  const operation = vi
+    .fn()
+    .mockResolvedValue({ allowed: true, remaining: 9, release });
+  const call = vi.fn().mockResolvedValue({ sites: [] });
   const server = createServer(async (request, response) => {
     const chunks: Uint8Array[] = [];
     for await (const chunk of request) chunks.push(chunk);
     const body: unknown = chunks.length
       ? JSON.parse(Buffer.concat(chunks).toString())
       : undefined;
-    await handleMcpRequest(request, response, body, authenticate, origin);
+    await handleMcpRequest(request, response, body, authenticate, origin, {
+      admission: { request: admit, operation },
+      call,
+    });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
@@ -74,10 +84,50 @@ it("uses authenticated Streamable HTTP and rejects insecure, foreign-origin and 
       await (
         await send(authorized, { jsonrpc: "2.0", id: 2, method: "tools/list" })
       ).json(),
-    ).toMatchObject({ result: { tools: [] } });
+    ).toMatchObject({
+      result: {
+        tools: expect.arrayContaining([
+          expect.objectContaining({ name: "site_create" }),
+        ]),
+      },
+    });
+    const toolCall = {
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "sites_list", arguments: { name: "Atlas" } },
+    };
+    expect(await (await send(authorized, toolCall)).json()).toMatchObject({
+      result: { content: [{ type: "text", text: '{"sites":[]}' }] },
+    });
+    expect(call).toHaveBeenCalledWith(
+      { accountId: "owner", tokenId: "token" },
+      "sites_list",
+      { name: "Atlas" },
+    );
+    expect(release).toHaveBeenCalledOnce();
+    call.mockRejectedValueOnce(new McpRateLimited(10, 0));
+    const hourly = await send(authorized, toolCall);
+    expect(hourly.status).toBe(429);
+    expect(hourly.headers.get("retry-after")).toBe("10");
+    expect(release).toHaveBeenCalledTimes(2);
+    operation.mockResolvedValueOnce({
+      allowed: false,
+      retryAfter: 5,
+      remaining: 0,
+    });
+    expect((await send(authorized, toolCall)).status).toBe(429);
+    admit.mockResolvedValueOnce({
+      allowed: false,
+      retryAfter: 6,
+      remaining: 0,
+    });
+    const quota = await send(authorized, toolCall);
+    expect(quota.status).toBe(429);
+    expect(quota.headers.get("retry-after")).toBe("6");
     authenticate.mockResolvedValueOnce(undefined);
     expect((await send(authorized)).status).toBe(401);
-    expect(authenticate).toHaveBeenCalledTimes(4);
+    expect(authenticate).toHaveBeenCalledTimes(8);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),

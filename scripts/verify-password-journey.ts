@@ -97,9 +97,11 @@ async function login(credential: string, verified: boolean) {
 }
 
 async function mcp(
-  method: "initialize" | "tools/list",
+  method: "initialize" | "tools/list" | "tools/call",
   authorization?: string,
   cookie?: string,
+  tool?: { name: string; arguments: object },
+  dropResponse = false,
 ) {
   const { CODOMAIN_MCP_ORIGIN: endpoint, CODOMAIN_MCP_CA: ca } = process.env;
   assert.ok(endpoint?.startsWith("https://localhost:") && ca);
@@ -115,41 +117,58 @@ async function mcp(
             clientInfo: { name: "fixture", version: "1" },
           },
         }
-      : {}),
+      : tool
+        ? { params: tool }
+        : {}),
   });
   const url = new URL("/mcp", endpoint);
-  return new Promise<{ status: number | undefined; body: string }>(
-    (resolve, reject) => {
-      const session = httpsRequest(
-        url,
-        {
-          ca,
-          method: "POST",
-          headers: {
-            Accept: "application/json, text/event-stream",
-            "Content-Type": "application/json",
-            "Content-Length": Buffer.byteLength(payload),
-            ...(authorization ? { Authorization: authorization } : {}),
-            ...(cookie ? { Cookie: cookie } : {}),
-          },
-          signal: AbortSignal.timeout(10_000),
+  return new Promise<{
+    status: number | undefined;
+    body: string;
+    retryAfter: string | undefined;
+  }>((resolve, reject) => {
+    const session = httpsRequest(
+      url,
+      {
+        ca,
+        method: "POST",
+        headers: {
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payload),
+          ...(authorization ? { Authorization: authorization } : {}),
+          ...(cookie ? { Cookie: cookie } : {}),
         },
-        (response) => {
-          let body = "";
-          response.setEncoding("utf8");
-          response.on("data", (chunk: string) => {
-            body += chunk;
+        signal: AbortSignal.timeout(10_000),
+      },
+      (response) => {
+        if (dropResponse) {
+          resolve({
+            status: response.statusCode,
+            body: "",
+            retryAfter: response.headers["retry-after"],
           });
-          response.on("end", () =>
-            resolve({ status: response.statusCode, body }),
-          );
-          response.on("error", reject);
-        },
-      );
-      session.on("error", reject);
-      session.end(payload);
-    },
-  );
+          response.destroy();
+          return;
+        }
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          body += chunk;
+        });
+        response.on("end", () =>
+          resolve({
+            status: response.statusCode,
+            body,
+            retryAfter: response.headers["retry-after"],
+          }),
+        );
+        response.on("error", reject);
+      },
+    );
+    session.on("error", reject);
+    session.end(payload);
+  });
 }
 
 async function stream(headers: Record<string, string>) {
@@ -265,7 +284,150 @@ assert.equal(initialized.status, 200);
 assert.match(initialized.body, /"name":"Codomain"/);
 const tools = await mcp("tools/list", authorization);
 assert.equal(tools.status, 200);
-assert.match(tools.body, /"tools":\[\]/);
+assert.match(tools.body, /"name":"site_create"/);
+assert.doesNotMatch(tools.body, /site_(?:restore|purge)/);
+const callTool = (name: string, args: object, credential = authorization) =>
+  mcp("tools/call", credential, undefined, { name, arguments: args });
+function toolResult(response: Awaited<ReturnType<typeof callTool>>) {
+  assert.equal(response.status, 200);
+  const { result } = JSON.parse(response.body) as {
+    result: { content: { text: string }[] };
+  };
+  assert.ok(result.content[0]);
+  return JSON.parse(result.content[0].text) as {
+    status?: string;
+    operationId?: string;
+    progress?: number;
+    result?: { status: string; siteId?: string };
+    sites?: { siteId: string; name: string }[];
+  };
+}
+const siteCommand = {
+  name: "MCP Atlas",
+  label: "mcp-atlas",
+  idempotencyKey: randomUUID(),
+};
+assert.equal(
+  (
+    await mcp(
+      "tools/call",
+      authorization,
+      undefined,
+      { name: "site_create", arguments: siteCommand },
+      true,
+    )
+  ).status,
+  200,
+);
+const parallel = await Promise.all([
+  callTool("site_create", siteCommand),
+  callTool("site_create", siteCommand),
+]);
+const created = toolResult(parallel[0]!);
+assert.deepEqual(toolResult(parallel[1]!), created);
+assert.equal(created.result?.status, "created");
+const { operationId } = created;
+const siteId = created.result?.siteId;
+assert.ok(operationId && siteId);
+assert.equal(
+  toolResult(
+    await callTool("site_create", { ...siteCommand, label: "conflict" }),
+  ).status,
+  "conflict",
+);
+const discovered = toolResult(
+  await callTool("sites_list", { name: "mcp atlas" }),
+);
+assert.deepEqual(
+  discovered.sites?.map(({ siteId: id, name }) => ({ id, name })),
+  [{ id: siteId, name: "MCP Atlas" }],
+);
+const status = toolResult(await callTool("operation_status", { operationId }));
+assert.equal(status.status, "completed");
+assert.equal(status.progress, 100);
+const panelOperations = await request(
+  "account/mcp-operations",
+  undefined,
+  independent,
+);
+assert.equal(panelOperations.status, 200);
+assert.ok(
+  (
+    (await panelOperations.json()) as {
+      operationId: string;
+      progress: number;
+    }[]
+  ).some((item) => item.operationId === operationId && item.progress === 100),
+);
+const independentCredential = (await (
+  await request(
+    mcpPath,
+    { ...issuance, name: "Independent token" },
+    {
+      ...independent,
+      "Idempotency-Key": randomUUID(),
+    },
+  )
+).json()) as { secret?: string };
+assert.ok(independentCredential.secret);
+assert.equal(
+  toolResult(
+    await callTool(
+      "operation_status",
+      { operationId },
+      `Bearer ${independentCredential.secret}`,
+    ),
+  ).status,
+  "not-found",
+);
+assert.equal(
+  toolResult(await callTool("operation_cancel", { operationId })).status,
+  "not-cancellable",
+);
+assert.equal(
+  toolResult(await callTool("site_purge", { siteId })).status,
+  "not-found",
+);
+assert.equal(
+  toolResult(
+    await callTool("site_rename", {
+      siteId,
+      label: "mcp-atlas-new",
+      idempotencyKey: randomUUID(),
+    }),
+  ).result?.status,
+  "changed",
+);
+assert.equal(
+  toolResult(
+    await callTool("site_trash", { siteId, idempotencyKey: randomUUID() }),
+  ).result?.status,
+  "trashed",
+);
+assert.deepEqual(
+  toolResult(await callTool("sites_list", { name: "MCP Atlas" })).sites,
+  [],
+);
+const allowed = await Promise.all(
+  Array.from({ length: 9 }, (_, index) =>
+    callTool("site_create", {
+      name: `Reserved attempt ${index}`,
+      label: "panel",
+      idempotencyKey: randomUUID(),
+    }),
+  ),
+);
+for (const response of allowed)
+  assert.equal(toolResult(response).result?.status, "address-unavailable");
+const throttled = await callTool("site_create", {
+  ...siteCommand,
+  idempotencyKey: randomUUID(),
+});
+assert.equal(throttled.status, 429);
+assert.match(throttled.retryAfter ?? "", /^\d+$/);
+console.log(
+  "PASS: TLS MCP site discovery, shared mutations, replay and conflict, scoped status, Dashboard-only denial and Redis limit",
+);
 const resetStream = await stream(pending);
 const resetBody = { email };
 assert.equal(

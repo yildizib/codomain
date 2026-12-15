@@ -50,6 +50,10 @@ services:
       CODOMAIN_DB_HOST: postgres
       CODOMAIN_DB_PASSWORD: ${CODOMAIN_DB_PASSWORD:?Set a local PostgreSQL password}
       CODOMAIN_MCP_ORIGIN: ${CODOMAIN_MCP_ORIGIN:-https://localhost:8443}
+      CODOMAIN_PANEL_ORIGIN: ${CODOMAIN_PANEL_ORIGIN:-http://localhost:8080}
+      CODOMAIN_REDIS_HOST: redis
+      CODOMAIN_SITE_SUFFIX: ${CODOMAIN_SITE_SUFFIX:-codomain.test}
+      CODOMAIN_RESERVED_SITE_LABELS: ${CODOMAIN_RESERVED_SITE_LABELS:-}
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:net').connect(3002, '127.0.0.1').on('connect', function () { this.end() })"]
       interval: 3s

@@ -19,11 +19,9 @@ import {
   contentPersistence,
   createEmptySiteDraft,
 } from "@codomain/content/composition";
-import { AllocateSite, ChangeSiteAddress } from "@codomain/sites";
 import {
-  PostgresSiteAllocation,
-  PostgresSiteAddress,
-  PostgresSiteTrash,
+  createSiteCommands,
+  readPlatformAddresses,
   PostgresSitePurge,
   listOwnedSites,
   sitesPersistence,
@@ -70,6 +68,8 @@ import {
 } from "@codomain/identity/composition";
 import {
   createLocalDataSource,
+  mcpOperationUpdatesChannel,
+  PostgresMcpOperations,
   recordAdminAudit,
   recordCriticalIntent,
   recordSiteCreation,
@@ -174,32 +174,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     throw new Error("Google sign-in requires client ID and client secret.");
   }
 
-  const siteSuffix = z
-    .hostname()
-    .refine((host) => host.includes(".") && !isIP(host))
-    .parse((env.CODOMAIN_SITE_SUFFIX || "codomain.test").toLowerCase());
-  const deploymentLabels = env.CODOMAIN_RESERVED_SITE_LABELS
-    ? env.CODOMAIN_RESERVED_SITE_LABELS.split(",").map((label) =>
-        label.trim().toLowerCase(),
-      )
-    : [];
-  const mandatoryLabels = new Set([
-    "panel",
-    ...z
-      .array(
-        z
-          .string()
-          .min(3)
-          .max(32)
-          .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-      )
-      .parse(deploymentLabels),
-  ]);
-  const panelHostname = new URL(runtime.panelOrigin).hostname;
-  if (panelHostname.endsWith(`.${siteSuffix}`)) {
-    const label = panelHostname.slice(0, -(siteSuffix.length + 1));
-    if (!label.includes(".")) mandatoryLabels.add(label);
-  }
+  const platformAddresses = readPlatformAddresses(env, runtime.panelOrigin);
   const database = createLocalDataSource(env, [
     identityPersistence,
     communicationsPersistence,
@@ -224,7 +199,9 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       lockCapacity: lockSiteCapacity,
       lockEligibleOwner: lockVerifiedSiteOwner,
       createDraft: createEmptySiteDraft,
-      recordActivity: recordSiteCreation,
+      recordCreation: recordSiteCreation,
+      recordActivity: recordSiteActivity,
+      addressChangeLimit: readSiteAddressChangeLimit,
     };
     const createSite = (
       accountId: string,
@@ -245,10 +222,12 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           )
           .digest("hex"),
         async (manager) => {
-          const sites = new AllocateSite(
-            new PostgresSiteAllocation(manager, sitePorts, mandatoryLabels),
+          const sites = createSiteCommands(
+            manager,
+            sitePorts,
+            platformAddresses,
           );
-          const result = await sites.create(
+          const result = await sites.allocation.create(
             { accountId, channel: "panel" },
             input,
           );
@@ -260,7 +239,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
             status: result.status,
             siteId: result.siteId,
             draftId: result.draftId,
-            hostname: `${result.label}.${siteSuffix}`,
+            hostname: sites.hostname(result.label),
           };
         },
         createSiteResultSchema.parse,
@@ -269,7 +248,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       siteCatalogSchema.parse(
         (await listOwnedSites(database.manager, accountId)).map((site) => ({
           ...site,
-          hostname: `${site.label}.${siteSuffix}`,
+          hostname: `${site.label}.${platformAddresses.suffix}`,
           trashExpiresAt: site.trashExpiresAt?.toISOString() ?? null,
         })),
       );
@@ -285,41 +264,26 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         createHash("sha256").update(JSON.stringify(input)).digest("hex"),
         async (manager) => {
           const owner = { accountId, channel: "panel" } as const;
-          const allocation = new PostgresSiteAllocation(
+          const sites = createSiteCommands(
             manager,
             sitePorts,
-            mandatoryLabels,
+            platformAddresses,
           );
           const result =
             input.action === "rename"
-              ? await new ChangeSiteAddress(
-                  new PostgresSiteAddress(
-                    manager,
-                    {
-                      lockEligibleOwner: lockVerifiedSiteOwner,
-                      addressChangeLimit: readSiteAddressChangeLimit,
-                      availableLabels: (labels) =>
-                        allocation.availableLabels(labels),
-                    },
-                    mandatoryLabels,
-                  ),
-                ).execute(owner, input.siteId, input.label)
+              ? await sites.address.execute(owner, input.siteId, input.label)
               : input.action === "purge"
                 ? await new PostgresSitePurge(manager, {
                     lockEligibleOwner: lockVerifiedSiteOwner,
                     recordPending: recordPendingSiteDeletion,
                   }).confirm(owner, input.siteId, input.confirmation)
-                : await new PostgresSiteTrash(manager, {
-                    lockCapacity: lockSiteCapacity,
-                    lockEligibleOwner: lockVerifiedSiteOwner,
-                    recordActivity: recordSiteActivity,
-                  }).change(owner, input.siteId, input.action);
+                : await sites.trash.change(owner, input.siteId, input.action);
           if (result.status === "owner-ineligible")
             throw new UnauthorizedException();
           if ("label" in result)
             return siteLifecycleResultSchema.parse({
               ...result,
-              hostname: `${result.label}.${siteSuffix}`,
+              hostname: sites.hostname(result.label),
             });
           if (result.status === "trashed")
             return siteLifecycleResultSchema.parse({
@@ -330,7 +294,11 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         },
         siteLifecycleResultSchema.parse,
       );
-    await subscriber.subscribe(panelRevocationsChannel, activityChannel);
+    await subscriber.subscribe(
+      panelRevocationsChannel,
+      activityChannel,
+      mcpOperationUpdatesChannel,
+    );
     const sessions = new RedisPanelSessions(redis, runtime.key);
     const adminStore = new PostgresAdminBootstrap(
       database,
@@ -510,9 +478,17 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           fromEvent<[string, string]>(subscriber, "message").pipe(
             filter(
               ([channel, id]) =>
-                channel === activityChannel && id === recipient,
+                (channel === activityChannel ||
+                  channel === mcpOperationUpdatesChannel) &&
+                id === recipient,
             ),
-            map(() => ({ id: randomUUID(), kind: "notifications.changed" })),
+            map(([channel]) => ({
+              id: randomUUID(),
+              kind:
+                channel === mcpOperationUpdatesChannel
+                  ? "jobs.changed"
+                  : "notifications.changed",
+            })),
           ),
         ),
     };
@@ -523,6 +499,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       createSite,
       mcpCredentialManagement: createMcpCredentialManagement(database),
+      mcpOperations: (accountId: string) =>
+        new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,
       changeSiteLifecycle,
       panelOrigin: runtime.panelOrigin,

@@ -204,3 +204,21 @@ export class PostgresMcpCredentials {
     return active >= limit ? limit : undefined;
   }
 }
+
+export async function lockActiveMcpCredential(
+  manager: EntityManager,
+  actor: { accountId: string; tokenId: string },
+) {
+  const { accountId, tokenId } = actor;
+  const owner = await manager.getRepository(passwordAccount).findOne({
+    where: { id: accountId },
+    select: { id: true, verifiedAt: true },
+    lock: { mode: "pessimistic_read" },
+  });
+  if (!owner?.verifiedAt) return false;
+  const token = await manager.getRepository(mcpCredentials).findOne({
+    where: { id: tokenId, accountId, state: "active" },
+    lock: { mode: "pessimistic_read" },
+  });
+  return Boolean(token && (!token.expiresAt || token.expiresAt > new Date()));
+}

@@ -136,6 +136,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/account/mcp-operations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read recent MCP operations for the verified owner */
+    get: operations["listMcpOperations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/mcp-credentials": {
     parameters: {
       query?: never;
@@ -885,6 +902,45 @@ export interface operations {
           "application/json": {
             recoveryCodes: string[];
           };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listMcpOperations: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            operationId: string;
+            tool: string;
+            /** @enum {string} */
+            status:
+              "pending" | "running" | "completed" | "failed" | "cancelled";
+            progress: number;
+            /** Format: date-time */
+            updatedAt: string;
+          }[];
         };
       };
       /** @description The account operation could not be completed */
