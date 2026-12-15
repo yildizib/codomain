@@ -1,6 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { createApiApplication } from "../apps/api/src/api.module";
 import { createAccountRuntime } from "../apps/api/src/account-runtime";
+import {
+  readNotificationRetention,
+  saveNotificationRetention,
+} from "../modules/communications/src/infrastructure/notification-retention";
+import {
+  readNotificationPreferences,
+  saveNotificationPreference,
+} from "../modules/communications/src/infrastructure/customer-notification-preferences";
 
 vi.mock("../apps/api/src/account-runtime", () => ({
   createAccountRuntime: vi.fn(),
@@ -22,6 +30,27 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     .mockResolvedValueOnce(true)
     .mockResolvedValueOnce(false);
   const setProfileLanguage = vi.fn().mockResolvedValue(true);
+  const notificationInbox = vi
+    .fn()
+    .mockResolvedValue({ unread: 0, notifications: [] });
+  const updateNotificationInbox = vi.fn().mockResolvedValue(undefined);
+  const customerActivity = vi.fn().mockResolvedValue([]);
+  const adminId = "admin";
+  const adminToken = "d".repeat(43);
+  const findRetention = vi.fn().mockResolvedValue(null);
+  const setRetention = vi.fn(async (row: object) => {
+    findRetention.mockResolvedValue(row);
+  });
+  const settings = {
+    getRepository: () => ({ findOneBy: findRetention, upsert: setRetention }),
+  } as unknown as Parameters<typeof readNotificationRetention>[0];
+  const findBy = vi.fn().mockResolvedValue([]);
+  const upsert = vi.fn(async (row: object) => {
+    findBy.mockResolvedValue([row]);
+  });
+  const manager = {
+    getRepository: () => ({ findBy, upsert }),
+  } as unknown as Parameters<typeof readNotificationPreferences>[0];
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin,
     customerAccessOpen: async () => true,
@@ -30,6 +59,23 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     sessions: { matchesCsrf: (_: unknown, value: string) => value === proof },
     saveOnboarding,
     setProfileLanguage,
+    notificationInbox,
+    updateNotificationInbox,
+    customerActivity,
+    adminAccess: {
+      active: async (token: string) => token === adminToken,
+      authenticatedAdmin: async (token: string) =>
+        token === adminToken ? adminId : undefined,
+    },
+    notificationRetention: () => readNotificationRetention(settings),
+    saveNotificationRetention: (_: string, days: number) =>
+      saveNotificationRetention(settings, days),
+    notificationPreferences: (id: string) =>
+      readNotificationPreferences(manager, id),
+    saveNotificationPreference: (
+      id: string,
+      change: Parameters<typeof saveNotificationPreference>[2],
+    ) => saveNotificationPreference(manager, id, change),
     beforeApplicationShutdown: vi.fn(),
     onApplicationShutdown: vi.fn(),
   } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
@@ -104,6 +150,121 @@ it("reads and saves onboarding only for the verified session owner", async () =>
       language: "tr",
     });
     expect(setProfileLanguage).toHaveBeenCalledWith(owner.id, 4, "tr");
+    const preferences = url.replace(/onboarding$/, "notification-preferences");
+    expect((await fetch(preferences)).status).toBe(401);
+    const readPreferences = await fetch(preferences, {
+      headers: { Cookie: cookie },
+    });
+    expect(readPreferences.headers.get("Cache-Control")).toBe("no-store");
+    const defaults = (await readPreferences.json()) as {
+      type: string;
+      channel: string;
+      enabled: boolean;
+      required: boolean;
+    }[];
+    expect(defaults).toContainEqual({
+      type: "quota-warning",
+      channel: "email",
+      enabled: true,
+      required: false,
+    });
+    function changePreference(body: object, csrfToken = proof) {
+      return fetch(preferences, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: panelOrigin,
+          "X-CSRF-Token": csrfToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    }
+    const optional = {
+      type: "quota-warning",
+      channel: "email",
+      enabled: false,
+    };
+    expect((await changePreference(optional, "wrong")).status).toBe(403);
+    expect(
+      (await changePreference({ ...optional, accountId: "foreign" })).status,
+    ).toBe(400);
+    expect(
+      (await changePreference({ ...optional, type: "quota-exhausted" })).status,
+    ).toBe(403);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(await (await changePreference(optional)).json()).toContainEqual({
+      ...optional,
+      required: false,
+    });
+    expect(upsert).toHaveBeenCalledWith({ accountId: owner.id, ...optional }, [
+      "accountId",
+      "type",
+      "channel",
+    ]);
+    const inbox = url.replace(/onboarding$/, "notifications");
+    const activity = url.replace(/onboarding$/, "activity");
+    expect((await fetch(inbox)).status).toBe(401);
+    expect((await fetch(activity)).status).toBe(401);
+    expect(
+      await (await fetch(activity, { headers: { Cookie: cookie } })).json(),
+    ).toEqual([]);
+    expect(customerActivity).toHaveBeenCalledWith(owner.id);
+    expect(
+      await (await fetch(inbox, { headers: { Cookie: cookie } })).json(),
+    ).toEqual({ unread: 0, notifications: [] });
+    function updateInbox(body: object, csrfToken = proof) {
+      return fetch(inbox, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: panelOrigin,
+          "X-CSRF-Token": csrfToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    }
+    expect((await updateInbox({ action: "read-all" }, "wrong")).status).toBe(
+      403,
+    );
+    expect(
+      (await updateInbox({ action: "read-all", accountId: "foreign" })).status,
+    ).toBe(400);
+    expect(updateNotificationInbox).not.toHaveBeenCalled();
+    expect((await updateInbox({ action: "read-all" })).status).toBe(200);
+    expect(updateNotificationInbox).toHaveBeenCalledWith(owner.id, {
+      action: "read-all",
+    });
+    const retention = new URL("/api/v1/admin/notification-retention", url);
+    const adminCookie = `__Host-codomain-admin-session=${adminToken}`;
+    const postRetention = (
+      days: number,
+      origin = panelOrigin,
+      sessionCookie = adminCookie,
+    ) =>
+      fetch(retention, {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          Cookie: sessionCookie,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ days }),
+      });
+    expect(
+      (await fetch(retention, { headers: { Cookie: cookie } })).status,
+    ).toBe(401);
+    expect((await postRetention(180, panelOrigin, cookie)).status).toBe(401);
+    expect(
+      (await postRetention(180, "https://foreign.example.test")).status,
+    ).toBe(403);
+    expect((await postRetention(0)).status).toBe(400);
+    const retentionRead = () =>
+      fetch(retention, { headers: { Cookie: adminCookie } });
+    expect(await (await retentionRead()).json()).toEqual({ days: 90 });
+    expect(await (await postRetention(180)).json()).toEqual({ days: 180 });
+    expect(await (await retentionRead()).json()).toEqual({ days: 180 });
   } finally {
     await app.close();
   }

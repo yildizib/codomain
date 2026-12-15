@@ -1,4 +1,4 @@
-import { EntitySchema, type EntityManager } from "typeorm";
+import { EntitySchema, IsNull, type EntityManager } from "typeorm";
 import { utcTrafficMonth } from "../domain/traffic.js";
 import type { TrafficThreshold } from "../domain/traffic-thresholds.js";
 
@@ -11,6 +11,7 @@ export interface TrafficNoticeRow {
   usedBytes: string;
   limitBytes: string;
   occurredAt: Date;
+  deliveryPreparedAt: Date | null;
 }
 export const trafficNotices = new EntitySchema<TrafficNoticeRow>({
   name: "TrafficNotice",
@@ -24,14 +25,56 @@ export const trafficNotices = new EntitySchema<TrafficNoticeRow>({
     usedBytes: { name: "used_bytes", type: "varchar", length: 20 },
     limitBytes: { name: "limit_bytes", type: "varchar", length: 20 },
     occurredAt: { name: "occurred_at", type: "timestamptz" },
+    deliveryPreparedAt: {
+      name: "delivery_prepared_at",
+      type: "timestamptz",
+      nullable: true,
+    },
   },
   indices: [
     {
       name: "ix_usage_traffic_notice_account_month",
       columns: ["accountId", "month"],
     },
+    {
+      name: "ix_usage_traffic_notice_delivery",
+      columns: ["deliveryPreparedAt", "occurredAt"],
+    },
   ],
 });
+
+export async function prepareTrafficNoticeDelivery(
+  manager: EntityManager,
+  now: Date,
+  prepare: (
+    transaction: EntityManager,
+    notice: TrafficNoticeRow,
+  ) => Promise<void>,
+) {
+  return manager.transaction(async (transaction) => {
+    const repository = transaction.getRepository(trafficNotices);
+    const next = await repository.findOne({
+      where: { deliveryPreparedAt: IsNull() },
+      order: {
+        occurredAt: "ASC",
+        accountId: "ASC",
+        scope: "ASC",
+        ownerId: "ASC",
+        month: "ASC",
+        threshold: "ASC",
+      },
+      lock: { mode: "pessimistic_write", onLocked: "skip_locked" },
+    });
+    if (!next) return false;
+    const { accountId, scope, ownerId, month, threshold } = next;
+    await prepare(transaction, next);
+    await repository.update(
+      { accountId, scope, ownerId, month, threshold },
+      { deliveryPreparedAt: now },
+    );
+    return true;
+  });
+}
 
 export async function readTrafficNotices(
   manager: EntityManager,

@@ -23,12 +23,20 @@ class UploadCommitRejected extends Error {
   }
 }
 
+type ObserveCommittedStorage = (
+  transaction: EntityManager,
+  scope: { accountId: string; siteId: string },
+  usage: Awaited<ReturnType<typeof quoteUploadStorage>>,
+  limits: { accountBytes: number; siteBytes: number | null },
+  now: Date,
+) => Promise<void>;
 export class PostgresUploadCommit {
   constructor(
     private readonly database: EntityManager,
     private readonly inactivitySeconds: number,
     private readonly ports: UploadAdmissionPorts,
     private readonly files: Pick<PrivateUploadFiles, "installVerified">,
+    private readonly observeStorage?: ObserveCommittedStorage,
   ) {}
 
   finish(
@@ -154,6 +162,16 @@ export class PostgresUploadCommit {
                   };
                 }),
                 { conflictPaths: ["snapshotId", "path"] },
+              );
+              await this.observeStorage?.(
+                transaction,
+                { accountId, siteId },
+                quote,
+                {
+                  accountBytes: upload.accountLimit,
+                  siteBytes: upload.siteLimit,
+                },
+                now,
               );
               if (fresh.processingUntil <= new Date())
                 throw new UploadCommitRejected("stale");

@@ -1549,6 +1549,134 @@ if (process.env.CODOMAIN_VERIFY_USAGE_REPORTS === "1") {
   console.log(
     "PASS: Dashboard REST and TLS MCP return the same filtered usage reports, reject foreign and anonymous reads, and isolate account totals.",
   );
+  const activity = (await (
+    await request("account/activity", undefined, independent)
+  ).json()) as {
+    siteId: string;
+    action: string;
+    outcome: string;
+  }[];
+  assert.ok(
+    activity.some(
+      (event) =>
+        event.siteId === siteId &&
+        event.action === "site.published" &&
+        event.outcome === "completed",
+    ),
+  );
+  const mcpActivity = await callTool("activity_list", {});
+  assert.equal(mcpActivity.status, 200);
+  assert.deepEqual(
+    JSON.parse(mcpActivity.body).result.structuredContent.activity,
+    activity,
+  );
+  assert.deepEqual(
+    JSON.parse((await callTool("activity_list", {}, otherAuthorization)).body)
+      .result.structuredContent.activity,
+    [],
+  );
+  console.log("PASS: Dashboard and TLS MCP return the same private activity.");
+  execFileSync(
+    "docker",
+    [
+      "exec",
+      "-e",
+      "CODOMAIN_INTEGRATION_FIXTURE=disposable",
+      containers[0]!,
+      "node",
+      "apps/worker/test/publish-usage-fixture.ts",
+      email,
+    ],
+    { timeout: 15_000 },
+  );
+  function structuredNotices(response: { body: string }) {
+    const result = JSON.parse(response.body) as {
+      result: {
+        structuredContent: { trafficNotices?: { threshold: number }[] };
+      };
+    };
+    return result.result.structuredContent.trafficNotices;
+  }
+  assert.equal(
+    structuredNotices(await callTool("sites_list", {}))?.[0]?.threshold,
+    100,
+  );
+  assert.equal(structuredNotices(await callTool("sites_list", {})), undefined);
+  assert.equal(
+    structuredNotices(
+      await callTool(
+        "sites_list",
+        {},
+        `Bearer ${independentCredential.secret}`,
+      ),
+    )?.[0]?.threshold,
+    100,
+  );
+  assert.equal(
+    structuredNotices(await callTool("sites_list", {}, otherAuthorization)),
+    undefined,
+  );
+  let inbox:
+    | {
+        unread: number;
+        notifications: { id: string; quota: { threshold: number } }[];
+      }
+    | undefined;
+  let receivedMail = false;
+  for (
+    let attempt = 0;
+    attempt < 40 && (!receivedMail || !inbox?.unread);
+    attempt++
+  ) {
+    const response = await request(
+      "account/notifications",
+      undefined,
+      independent,
+    );
+    assert.equal(response.status, 200);
+    inbox = (await response.json()) as typeof inbox;
+    const mailbox: Response = await fetch(
+      `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+    );
+    assert.equal(mailbox.status, 200);
+    const result = (await mailbox.json()) as {
+      messages: { Subject: string }[];
+    };
+    receivedMail = (result.messages ?? []).some(({ Subject }) =>
+      Subject.includes("%100 eşiğine ulaştı"),
+    );
+    if (!receivedMail || !inbox?.unread) await delay(500);
+  }
+  assert.equal(inbox?.unread, 1);
+  assert.equal(inbox.notifications[0]?.quota.threshold, 100);
+  assert.equal(receivedMail, true);
+  assert.deepEqual(
+    await (await request("account/notifications", undefined, other)).json(),
+    { unread: 0, notifications: [] },
+  );
+  const notificationId = inbox.notifications[0]!.id;
+  assert.equal(
+    (
+      await request(
+        "account/notifications",
+        { action: "read", id: notificationId },
+        independent,
+      )
+    ).status,
+    200,
+  );
+  const deletedNotice = await request(
+    "account/notifications",
+    { action: "delete", id: notificationId },
+    independent,
+  );
+  assert.deepEqual(await deletedNotice.json(), {
+    unread: 0,
+    notifications: [],
+  });
+  console.log(
+    "PASS: real TLS MCP delivery throttles by credential, the Worker sends localized quota mail, and notification actions stay owner-scoped.",
+  );
 }
 const allowed = await Promise.all(
   Array.from({ length: 9 }, (_, index) =>

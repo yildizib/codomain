@@ -6,6 +6,16 @@ export async function sendWithAdminSmtp(
   settings: AdminSmtpSettings,
   message: { to: string; subject: string; text: string },
 ): Promise<boolean> {
+  const outcome = await submitConfiguredMail(settings, message).catch(() => {
+    throw new Error("Unable to send administrator email.");
+  });
+  return outcome === "sent";
+}
+
+export async function submitConfiguredMail(
+  settings: AdminSmtpSettings,
+  message: { to: string; subject: string; text: string; messageId?: string },
+): Promise<"sent" | "failed" | "transient"> {
   const { connection, connectionTimeoutMs, sender, replyTo } = settings;
   const options =
     connection.kind === "local"
@@ -32,10 +42,20 @@ export async function sendWithAdminSmtp(
   });
   try {
     const result = await mail.sendMail({ ...message, from: sender, replyTo });
-    return result.accepted.length === 1;
+    return result.accepted.length === 1 ? "sent" : "failed";
   } catch (error) {
-    if (error instanceof Error && "code" in error) return false;
-    throw new Error("Unable to send administrator email.");
+    if (error instanceof Error && "code" in error) {
+      const response = "responseCode" in error ? error.responseCode : undefined;
+      if (typeof response === "number" && response >= 400 && response < 500)
+        return "transient";
+      if (
+        error.code === "EDNS" ||
+        ("command" in error && error.command === "CONN")
+      )
+        return "transient";
+      return "failed";
+    }
+    throw new Error("Unable to submit configured SMTP email.");
   } finally {
     mail.close();
   }

@@ -10,6 +10,7 @@
     "./sites": "./dist/sites.js",
     "./mcp-credentials": "./dist/mcp-credentials.js",
     "./mcp-sites": "./dist/mcp-sites.js",
+    "./notifications": "./dist/notifications.js",
     "./seo": "./dist/seo.js"
   },
   "scripts": {

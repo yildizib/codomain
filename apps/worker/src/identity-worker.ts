@@ -9,6 +9,7 @@ import {
   type OnModuleInit,
 } from "@nestjs/common";
 import type { Job } from "bullmq";
+import { Redis } from "ioredis";
 import nodemailer from "nodemailer";
 import {
   AccountLinkDeliveries,
@@ -22,12 +23,21 @@ import {
 } from "@codomain/identity/composition";
 import {
   createAdminSmtpSettingsCipher,
+  completeQuotaMail,
+  notificationUpdatesChannel,
   PostgresSmtpSettings,
+  pruneNotifications,
+  pruneQuotaMail,
+  queueDueQuotaMail,
+  readQuotaMail,
   sendWithAdminSmtp,
+  submitConfiguredMail,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
   pruneIdleTrafficTransfers,
+  pruneMcpTrafficNotices,
+  pruneStorageNotices,
   refreshCustomerUsage,
 } from "@codomain/usage/composition";
 import {
@@ -39,6 +49,7 @@ import {
   pruneAdminAudit,
   pruneSiteMutationReceipts,
   pruneMcpOperations,
+  pruneSiteActivity,
   readUploadAlert,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
@@ -50,6 +61,8 @@ import { sweepRecoveryRecords } from "./site-deletion.js";
 import { createUploadWorker } from "./upload-worker.js";
 import { createSeoWorker } from "./seo-worker.js";
 import { UsageReportSweep } from "./usage-report-sweep.js";
+import { deliverNextDashboardTrafficNotice } from "./traffic-notification-delivery.js";
+import { submitTrafficQuotaMail } from "./traffic-quota-mail.js";
 import { PrivateUploadFiles } from "@codomain/content/composition";
 import { readPlatformAddresses } from "@codomain/sites/composition";
 
@@ -82,6 +95,11 @@ async function createWorkerContext(
   const smtpSettings = new PostgresSmtpSettings(database);
   const smtpCipher = createAdminSmtpSettingsCipher(runtime.key);
   const queue = new BullMqCriticalQueue({ host: runtime.redisHost });
+  const notificationPublisher = new Redis({
+    host: runtime.redisHost,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+  });
   return {
     database,
     recoveryLedgerDirectory: env.CODOMAIN_RECOVERY_LEDGER_DIRECTORY,
@@ -89,6 +107,7 @@ async function createWorkerContext(
     smtpSettings,
     smtpCipher,
     queue,
+    notificationPublisher,
     uploads: createUploadWorker(database, env, runtime.redisHost),
     seo: createSeoWorker(
       database,
@@ -145,6 +164,28 @@ class IdentityDeliveryProcessor extends WorkerHost {
         if (!accepted) throw new Error("Identity mail was not accepted.");
       }
       const id = job.data.operationId;
+      const manager = this.context.database.manager;
+      const quotaMail = await readQuotaMail(manager, id);
+      if (quotaMail) {
+        return await executeClaimed(
+          operations,
+          id,
+          async () => {
+            const outcome = await submitTrafficQuotaMail(
+              manager,
+              quotaMail,
+              async (message) => {
+                const settings = await smtpSettings.active();
+                return settings
+                  ? submitConfiguredMail(smtpCipher.open(settings), message)
+                  : "transient";
+              },
+            );
+            await completeQuotaMail(manager, quotaMail, outcome, new Date());
+          },
+          new Date(),
+        );
+      }
       const uploadAlert = await readUploadAlert(
         this.context.database.manager,
         id,
@@ -322,11 +363,45 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async runDispatch(): Promise<void> {
-    const { operations, queue, loginCodes, activity, adminAccess, database } =
-      this.context;
+    const {
+      operations,
+      queue,
+      loginCodes,
+      activity,
+      adminAccess,
+      database,
+      notificationPublisher,
+    } = this.context;
     try {
       await dispatchPending(operations, queue, 20);
       const now = new Date();
+      for (let i = 0; i < 20; i++) {
+        if (
+          !(await deliverNextDashboardTrafficNotice(
+            database.manager,
+            now,
+            (accountId) =>
+              notificationPublisher
+                .publish(notificationUpdatesChannel, accountId)
+                .catch(() => {
+                  console.error(
+                    "Unable to signal a committed customer notification.",
+                  );
+                }),
+          ))
+        )
+          break;
+      }
+      for (let i = 0; i < 20; i++) {
+        if (
+          !(await queueDueQuotaMail(
+            database.manager,
+            now,
+            recordCriticalIntent,
+          ))
+        )
+          break;
+      }
       if (now.getTime() >= this.nextPruneAt) {
         await loginCodes.discardExpired(now);
         this.nextPruneAt = now.getTime() + 60_000;
@@ -337,7 +412,12 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneAdminAudit(database, now);
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
+        await pruneSiteActivity(database.manager, now);
+        await pruneNotifications(database.manager, now);
+        await pruneQuotaMail(database.manager, now);
+        await pruneStorageNotices(database.manager, now);
         await pruneIdleTrafficTransfers(database.manager, now);
+        await pruneMcpTrafficNotices(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {
@@ -353,6 +433,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
     await this.dispatch;
     const { database, queue, mail } = this.context;
     mail.close();
+    this.context.notificationPublisher.disconnect();
     await queue.close().finally(() => database.destroy());
   }
 }

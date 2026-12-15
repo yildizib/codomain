@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { NotificationRetention } from "./notification-retention";
 
 const api = createPanelApi();
 const copy = {
@@ -236,6 +237,7 @@ export default function AdminSignInPage() {
           )}
         </fieldset>
       </form>
+      {step === "active" && <NotificationRetention language={language} />}
     </main>
   );
 }

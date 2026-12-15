@@ -220,6 +220,73 @@ assert.deepEqual(await (await second.call(profileRoute)).json(), {
 console.log(
   "Verified profile language persists across authenticated sessions.",
 );
+const preferencesRoute = "account/notification-preferences";
+const warningEmail = {
+  type: "quota-warning",
+  channel: "email",
+  enabled: false,
+};
+assert.equal((await browser().call(preferencesRoute)).status, 401);
+assert.equal((await primary.call(preferencesRoute, warningEmail)).status, 403);
+assert.equal(
+  (
+    await primary.call(
+      preferencesRoute,
+      { ...warningEmail, type: "quota-exhausted" },
+      overviewCsrf,
+    )
+  ).status,
+  403,
+);
+assert.equal(
+  (await primary.call(preferencesRoute, warningEmail, overviewCsrf)).status,
+  200,
+);
+assert.equal(
+  (
+    await primary.call(
+      preferencesRoute,
+      { ...warningEmail, accountId: randomUUID() },
+      overviewCsrf,
+    )
+  ).status,
+  400,
+);
+const preferences = (await (await second.call(preferencesRoute)).json()) as {
+  type: string;
+  channel: string;
+  enabled: boolean;
+  required: boolean;
+}[];
+assert.deepEqual(
+  preferences.filter(
+    ({ type }) => type === "quota-warning" || type === "quota-exhausted",
+  ),
+  [
+    {
+      type: "quota-warning",
+      channel: "dashboard",
+      enabled: true,
+      required: false,
+    },
+    { ...warningEmail, required: false },
+    {
+      type: "quota-exhausted",
+      channel: "dashboard",
+      enabled: true,
+      required: true,
+    },
+    {
+      type: "quota-exhausted",
+      channel: "email",
+      enabled: true,
+      required: true,
+    },
+  ],
+);
+console.log(
+  "Verified independent optional notification channels and locked required channels across sessions.",
+);
 const inventory = (await (await primary.call("account/sessions")).json()) as {
   currentId: string;
   sessions: unknown[];

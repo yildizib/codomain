@@ -96,6 +96,10 @@ export const draftRoutingResultSchema = z.union([
 export type DraftRouting = z.infer<typeof draftRoutingSchema>;
 
 export const mcpSiteTools = {
+  activity_list: {
+    description: "Read the latest private site activity for your account.",
+    input: z.strictObject({}),
+  },
   usage_report: {
     description:
       "Read account usage or choose an owned site. Filter by UTC bucket start (from inclusive, until exclusive), period and optional live, draft or preview surface.",

@@ -6,13 +6,19 @@ import AdminSignInPage from "./page";
 import AdminSetupPage from "./setup/page";
 
 const fetchReply = vi.fn<typeof fetch>();
+const retentionReply = vi.fn<typeof fetch>();
 vi.mock("../../src/api-client", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("../../src/api-client")>();
   return {
     createPanelApi: () => {
       const client = original.createPanelApi("http://localhost");
-      client.use({ onRequest: ({ request }) => fetchReply(request) });
+      client.use({
+        onRequest: ({ request }) =>
+          request.url.endsWith("/admin/notification-retention")
+            ? retentionReply(request)
+            : fetchReply(request),
+      });
       return client;
     },
   };
@@ -29,6 +35,7 @@ beforeEach(() => {
   vi.stubGlobal("FormData", window.FormData);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   fetchReply.mockReset();
+  retentionReply.mockReset().mockResolvedValue(Response.json({ days: 90 }));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -51,6 +58,28 @@ async function submit(fields: Record<string, string> = {}) {
 }
 
 const credential = { email: "admin@example.test", password: "Fixture123" };
+it("loads and saves the retention of new notifications after administrator sign-in", async () => {
+  fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
+  retentionReply
+    .mockResolvedValueOnce(Response.json({ days: 90 }))
+    .mockImplementationOnce(async (input) => {
+      const request = input as Request;
+      expect(request.method).toBe("POST");
+      expect(await request.json()).toEqual({ days: 180 });
+      return Response.json({ days: 180 });
+    });
+  await mount(<AdminSignInPage />);
+  const input = document.querySelector<HTMLInputElement>("input[name=days]")!;
+  expect(input.value).toBe("90");
+  await act(async () => {
+    input.value = "180";
+    input.form?.requestSubmit();
+  });
+  expect(
+    document.querySelector<HTMLInputElement>("input[name=days]")?.value,
+  ).toBe("180");
+  expect(document.body.textContent).toContain("Notification retention saved.");
+});
 
 it("finishes the setup only after SMTP and email verification, then presents the recovery codes", async () => {
   const recoveryCodes = ["recovery-code-one", "recovery-code-two"];

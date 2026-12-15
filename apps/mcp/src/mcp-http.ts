@@ -2,6 +2,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { UploadTransfer } from "@codomain/content/composition";
 import { mcpSiteTools } from "@codomain/contracts/mcp-sites";
 import type { RedisMcpAdmission } from "@codomain/usage/composition";
+import type {
+  claimMcpStorageNotices,
+  claimMcpTrafficNotices,
+} from "@codomain/usage/composition";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
@@ -18,6 +22,14 @@ type Authenticate = (
 interface McpHttpTools {
   admission: Pick<RedisMcpAdmission, "request" | "operation">;
   call: ReturnType<typeof createMcpSiteTools>;
+  notices?: (actor: {
+    tokenId: string;
+    accountId: string;
+  }) => ReturnType<typeof claimMcpTrafficNotices>;
+  storageNotices?: (actor: {
+    tokenId: string;
+    accountId: string;
+  }) => ReturnType<typeof claimMcpStorageNotices>;
 }
 
 function rateLimited(
@@ -207,9 +219,28 @@ export async function handleMcpRequest(
     }
     try {
       const result = await tools.call(actor, params.name, params.arguments);
+      const trafficNotices =
+        params.name === "usage_report"
+          ? undefined
+          : await tools.notices?.(actor).catch(() => {
+              console.error("Unable to attach MCP traffic quota notices.");
+              return [];
+            });
+      const storageNotices =
+        params.name === "usage_report"
+          ? undefined
+          : await tools.storageNotices?.(actor).catch(() => {
+              console.error("Unable to attach MCP storage quota notices.");
+              return [];
+            });
+      const output = {
+        ...result,
+        ...(trafficNotices?.length && { trafficNotices }),
+        ...(storageNotices?.length && { storageNotices }),
+      };
       return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
-        structuredContent: result,
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        structuredContent: output,
       };
     } catch (error) {
       if (error instanceof McpRateLimited) {

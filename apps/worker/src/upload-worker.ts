@@ -33,6 +33,7 @@ import {
   lockStorageCapacity,
 } from "@codomain/usage/composition";
 import { Redis } from "ioredis";
+import { recordCommittedStorageNotices } from "./storage-notification-delivery.js";
 import type { createWorkerDatabase } from "./database.js";
 
 export function createUploadWorker(
@@ -140,6 +141,7 @@ export function createUploadWorker(
               inactivitySeconds,
               ports,
               files,
+              recordCommittedStorageNotices,
             );
             const result = await commit.finish(
               actor,
@@ -148,6 +150,13 @@ export function createUploadWorker(
               verification,
             );
             if (result.status === "committed") {
+              await recordSiteActivity(
+                manager,
+                { accountId: actor.accountId, channel: "mcp" },
+                request.siteId,
+                new Date(),
+                "upload.committed",
+              );
               const site = await lockDraftLinkSite(
                 manager,
                 actor.accountId,

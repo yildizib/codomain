@@ -1,5 +1,17 @@
 import { z } from "zod";
 import {
+  customerActivityRoute,
+  customerActivitySchema,
+  notificationInboxCommandSchema,
+  notificationInboxRoute,
+  notificationInboxSchema,
+  notificationPreferenceChangeSchema,
+  notificationPreferencesRoute,
+  notificationPreferencesSchema,
+  notificationRetentionRoute,
+  notificationRetentionSchema,
+} from "./notifications.ts";
+import {
   draftRoutingResultSchema,
   draftRoutingRoute,
   draftRoutingSchema,
@@ -560,6 +572,52 @@ export const openApiDocument = {
         "Save the verified owner's onboarding progress",
         onboardingProgressSchema,
         onboardingProgressSchema,
+      ),
+    },
+    [`/${restPrefix}/${notificationRetentionRoute}`]: {
+      get: accountOperation(
+        "getNotificationRetention",
+        "Read the current notification retention for new entries",
+        notificationRetentionSchema,
+      ),
+      post: accountOperation(
+        "saveNotificationRetention",
+        "Set notification retention for new entries",
+        notificationRetentionSchema,
+        notificationRetentionSchema,
+      ),
+    },
+    [`/${restPrefix}/${customerActivityRoute}`]: {
+      get: accountOperation(
+        "getCustomerActivity",
+        "Read the verified owner's recent site activity",
+        customerActivitySchema,
+      ),
+    },
+    [`/${restPrefix}/${notificationInboxRoute}`]: {
+      get: accountOperation(
+        "getCustomerNotificationInbox",
+        "Read the verified owner's latest notifications and unread count",
+        notificationInboxSchema,
+      ),
+      post: accountOperation(
+        "updateCustomerNotificationInbox",
+        "Mark notifications read or delete a notification for the verified owner",
+        notificationInboxSchema,
+        notificationInboxCommandSchema,
+      ),
+    },
+    [`/${restPrefix}/${notificationPreferencesRoute}`]: {
+      get: accountOperation(
+        "getCustomerNotificationPreferences",
+        "Read the verified owner's effective notification channel preferences",
+        notificationPreferencesSchema,
+      ),
+      post: accountOperation(
+        "saveCustomerNotificationPreference",
+        "Set one optional notification channel for the verified owner",
+        notificationPreferencesSchema,
+        notificationPreferenceChangeSchema,
       ),
     },
     [`/${restPrefix}/${accountRoutes.profile}`]: {

@@ -14,6 +14,7 @@ import {
 import { lockOwnedActiveSite } from "@codomain/sites/composition";
 import { lockStorageCapacity } from "@codomain/usage/composition";
 import { createWorkerDatabase } from "../src/database.ts";
+import { recordCommittedStorageNotices } from "../src/storage-notification-delivery.ts";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable")
   throw new Error("Run only against disposable integration services.");
@@ -62,6 +63,8 @@ try {
     (await lockActiveMcpCredential(manager, identity)) &&
     (await lockOwnedActiveSite(manager, identity.accountId, id));
   const ports = { lockCapacity: lockStorageCapacity, authorize };
+  const limits = first.getRepository("StorageLimit");
+  await limits.insert({ scope: "account", ownerId: accountId, bytes: 10 });
   const leases = new PostgresDraftLeases(first.manager, 900);
   const guard = await leases.acquire(
     siteId,
@@ -88,11 +91,18 @@ try {
     "processing",
   );
   let installs = 0;
-  const interrupt = new PostgresUploadCommit(first.manager, 900, ports, {
-    async installVerified() {
-      if (++installs === 2) throw new Error("interrupted installation fixture");
+  const interrupt = new PostgresUploadCommit(
+    first.manager,
+    900,
+    ports,
+    {
+      async installVerified() {
+        if (++installs === 2)
+          throw new Error("interrupted installation fixture");
+      },
     },
-  });
+    recordCommittedStorageNotices,
+  );
   await assert.rejects(
     interrupt.finish(actor, siteId, admitted.uploadId, "clean"),
     /interrupted installation fixture/,
@@ -101,24 +111,39 @@ try {
   const drafts = second.getRepository("SiteDraft");
   assert.equal(await files.countBy({ snapshotId: draftId }), 0);
   assert.equal((await drafts.findOneByOrFail({ id: draftId })).revision, 0);
+  const storageNotices = second.getRepository("StorageNotice");
+  assert.equal(await storageNotices.countBy({ accountId }), 0);
   assert.equal(
     await second.getRepository("VerifiedBlob").countBy({ accountId }),
     0,
   );
 
-  const commit = new PostgresUploadCommit(first.manager, 900, ports, {
-    async installVerified() {},
-  });
+  const commit = new PostgresUploadCommit(
+    first.manager,
+    900,
+    ports,
+    {
+      async installVerified() {},
+    },
+    recordCommittedStorageNotices,
+  );
   assert.deepEqual(
     await commit.finish(actor, siteId, admitted.uploadId, "clean"),
     { status: "committed", draftId, revision: 1 },
   );
   assert.equal(await files.countBy({ snapshotId: draftId }), 2);
   assert.equal((await drafts.findOneByOrFail({ id: draftId })).revision, 1);
+  assert.deepEqual(
+    (
+      await storageNotices.find({
+        where: { accountId },
+        order: { threshold: "ASC" },
+      })
+    ).map(({ threshold }) => threshold),
+    [80, 90, 100],
+  );
   const current = { ...guard, revision: 1 };
   const replacement = [manifest("index.html", "other")];
-  const limits = first.getRepository("StorageLimit");
-  await limits.insert({ scope: "account", ownerId: accountId, bytes: 10 });
   const neutral = await admission.admit(actor, siteId, current, replacement);
   assert.equal(neutral.status, "admitted");
   assert.equal(
@@ -141,6 +166,7 @@ try {
     "storage-limit",
   );
   assert.equal((await drafts.findOneByOrFail({ id: draftId })).revision, 1);
+  assert.equal(await storageNotices.countBy({ accountId }), 3);
   assert.deepEqual(
     await files.findOneByOrFail({ snapshotId: draftId, path: "index.html" }),
     cleanEntry,

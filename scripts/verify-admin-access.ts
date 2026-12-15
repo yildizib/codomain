@@ -140,6 +140,18 @@ assert.equal(
 );
 assert.equal((await owner.call("admin/session")).status, 200);
 assert.equal((await owner.call("account/session")).status, 401);
+const retention = "admin/notification-retention";
+assert.equal((await browser().call(retention)).status, 401);
+assert.equal((await browser().call(retention, { days: 180 })).status, 401);
+assert.deepEqual(await (await owner.call(retention)).json(), { days: 90 });
+assert.equal((await owner.call(retention, { days: 0 })).status, 400);
+assert.deepEqual(await (await owner.call(retention, { days: 180 })).json(), {
+  days: 180,
+});
+assert.deepEqual(await (await owner.call(retention)).json(), { days: 180 });
+assert.deepEqual(await (await owner.call(retention, { days: 90 })).json(), {
+  days: 90,
+});
 assert.equal((await owner.call("admin/logout", {})).status, 200);
 assert.equal((await owner.call("admin/session")).status, 401);
 

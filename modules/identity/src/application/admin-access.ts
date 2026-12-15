@@ -141,6 +141,10 @@ export class AdminAccess {
     return (await this.sessions.read(token)) !== undefined;
   }
 
+  authenticatedAdmin(token: string) {
+    return this.sessions.read(token);
+  }
+
   logout(token: string): Promise<void> {
     return this.sessions.revoke(token);
   }

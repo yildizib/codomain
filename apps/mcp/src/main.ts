@@ -40,6 +40,8 @@ import {
   RedisMcpAdmission,
   lockStorageCapacity,
   usagePersistence,
+  claimMcpTrafficNotices,
+  claimMcpStorageNotices,
 } from "@codomain/usage/composition";
 import { Redis } from "ioredis";
 import { handleMcpRequest, handleMcpUpload } from "./mcp-http.js";
@@ -89,6 +91,18 @@ async function createContext(env: NodeJS.ProcessEnv) {
     credentials: new PostgresMcpCredentials(database.manager),
     tools: {
       admission,
+      notices: (actor: { tokenId: string; accountId: string }) =>
+        database.transaction(async (manager) =>
+          (await lockActiveMcpCredential(manager, actor))
+            ? claimMcpTrafficNotices(manager, actor, new Date())
+            : [],
+        ),
+      storageNotices: (actor: { tokenId: string; accountId: string }) =>
+        database.transaction(async (manager) =>
+          (await lockActiveMcpCredential(manager, actor))
+            ? claimMcpStorageNotices(manager, actor, new Date())
+            : [],
+        ),
       call: createMcpSiteTools(
         database,
         admission,
