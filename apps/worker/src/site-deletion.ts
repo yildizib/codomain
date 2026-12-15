@@ -3,7 +3,10 @@ import {
   deleteSiteDraft,
   releaseSnapshotFiles,
 } from "@codomain/content/composition";
-import { lockVerifiedSiteOwner } from "@codomain/identity/composition";
+import {
+  lockVerifiedSiteOwner,
+  startDueOwnerDeletions,
+} from "@codomain/identity/composition";
 import {
   listPendingSiteDeletions,
   markSiteDeletionProtected,
@@ -11,6 +14,7 @@ import {
   protectPendingOwnerDeletionChanges,
   protectSiteDeletion,
   recordPendingSiteDeletion,
+  recordOwnerDeletionChange,
 } from "@codomain/operations/composition";
 import {
   finalizeSiteDeletion,
@@ -53,6 +57,11 @@ export async function sweepRecoveryRecords(
     verifyRecoveryLedgerMount,
   );
   const now = new Date();
+  await startDueOwnerDeletions(
+    database.manager,
+    now,
+    recordOwnerDeletionChange,
+  );
   for (const version of await listExpiredVersions(database.manager, now)) {
     const accountId = await readSiteAccountId(database.manager, version.siteId);
     if (!accountId) continue;

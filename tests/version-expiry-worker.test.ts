@@ -7,12 +7,14 @@ const stubs = vi.hoisted(() => ({
   siteOwner: vi.fn(),
   lockSite: vi.fn(),
   lockOwner: vi.fn(),
+  startDueOwnerDeletions: vi.fn(),
   lockAccount: vi.fn(),
   purge: vi.fn(),
   release: vi.fn(),
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockVerifiedSiteOwner: stubs.lockOwner,
+  startDueOwnerDeletions: stubs.startDueOwnerDeletions,
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
   PostgresSitePurge: class {

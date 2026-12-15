@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { applyOwnerDeletion } from "../apps/api/src/owner-deletion.ts";
 import { createWorkerDatabase } from "../apps/worker/src/database.ts";
 import { createEmptySiteDraft } from "../modules/content/dist/composition.js";
-import { PostgresMcpCredentials } from "../modules/identity/dist/composition.js";
+import {
+  PostgresMcpCredentials,
+  startDueOwnerDeletions,
+} from "../modules/identity/dist/composition.js";
+import { recordOwnerDeletionChange } from "../modules/operations/dist/composition.js";
 import { ensureDraftLink } from "../modules/publishing/dist/composition.js";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
@@ -121,6 +125,34 @@ try {
   );
   assert.ok(recorded[0]?.dueAt instanceof Date);
   assert.equal(recorded[1]?.dueAt, null);
+  const scheduled = await database.transaction((transaction) =>
+    applyOwnerDeletion(transaction, owner, "schedule"),
+  );
+  assert.ok(scheduled.status === "scheduled");
+  const { dueAt } = scheduled;
+  await startDueOwnerDeletions(
+    manager,
+    new Date(dueAt.getTime() - 1),
+    recordOwnerDeletionChange,
+  );
+  assert.equal(
+    await deletionRecords.countBy({ state: "permanent", accountId: owner.id }),
+    0,
+  );
+  await Promise.all([
+    startDueOwnerDeletions(manager, dueAt, recordOwnerDeletionChange),
+    startDueOwnerDeletions(manager, dueAt, recordOwnerDeletionChange),
+  ]);
+  assert.equal(
+    await deletionRecords.countBy({ state: "permanent", accountId: owner.id }),
+    1,
+  );
+  assert.deepEqual(
+    await database.transaction((transaction) =>
+      applyOwnerDeletion(transaction, owner, "cancel"),
+    ),
+    { status: "deadline-passed" },
+  );
   await database.transaction(async (transaction) => {
     await transaction
       .getRepository("OwnerDeletionLedger")

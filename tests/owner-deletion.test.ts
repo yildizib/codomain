@@ -3,8 +3,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyOwnerDeletion } from "../apps/api/src/owner-deletion";
-import { changeOwnerDeletion } from "../modules/identity/src/infrastructure/owner-deletion";
+import {
+  changeOwnerDeletion,
+  startDueOwnerDeletions,
+} from "../modules/identity/src/infrastructure/owner-deletion";
 import { OwnerDeletionDeadline1765756806780 } from "../modules/identity/src/infrastructure/migrations/1765756806780-owner-deletion-deadline";
+import { PermanentOwnerDeletion1765756806800 } from "../modules/identity/src/infrastructure/migrations/1765756806800-permanent-owner-deletion";
 import { protectPendingOwnerDeletionChanges } from "../modules/operations/src/infrastructure/owner-deletion-ledger";
 import { OwnerDeletionLedger1765756806790 } from "../modules/operations/src/infrastructure/migrations/1765756806790-owner-deletion-ledger";
 
@@ -256,4 +260,92 @@ it("keeps existing independent recovery records across attempted migration rollb
   exists.mockResolvedValue(false);
   await migration.down(runner);
   expect(dropTable).toHaveBeenCalledWith("operations_owner_deletion_ledger");
+});
+
+it("records due deletion under the account lock and skips candidates already claimed", async () => {
+  const dueAt = new Date("2026-12-23T10:00:00Z");
+  const id = crypto.randomUUID();
+  const claimed = crypto.randomUUID();
+  const find = vi.fn().mockResolvedValue([{ id: claimed }, { id }]);
+  const findOne = vi
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ id, deletionDueAt: dueAt });
+  const update = vi.fn();
+  const transaction = { getRepository: () => ({ findOne, update }) };
+  const manager = {
+    getRepository: () => ({ find }),
+    transaction: (work: (value: typeof transaction) => Promise<void>) =>
+      work(transaction),
+  } as unknown as Parameters<typeof startDueOwnerDeletions>[0];
+  const record = vi.fn();
+  await startDueOwnerDeletions(manager, dueAt, record);
+  expect(find).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        deletionDueAt: expect.objectContaining({
+          value: dueAt,
+          type: "lessThanOrEqual",
+        }),
+        deletionStartedAt: expect.objectContaining({ type: "isNull" }),
+      },
+    }),
+  );
+  expect(findOne).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({ id }),
+      lock: { mode: "pessimistic_write" },
+    }),
+  );
+  expect(record).toHaveBeenCalledExactlyOnceWith(transaction, {
+    accountId: id,
+    state: "permanent",
+    dueAt,
+    occurredAt: dueAt,
+  });
+  expect(update).toHaveBeenCalledExactlyOnceWith(id, {
+    deletionStartedAt: dueAt,
+  });
+  expect(record.mock.invocationCallOrder[0]!).toBeLessThan(
+    update.mock.invocationCallOrder[0]!,
+  );
+});
+
+it("retains irreversible claims when rollback is attempted", async () => {
+  const existsBy = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  const migration = new PermanentOwnerDeletion1765756806800();
+  const addColumn = vi.fn();
+  const createIndex = vi.fn();
+  const dropIndex = vi.fn();
+  const dropColumn = vi.fn();
+  const runner = {
+    manager: { getRepository: () => ({ existsBy }) },
+    addColumn,
+    createIndex,
+    dropIndex,
+    dropColumn,
+  } as unknown as Parameters<typeof migration.up>[0];
+  await migration.up(runner);
+  expect(addColumn).toHaveBeenCalledWith(
+    "identity_account",
+    expect.objectContaining({ name: "deletion_started_at" }),
+  );
+  expect(createIndex).toHaveBeenCalledWith(
+    "identity_account",
+    expect.objectContaining({
+      columnNames: ["deletion_started_at", "deletion_due_at", "id"],
+    }),
+  );
+  await expect(migration.down(runner)).rejects.toThrow(
+    "permanent account deletion",
+  );
+  expect(dropIndex).not.toHaveBeenCalled();
+  await migration.down(runner);
+  expect(dropColumn).toHaveBeenCalledWith(
+    "identity_account",
+    "deletion_started_at",
+  );
 });

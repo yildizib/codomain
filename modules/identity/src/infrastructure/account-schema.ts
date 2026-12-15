@@ -16,6 +16,7 @@ export interface PasswordAccountRow {
   verifiedAt: Date | null;
   sessionVersion: number;
   deletionDueAt: Date | null;
+  deletionStartedAt: Date | null;
   loginOtpEnabled: boolean;
   onboardingStep:
     "intro" | "site" | "credential" | "connection" | "prompt" | "publish";
@@ -59,6 +60,11 @@ export const passwordAccount = new EntitySchema<PasswordAccountRow>({
     sessionVersion: { name: "session_version", type: "integer" },
     deletionDueAt: {
       name: "deletion_due_at",
+      type: "timestamptz",
+      nullable: true,
+    },
+    deletionStartedAt: {
+      name: "deletion_started_at",
       type: "timestamptz",
       nullable: true,
     },

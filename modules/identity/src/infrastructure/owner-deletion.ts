@@ -1,4 +1,4 @@
-import { Not, IsNull, type EntityManager } from "typeorm";
+import { LessThanOrEqual, Not, IsNull, type EntityManager } from "typeorm";
 import { passwordAccount } from "./account-schema.js";
 
 const ownerDeletionDelayMs = 7 * 24 * 60 * 60 * 1000;
@@ -16,12 +16,15 @@ export async function changeOwnerDeletion(
       sessionVersion: owner.sessionVersion,
       verifiedAt: Not(IsNull()),
     },
-    select: { id: true, deletionDueAt: true },
+    select: { id: true, deletionDueAt: true, deletionStartedAt: true },
     lock: { mode: "pessimistic_write" },
   });
   if (!account) return { status: "not-found" } as const;
   const at = clock();
-  if (account.deletionDueAt && account.deletionDueAt <= at) {
+  if (
+    account.deletionStartedAt ||
+    (account.deletionDueAt && account.deletionDueAt <= at)
+  ) {
     return { status: "deadline-passed" } as const;
   }
   if (action === "schedule") {
@@ -37,4 +40,47 @@ export async function changeOwnerDeletion(
   if (!account.deletionDueAt) return { status: "not-pending" } as const;
   await accounts.update(account.id, { deletionDueAt: null });
   return { status: "cancelled", at } as const;
+}
+
+export async function startDueOwnerDeletions(
+  manager: EntityManager,
+  at: Date,
+  recordPermanent: (
+    transaction: EntityManager,
+    change: {
+      accountId: string;
+      state: "permanent";
+      dueAt: Date;
+      occurredAt: Date;
+    },
+  ) => Promise<void>,
+) {
+  const due = {
+    deletionDueAt: LessThanOrEqual(at),
+    deletionStartedAt: IsNull(),
+  };
+  const candidates = await manager.getRepository(passwordAccount).find({
+    where: due,
+    select: { id: true },
+    order: { deletionDueAt: "ASC", id: "ASC" },
+    take: 20,
+  });
+  for (const { id } of candidates) {
+    await manager.transaction(async (transaction) => {
+      const accounts = transaction.getRepository(passwordAccount);
+      const account = await accounts.findOne({
+        where: { ...due, id },
+        select: { id: true, deletionDueAt: true },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!account?.deletionDueAt) return;
+      await recordPermanent(transaction, {
+        accountId: id,
+        state: "permanent",
+        dueAt: account.deletionDueAt,
+        occurredAt: at,
+      });
+      await accounts.update(id, { deletionStartedAt: at });
+    });
+  }
 }

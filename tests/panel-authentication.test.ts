@@ -125,3 +125,32 @@ it("rejects missing and mismatched CSRF sessions before revocation", async () =>
   expect(await authentication.signOut("session", "csrf")).toBe(true);
   expect(sessions.revoke).toHaveBeenCalledWith("session");
 });
+
+it("allows pending deletion reads before the deadline and closes established sessions at the deadline", async () => {
+  const { authentication, accounts } = fixture();
+  vi.useFakeTimers();
+  try {
+    const dueAt = new Date("2026-12-23T09:00:00Z");
+    const pending = {
+      ...account,
+      verifiedAt: new Date(0),
+      deletionDueAt: dueAt,
+    };
+    accounts.findById.mockResolvedValue(pending);
+    vi.setSystemTime(dueAt.getTime() - 1);
+    expect(await authentication.read("session")).toEqual({
+      session,
+      verified: true,
+    });
+    vi.setSystemTime(dueAt);
+    expect(await authentication.read("session")).toBeUndefined();
+    accounts.findById.mockResolvedValue({
+      ...pending,
+      deletionStartedAt: dueAt,
+    });
+    vi.setSystemTime(dueAt.getTime() - 1);
+    expect(await authentication.read("session")).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});

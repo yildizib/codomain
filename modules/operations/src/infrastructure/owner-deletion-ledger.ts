@@ -5,7 +5,10 @@ import { appendRecoveryFile } from "./site-deletion-ledger.js";
 type OwnerDeletionChange = {
   accountId: string;
   occurredAt: Date;
-} & ({ state: "scheduled"; dueAt: Date } | { state: "cancelled"; dueAt: null });
+} & (
+  | { state: "scheduled" | "permanent"; dueAt: Date }
+  | { state: "cancelled"; dueAt: null }
+);
 
 type OwnerDeletionEntry = OwnerDeletionChange & {
   id: string;
