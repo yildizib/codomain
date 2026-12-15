@@ -83,6 +83,12 @@ const token = "b".repeat(43);
 it("rejects malformed overrides before startup and releases dependencies if Redis cannot subscribe", async () => {
   expect(await createAccountRuntime({})).toBeNull();
   await expect(
+    createAccountRuntime({
+      ...env,
+      CODOMAIN_MCP_ORIGIN: "http://localhost:8443",
+    }),
+  ).rejects.toThrow("Invalid MCP HTTPS origin.");
+  await expect(
     createAccountRuntime({ ...env, CODOMAIN_TRUSTED_PROXY_IP: "proxy" }),
   ).rejects.toThrow("Invalid trusted Identity proxy");
   await expect(
