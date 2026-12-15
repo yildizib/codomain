@@ -76,7 +76,10 @@ async function login(credential: string, verified: boolean) {
     password: credential,
   });
   assert.equal(response.status, 200);
-  const cookie = response.headers.get("set-cookie") ?? "";
+  const cookie =
+    response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("__Host-codomain-session=")) ?? "";
   assert.match(
     cookie,
     /^__Host-codomain-session=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400$/,
@@ -161,8 +164,8 @@ assert.equal((await request("account/logout", {}, active)).status, 200);
 assert.equal((await logoutStream.read()).done, true);
 assert.equal((await request("account/session", undefined, active)).status, 401);
 
-const resetStream = await stream(pending);
 const independent = await login(password, true);
+const resetStream = await stream(pending);
 const resetBody = { email };
 assert.equal(
   (await request("account/password-reset/request", resetBody)).status,
@@ -174,7 +177,9 @@ assert.equal(
   (await request("account/password-reset/consume", reset)).status,
   200,
 );
-assert.equal((await resetStream.read()).done, true);
+while (!(await resetStream.read()).done) {
+  // A sign-in activity update may already have been buffered before revocation.
+}
 assert.equal(
   (await request("account/session", undefined, pending)).status,
   401,

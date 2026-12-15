@@ -21,11 +21,9 @@ function fixture() {
   };
   const attempts = {
     retryAfter: vi.fn().mockResolvedValue(0),
-    failed: vi.fn().mockResolvedValue(0),
-    succeeded: vi.fn().mockResolvedValue(undefined),
+    failed: vi.fn().mockResolvedValue({ retryAfter: 0, accountFailures: 0 }),
   };
   const sessions = {
-    issue: vi.fn().mockResolvedValue({ token: "session", csrfToken: "csrf" }),
     read: vi.fn().mockResolvedValue(session),
     matchesCsrf: vi.fn().mockReturnValue(true),
     revoke: vi.fn().mockResolvedValue(undefined),
@@ -46,10 +44,14 @@ function fixture() {
 }
 
 it("applies cooldown before password work and tracks invalid credentials without issuing a session", async () => {
-  const { authentication, accounts, attempts, sessions, verify } = fixture();
+  const { authentication, accounts, attempts, verify } = fixture();
   attempts.retryAfter.mockResolvedValueOnce(30);
   expect(
-    await authentication.signIn("Demo@example.test", "wrong", "127.0.0.1"),
+    await authentication.verifyCredentials(
+      "Demo@example.test",
+      "wrong",
+      "127.0.0.1",
+    ),
   ).toEqual({
     status: "rate-limited",
     retryAfter: 30,
@@ -59,40 +61,47 @@ it("applies cooldown before password work and tracks invalid credentials without
   accounts.findByEmail.mockResolvedValue(null);
   verify.mockResolvedValue(false);
   expect(
-    await authentication.signIn("Demo@example.test", "wrong", "127.0.0.1"),
+    await authentication.verifyCredentials(
+      "Demo@example.test",
+      "wrong",
+      "127.0.0.1",
+    ),
   ).toEqual({
     status: "invalid-credentials",
+    failure: { accountId: null, accountFailures: 0 },
   });
   expect(verify).toHaveBeenCalledWith("wrong", undefined);
   expect(attempts.failed).toHaveBeenCalledWith(
     "127.0.0.1",
     "demo@example.test",
+    false,
   );
-  attempts.failed.mockResolvedValueOnce(60);
+  attempts.failed.mockResolvedValueOnce({ retryAfter: 60, accountFailures: 0 });
   expect(
-    await authentication.signIn("Demo@example.test", "wrong", "127.0.0.1"),
+    await authentication.verifyCredentials(
+      "Demo@example.test",
+      "wrong",
+      "127.0.0.1",
+    ),
   ).toEqual({
     status: "rate-limited",
     retryAfter: 60,
+    failure: { accountId: null, accountFailures: 0 },
   });
-  expect(sessions.issue).not.toHaveBeenCalled();
 });
 
-it("issues an unverified session and detects verification and password reset from current account state", async () => {
-  const { authentication, accounts, attempts, sessions } = fixture();
+it("verifies credentials and detects verification and password reset from current account state", async () => {
+  const { authentication, accounts } = fixture();
   expect(
-    await authentication.signIn("Demo@example.test", "correct", "127.0.0.1"),
+    await authentication.verifyCredentials(
+      "Demo@example.test",
+      "correct",
+      "127.0.0.1",
+    ),
   ).toEqual({
-    status: "signed-in",
-    verified: false,
-    token: "session",
-    csrfToken: "csrf",
+    status: "verified",
+    account,
   });
-  expect(attempts.succeeded).toHaveBeenCalledWith("demo@example.test");
-  expect(sessions.issue).toHaveBeenCalledWith(
-    account.id,
-    account.sessionVersion,
-  );
   expect(await authentication.read("session")).toEqual({
     session,
     verified: false,

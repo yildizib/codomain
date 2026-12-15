@@ -29,6 +29,10 @@ it.each([
         await create();
       },
     );
+    runtime.create.mockResolvedValue({
+      use: vi.fn(),
+      useGlobalFilters: vi.fn(),
+    });
     await load();
     expect(runtime.startHttpProcess).toHaveBeenCalledWith(
       expect.any(Function),

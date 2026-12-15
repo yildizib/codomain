@@ -17,8 +17,10 @@ it("enforces panel origin, localized errors and session CSRF over the account HT
   const resetPassword = vi
     .fn()
     .mockResolvedValue({ status: "reset", accountId: "customer" });
-  const signIn = vi.fn().mockResolvedValue({
-    status: "signed-in",
+  const signIn = vi.fn().mockResolvedValue({ status: "verified", account: {} });
+  const begin = vi.fn().mockResolvedValue({
+    status: "issued",
+    lifetime: 86400,
     verified: false,
     token: secret,
     csrfToken,
@@ -35,11 +37,13 @@ it("enforces panel origin, localized errors and session CSRF over the account HT
     trustedProxy: "127.0.0.1",
     identity: { register, requestLink, verifyEmail, resetPassword },
     authentication: {
-      signIn,
+      verifyCredentials: signIn,
       signOut,
       read: vi.fn().mockResolvedValue({ verified: false }),
     },
-    sessions: { csrfToken: () => csrfToken, invalidateAccount },
+    sessions: { csrfToken: () => csrfToken, invalidateAccount, touch: vi.fn() },
+    login: { begin },
+    recordPasswordFailure: vi.fn(),
     events: undefined,
     beforeApplicationShutdown,
     onApplicationShutdown,

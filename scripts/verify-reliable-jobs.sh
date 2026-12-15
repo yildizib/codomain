@@ -32,8 +32,10 @@ export CODOMAIN_HTTP_PORT=0
 export CODOMAIN_IDENTITY_KEY="$(openssl rand -hex 32)"
 export CODOMAIN_TERMS_VERSION=fixture-terms CODOMAIN_PRIVACY_VERSION=fixture-privacy
 unset CODOMAIN_ACCOUNT_LINK_LIMITS
+unset CODOMAIN_PANEL_SESSION_LIMIT CODOMAIN_GOOGLE_CLIENT_ID CODOMAIN_GOOGLE_CLIENT_SECRET
 "${compose[@]}" up -d --wait --wait-timeout 45 caddy smtp
 address="$("${compose[@]}" port caddy 8080)"
 export CODOMAIN_PANEL_ORIGIN="http://localhost:${address##*:}"
 "${compose[@]}" --profile tools up -d --wait --wait-timeout 45 --no-build api web worker
+node scripts/verify-customer-access.ts
 node scripts/verify-password-journey.ts

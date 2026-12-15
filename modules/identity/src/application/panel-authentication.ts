@@ -2,9 +2,10 @@ import { normalizeAccountEmail } from "../domain/password-account.js";
 
 export interface PanelAccount {
   id: string;
-  passwordHash: string;
+  passwordHash: string | null;
   verifiedAt: Date | null;
   sessionVersion: number;
+  loginOtpEnabled?: boolean;
 }
 
 export interface PanelAccountLookup {
@@ -14,8 +15,14 @@ export interface PanelAccountLookup {
 
 export interface PasswordAttemptTracker {
   retryAfter(ip: string, email: string | undefined): Promise<number>;
-  failed(ip: string, email: string | undefined): Promise<number>;
-  succeeded(email: string): Promise<void>;
+  failed(
+    ip: string,
+    email: string | undefined,
+    known: boolean,
+  ): Promise<{
+    retryAfter: number;
+    accountFailures: number;
+  }>;
 }
 
 export interface PanelSessionRecord {
@@ -23,13 +30,13 @@ export interface PanelSessionRecord {
   sessionVersion: number;
   csrfDigest: string;
   expiresAt: number;
+  device?: string;
+  browser?: string;
+  ip?: string;
+  lastActivityAt?: number;
 }
 
 export interface PanelSessions {
-  issue(
-    accountId: string,
-    sessionVersion: number,
-  ): Promise<{ token: string; csrfToken: string }>;
   read(token: string): Promise<PanelSessionRecord | undefined>;
   matchesCsrf(session: PanelSessionRecord, csrfToken: string): boolean;
   revoke(token: string): Promise<void>;
@@ -46,25 +53,28 @@ export class PanelAuthentication {
     ) => Promise<boolean>,
   ) {}
 
-  async signIn(rawEmail: string, password: string, ip: string) {
+  async verifyCredentials(rawEmail: string, password: string, ip: string) {
     const email = normalizeAccountEmail(rawEmail);
     const cooldown = await this.attempts.retryAfter(ip, email);
     if (cooldown > 0)
       return { status: "rate-limited", retryAfter: cooldown } as const;
     const account = email ? await this.accounts.findByEmail(email) : null;
-    const matched = await this.verifyPassword(password, account?.passwordHash);
-    if (!matched || !account || !email) {
-      const retryAfter = await this.attempts.failed(ip, email);
+    const matched = await this.verifyPassword(
+      password,
+      account?.passwordHash ?? undefined,
+    );
+    if (!matched || !account?.passwordHash || !email) {
+      const { retryAfter, accountFailures } = await this.attempts.failed(
+        ip,
+        email,
+        Boolean(account),
+      );
+      const failure = { accountId: account?.id ?? null, accountFailures };
       return retryAfter > 0
-        ? ({ status: "rate-limited", retryAfter } as const)
-        : ({ status: "invalid-credentials" } as const);
+        ? ({ status: "rate-limited", retryAfter, failure } as const)
+        : ({ status: "invalid-credentials", failure } as const);
     }
-    await this.attempts.succeeded(email);
-    return {
-      status: "signed-in",
-      verified: account.verifiedAt !== null,
-      ...(await this.sessions.issue(account.id, account.sessionVersion)),
-    } as const;
+    return { status: "verified", account } as const;
   }
 
   async read(token: string) {

@@ -153,6 +153,176 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/account/google/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start Google sign-in or linking */
+    post: operations["startGoogleSignIn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/google/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Complete the browser Google redirect */
+    get: operations["completeGoogleSignIn"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/login/otp/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verify the emailed login code */
+    post: operations["verifyLoginCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/login/otp/resend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Replace the emailed login code */
+    post: operations["resendLoginCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/otp/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Change the login OTP requirement */
+    post: operations["changeLoginOtpSettings"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the current customer's panel sessions */
+    get: operations["listPanelSessions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/sessions/revoke": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** End an owned panel session */
+    post: operations["revokePanelSession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/login/sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sessions eligible for replacement */
+    get: operations["listPanelSessionsAtLimit"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/login/sessions/replace": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Admit a new session by replacing a selected session */
+    post: operations["replacePanelSession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/sign-in-activity": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List owner-only sign-in history and security alerts */
+    get: operations["listSignInActivity"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/status": {
     parameters: {
       query?: never;
@@ -461,6 +631,7 @@ export interface operations {
         "application/json": {
           email: string;
           password: string;
+          remember?: boolean;
         };
       };
     };
@@ -471,10 +642,29 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            verified: boolean;
-            csrfToken: string;
-          };
+          "application/json":
+            | {
+                verified: boolean;
+                csrfToken: string;
+              }
+            | {
+                /** @constant */
+                status: "otp-required";
+                expiresAt: number;
+                resendAt: number;
+              }
+            | {
+                /** @constant */
+                status: "session-limit";
+                sessions: {
+                  id: string;
+                  expiresAt: number;
+                  lastActivityAt: number;
+                  device: string | null;
+                  browser: string | null;
+                  ip: string | null;
+                }[];
+              };
         };
       };
       /** @description The account operation could not be completed */
@@ -540,6 +730,443 @@ export interface operations {
           "application/json": {
             verified: boolean;
             csrfToken: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  startGoogleSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** @constant */
+              kind: "login";
+              remember: boolean;
+            }
+          | {
+              /** @constant */
+              kind: "register";
+              remember: boolean;
+              registration: {
+                /** @enum {string} */
+                language: "en" | "tr";
+                policies: {
+                  terms: string;
+                  privacy: string;
+                };
+              };
+            }
+          | {
+              /** @constant */
+              kind: "link";
+              password: string;
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uri */
+            url: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  completeGoogleSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Return the browser to the account screen */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  verifyLoginCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | {
+                verified: boolean;
+                csrfToken: string;
+              }
+            | {
+                /** @constant */
+                status: "otp-required";
+                expiresAt: number;
+                resendAt: number;
+              }
+            | {
+                /** @constant */
+                status: "session-limit";
+                sessions: {
+                  id: string;
+                  expiresAt: number;
+                  lastActivityAt: number;
+                  device: string | null;
+                  browser: string | null;
+                  ip: string | null;
+                }[];
+              };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  resendLoginCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "otp-required";
+            expiresAt: number;
+            resendAt: number;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeLoginOtpSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          enabled: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            accepted: true;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listPanelSessions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            sessions: {
+              id: string;
+              expiresAt: number;
+              lastActivityAt: number;
+              device: string | null;
+              browser: string | null;
+              ip: string | null;
+            }[];
+            loginOtpEnabled: boolean;
+            currentId: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  revokePanelSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          id: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            accepted: true;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listPanelSessionsAtLimit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "session-limit";
+            sessions: {
+              id: string;
+              expiresAt: number;
+              lastActivityAt: number;
+              device: string | null;
+              browser: string | null;
+              ip: string | null;
+            }[];
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  replacePanelSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          id: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | {
+                verified: boolean;
+                csrfToken: string;
+              }
+            | {
+                /** @constant */
+                status: "otp-required";
+                expiresAt: number;
+                resendAt: number;
+              }
+            | {
+                /** @constant */
+                status: "session-limit";
+                sessions: {
+                  id: string;
+                  expiresAt: number;
+                  lastActivityAt: number;
+                  device: string | null;
+                  browser: string | null;
+                  ip: string | null;
+                }[];
+              };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listSignInActivity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            activity: {
+              /** Format: uuid */
+              id: string;
+              /** Format: date-time */
+              recordedAt: string;
+              ip: string;
+              device: string;
+              browser: string;
+              /** @enum {string} */
+              method: "password" | "google";
+              /** @enum {string} */
+              outcome: "success" | "incorrect-password" | "incorrect-otp";
+            }[];
+            alerts: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              activityId: string;
+              /** Format: date-time */
+              recordedAt: string;
+              /** @enum {string} */
+              kind: "new-device" | "password-failures";
+              ip: string;
+              device: string;
+              browser: string;
+            }[];
           };
         };
       };

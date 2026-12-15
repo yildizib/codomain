@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import type { SignInResponse } from "@codomain/contracts/account";
 import { createPanelApi } from "../../src/api-client";
+import { LoginContinuation, type PendingLogin } from "./login-continuation";
+import { SecuritySettings } from "./security-settings";
 
 const api = createPanelApi();
 
 const copy = {
   en: {
     title: "Your Codomain account",
+    google: "Continue with Google",
+    googleDenied:
+      "Google sign-in could not continue. Sign in to your existing account before linking it.",
+    googleLinked: "Google was linked to your account.",
+    remember: "Remember me",
     register: "Create account",
     login: "Sign in",
     resend: "Resend verification",
@@ -30,6 +38,11 @@ const copy = {
   },
   tr: {
     title: "Codomain hesabınız",
+    google: "Google ile devam et",
+    googleDenied:
+      "Google ile giriş tamamlanamadı. Bağlamadan önce mevcut hesabınızla giriş yapın.",
+    googleLinked: "Google hesabınız bağlandı.",
+    remember: "Beni hatırla",
     register: "Hesap oluştur",
     login: "Giriş yap",
     resend: "Doğrulamayı yeniden gönder",
@@ -70,6 +83,8 @@ export default function AccountPage() {
   const [policies, setPolicies] = useState<Policies>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingLogin>();
+  const [securityVersion, setSecurityVersion] = useState(0);
   const labels = copy[language];
   const headers = { "Accept-Language": language };
 
@@ -83,6 +98,27 @@ export default function AccountPage() {
       setMode(action);
       setToken(fragment.get("token") ?? "");
       window.history.replaceState(null, "", window.location.pathname);
+    }
+    const google = fragment.get("google");
+    if (google) {
+      window.history.replaceState(null, "", window.location.pathname);
+      const messages = copy[prefs === "tr" ? "tr" : "en"];
+      if (google === "otp-required") {
+        const expiresAt = Number(fragment.get("expiresAt"));
+        const resendAt = Number(fragment.get("resendAt"));
+        if (expiresAt > 0 && resendAt > 0)
+          setPending({ status: "otp-required", expiresAt, resendAt });
+      } else if (google === "session-limit") {
+        void api
+          .GET("/api/v1/account/login/sessions", { signal: pending.signal })
+          .then(({ data }) => {
+            if (!pending.signal.aborted) setPending(data);
+          })
+          .catch(() => {
+            if (!pending.signal.aborted) setNotice(messages.googleDenied);
+          });
+      } else if (google === "linked") setNotice(messages.googleLinked);
+      else if (google !== "issued") setNotice(messages.googleDenied);
     }
     void api
       .GET("/api/v1/account/session", { signal: pending.signal })
@@ -105,6 +141,7 @@ export default function AccountPage() {
     const pending = new AbortController();
     const events = new EventSource("/api/v1/events");
     const refresh = () => {
+      setSecurityVersion((version) => version + 1);
       void api
         .GET("/api/v1/account/session", { signal: pending.signal })
         .then(({ data }) => {
@@ -116,11 +153,23 @@ export default function AccountPage() {
     };
     events.addEventListener("refresh", refresh);
     events.addEventListener("error", refresh);
+    events.addEventListener("notifications.changed", () =>
+      setSecurityVersion((version) => version + 1),
+    );
     return () => {
       pending.abort();
       events.close();
     };
   }, [verified]);
+
+  function acceptSignIn(data: SignInResponse) {
+    if ("verified" in data) {
+      setSession(data);
+      setPending(undefined);
+    } else {
+      setPending(data);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,16 +177,44 @@ export default function AccountPage() {
     const fields = new FormData(form);
     const email = String(fields.get("email") ?? "");
     const password = String(fields.get("password") ?? "");
+    const remember = fields.has("remember");
     setBusy(true);
     setNotice("");
     try {
+      const submitter = (event.nativeEvent as SubmitEvent).submitter;
+      if (
+        submitter?.getAttribute("value") === "google" &&
+        (mode === "register" || mode === "login")
+      ) {
+        if (
+          mode === "register" &&
+          (!policies || !fields.has("terms") || !fields.has("privacy"))
+        ) {
+          form.reportValidity();
+          return;
+        }
+        const { data, error } = await api.POST("/api/v1/account/google/start", {
+          headers,
+          body:
+            mode === "register" && policies
+              ? {
+                  kind: "register",
+                  remember,
+                  registration: { language, policies },
+                }
+              : { kind: "login", remember },
+        });
+        if (data) window.location.assign(data.url);
+        else setNotice(error?.message ?? labels.unavailable);
+        return;
+      }
       switch (mode) {
         case "login": {
           const { data, error } = await api.POST("/api/v1/account/login", {
             headers,
-            body: { email, password },
+            body: { email, password, remember },
           });
-          if (data) setSession(data);
+          if (data) acceptSignIn(data);
           else setNotice(error?.message ?? labels.unavailable);
           break;
         }
@@ -238,15 +315,31 @@ export default function AccountPage() {
         </select>
       </label>
       {notice && <p role="status">{notice}</p>}
+      {pending && (
+        <LoginContinuation
+          pending={pending}
+          language={language}
+          onContinue={acceptSignIn}
+          onCancel={() => setPending(undefined)}
+        />
+      )}
       {session && (
         <>
           <p>{session.verified ? labels.dashboard : labels.pending}</p>
           <button type="button" disabled={busy} onClick={() => void logout()}>
             {labels.logout}
           </button>
+          {session.verified && (
+            <SecuritySettings
+              language={language}
+              csrfToken={session.csrfToken}
+              refresh={securityVersion}
+              onSignedOut={() => setSession(undefined)}
+            />
+          )}
         </>
       )}
-      {(!session || !session.verified || fromEmailLink) && (
+      {!pending && (!session || !session.verified || fromEmailLink) && (
         <>
           <nav>
             {(session
@@ -305,6 +398,11 @@ export default function AccountPage() {
                   </label>
                 </>
               )}
+              {(mode === "login" || mode === "register") && (
+                <label>
+                  <input type="checkbox" name="remember" /> {labels.remember}
+                </label>
+              )}
               <button
                 type="submit"
                 disabled={
@@ -315,6 +413,16 @@ export default function AccountPage() {
               >
                 {labels[mode]}
               </button>
+              {(mode === "login" || mode === "register") && (
+                <button
+                  type="submit"
+                  value="google"
+                  formNoValidate
+                  disabled={busy || (mode === "register" && !policies)}
+                >
+                  {labels.google}
+                </button>
+              )}
             </form>
           )}
         </>

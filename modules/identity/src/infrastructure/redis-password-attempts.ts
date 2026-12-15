@@ -17,16 +17,22 @@ end
 return retry
 `;
 const recordFailure = `${clock}
+local accountFailures = 0
 for index, key in ipairs(KEYS) do
   local count = redis.call("HINCRBY", key, "failures", 1)
   if count >= 5 then
-    local wait = tonumber(ARGV[math.min(count - 4, #ARGV)])
+    local wait = tonumber(ARGV[math.min(count - 4, #ARGV - 1)])
     redis.call("HSET", key, "deadline", now + wait)
     retry = math.max(retry, wait)
   end
-  if index == 1 then redis.call("EXPIRE", key, 1800) end
+  if index == 1 or ARGV[5] == "unknown" then
+    redis.call("EXPIRE", key, 1800)
+  else
+    redis.call("PERSIST", key)
+    accountFailures = count
+  end
 end
-return retry
+return {retry, accountFailures}
 `;
 
 export class RedisPasswordAttempts implements PasswordAttemptTracker {
@@ -44,8 +50,22 @@ export class RedisPasswordAttempts implements PasswordAttemptTracker {
     return this.evaluate(readCooldown, this.keys(ip, email));
   }
 
-  failed(ip: string, email: string | undefined): Promise<number> {
-    return this.evaluate(recordFailure, this.keys(ip, email), backoff);
+  async failed(ip: string, email: string | undefined, known: boolean) {
+    const keys = this.keys(ip, email);
+    const result: unknown = await this.redis.eval(
+      recordFailure,
+      keys.length,
+      ...keys,
+      ...backoff,
+      known ? "known" : "unknown",
+    );
+    if (!Array.isArray(result) || result.length !== 2) {
+      throw new Error("Invalid password failure result.");
+    }
+    return {
+      retryAfter: this.count(result[0]),
+      accountFailures: this.count(result[1]),
+    };
   }
 
   async succeeded(email: string): Promise<void> {
@@ -77,13 +97,17 @@ export class RedisPasswordAttempts implements PasswordAttemptTracker {
       ...keys,
       ...args,
     );
+    return this.count(result);
+  }
+
+  private count(value: unknown) {
     if (
-      typeof result !== "number" ||
-      !Number.isSafeInteger(result) ||
-      result < 0
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value < 0
     ) {
       throw new Error("Invalid password throttle result.");
     }
-    return result;
+    return value;
   }
 }

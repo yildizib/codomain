@@ -1,4 +1,5 @@
 import { EntitySchema } from "typeorm";
+import type { LoginChallenge } from "../application/login-challenges.js";
 import type {
   AccountLanguage,
   AccountLinkPurpose,
@@ -7,13 +8,14 @@ import type {
 export interface PasswordAccountRow {
   id: string;
   email: string;
-  passwordHash: string;
+  passwordHash: string | null;
   language: AccountLanguage;
   termsVersion: string;
   privacyVersion: string;
   acceptedAt: Date;
   verifiedAt: Date | null;
   sessionVersion: number;
+  loginOtpEnabled: boolean;
 }
 
 export interface AccountLinkRow {
@@ -33,21 +35,127 @@ export interface AccountLinkDeliveryRow {
   createdAt: Date;
 }
 
+export interface GoogleCredentialRow {
+  accountId: string;
+  subject: string;
+}
+
 export const passwordAccount = new EntitySchema<PasswordAccountRow>({
   name: "PasswordAccount",
   tableName: "identity_account",
   columns: {
     id: { type: "uuid", primary: true },
     email: { type: "varchar", length: 254 },
-    passwordHash: { name: "password_hash", type: "varchar" },
+    passwordHash: { name: "password_hash", type: "varchar", nullable: true },
     language: { type: "varchar", length: 2 },
     termsVersion: { name: "terms_version", type: "varchar" },
     privacyVersion: { name: "privacy_version", type: "varchar" },
     acceptedAt: { name: "accepted_at", type: "timestamptz" },
     verifiedAt: { name: "verified_at", type: "timestamptz", nullable: true },
     sessionVersion: { name: "session_version", type: "integer" },
+    loginOtpEnabled: {
+      name: "login_otp_enabled",
+      type: "boolean",
+      default: false,
+    },
   },
   uniques: [{ name: "uq_identity_account_email", columns: ["email"] }],
+});
+
+export interface LoginChallengeRow {
+  id: string;
+  accountId: string;
+  state: LoginChallenge;
+  expiresAt: Date;
+}
+
+export interface LoginCodeDeliveryRow {
+  id: string;
+  challengeId: string;
+  codeDigest: string;
+  sealedCode: string;
+}
+
+export const loginChallenge = new EntitySchema<LoginChallengeRow>({
+  name: "LoginChallenge",
+  tableName: "identity_login_challenge",
+  columns: {
+    id: { type: "uuid", primary: true },
+    accountId: { name: "account_id", type: "uuid" },
+    state: { type: "jsonb" },
+    expiresAt: { name: "expires_at", type: "timestamptz" },
+  },
+});
+
+export const loginCodeDelivery = new EntitySchema<LoginCodeDeliveryRow>({
+  name: "LoginCodeDelivery",
+  tableName: "identity_login_code_delivery",
+  columns: {
+    id: { type: "uuid", primary: true },
+    challengeId: { name: "challenge_id", type: "uuid" },
+    codeDigest: { name: "code_digest", type: "varchar", length: 64 },
+    sealedCode: { name: "sealed_code", type: "varchar" },
+  },
+});
+
+export type SecurityAlertKind = "new-device" | "password-failures";
+
+export interface SignInActivityRow {
+  id: string;
+  accountId: string | null;
+  method: "password" | "google";
+  outcome: "success" | "incorrect-password" | "incorrect-otp";
+  recordedAt: Date;
+  ip: string;
+  device: string;
+  browser: string;
+  deviceKey: string;
+}
+
+export interface SignInAlertRow {
+  id: string;
+  accountId: string;
+  activityId: string;
+  kind: SecurityAlertKind;
+  recordedAt: Date;
+}
+
+export const signInActivity = new EntitySchema<SignInActivityRow>({
+  name: "SignInActivity",
+  tableName: "identity_sign_in_activity",
+  columns: {
+    id: { type: "uuid", primary: true },
+    accountId: { name: "account_id", type: "uuid", nullable: true },
+    method: { type: "varchar" },
+    outcome: { type: "varchar" },
+    recordedAt: { name: "recorded_at", type: "timestamptz" },
+    ip: { type: "varchar", length: 45 },
+    device: { type: "varchar", length: 32 },
+    browser: { type: "varchar", length: 256 },
+    deviceKey: { name: "device_key", type: "varchar", length: 64 },
+  },
+});
+
+export const signInAlert = new EntitySchema<SignInAlertRow>({
+  name: "SignInAlert",
+  tableName: "identity_sign_in_alert",
+  columns: {
+    id: { type: "uuid", primary: true },
+    accountId: { name: "account_id", type: "uuid" },
+    activityId: { name: "activity_id", type: "uuid" },
+    kind: { type: "varchar" },
+    recordedAt: { name: "recorded_at", type: "timestamptz" },
+  },
+});
+
+export const googleCredential = new EntitySchema<GoogleCredentialRow>({
+  name: "GoogleCredential",
+  tableName: "identity_google_credential",
+  columns: {
+    accountId: { name: "account_id", type: "uuid", primary: true },
+    subject: { type: "varchar", length: 255 },
+  },
+  uniques: [{ name: "uq_identity_google_subject", columns: ["subject"] }],
 });
 
 export const accountLink = new EntitySchema<AccountLinkRow>({

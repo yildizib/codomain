@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Redis } from "ioredis";
 import {
+  GoogleAccounts,
   PasswordIdentity,
   type PasswordIdentitySecurity,
 } from "@codomain/identity";
@@ -10,6 +11,7 @@ import {
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
   RedisAccountLinkLimiter,
+  RedisPasswordAttempts,
   verifyPassword,
 } from "@codomain/identity/composition";
 import {
@@ -188,8 +190,64 @@ try {
     await database.getRepository(criticalOperation).count(),
     operationsBefore + 4,
   );
+
+  const google = new GoogleAccounts(store, policies, () => clock);
+  const incoming = { subject: `google-${randomUUID()}`, email };
+  const registration = { policies, language: "en" } as const;
+  assert.equal(
+    (await google.resolve(incoming, registration)).status,
+    "ownership-or-registration-required",
+  );
+  assert.equal(await store.findByGoogleSubject(incoming.subject), null);
+  assert.equal(await store.linkGoogleAccount(incoming, changed.id, 0), false);
+  const rival = { ...incoming, subject: `google-${randomUUID()}` };
+  const linked = await Promise.all([
+    google.link(incoming, changed),
+    google.link(rival, changed),
+  ]);
+  assert.equal(linked.filter(Boolean).length, 1);
+  const winner = linked[0] ? incoming : rival;
+  const login = await google.resolve({
+    ...winner,
+    email: "changed-google@example.test",
+  });
+  assert.equal(login.status, "existing");
+  if (login.status !== "existing")
+    throw new Error("Expected stable Google subject.");
+  assert.equal(login.account.id, changed.id);
+  const newGoogle = {
+    subject: `google-${randomUUID()}`,
+    email: `${randomUUID()}@example.test`,
+  };
+  const created = await google.resolve(newGoogle, registration);
+  assert.equal(created.status, "created");
+  if (created.status !== "created")
+    throw new Error("Expected passwordless Google signup.");
+  assert.equal(created.account.passwordHash, null);
+  assert.ok(created.account.verifiedAt);
+  assert.equal(
+    await verifyPassword("Fixture123", created.account.passwordHash),
+    false,
+  );
+  assert.equal(await google.link(winner, created.account), false);
+  const passwordAttempts = new RedisPasswordAttempts(redis, randomBytes(32));
+  const failedEmail = `${randomUUID()}@example.test`;
+  const expectedBackoff = [0, 0, 0, 0, 60, 300, 900, 1800, 1800];
+  for (const [index, retryAfter] of expectedBackoff.entries()) {
+    const attempt = await passwordAttempts.failed(
+      `192.0.2.${index + 30}`,
+      failedEmail,
+      true,
+    );
+    assert.deepEqual(attempt, { retryAfter, accountFailures: index + 1 });
+  }
+  assert.ok(
+    (await passwordAttempts.retryAfter("192.0.2.42", failedEmail)) >= 1795,
+  );
+  await passwordAttempts.succeeded(failedEmail);
+  assert.equal(await passwordAttempts.retryAfter("192.0.2.42", failedEmail), 0);
   console.log(
-    "PASS: identity rollback, duplicate race, protected delivery intent, link replacement/expiry, reset, and atomic rate limits",
+    "PASS: identity persistence, link lifecycle, reset, atomic rate limits, and Google ownership and credential races",
   );
 } finally {
   if (database.isInitialized) await database.destroy();
