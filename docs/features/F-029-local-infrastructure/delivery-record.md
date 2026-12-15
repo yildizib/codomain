@@ -2,7 +2,7 @@
 
 ## Current handoff note
 
-2026-12-15 · [Issue #92](https://github.com/yildizib/codomain/issues/92), base `2a19717f4ad750958211cd4c52944e73164d226a`. Verified the workspace image, private network, loopback routing, migration initialization and restart persistence locally. Full scanner readiness and required CI are pending.
+2026-12-15 · [Issue #92](https://github.com/yildizib/codomain/issues/92), base `2a19717f4ad750958211cd4c52944e73164d226a`. Local verification passed; the fixed candidate awaits GitHub CI.
 
 ## Local operation
 
@@ -23,3 +23,10 @@ The migration runner initializes TypeORM's migration history and runs pending mi
 ## Final acceptance
 
 Pending.
+
+## Local evidence
+
+- ARM64 Compose 5.8.1: `up --no-build --wait` passed. Caddy `/health` returned 204 and the proxied Web returned 200. ClamAV 1.4.7 loaded fresh signatures and responded `PONG` from the private network.
+- TypeORM initialized migration history in an empty PostgreSQL volume. A second run after restart preserved a TypeORM-created test table. Redis retained a test key across restart and the Worker-owned file volume retained a test file across containers.
+- PostgreSQL, Redis and SMTP had no host port binding and only the internal backend network. Mailpit captured a synthetic recipient at `example.invalid` without an outbound route.
+- Test-owned containers, networks and volumes were removed and their absence verified. Shared registry images were retained. The local stack is separate from production.
