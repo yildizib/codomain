@@ -1,7 +1,12 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
-import { createSiteResultSchema } from "@codomain/contracts/sites";
+import {
+  createSiteResultSchema,
+  siteCatalogSchema,
+  siteLifecycleResultSchema,
+  type siteLifecycleSchema,
+} from "@codomain/contracts/sites";
 import { UnauthorizedException } from "@nestjs/common";
 import {
   activateSmtpForSetup,
@@ -14,13 +19,18 @@ import {
   contentPersistence,
   createEmptySiteDraft,
 } from "@codomain/content/composition";
-import { AllocateSite } from "@codomain/sites";
+import { AllocateSite, ChangeSiteAddress } from "@codomain/sites";
 import {
   PostgresSiteAllocation,
+  PostgresSiteAddress,
+  PostgresSiteTrash,
+  PostgresSitePurge,
+  listOwnedSites,
   sitesPersistence,
 } from "@codomain/sites/composition";
 import {
   lockSiteCapacity,
+  readSiteAddressChangeLimit,
   usagePersistence,
 } from "@codomain/usage/composition";
 import {
@@ -63,6 +73,8 @@ import {
   recordAdminAudit,
   recordCriticalIntent,
   recordSiteCreation,
+  recordSiteActivity,
+  recordPendingSiteDeletion,
   runSiteMutation,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
@@ -251,6 +263,71 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           };
         },
         createSiteResultSchema.parse,
+      );
+    const siteCatalog = async (accountId: string) =>
+      siteCatalogSchema.parse(
+        (await listOwnedSites(database.manager, accountId)).map((site) => ({
+          ...site,
+          hostname: `${site.label}.${siteSuffix}`,
+          trashExpiresAt: site.trashExpiresAt?.toISOString() ?? null,
+        })),
+      );
+    const changeSiteLifecycle = (
+      accountId: string,
+      key: string,
+      input: z.infer<typeof siteLifecycleSchema>,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256").update(JSON.stringify(input)).digest("hex"),
+        async (manager) => {
+          const owner = { accountId, channel: "panel" } as const;
+          const allocation = new PostgresSiteAllocation(
+            manager,
+            sitePorts,
+            mandatoryLabels,
+          );
+          const result =
+            input.action === "rename"
+              ? await new ChangeSiteAddress(
+                  new PostgresSiteAddress(
+                    manager,
+                    {
+                      lockEligibleOwner: lockVerifiedSiteOwner,
+                      addressChangeLimit: readSiteAddressChangeLimit,
+                      availableLabels: (labels) =>
+                        allocation.availableLabels(labels),
+                    },
+                    mandatoryLabels,
+                  ),
+                ).execute(owner, input.siteId, input.label)
+              : input.action === "purge"
+                ? await new PostgresSitePurge(manager, {
+                    lockEligibleOwner: lockVerifiedSiteOwner,
+                    recordPending: recordPendingSiteDeletion,
+                  }).confirm(owner, input.siteId, input.confirmation)
+                : await new PostgresSiteTrash(manager, {
+                    lockCapacity: lockSiteCapacity,
+                    lockEligibleOwner: lockVerifiedSiteOwner,
+                    recordActivity: recordSiteActivity,
+                  }).change(owner, input.siteId, input.action);
+          if (result.status === "owner-ineligible")
+            throw new UnauthorizedException();
+          if ("label" in result)
+            return siteLifecycleResultSchema.parse({
+              ...result,
+              hostname: `${result.label}.${siteSuffix}`,
+            });
+          if (result.status === "trashed")
+            return siteLifecycleResultSchema.parse({
+              ...result,
+              expiresAt: result.expiresAt.toISOString(),
+            });
+          return siteLifecycleResultSchema.parse(result);
+        },
+        siteLifecycleResultSchema.parse,
       );
     await subscriber.subscribe(panelRevocationsChannel, activityChannel);
     const sessions = new RedisPanelSessions(redis, runtime.key);
@@ -444,6 +521,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       createSite,
+      siteCatalog,
+      changeSiteLifecycle,
       panelOrigin: runtime.panelOrigin,
       trustedProxy,
       policies,

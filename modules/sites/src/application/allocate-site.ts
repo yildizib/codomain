@@ -53,27 +53,33 @@ export class AllocateSite {
     });
     if (result.status === "created") return { ...result, label };
     if (result.status !== "address-unavailable") return result;
-    return { ...result, suggestions: await this.suggest(label) };
+    return {
+      ...result,
+      suggestions: await suggestSiteLabels(this.allocation, label),
+    };
   }
+}
 
-  private async suggest(label: string): Promise<string[]> {
-    const candidate = (suffix: string) =>
-      `${label.slice(0, 31 - suffix.length).replace(/-$/, "")}-${suffix}`;
-    const choices = await this.allocation.availableLabels(
-      Array.from({ length: 20 }, (_, index) => candidate(String(index + 2))),
-    );
-    if (choices.length < 5)
-      choices.push(
-        ...(await this.allocation.availableLabels([
-          ...new Set(
-            Array.from({ length: 20 }, () =>
-              candidate(crypto.randomUUID().slice(0, 8)),
-            ),
+export async function suggestSiteLabels(
+  allocation: Pick<SiteAllocationStore, "availableLabels">,
+  label: string,
+): Promise<string[]> {
+  const candidate = (suffix: string) =>
+    `${label.slice(0, 31 - suffix.length).replace(/-$/, "")}-${suffix}`;
+  const choices = await allocation.availableLabels(
+    Array.from({ length: 20 }, (_, index) => candidate(String(index + 2))),
+  );
+  if (choices.length < 5)
+    choices.push(
+      ...(await allocation.availableLabels([
+        ...new Set(
+          Array.from({ length: 20 }, () =>
+            candidate(crypto.randomUUID().slice(0, 8)),
           ),
-        ])),
-      );
-    if (choices.length < 5)
-      throw new Error("Unable to find five available platform labels.");
-    return choices.slice(0, 5);
-  }
+        ),
+      ])),
+    );
+  if (choices.length < 5)
+    throw new Error("Unable to find five available platform labels.");
+  return choices.slice(0, 5);
 }

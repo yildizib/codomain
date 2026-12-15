@@ -16,6 +16,14 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     .fn()
     .mockResolvedValueOnce({ status: "result", result: created })
     .mockResolvedValueOnce({ status: "conflict" });
+  const changeSiteLifecycle = vi
+    .fn()
+    .mockResolvedValueOnce({
+      status: "result",
+      result: { status: "deletion-pending" },
+    })
+    .mockResolvedValueOnce({ status: "conflict" });
+  const siteCatalog = vi.fn().mockResolvedValue([]);
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin: origin,
     verifiedOwner: async (candidate: string) =>
@@ -25,6 +33,8 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
         candidate === "proof",
     },
     createSite,
+    changeSiteLifecycle,
+    siteCatalog,
   } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
 
   const app = await createApiApplication();
@@ -32,8 +42,12 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     await app.listen(0, "127.0.0.1");
     const url = `${await app.getUrl()}/api/v1/sites`;
     const input = { name: "Atlas", label: "atlas" };
-    const post = (headers: Record<string, string>, body: object = input) =>
-      fetch(url, {
+    const post = (
+      headers: Record<string, string>,
+      body: object = input,
+      target = url,
+    ) =>
+      fetch(target, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -62,6 +76,30 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     expect(
       (await post(verified, { ...input, description: "Different" })).status,
     ).toBe(409);
+    const lifecycle = `${url}/lifecycle`;
+    expect((await fetch(lifecycle)).status).toBe(401);
+    const list = await fetch(lifecycle, { headers: cookie });
+    expect(list.headers.get("cache-control")).toBe("no-store");
+    expect(await list.json()).toEqual([]);
+    expect(siteCatalog).toHaveBeenCalledExactlyOnceWith(owner.id);
+    const purge = {
+      siteId: crypto.randomUUID(),
+      action: "purge",
+      confirmation: "atlas",
+    };
+    expect((await post(cookie, purge, lifecycle)).status).toBe(403);
+    expect(
+      (await post(verified, { ...purge, owner: "forged" }, lifecycle)).status,
+    ).toBe(400);
+    expect(await (await post(verified, purge, lifecycle)).json()).toEqual({
+      status: "deletion-pending",
+    });
+    expect(changeSiteLifecycle).toHaveBeenCalledExactlyOnceWith(
+      owner.id,
+      key,
+      purge,
+    );
+    expect((await post(verified, purge, lifecycle)).status).toBe(409);
   } finally {
     await app.close();
   }

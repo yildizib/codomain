@@ -37,6 +37,10 @@ import {
   createSiteSchema,
   siteRequestKeySchema,
   createSiteHeaders,
+  siteCatalogSchema,
+  siteLifecycleRoute,
+  siteLifecycleResultSchema,
+  siteLifecycleSchema,
 } from "./sites.ts";
 
 export const restPrefix = "api/v1";
@@ -192,6 +196,29 @@ export const openApiDocument = {
           "Allocate a platform hostname, site and empty draft",
           createSiteResultSchema,
           createSiteSchema,
+        ),
+        parameters: [
+          {
+            name: createSiteHeaders.requestKey,
+            in: "header",
+            required: true,
+            schema: z.toJSONSchema(siteRequestKeySchema),
+          },
+        ],
+      },
+    },
+    [`/${restPrefix}/${siteLifecycleRoute}`]: {
+      get: accountOperation(
+        "listOwnedSites",
+        "List sites and retained trash owned by the customer",
+        siteCatalogSchema,
+      ),
+      post: {
+        ...accountOperation(
+          "changeSiteLifecycle",
+          "Rename, trash, restore or permanently delete an owned site",
+          siteLifecycleResultSchema,
+          siteLifecycleSchema,
         ),
         parameters: [
           {

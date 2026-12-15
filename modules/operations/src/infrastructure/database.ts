@@ -8,6 +8,8 @@ import { SiteActivity1765756806300 } from "./migrations/1765756806300-site-activ
 import { siteActivity } from "./site-activity.js";
 import { siteMutationReceipt } from "./site-mutation-receipt.js";
 import { SiteMutationReceipts1765756806400 } from "./migrations/1765756806400-site-mutation-receipts.js";
+import { siteDeletionLedger } from "./site-deletion-ledger.js";
+import { SiteDeletionLedger1765756806520 } from "./migrations/1765756806520-site-deletion-ledger.js";
 
 type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
 
@@ -44,6 +46,7 @@ export function createLocalDataSource(
       adminAudit,
       siteActivity,
       siteMutationReceipt,
+      siteDeletionLedger,
       ...modules.flatMap(({ entities }) => Object.values(entities ?? {})),
     ],
     migrations: [
@@ -51,6 +54,7 @@ export function createLocalDataSource(
       AdminAudit1765756805100,
       SiteActivity1765756806300,
       SiteMutationReceipts1765756806400,
+      SiteDeletionLedger1765756806520,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });

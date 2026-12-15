@@ -4,6 +4,11 @@ import { createAccountRuntime } from "../apps/api/src/account-runtime";
 
 const dependencies = vi.hoisted(() => ({
   accountRead: vi.fn(),
+  mutation: vi.fn(),
+  address: vi.fn(),
+  trash: vi.fn(),
+  purge: vi.fn(),
+  catalog: vi.fn(),
   initialized: vi.fn().mockResolvedValue(undefined),
   destroyed: vi.fn().mockResolvedValue(undefined),
   subscribed: vi.fn().mockResolvedValue(1),
@@ -35,9 +40,24 @@ vi.mock("../modules/operations/dist/composition.js", async (importOriginal) => {
     createLocalDataSource: () => ({
       initialize: dependencies.initialized,
       destroy: dependencies.destroyed,
+      manager: {},
     }),
+    runSiteMutation: (...args: unknown[]) => dependencies.mutation(...args),
   };
 });
+vi.mock("../modules/sites/dist/composition.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  listOwnedSites: dependencies.catalog,
+  PostgresSiteAddress: class {
+    change = dependencies.address;
+  },
+  PostgresSiteTrash: class {
+    change = dependencies.trash;
+  },
+  PostgresSitePurge: class {
+    confirm = dependencies.purge;
+  },
+}));
 
 vi.mock("../modules/identity/dist/index.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -112,6 +132,85 @@ it("rejects unverified or raced-away sessions and aborts streams on account and 
     const duringShutdown = await runtime.events.authenticate(token);
     runtime.beforeApplicationShutdown();
     expect(duringShutdown?.revoked.aborted).toBe(true);
+  } finally {
+    await runtime.onApplicationShutdown();
+  }
+});
+
+it("composes verified-owner site commands with stable receipt fingerprints and public response shapes", async () => {
+  const runtime = await createAccountRuntime(env);
+  if (!runtime) throw new Error("Expected configured runtime");
+  const accountId = crypto.randomUUID();
+  const key = crypto.randomUUID();
+  const siteId = crypto.randomUUID();
+  const deadline = new Date();
+  dependencies.catalog.mockResolvedValue([
+    {
+      id: siteId,
+      name: "Atlas",
+      state: "trash",
+      label: "atlas",
+      trashExpiresAt: deadline,
+    },
+  ]);
+  dependencies.mutation.mockImplementation(
+    async (_database, _owner, _key, _hash, run, parse) => ({
+      status: "result",
+      result: parse(await run({})),
+    }),
+  );
+  dependencies.address.mockResolvedValue({ status: "changed", label: "atlas" });
+  dependencies.trash
+    .mockResolvedValueOnce({ status: "trashed", expiresAt: deadline })
+    .mockResolvedValueOnce({ status: "restored", label: "atlas" });
+  dependencies.purge
+    .mockResolvedValueOnce({ status: "deletion-pending" })
+    .mockResolvedValueOnce({ status: "owner-ineligible" });
+  try {
+    expect(await runtime.siteCatalog(accountId)).toEqual([
+      {
+        id: siteId,
+        name: "Atlas",
+        state: "trash",
+        label: "atlas",
+        hostname: "atlas.codomain.test",
+        trashExpiresAt: deadline.toISOString(),
+      },
+    ]);
+    expect(
+      await runtime.changeSiteLifecycle(accountId, key, {
+        action: "rename",
+        siteId,
+        label: "ATLAS",
+      }),
+    ).toMatchObject({ result: { hostname: "atlas.codomain.test" } });
+    expect(
+      await runtime.changeSiteLifecycle(accountId, key, {
+        action: "trash",
+        siteId,
+      }),
+    ).toMatchObject({ result: { expiresAt: deadline.toISOString() } });
+    expect(
+      await runtime.changeSiteLifecycle(accountId, key, {
+        action: "restore",
+        siteId,
+      }),
+    ).toMatchObject({ result: { status: "restored" } });
+    const purge = { action: "purge", siteId, confirmation: "atlas" } as const;
+    expect(
+      await runtime.changeSiteLifecycle(accountId, key, purge),
+    ).toMatchObject({ result: { status: "deletion-pending" } });
+    await expect(
+      runtime.changeSiteLifecycle(accountId, key, purge),
+    ).rejects.toThrow("Unauthorized");
+    expect(
+      dependencies.mutation.mock.calls.map((call) => call[3]).at(-1),
+    ).toEqual(dependencies.mutation.mock.calls.at(-2)?.[3]);
+    expect(dependencies.purge).toHaveBeenCalledWith(
+      { accountId, channel: "panel" },
+      siteId,
+      "atlas",
+    );
   } finally {
     await runtime.onApplicationShutdown();
   }

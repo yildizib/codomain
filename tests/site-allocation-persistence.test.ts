@@ -21,6 +21,7 @@ it("locks capacity and owner eligibility before allocating an offline site with 
     findOne: vi.fn().mockResolvedValue({ id: accountId, verifiedAt: at }),
     findBy: vi.fn().mockResolvedValue([{ label: "taken" }]),
     insert: vi.fn(),
+    update: vi.fn().mockResolvedValue({ affected: 0 }),
     increment: vi.fn().mockResolvedValue({ affected: 1 }),
   };
   const manager = { getRepository: () => repo };

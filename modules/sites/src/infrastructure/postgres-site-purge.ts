@@ -1,0 +1,102 @@
+import { LessThanOrEqual, type EntityManager } from "typeorm";
+import type { SiteOwner } from "../application/allocate-site.js";
+import { hostnameClaims, siteAddressChanges, sites } from "./site-schema.js";
+
+interface SitePurgePorts {
+  lockEligibleOwner(
+    manager: EntityManager,
+    accountId: string,
+  ): Promise<boolean>;
+  recordPending(
+    manager: EntityManager,
+    entry: { siteId: string; requestedAt: Date },
+  ): Promise<void>;
+}
+
+export class PostgresSitePurge {
+  constructor(
+    private readonly database: EntityManager,
+    private readonly ports: SitePurgePorts,
+  ) {}
+
+  async confirm(owner: SiteOwner, siteId: string, label: string) {
+    if (owner.channel !== "panel") return { status: "not-found" } as const;
+    return this.database.transaction(async (manager) => {
+      if (!(await this.ports.lockEligibleOwner(manager, owner.accountId)))
+        return { status: "owner-ineligible" } as const;
+      const site = await manager.getRepository(sites).findOne({
+        where: { id: siteId, accountId: owner.accountId },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!site || (site.state !== "trash" && site.state !== "purging"))
+        return { status: "not-found" } as const;
+      const address = await manager
+        .getRepository(hostnameClaims)
+        .findOneByOrFail({ siteId });
+      if (address.label !== label)
+        return { status: "confirmation-mismatch" } as const;
+      if (site.state === "trash") await this.begin(manager, siteId, new Date());
+      return { status: "deletion-pending" } as const;
+    });
+  }
+
+  async expire(now: Date) {
+    const expired = {
+      state: "trash" as const,
+      trashExpiresAt: LessThanOrEqual(now),
+    };
+    const candidates = await this.database.getRepository(sites).find({
+      where: expired,
+      order: { trashExpiresAt: "ASC", id: "ASC" },
+      take: 20,
+    });
+    for (const { id } of candidates) {
+      await this.database.transaction(async (manager) => {
+        const site = await manager.getRepository(sites).findOne({
+          where: { id, ...expired },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (site) await this.begin(manager, id, now);
+      });
+    }
+  }
+
+  private async begin(
+    manager: EntityManager,
+    siteId: string,
+    requestedAt: Date,
+  ) {
+    await manager.getRepository(sites).update(siteId, { state: "purging" });
+    await this.ports.recordPending(manager, { siteId, requestedAt });
+  }
+}
+
+export async function finalizeSiteDeletion(
+  manager: EntityManager,
+  siteId: string,
+  deleteContent: (manager: EntityManager, siteId: string) => Promise<void>,
+  markProtected: (manager: EntityManager, siteId: string) => Promise<void>,
+) {
+  await manager.transaction(async (transaction) => {
+    const repository = transaction.getRepository(sites);
+    const site = await repository.findOne({
+      where: { id: siteId, state: "purging" },
+      lock: { mode: "pessimistic_write" },
+    });
+    if (!site) return;
+    await deleteContent(transaction, siteId);
+    await transaction.getRepository(siteAddressChanges).delete({ siteId });
+    const claims = transaction.getRepository(hostnameClaims);
+    await claims.update({ siteId, reserved: true }, { siteId: null });
+    await claims.update(
+      { formerSiteId: siteId, reserved: true },
+      {
+        formerSiteId: null,
+        expiresAt: null,
+      },
+    );
+    await claims.delete([{ siteId }, { formerSiteId: siteId }]);
+    await repository.delete({ id: siteId });
+    await markProtected(transaction, siteId);
+  });
+}

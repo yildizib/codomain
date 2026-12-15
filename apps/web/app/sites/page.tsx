@@ -9,6 +9,7 @@ const copy = {
   en: {
     title: "Create a site",
     account: "Account",
+    manage: "Manage sites",
     name: "Site name",
     label: "Platform subdomain",
     description: "Description (optional)",
@@ -27,6 +28,7 @@ const copy = {
   tr: {
     title: "Site oluştur",
     account: "Hesap",
+    manage: "Siteleri yönet",
     name: "Site adı",
     label: "Platform alt alan adı",
     description: "Açıklama (isteğe bağlı)",
@@ -47,7 +49,14 @@ const copy = {
 
 type ErrorStatus = Exclude<
   keyof typeof copy.en,
-  "title" | "account" | "name" | "label" | "description" | "submit" | "created"
+  | "title"
+  | "account"
+  | "manage"
+  | "name"
+  | "label"
+  | "description"
+  | "submit"
+  | "created"
 >;
 
 export default function CreateSitePage() {
@@ -108,6 +117,9 @@ export default function CreateSitePage() {
   return (
     <main lang={language}>
       <Link href="/account">{text.account}</Link>
+      <nav aria-label={text.manage}>
+        <Link href="/sites/manage">{text.manage}</Link>
+      </nav>
       <h1>{text.title}</h1>
       <select
         aria-label="Language / Dil"

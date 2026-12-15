@@ -34,3 +34,7 @@ export async function createEmptySiteDraft(
   });
   return id;
 }
+
+export async function deleteSiteDraft(manager: EntityManager, siteId: string) {
+  await manager.getRepository(siteDraft).delete({ siteId });
+}

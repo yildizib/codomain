@@ -71,8 +71,10 @@ services:
       <<: *identity
       CODOMAIN_SMTP_HOST: smtp
       CODOMAIN_MAIL_FROM: no-reply@codomain.test
+      CODOMAIN_RECOVERY_LEDGER_DIRECTORY: /var/lib/codomain-recovery
     volumes:
       - file-data:/var/lib/codomain
+      - recovery-ledger:/var/lib/codomain-recovery
   postgres:
     image: postgres:17.5-alpine@sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa
     environment:
@@ -163,3 +165,4 @@ volumes:
   redis-data:
   clamav-data:
   file-data:
+  recovery-ledger:

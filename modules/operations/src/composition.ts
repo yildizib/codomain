@@ -13,8 +13,17 @@ export {
   recordAdminAudit,
   pruneAdminAudit,
 } from "./infrastructure/admin-audit.js";
-export { recordSiteCreation } from "./infrastructure/site-activity.js";
+export {
+  recordSiteActivity,
+  recordSiteCreation,
+} from "./infrastructure/site-activity.js";
 export {
   pruneSiteMutationReceipts,
   runSiteMutation,
 } from "./infrastructure/site-mutation-receipt.js";
+export {
+  listPendingSiteDeletions,
+  markSiteDeletionProtected,
+  protectSiteDeletion,
+  recordPendingSiteDeletion,
+} from "./infrastructure/site-deletion-ledger.js";
