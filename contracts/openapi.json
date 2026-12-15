@@ -742,7 +742,8 @@
                           ],
                           "additionalProperties": false
                         },
-                        "secret": { "type": "string" }
+                        "secret": { "type": "string" },
+                        "endpoint": { "type": "string", "format": "uri" }
                       },
                       "required": ["status", "credential"],
                       "additionalProperties": false

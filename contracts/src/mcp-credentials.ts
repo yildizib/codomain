@@ -40,6 +40,7 @@ export const mcpCredentialResultSchema = z.discriminatedUnion("status", [
     status: z.literal("issued"),
     credential: mcpCredentialSchema,
     secret: z.string().optional(),
+    endpoint: z.url({ protocol: /^https$/ }).optional(),
   }),
   z.strictObject({
     status: z.literal("changed"),

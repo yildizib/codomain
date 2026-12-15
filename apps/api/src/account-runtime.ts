@@ -175,6 +175,22 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
   }
 
   const platformAddresses = readPlatformAddresses(env, runtime.panelOrigin);
+  const mcpOrigin =
+    env.CODOMAIN_MCP_ORIGIN ??
+    (runtime.panelOrigin.startsWith("https://")
+      ? runtime.panelOrigin
+      : "https://localhost:8443");
+  const mcpUrl = new URL(mcpOrigin);
+  if (
+    mcpUrl.protocol !== "https:" ||
+    mcpUrl.username ||
+    mcpUrl.password ||
+    mcpUrl.pathname !== "/" ||
+    mcpUrl.search ||
+    mcpUrl.hash
+  ) {
+    throw new Error("Invalid MCP HTTPS origin.");
+  }
   const database = createLocalDataSource(env, [
     identityPersistence,
     communicationsPersistence,
@@ -498,7 +514,10 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       createSite,
-      mcpCredentialManagement: createMcpCredentialManagement(database),
+      mcpCredentialManagement: createMcpCredentialManagement(
+        database,
+        `${mcpUrl.origin}/mcp`,
+      ),
       mcpOperations: (accountId: string) =>
         new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,

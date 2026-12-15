@@ -1049,6 +1049,8 @@ export interface operations {
                   expiresAt: string | null;
                 };
                 secret?: string;
+                /** Format: uri */
+                endpoint?: string;
               }
             | {
                 /** @constant */

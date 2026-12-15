@@ -28,6 +28,8 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
   const confirm = vi.fn().mockReturnValue(true);
   Object.defineProperty(browser, "confirm", { value: confirm });
   const root = createRoot(document.querySelector("div")!);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
   const id = crypto.randomUUID();
   let row = {
     id,
@@ -81,7 +83,12 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
           return Response.json({ status: "issued", credential: row });
         case 3:
           listed = true;
-          return Response.json({ status: "issued", credential: row, secret });
+          return Response.json({
+            status: "issued",
+            credential: row,
+            secret,
+            endpoint: "https://panel.example.test/mcp",
+          });
         default:
           return Response.json({ status: "limit", limit: 5 });
       }
@@ -130,11 +137,26 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
     );
     await submit("main > form", "work");
     expect(document.querySelector("code")?.textContent).toBe(secret);
+    expect(document.querySelector("textarea")?.value).toContain(
+      "https://panel.example.test/mcp",
+    );
+    expect(document.querySelector("textarea")?.value).toContain(secret);
+    await click("Copy setup prompt");
+    expect(writeText).toHaveBeenCalledWith(
+      document.querySelector("textarea")?.value,
+    );
+    expect(document.body.textContent).toContain("Setup prompt copied.");
+    writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+    await click("Copy setup prompt");
+    expect(document.body.textContent).toContain(
+      "Copy the prompt from the text field.",
+    );
     await submit("main > form", "extra");
     expect(document.querySelector("[role=status]")?.textContent).toContain(
       "(5)",
     );
     expect(document.querySelector("code")).toBeNull();
+    expect(document.querySelector("textarea")).toBeNull();
     await submit("section form", "Renamed");
     expect(document.querySelector("h2")?.textContent).toBe("Renamed");
     await click("Deactivate");

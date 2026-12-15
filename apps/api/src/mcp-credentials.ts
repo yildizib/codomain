@@ -13,6 +13,7 @@ import {
 
 export function createMcpCredentialManagement(
   database: ReturnType<typeof createLocalDataSource>,
+  endpoint?: string,
 ) {
   return {
     async list(accountId: string) {
@@ -73,7 +74,11 @@ export function createMcpCredentialManagement(
       ) {
         return {
           status: "result" as const,
-          result: { ...result.result, secret: disclosed },
+          result: {
+            ...result.result,
+            secret: disclosed,
+            ...(endpoint === undefined ? {} : { endpoint }),
+          },
         };
       }
       return result;

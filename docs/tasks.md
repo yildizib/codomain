@@ -73,7 +73,7 @@ Prerequisite: phase 05. Source: [Dashboard and MCP](product.md#11-customer-dashb
 
 - [x] **F-039 · T06.01 — Authenticate assistants.** **Complete** · [#124](https://github.com/yildizib/codomain/issues/124) · [PR #125](https://github.com/yildizib/codomain/pull/125) · `codomain-2ez` · [Plan](features/F-039-mcp-assistant-auth/plan.md) · [Checklist](features/F-039-mcp-assistant-auth/tasks.md) · [Delivery record](features/F-039-mcp-assistant-auth/delivery-record.md)
 - [x] **F-040 · T06.02 — Expose site tools and operation status.** **Complete** · After T05.01, T05.02, T06.01 · [#126](https://github.com/yildizib/codomain/issues/126) · [PR #129](https://github.com/yildizib/codomain/pull/129) · `codomain-oy5` · [Plan](features/F-040-mcp-site-tools/plan.md) · [Checklist](features/F-040-mcp-site-tools/tasks.md) · [Delivery record](features/F-040-mcp-site-tools/delivery-record.md)
-- [ ] **F-041 · T06.03 — Verify client setup prompts.** Start after T06.02.
+- [ ] **F-041 · T06.03 — Verify client setup prompts.** **In progress** · After T06.02 · [#127](https://github.com/yildizib/codomain/issues/127) · `codomain-fsg` · [Plan](features/F-041-mcp-client-prompts/plan.md) · [Checklist](features/F-041-mcp-client-prompts/tasks.md) · [Delivery record](features/F-041-mcp-client-prompts/delivery-record.md)
 
 ## M4 — Publishing engine
 
