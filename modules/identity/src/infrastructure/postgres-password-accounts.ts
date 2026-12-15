@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { QueryFailedError, type DataSource, type EntityManager } from "typeorm";
+import {
+  IsNull,
+  Not,
+  QueryFailedError,
+  type DataSource,
+  type EntityManager,
+} from "typeorm";
 import type {
   GoogleAccountStore,
   GoogleIdentity,
@@ -15,6 +21,7 @@ import {
   accountLinkDelivery,
   googleCredential,
   passwordAccount,
+  type PasswordAccountRow,
 } from "./account-schema.js";
 
 export function readCustomerAlertRecipient(
@@ -52,6 +59,20 @@ export class PostgresPasswordAccounts
       now: Date,
     ) => Promise<void>,
   ) {}
+  async saveOnboarding(
+    id: string,
+    sessionVersion: number,
+    step: PasswordAccountRow["onboardingStep"],
+    status: PasswordAccountRow["onboardingStatus"],
+  ) {
+    const result = await this.database
+      .getRepository(passwordAccount)
+      .update(
+        { id, sessionVersion, verifiedAt: Not(IsNull()) },
+        { onboardingStep: step, onboardingStatus: status },
+      );
+    return result.affected === 1;
+  }
 
   async register(
     account: NewPasswordAccount,

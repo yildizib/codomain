@@ -31,6 +31,7 @@ import {
   googleRedirectSchema,
   googleStartSchema,
   loginSchema,
+  onboardingProgressSchema,
   otpCodeSchema,
   otpPendingSchema,
   otpSettingsSchema,
@@ -545,6 +546,19 @@ export const openApiDocument = {
         ),
         security: [{ panelSession: [] }],
       },
+    },
+    [`/${restPrefix}/${accountRoutes.onboarding}`]: {
+      get: accountOperation(
+        "getCustomerOnboarding",
+        "Read the verified owner's saved onboarding progress",
+        onboardingProgressSchema,
+      ),
+      post: accountOperation(
+        "saveCustomerOnboarding",
+        "Save the verified owner's onboarding progress",
+        onboardingProgressSchema,
+        onboardingProgressSchema,
+      ),
     },
     [`/${restPrefix}/${accountRoutes.googleStart}`]: {
       post: accountOperation(

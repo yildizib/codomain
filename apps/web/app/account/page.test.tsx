@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AccountPage from "./page";
+import type { OnboardingProgress } from "@codomain/contracts/account";
 
 const fetchReply = vi.fn<typeof fetch>();
 
@@ -33,6 +34,7 @@ let events: EventTarget | undefined;
 let requireOtp: boolean;
 let atLimit: boolean;
 let showSettings: boolean;
+let onboarding: OnboardingProgress;
 const ownedSession = {
   id: "a".repeat(64),
   expiresAt: 1_234_000,
@@ -57,6 +59,8 @@ function reply(request: Request) {
       ]);
     case "mcp-operations":
       return Response.json([{ status: "running" }, { status: "failed" }]);
+    case "onboarding":
+      return Response.json(onboarding);
     case "policies":
       return Response.json(policies);
     case "sessions":
@@ -188,8 +192,35 @@ it("keeps site actions visible if the job report fails", async () => {
   );
   expect(overview.querySelector("dd")?.textContent).toBe("1");
 });
+it("resumes a skipped guide on return, restarts it, and saves completion", async () => {
+  loggedIn = { ...session, verified: true };
+  onboarding = { step: "connection", status: "skipped" };
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/onboarding") && request.method === "POST") {
+      expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+      onboarding = (await request.json()) as OnboardingProgress;
+      return Response.json(onboarding);
+    }
+    return reply(request);
+  });
+  await mount();
+  await act(async () => button("Resume guide").click());
+  expect(onboarding).toEqual({ step: "connection", status: "active" });
+  await act(async () => button("Skip guide").click());
+  expect(onboarding).toEqual({ step: "connection", status: "skipped" });
+  await act(async () => root.unmount());
+  await mount();
+  await act(async () => button("Restart guide").click());
+  expect(onboarding).toEqual({ step: "intro", status: "active" });
+  for (let i = 0; i < 5; i++) await act(async () => button("Next").click());
+  await act(async () => button("Finish guide").click());
+  expect(onboarding).toEqual({ step: "publish", status: "complete" });
+  expect(document.body.textContent).toContain("You’ve completed the guide.");
+});
 
 beforeEach(() => {
+  onboarding = { step: "intro", status: "active" };
   current = new Window({ url: "http://localhost/account" });
   current.document.body.innerHTML = "<div></div>";
   vi.stubGlobal("window", current);

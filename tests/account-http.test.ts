@@ -6,6 +6,74 @@ vi.mock("../apps/api/src/account-runtime", () => ({
   createAccountRuntime: vi.fn(),
 }));
 
+it("reads and saves onboarding only for the verified session owner", async () => {
+  const panelOrigin = "https://panel.example.test";
+  const token = "a".repeat(43);
+  const proof = "fixture-proof";
+  const owner = {
+    id: "owner",
+    onboardingStep: "site",
+    onboardingStatus: "skipped",
+  };
+  const saveOnboarding = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  vi.mocked(createAccountRuntime).mockResolvedValueOnce({
+    panelOrigin,
+    customerAccessOpen: async () => true,
+    verifiedOwner: async (value: string) =>
+      value === token ? { owner, session: { sessionVersion: 4 } } : undefined,
+    sessions: { matchesCsrf: (_: unknown, value: string) => value === proof },
+    saveOnboarding,
+    beforeApplicationShutdown: vi.fn(),
+    onApplicationShutdown: vi.fn(),
+  } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
+  const app = await createApiApplication();
+  try {
+    await app.listen(0, "127.0.0.1");
+    const url = `${await app.getUrl()}/api/v1/account/onboarding`;
+    const cookie = `__Host-codomain-session=${token}`;
+    const progress = { step: "connection", status: "active" };
+    const post = (body: object, headers: Record<string, string> = {}) =>
+      fetch(url, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: panelOrigin,
+          "X-CSRF-Token": proof,
+          "Content-Type": "application/json",
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      });
+    expect((await fetch(url)).status).toBe(401);
+    const read = await fetch(url, { headers: { Cookie: cookie } });
+    expect(read.headers.get("Cache-Control")).toBe("no-store");
+    expect(await read.json()).toEqual({ step: "site", status: "skipped" });
+    expect(
+      (await post(progress, { Origin: "https://foreign.example.test" })).status,
+    ).toBe(403);
+    expect((await post(progress, { "X-CSRF-Token": "wrong" })).status).toBe(
+      403,
+    );
+    expect((await post({ ...progress, accountId: "foreign" })).status).toBe(
+      400,
+    );
+    expect(saveOnboarding).not.toHaveBeenCalled();
+    expect(await (await post(progress)).json()).toEqual(progress);
+    expect(saveOnboarding).toHaveBeenCalledWith(
+      owner.id,
+      4,
+      "connection",
+      "active",
+    );
+    expect((await post(progress)).status).toBe(401);
+  } finally {
+    await app.close();
+  }
+});
+
 it("enforces panel origin, localized errors and session CSRF over the account HTTP boundary", async () => {
   const panelOrigin = "https://panel.example.test";
   const policies = { terms: "terms-2026", privacy: "privacy-2026" };

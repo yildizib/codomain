@@ -168,11 +168,38 @@ assert.equal(
   200,
 );
 
-const sessions = [primary, browser(), browser(), browser(), browser()];
-await Promise.all(
+const second = browser();
+const sessions = [primary, second, browser(), browser(), browser()];
+const [overviewCsrf, secondCsrf] = await Promise.all(
   sessions.map(async (client) =>
     csrf(await client.call("account/login", credentials)),
   ),
+);
+assert.ok(overviewCsrf && secondCsrf);
+const onboarding = "account/onboarding";
+const initialProgress = { step: "intro", status: "active" };
+const savedProgress = { step: "connection", status: "skipped" };
+assert.equal((await browser().call(onboarding)).status, 401);
+assert.deepEqual(
+  await (await primary.call(onboarding)).json(),
+  initialProgress,
+);
+assert.equal((await primary.call(onboarding, savedProgress)).status, 403);
+assert.deepEqual(
+  await (await primary.call(onboarding, savedProgress, overviewCsrf)).json(),
+  savedProgress,
+);
+assert.deepEqual(await (await second.call(onboarding)).json(), savedProgress);
+assert.deepEqual(
+  await (await second.call(onboarding, initialProgress, secondCsrf)).json(),
+  initialProgress,
+);
+assert.deepEqual(
+  await (await primary.call(onboarding)).json(),
+  initialProgress,
+);
+console.log(
+  "Verified saved onboarding progress across sessions, owner authentication, CSRF and restart.",
 );
 const inventory = (await (await primary.call("account/sessions")).json()) as {
   currentId: string;

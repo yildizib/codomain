@@ -23,7 +23,7 @@ export async function requireVerifiedPanelOwner(
   return { runtime, ...active };
 }
 
-export async function requireVerifiedPanelMutation(
+export async function requireVerifiedPanelWrite(
   runtime: AccountRuntime | null,
   request: IncomingMessage,
 ) {
@@ -34,6 +34,14 @@ export async function requireVerifiedPanelMutation(
     !active.runtime.sessions.matchesCsrf(active.session, csrf)
   )
     throw new ForbiddenException();
+  return active;
+}
+
+export async function requireVerifiedPanelMutation(
+  runtime: AccountRuntime | null,
+  request: IncomingMessage,
+) {
+  const active = await requireVerifiedPanelWrite(runtime, request);
   const key = z.uuid().safeParse(request.headers["idempotency-key"]);
   if (!key.success) throw new BadRequestException();
   return { ...active, key: key.data };

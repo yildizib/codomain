@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { SignInResponse } from "@codomain/contracts/account";
 import { createPanelApi } from "../../src/api-client";
+import { CustomerOnboarding } from "./customer-onboarding";
 import { CustomerOverview } from "./customer-overview";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
@@ -353,6 +354,11 @@ export default function AccountPage() {
           {session.verified && (
             <>
               <CustomerOverview language={language} />
+              <CustomerOnboarding
+                key={session.csrfToken}
+                language={language}
+                csrfToken={session.csrfToken}
+              />
               <SecuritySettings
                 language={language}
                 csrfToken={session.csrfToken}

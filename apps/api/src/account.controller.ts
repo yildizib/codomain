@@ -5,6 +5,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   HttpCode,
   Inject,
   Post,
@@ -19,6 +20,7 @@ import {
   addressSchema,
   consumeLinkSchema,
   loginSchema,
+  onboardingProgressSchema,
   panelAccountSessionSchema,
   registrationSchema,
   resetSchema,
@@ -34,6 +36,10 @@ import {
 } from "./customer-login-http.js";
 import { PublicHttpException } from "./http-errors.js";
 import { isFromPanelOrigin, readPanelSessionToken } from "./panel-request.js";
+import {
+  requireVerifiedPanelOwner,
+  requireVerifiedPanelWrite,
+} from "./verified-panel-owner.js";
 
 export const accountRuntimeToken = Symbol("Account runtime");
 const accepted = acceptedSchema.parse({ accepted: true });
@@ -218,6 +224,36 @@ export class AccountController {
       verified: authenticated.verified,
       csrfToken: account.sessions.csrfToken(token),
     });
+  }
+  @Get(accountRoutes.onboarding)
+  @Header("Cache-Control", "no-store")
+  async readOnboarding(@Req() request: IncomingMessage) {
+    const { owner } = await requireVerifiedPanelOwner(this.runtime, request);
+    return onboardingProgressSchema.parse({
+      step: owner.onboardingStep,
+      status: owner.onboardingStatus,
+    });
+  }
+  @Post(accountRoutes.onboarding)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async saveOnboarding(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, owner, session } = await requireVerifiedPanelWrite(
+      this.runtime,
+      request,
+    );
+    const progress = parse(onboardingProgressSchema, body);
+    if (
+      !(await runtime.saveOnboarding(
+        owner.id,
+        session.sessionVersion,
+        progress.step,
+        progress.status,
+      ))
+    ) {
+      throw new UnauthorizedException();
+    }
+    return progress;
   }
 
   private async requestLink(

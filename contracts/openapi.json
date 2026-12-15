@@ -3319,6 +3319,126 @@
         "security": [{ "panelSession": [] }]
       }
     },
+    "/api/v1/account/onboarding": {
+      "get": {
+        "operationId": "getCustomerOnboarding",
+        "summary": "Read the verified owner's saved onboarding progress",
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "step": {
+                      "type": "string",
+                      "enum": [
+                        "intro",
+                        "site",
+                        "credential",
+                        "connection",
+                        "prompt",
+                        "publish"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["active", "skipped", "complete"]
+                    }
+                  },
+                  "required": ["step", "status"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveCustomerOnboarding",
+        "summary": "Save the verified owner's onboarding progress",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": [
+                      "intro",
+                      "site",
+                      "credential",
+                      "connection",
+                      "prompt",
+                      "publish"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["active", "skipped", "complete"]
+                  }
+                },
+                "required": ["step", "status"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "step": {
+                      "type": "string",
+                      "enum": [
+                        "intro",
+                        "site",
+                        "credential",
+                        "connection",
+                        "prompt",
+                        "publish"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["active", "skipped", "complete"]
+                    }
+                  },
+                  "required": ["step", "status"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/google/start": {
       "post": {
         "operationId": "startGoogleSignIn",
