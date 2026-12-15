@@ -1,4 +1,6 @@
 import { AdminBootstrap } from "@codomain/identity";
+import { activateSmtpForSetup } from "@codomain/communications/composition";
+import { recordAdminAudit } from "@codomain/operations/composition";
 import {
   passwordIdentitySecurity,
   PostgresAdminBootstrap,
@@ -10,7 +12,11 @@ async function issueSetupToken(): Promise<void> {
   await database.initialize();
   try {
     const bootstrap = new AdminBootstrap(
-      new PostgresAdminBootstrap(database),
+      new PostgresAdminBootstrap(
+        database,
+        recordAdminAudit,
+        activateSmtpForSetup,
+      ),
       passwordIdentitySecurity,
     );
     const token = await bootstrap.issue();

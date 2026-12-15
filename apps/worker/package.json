@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@codomain/communications": "workspace:*",
     "@codomain/contracts": "workspace:*",
     "@codomain/identity": "workspace:*",
     "@codomain/operations": "workspace:*",

@@ -10,7 +10,6 @@ import {
 } from "./infrastructure/account-schema.js";
 import {
   adminAccount,
-  adminAudit,
   adminLoginChallenge,
   adminRecoveryCode,
   adminSetup,
@@ -52,11 +51,6 @@ export {
   adminSessionLifetimeSeconds,
   RedisAdminSessions,
 } from "./infrastructure/redis-admin-sessions.js";
-export { createAdminSmtpSettingsCipher } from "./infrastructure/admin-smtp-settings.js";
-export {
-  createAdminSmtpMail,
-  sendWithAdminSmtp,
-} from "./infrastructure/admin-smtp-mail.js";
 
 export const identityPersistence = {
   entities: [
@@ -69,7 +63,6 @@ export const identityPersistence = {
     signInActivity,
     signInAlert,
     adminSetup,
-    adminAudit,
     adminAccount,
     adminRecoveryCode,
     adminLoginChallenge,

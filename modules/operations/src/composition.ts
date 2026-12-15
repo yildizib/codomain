@@ -9,3 +9,7 @@ export {
 } from "./infrastructure/critical-jobs.js";
 export { criticalOperation } from "./infrastructure/critical-job-schema.js";
 export { createLocalDataSource } from "./infrastructure/database.js";
+export {
+  recordAdminAudit,
+  pruneAdminAudit,
+} from "./infrastructure/admin-audit.js";

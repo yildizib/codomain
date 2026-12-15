@@ -12,20 +12,25 @@ import nodemailer from "nodemailer";
 import {
   AccountLinkDeliveries,
   createAccountLinkCipher,
-  createAdminSmtpSettingsCipher,
   createLoginOtpCipher,
   PostgresLoginChallenges,
   PostgresAdminAccess,
   PostgresSignInActivity,
   readIdentityRuntime,
-  sendWithAdminSmtp,
 } from "@codomain/identity/composition";
+import {
+  createAdminSmtpSettingsCipher,
+  PostgresSmtpSettings,
+  sendWithAdminSmtp,
+} from "@codomain/communications/composition";
 import { dispatchPending } from "@codomain/operations";
 import {
   BullMqCriticalQueue,
   criticalQueueName,
   PostgresCriticalJobs,
   recordCriticalIntent,
+  recordAdminAudit,
+  pruneAdminAudit,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
@@ -58,12 +63,14 @@ async function createWorkerContext(
   const cipher = createAccountLinkCipher(runtime.key);
   const database = createWorkerDatabase(env);
   await database.initialize();
-  const adminAccess = new PostgresAdminAccess(database);
+  const adminAccess = new PostgresAdminAccess(database, recordAdminAudit);
+  const smtpSettings = new PostgresSmtpSettings(database);
   const smtpCipher = createAdminSmtpSettingsCipher(runtime.key);
   const queue = new BullMqCriticalQueue({ host: runtime.redisHost });
   return {
     database,
     adminAccess,
+    smtpSettings,
     smtpCipher,
     queue,
     mail,
@@ -96,7 +103,7 @@ class IdentityDeliveryProcessor extends WorkerHost {
       activity,
       mail,
       sender,
-      adminAccess,
+      smtpSettings,
       smtpCipher,
       panelOrigin,
     } = this.context;
@@ -106,7 +113,7 @@ class IdentityDeliveryProcessor extends WorkerHost {
         subject: string;
         text: string;
       }) {
-        const active = await adminAccess.activeSmtp();
+        const active = await smtpSettings.active();
         const accepted = active
           ? await sendWithAdminSmtp(smtpCipher.open(active), message)
           : (await mail.sendMail({ from: sender, ...message })).accepted
@@ -169,7 +176,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async runDispatch(): Promise<void> {
-    const { operations, queue, loginCodes, activity, adminAccess } =
+    const { operations, queue, loginCodes, activity, adminAccess, database } =
       this.context;
     try {
       await dispatchPending(operations, queue, 20);
@@ -181,6 +188,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
       if (now.getTime() >= this.nextActivityPruneAt) {
         await activity.prune(now);
         await adminAccess.pruneExpired(now);
+        await pruneAdminAudit(database, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {

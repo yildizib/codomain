@@ -9,7 +9,7 @@ import {
 
 vi.mock("nodemailer", () => ({ default: { createTransport: vi.fn() } }));
 
-it("uses only the configured TLS transport and reports a masked SMTP failure without a fallback", async () => {
+it("uses the configured TLS transport and masks SMTP failure without falling back", async () => {
   const close = vi.fn();
   const sendMail = vi
     .fn()

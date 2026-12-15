@@ -13,15 +13,6 @@ export interface AdminSetupRow {
   completed: boolean;
   customerAccessOpen: boolean;
   draft: AdminSetupDraft | null;
-  smtpEnvelope: string | null;
-}
-
-export interface AdminAuditRow {
-  id: string;
-  occurredAt: Date;
-  actor: string;
-  action: string;
-  outcome: "succeeded" | "denied" | "failed";
 }
 
 export interface AdminAccountRow {
@@ -62,7 +53,6 @@ export const adminSetup = new EntitySchema<AdminSetupRow>({
     completed: { type: "boolean" },
     customerAccessOpen: { name: "customer_access_open", type: "boolean" },
     draft: { type: "jsonb", nullable: true },
-    smtpEnvelope: { name: "smtp_envelope", type: "text", nullable: true },
   },
 });
 
@@ -99,17 +89,4 @@ export const adminLoginChallenge = new EntitySchema<AdminLoginChallengeRow>({
     expiresAt: { name: "expires_at", type: "timestamptz" },
   },
   indices: [{ name: "ix_identity_admin_login_expiry", columns: ["expiresAt"] }],
-});
-
-export const adminAudit = new EntitySchema<AdminAuditRow>({
-  name: "AdminAudit",
-  tableName: "identity_admin_audit",
-  columns: {
-    id: { type: "uuid", primary: true },
-    occurredAt: { name: "occurred_at", type: "timestamptz" },
-    actor: { type: "varchar" },
-    action: { type: "varchar" },
-    outcome: { type: "varchar" },
-  },
-  indices: [{ name: "ix_identity_admin_audit_time", columns: ["occurredAt"] }],
 });

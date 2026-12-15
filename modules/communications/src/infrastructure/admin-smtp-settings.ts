@@ -5,7 +5,7 @@ import {
 } from "@codomain/contracts/admin";
 
 const envelopeVersion = "v1";
-const settingsPurpose = Buffer.from("codomain:admin-smtp-settings:v1");
+const settingsPurpose = Buffer.from("codomain:smtp-settings:v1");
 const nonceLength = 12;
 const tagLength = 16;
 

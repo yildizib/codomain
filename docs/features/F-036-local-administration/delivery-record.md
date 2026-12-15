@@ -27,6 +27,8 @@ Set `connection.kind` to `local` to explicitly restore the bundled relay, or cho
 
 Fresh databases deny new customer registration and sign-in until administrator setup completes. Existing installations with customer records retain their access through the migration and can run administrator setup afterward.
 
+Identity owns administrator credentials and the setup grant. Communications owns the active encrypted SMTP settings, and Operations owns the append-only administrative audit. Setup activates SMTP and records the audit through transaction-scoped ports, so the administrator account, recovery digests, and active configuration commit together.
+
 ## Verification in progress
 
 - Disposable run `codomain-check-3d34370041e5474b90ec782d612bf951` passed the initial bootstrap claim race and F-034/F-035 HTTP regressions. The wrapper verified cleanup. The later setup, normal sign-in, recovery and repair paths require their own candidate evidence.

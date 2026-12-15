@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@codomain/communications": "workspace:*",
     "@codomain/bootstrap": "workspace:*",
     "@codomain/contracts": "workspace:*",
     "@codomain/identity": "workspace:*",

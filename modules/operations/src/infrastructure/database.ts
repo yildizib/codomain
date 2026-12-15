@@ -2,6 +2,8 @@ import "reflect-metadata";
 import { DataSource, type DataSourceOptions } from "typeorm";
 import { criticalDispatch, criticalOperation } from "./critical-job-schema.js";
 import { CriticalJobs1765756800000 } from "./migrations/1765756800000-critical-jobs.js";
+import { adminAudit } from "./admin-audit.js";
+import { AdminAudit1765756805100 } from "./migrations/1765756805100-admin-audit.js";
 
 type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
 
@@ -35,10 +37,12 @@ export function createLocalDataSource(
     entities: [
       criticalOperation,
       criticalDispatch,
+      adminAudit,
       ...modules.flatMap(({ entities }) => Object.values(entities ?? {})),
     ],
     migrations: [
       CriticalJobs1765756800000,
+      AdminAudit1765756805100,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });

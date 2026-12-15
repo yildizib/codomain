@@ -1,6 +1,5 @@
 import type { AdminSmtpSettings } from "@codomain/contracts/admin";
 import nodemailer from "nodemailer";
-import type { SetupMail } from "../application/admin-setup.js";
 import { createAdminSmtpSettingsCipher } from "./admin-smtp-settings.js";
 
 export async function sendWithAdminSmtp(
@@ -42,7 +41,7 @@ export async function sendWithAdminSmtp(
   }
 }
 
-export function createAdminSmtpMail(key: Buffer): SetupMail<AdminSmtpSettings> {
+export function createAdminSmtpMail(key: Buffer) {
   const { seal } = createAdminSmtpSettingsCipher(key);
   function send(
     settings: AdminSmtpSettings,
@@ -55,7 +54,11 @@ export function createAdminSmtpMail(key: Buffer): SetupMail<AdminSmtpSettings> {
 
   return {
     seal,
-    test: (settings, email, language) =>
+    test: (
+      settings: AdminSmtpSettings,
+      email: string,
+      language: "en" | "tr",
+    ) =>
       language === "tr"
         ? send(
             settings,
@@ -69,7 +72,12 @@ export function createAdminSmtpMail(key: Buffer): SetupMail<AdminSmtpSettings> {
             "Codomain SMTP test",
             "Codomain sent this message to test SMTP during administrator setup.",
           ),
-    deliverCode: (settings, email, language, code) =>
+    deliverCode: (
+      settings: AdminSmtpSettings,
+      email: string,
+      language: "en" | "tr",
+      code: string,
+    ) =>
       language === "tr"
         ? send(
             settings,

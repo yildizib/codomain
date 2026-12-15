@@ -1,13 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { LessThan, LessThanOrEqual, type DataSource } from "typeorm";
+import { LessThanOrEqual, type DataSource } from "typeorm";
 import type {
   AdminAccessStore,
   AdminLoginChallenge,
 } from "../application/admin-access.js";
 import { resendLoginOtp, verifyLoginOtp } from "../domain/login-otp.js";
+import type { RecordAdminAudit } from "./admin-audit-port.js";
 import {
   adminAccount,
-  adminAudit,
   adminLoginChallenge,
   adminRecoveryCode,
   adminSetup,
@@ -15,7 +14,10 @@ import {
 } from "./admin-schema.js";
 
 export class PostgresAdminAccess implements AdminAccessStore {
-  constructor(private readonly database: DataSource) {}
+  constructor(
+    private readonly database: DataSource,
+    private readonly recordAudit: RecordAdminAudit,
+  ) {}
 
   findAdmin(email: string) {
     return this.database.getRepository(adminAccount).findOneBy({ email });
@@ -51,8 +53,7 @@ export class PostgresAdminAccess implements AdminAccessStore {
       } else {
         await repo.delete(digest);
       }
-      await manager.getRepository(adminAudit).insert({
-        id: randomUUID(),
+      await this.recordAudit(manager, {
         occurredAt: new Date(),
         actor: challenge.adminId,
         action: "login.email-otp",
@@ -69,8 +70,7 @@ export class PostgresAdminAccess implements AdminAccessStore {
         adminId,
       });
       const accepted = used.affected === 1;
-      await manager.getRepository(adminAudit).insert({
-        id: randomUUID(),
+      await this.recordAudit(manager, {
         occurredAt: new Date(),
         actor: adminId,
         action: "login.recovery-code",
@@ -107,15 +107,6 @@ export class PostgresAdminAccess implements AdminAccessStore {
     });
   }
 
-  async activeSmtp(): Promise<string | null> {
-    const setup = await this.database
-      .getRepository(adminSetup)
-      .findOneByOrFail({
-        id: adminSetupId,
-      });
-    return setup.smtpEnvelope;
-  }
-
   async customerAccessOpen(): Promise<boolean> {
     const setup = await this.database.getRepository(adminSetup).findOneOrFail({
       where: { id: adminSetupId },
@@ -125,11 +116,6 @@ export class PostgresAdminAccess implements AdminAccessStore {
   }
 
   async pruneExpired(now: Date): Promise<void> {
-    const twoYearsAgo = new Date(now);
-    twoYearsAgo.setUTCFullYear(now.getUTCFullYear() - 2);
-    await this.database
-      .getRepository(adminAudit)
-      .delete({ occurredAt: LessThan(twoYearsAgo) });
     await this.database
       .getRepository(adminLoginChallenge)
       .delete({ expiresAt: LessThanOrEqual(now) });
@@ -139,33 +125,5 @@ export class PostgresAdminAccess implements AdminAccessStore {
         { id: adminSetupId, completed: false, expiresAt: LessThanOrEqual(now) },
         { tokenDigest: null, grantDigest: null, draft: null },
       );
-  }
-
-  repairSmtp(
-    previousEnvelope: string | null,
-    proposedEnvelope: string | undefined,
-    action: "smtp.restore-local" | "smtp.repair-external",
-  ): Promise<boolean> {
-    return this.database.transaction(async (manager) => {
-      const setup = manager.getRepository(adminSetup);
-      const current = await setup.findOneOrFail({
-        where: { id: adminSetupId },
-        lock: { mode: "pessimistic_write" },
-      });
-      const changed =
-        proposedEnvelope !== undefined &&
-        current.completed &&
-        current.smtpEnvelope === previousEnvelope;
-      if (changed)
-        await setup.update(adminSetupId, { smtpEnvelope: proposedEnvelope });
-      await manager.getRepository(adminAudit).insert({
-        id: randomUUID(),
-        occurredAt: new Date(),
-        actor: "host-cli",
-        action,
-        outcome: changed ? "succeeded" : proposedEnvelope ? "denied" : "failed",
-      });
-      return changed;
-    });
   }
 }

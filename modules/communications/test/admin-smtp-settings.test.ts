@@ -40,7 +40,7 @@ describe("administrator SMTP settings", () => {
     ).toThrow("Unable to open encrypted SMTP configuration.");
   });
 
-  it("accepts the bundled relay without credentials and rejects injected headers", () => {
+  it("accepts the bundled relay without credentials and rejects header injection", () => {
     const local = {
       ...external,
       connection: { kind: "local" },

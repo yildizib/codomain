@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type { DataSource } from "typeorm";
+import type { DataSource, EntityManager } from "typeorm";
 import type { BootstrapStore } from "../application/admin-bootstrap.js";
 import type {
   AdminSetupDraft,
   AdminSetupStore,
 } from "../application/admin-setup.js";
 import { hasSetupGrant } from "../domain/admin-setup.js";
+import type { RecordAdminAudit } from "./admin-audit-port.js";
 import {
   adminAccount,
-  adminAudit,
   adminRecoveryCode,
   adminSetup,
   adminSetupId,
@@ -32,7 +32,14 @@ function canPrepare(row: AdminSetupRow, grantDigest: string, now: number) {
 }
 
 export class PostgresAdminBootstrap implements BootstrapStore, AdminSetupStore {
-  constructor(private readonly database: DataSource) {}
+  constructor(
+    private readonly database: DataSource,
+    private readonly recordAudit: RecordAdminAudit,
+    private readonly activateSmtp: (
+      manager: EntityManager,
+      envelope: string,
+    ) => Promise<void>,
+  ) {}
 
   update(
     change: Parameters<BootstrapStore["update"]>[0],
@@ -53,8 +60,7 @@ export class PostgresAdminBootstrap implements BootstrapStore, AdminSetupStore {
         });
       }
       if (next || action === "bootstrap.issued") {
-        await manager.getRepository(adminAudit).insert({
-          id: randomUUID(),
+        await this.recordAudit(manager, {
           occurredAt: new Date(),
           actor: action === "bootstrap.issued" ? "host-cli" : "setup-token",
           action,
@@ -103,14 +109,12 @@ export class PostgresAdminBootstrap implements BootstrapStore, AdminSetupStore {
 
       const result = decide(draft, now);
       if (result.status === "unavailable") return false;
-      const audit = manager.getRepository(adminAudit);
       if (result.status !== "verified") {
         await setup.update(adminSetupId, {
           draft:
             result.status === "rejected" ? { ...draft, otp: result.otp } : null,
         });
-        await audit.insert({
-          id: randomUUID(),
+        await this.recordAudit(manager, {
           occurredAt: new Date(now),
           actor: "setup-grant",
           action: "setup.verify-email",
@@ -138,10 +142,9 @@ export class PostgresAdminBootstrap implements BootstrapStore, AdminSetupStore {
         completed: true,
         customerAccessOpen: true,
         draft: null,
-        smtpEnvelope: draft.smtpEnvelope,
       });
-      await audit.insert({
-        id: randomUUID(),
+      await this.activateSmtp(manager, draft.smtpEnvelope);
+      await this.recordAudit(manager, {
         occurredAt: new Date(now),
         actor: id,
         action: "setup.completed",

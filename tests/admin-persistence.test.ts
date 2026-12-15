@@ -3,8 +3,17 @@ import { PostgresAdminAccess } from "../modules/identity/src/infrastructure/post
 import { PostgresAdminBootstrap } from "../modules/identity/src/infrastructure/postgres-admin-bootstrap";
 import { RedisAdminSessions } from "../modules/identity/src/infrastructure/redis-admin-sessions";
 import {
-  adminAccount,
+  activateSmtpForSetup,
+  PostgresSmtpSettings,
+  smtpSettings,
+} from "../modules/communications/src/infrastructure/smtp-settings-store";
+import {
   adminAudit,
+  pruneAdminAudit,
+  recordAdminAudit,
+} from "../modules/operations/src/infrastructure/admin-audit";
+import {
+  adminAccount,
   adminLoginChallenge,
   adminRecoveryCode,
   adminSetup,
@@ -32,6 +41,11 @@ function fixture() {
   };
   const recovery = { insert: vi.fn(), delete: vi.fn() };
   const audit = { insert: vi.fn(), delete: vi.fn() };
+  const smtp = {
+    findOneOrFail: vi.fn(),
+    findOneByOrFail: vi.fn(),
+    update: vi.fn().mockResolvedValue({ affected: 1 }),
+  };
   const login = {
     insert: vi.fn(),
     findOne: vi.fn(),
@@ -43,6 +57,7 @@ function fixture() {
     [adminAccount, account],
     [adminRecoveryCode, recovery],
     [adminAudit, audit],
+    [smtpSettings, smtp],
     [adminLoginChallenge, login],
   ]);
   const manager = {
@@ -54,12 +69,16 @@ function fixture() {
       return work(manager);
     },
   } as unknown as ConstructorParameters<typeof PostgresAdminAccess>[0];
-  return { database, setup, account, recovery, audit, login };
+  return { database, setup, account, recovery, audit, login, smtp };
 }
 
 it("limits the bootstrap grant to draft changes and activates SMTP only with an administrator and recovery digests", async () => {
   const f = fixture();
-  const store = new PostgresAdminBootstrap(f.database);
+  const store = new PostgresAdminBootstrap(
+    f.database,
+    recordAdminAudit,
+    activateSmtpForSetup,
+  );
   const now = 1_000_000;
   const clock = () => now;
   const current = {
@@ -139,9 +158,11 @@ it("limits the bootstrap grant to draft changes and activates SMTP only with an 
       customerAccessOpen: true,
       grantDigest: null,
       draft: null,
-      smtpEnvelope: activeSmtp,
     }),
   );
+  expect(f.smtp.update).toHaveBeenCalledExactlyOnceWith(1, {
+    envelope: activeSmtp,
+  });
   expect(f.audit.insert).toHaveBeenLastCalledWith(
     expect.objectContaining({ actor: accountId, action: "setup.completed" }),
   );
@@ -149,7 +170,7 @@ it("limits the bootstrap grant to draft changes and activates SMTP only with an 
 
 it("preserves OTP failures on resend, consumes challenges and recovery codes, and audits SMTP replacement", async () => {
   const f = fixture();
-  const store = new PostgresAdminAccess(f.database);
+  const store = new PostgresAdminAccess(f.database, recordAdminAudit);
   const challenge = {
     digest: "pending",
     adminId: admin.id,
@@ -208,27 +229,34 @@ it("preserves OTP failures on resend, consumes challenges and recovery codes, an
     expect.objectContaining({ actor: admin.id, outcome: "denied" }),
   );
 
-  const configuration = {
-    customerAccessOpen: true,
-    smtpEnvelope: activeSmtp,
-    completed: true,
-  };
-  f.setup.findOneByOrFail.mockResolvedValue(configuration);
-  f.setup.findOneOrFail.mockResolvedValue(configuration);
+  f.setup.findOneOrFail.mockResolvedValue({ customerAccessOpen: true });
   expect(await store.customerAccessOpen()).toBe(true);
-  expect(await store.activeSmtp()).toBe(activeSmtp);
+  const settingsStore = new PostgresSmtpSettings(f.database);
+  f.smtp.findOneByOrFail.mockResolvedValue({ envelope: activeSmtp });
+  f.smtp.findOneOrFail.mockResolvedValue({ envelope: activeSmtp });
+  expect(await settingsStore.active()).toBe(activeSmtp);
+  const auditRepair: Parameters<typeof settingsStore.repair>[2] = (
+    manager,
+    outcome,
+  ) =>
+    recordAdminAudit(manager, {
+      actor: "host-cli",
+      action: "smtp.restore-local",
+      outcome,
+      occurredAt: new Date(),
+    });
+  expect(await settingsStore.repair("previous", "new", auditRepair)).toBe(
+    false,
+  );
+  expect(await settingsStore.repair(activeSmtp, undefined, auditRepair)).toBe(
+    false,
+  );
+  expect(f.smtp.update).not.toHaveBeenCalled();
   expect(
-    await store.repairSmtp("previous", "new", "smtp.repair-external"),
-  ).toBe(false);
-  expect(
-    await store.repairSmtp(activeSmtp, undefined, "smtp.restore-local"),
-  ).toBe(false);
-  expect(f.setup.update).not.toHaveBeenCalled();
-  expect(
-    await store.repairSmtp(activeSmtp, "replacement", "smtp.restore-local"),
+    await settingsStore.repair(activeSmtp, "replacement", auditRepair),
   ).toBe(true);
-  expect(f.setup.update).toHaveBeenCalledWith(1, {
-    smtpEnvelope: "replacement",
+  expect(f.smtp.update).toHaveBeenCalledWith(1, {
+    envelope: "replacement",
   });
   expect(f.audit.insert).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -239,6 +267,7 @@ it("preserves OTP failures on resend, consumes challenges and recovery codes, an
   );
   const retentionDate = new Date("2026-12-15T12:00:00.000Z");
   await store.pruneExpired(retentionDate);
+  await pruneAdminAudit(f.database, retentionDate);
   expect(f.audit.delete).toHaveBeenCalledWith({
     occurredAt: expect.objectContaining({
       value: new Date("2024-12-15T12:00:00.000Z"),

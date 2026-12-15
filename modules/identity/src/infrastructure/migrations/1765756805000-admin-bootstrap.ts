@@ -1,11 +1,6 @@
 import { Table, type MigrationInterface, type QueryRunner } from "typeorm";
 import { passwordAccount } from "../account-schema.js";
-import {
-  adminAccount,
-  adminAudit,
-  adminSetup,
-  adminSetupId,
-} from "../admin-schema.js";
+import { adminAccount, adminSetup, adminSetupId } from "../admin-schema.js";
 
 export class AdminBootstrap1765756805000 implements MigrationInterface {
   async up(runner: QueryRunner): Promise<void> {
@@ -30,7 +25,6 @@ export class AdminBootstrap1765756805000 implements MigrationInterface {
           { name: "completed", type: "boolean" },
           { name: "customer_access_open", type: "boolean" },
           { name: "draft", type: "jsonb", isNullable: true },
-          { name: "smtp_envelope", type: "text", isNullable: true },
         ],
       }),
     );
@@ -61,24 +55,6 @@ export class AdminBootstrap1765756805000 implements MigrationInterface {
             referencedTableName: "identity_admin_account",
             referencedColumnNames: ["id"],
             onDelete: "CASCADE",
-          },
-        ],
-      }),
-    );
-    await runner.createTable(
-      new Table({
-        name: "identity_admin_audit",
-        columns: [
-          { name: "id", type: "uuid", isPrimary: true },
-          { name: "occurred_at", type: "timestamptz" },
-          { name: "actor", type: "varchar" },
-          { name: "action", type: "varchar" },
-          { name: "outcome", type: "varchar" },
-        ],
-        indices: [
-          {
-            name: "ix_identity_admin_audit_time",
-            columnNames: ["occurred_at"],
           },
         ],
       }),
@@ -122,18 +98,11 @@ export class AdminBootstrap1765756805000 implements MigrationInterface {
   }
 
   async down(runner: QueryRunner): Promise<void> {
-    if (
-      (await runner.manager.getRepository(adminAccount).count()) ||
-      (await runner.manager.getRepository(adminAudit).count())
-    ) {
-      throw new Error(
-        "Refusing to drop administrator accounts or audit records.",
-      );
-    }
+    if (await runner.manager.getRepository(adminAccount).count())
+      throw new Error("Refusing to drop administrator accounts.");
     await runner.dropTable("identity_admin_login_challenge");
     await runner.dropTable("identity_admin_recovery_code");
     await runner.dropTable("identity_admin_account");
-    await runner.dropTable("identity_admin_audit");
     await runner.dropTable("identity_admin_setup");
   }
 }

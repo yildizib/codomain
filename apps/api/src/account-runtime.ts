@@ -2,6 +2,13 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
 import {
+  activateSmtpForSetup,
+  communicationsPersistence,
+  createAdminSmtpMail,
+  createAdminSmtpSettingsCipher,
+  PostgresSmtpSettings,
+} from "@codomain/communications/composition";
+import {
   AdminBootstrap,
   AdminAccess,
   AdminSetup,
@@ -15,8 +22,6 @@ import {
 } from "@codomain/identity";
 import {
   createAccountLinkCipher,
-  createAdminSmtpMail,
-  createAdminSmtpSettingsCipher,
   createLoginOtpCipher,
   GoogleOpenId,
   identityPersistence,
@@ -39,6 +44,7 @@ import {
 } from "@codomain/identity/composition";
 import {
   createLocalDataSource,
+  recordAdminAudit,
   recordCriticalIntent,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
@@ -137,7 +143,10 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     throw new Error("Google sign-in requires client ID and client secret.");
   }
 
-  const database = createLocalDataSource(env, [identityPersistence]);
+  const database = createLocalDataSource(env, [
+    identityPersistence,
+    communicationsPersistence,
+  ]);
   await database.initialize();
   const redis = new Redis({ host: runtime.redisHost, maxRetriesPerRequest: 1 });
   const subscriber = redis.duplicate();
@@ -153,8 +162,16 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
   try {
     await subscriber.subscribe(panelRevocationsChannel, activityChannel);
     const sessions = new RedisPanelSessions(redis, runtime.key);
-    const adminStore = new PostgresAdminBootstrap(database);
-    const adminAccessStore = new PostgresAdminAccess(database);
+    const adminStore = new PostgresAdminBootstrap(
+      database,
+      recordAdminAudit,
+      activateSmtpForSetup,
+    );
+    const adminAccessStore = new PostgresAdminAccess(
+      database,
+      recordAdminAudit,
+    );
+    const smtpSettings = new PostgresSmtpSettings(database);
     const adminMail = createAdminSmtpMail(runtime.key);
     const adminSmtp = createAdminSmtpSettingsCipher(runtime.key);
     const adminAccess = new AdminAccess(
@@ -170,7 +187,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       loginOtpSecurity(runtime.key),
       verifyPassword,
       async (admin, code) => {
-        const envelope = await adminAccessStore.activeSmtp();
+        const envelope = await smtpSettings.active();
         return envelope
           ? adminMail.deliverCode(
               adminSmtp.open(envelope),

@@ -1,0 +1,20 @@
+{
+  "name": "@codomain/communications",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./composition": "./dist/composition.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codomain/contracts": "workspace:*",
+    "nodemailer": "10.6.7",
+    "typeorm": "1.1.4"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "8.0.2"
+  }
+}
