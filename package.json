@@ -14,10 +14,13 @@
     "test": "vitest run --coverage",
     "test:docs": "node --test scripts/check-doc-links.test.mjs",
     "check:boundaries": "node scripts/check-boundaries.ts",
+    "contracts:generate": "node scripts/generate-rest-client.ts",
+    "check:contracts": "node scripts/generate-rest-client.ts --check",
     "check:coverage": "node scripts/check-changed-coverage.ts",
     "check:dependencies": "node scripts/check-dependencies.ts"
   },
   "devDependencies": {
+    "openapi-typescript": "7.13.0",
     "@codomain/bootstrap": "workspace:*",
     "@nestjs/core": "12.7.0",
     "@types/node": "24.19.5",

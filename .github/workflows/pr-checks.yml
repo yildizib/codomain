@@ -52,6 +52,7 @@ jobs:
           node-version: "26.8.2"
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      - run: pnpm check:contracts
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint

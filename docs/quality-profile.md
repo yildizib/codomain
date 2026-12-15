@@ -39,7 +39,7 @@ Set up GitHub Actions with the owner. Require documentation build, link, anchor,
 
 | Check | Introduced by |
 | --- | --- |
-| Generated web client drift | T03.06a |
+| Generated web client drift | `pnpm check:contracts` verifies committed OpenAPI and client types against validated schemas before the application build (T03.06a). |
 
 A missing or skipped required check is a failure, never a pass. A check is marked not applicable only in this table, with its reason and the task that introduces it.
 

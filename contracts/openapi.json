@@ -1,0 +1,30 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Codomain REST API", "version": "1.0.0" },
+  "paths": {
+    "/api/v1/status": {
+      "get": {
+        "operationId": "getServiceStatus",
+        "summary": "Get the API process status",
+        "responses": {
+          "200": {
+            "description": "The API process is serving requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "const": "ok" }
+                  },
+                  "required": ["status"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

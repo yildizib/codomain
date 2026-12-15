@@ -14,7 +14,7 @@ export default defineConfig({
         "{modules,packages}/*/src/**/*.ts",
         "contracts/src/**/*.ts",
       ],
-      exclude: ["**/*.test.*", "**/*.d.ts"],
+      exclude: ["**/*.test.*", "**/*.d.ts", "contracts/src/generated/**"],
       reporter: ["text", "lcov"],
     },
   },
