@@ -206,6 +206,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sites/{siteId}/draft-lease": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    /** Read the current draft and its editing lease */
+    get: operations["readDraftLease"];
+    put?: never;
+    /** Confirm forced release of the selected editing lease */
+    post: operations["forceReleaseDraftLease"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/policies": {
     parameters: {
       query?: never;
@@ -1281,6 +1301,97 @@ export interface operations {
                   | "confirmation-mismatch"
                   | "deletion-pending";
               };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readDraftLease: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "read";
+            /** Format: uuid */
+            draftId: string;
+            revision: number;
+            lease: {
+              /** Format: uuid */
+              id: string;
+              /** Format: date-time */
+              expiresAt: string;
+              /** Format: date-time */
+              processingUntil?: string;
+              released: boolean;
+            } | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  forceReleaseDraftLease: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          leaseId: string;
+          /** @enum {string} */
+          processing: "cancel" | "finish";
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status: "released" | "finishing" | "stale";
+          };
         };
       };
       /** @description The account operation could not be completed */

@@ -1,4 +1,4 @@
-import { EntitySchema } from "typeorm";
+import { EntitySchema, In, type EntityManager } from "typeorm";
 
 export interface SiteRow {
   id: string;
@@ -48,6 +48,19 @@ export const sites = new EntitySchema<SiteRow>({
   },
   uniques: [{ name: "uq_sites_owner_name", columns: ["accountId", "nameKey"] }],
 });
+
+export async function lockOwnedActiveSite(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+): Promise<boolean> {
+  const site = await manager.getRepository(sites).findOne({
+    where: { id: siteId, accountId, state: In(["online", "offline"]) },
+    select: { id: true },
+    lock: { mode: "pessimistic_read" },
+  });
+  return site !== null;
+}
 
 export const hostnameClaims = new EntitySchema<HostnameClaimRow>({
   name: "HostnameClaim",

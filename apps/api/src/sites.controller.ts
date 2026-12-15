@@ -8,6 +8,8 @@ import {
   Header,
   HttpCode,
   Inject,
+  NotFoundException,
+  Param,
   Post,
   Req,
 } from "@nestjs/common";
@@ -15,9 +17,12 @@ import { restPrefix } from "@codomain/contracts/rest";
 import {
   createSiteRoute,
   createSiteSchema,
+  releaseDraftLeaseSchema,
+  siteDraftLeaseRoute,
   siteLifecycleRoute,
   siteLifecycleSchema,
 } from "@codomain/contracts/sites";
+import { z } from "zod";
 import { accountRuntimeToken } from "./account.controller.js";
 import type { AccountRuntime } from "./account-runtime.js";
 import {
@@ -31,6 +36,47 @@ export class SitesController {
     @Inject(accountRuntimeToken)
     private readonly runtime: AccountRuntime | null,
   ) {}
+  @Get(siteDraftLeaseRoute)
+  @Header("Cache-Control", "no-store")
+  async draftLease(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    if (!z.uuid().safeParse(siteId).success) throw new BadRequestException();
+    const result = await runtime.readDraftLease(owner.id, siteId);
+    if (result.status === "not-found") throw new NotFoundException();
+    return result;
+  }
+
+  @Post(siteDraftLeaseRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async forceReleaseDraftLease(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
+    const parsed = releaseDraftLeaseSchema.safeParse(body);
+    if (!parsed.success || !z.uuid().safeParse(siteId).success)
+      throw new BadRequestException();
+    const result = await runtime.releaseDraftLease(
+      owner.id,
+      siteId,
+      key,
+      parsed.data,
+    );
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.result.status === "not-found") throw new NotFoundException();
+    return result.result;
+  }
 
   @Post(createSiteRoute)
   @HttpCode(200)

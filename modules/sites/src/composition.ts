@@ -12,6 +12,7 @@ export {
   readPlatformAddresses,
 } from "./infrastructure/site-commands.js";
 export { PostgresSiteAddress } from "./infrastructure/postgres-site-address.js";
+export { lockOwnedActiveSite } from "./infrastructure/site-schema.js";
 export {
   finalizeSiteDeletion,
   PostgresSitePurge,

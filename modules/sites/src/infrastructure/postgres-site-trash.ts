@@ -48,6 +48,7 @@ interface SiteTrashPorts {
     manager: EntityManager,
     accountId: string,
   ): Promise<boolean>;
+  discardDraftLease(manager: EntityManager, siteId: string): Promise<void>;
   recordActivity(
     manager: EntityManager,
     owner: SiteOwner,
@@ -90,6 +91,7 @@ export class PostgresSiteTrash {
           linkGeneration: site.linkGeneration + 1,
         });
         await capacity.release();
+        await this.ports.discardDraftLease(manager, siteId);
         await this.ports.recordActivity(
           manager,
           owner,

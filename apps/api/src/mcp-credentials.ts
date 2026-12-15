@@ -4,6 +4,7 @@ import {
   type McpCredentialCommand,
 } from "@codomain/contracts/mcp-credentials";
 import { PostgresMcpCredentials } from "@codomain/identity/composition";
+import { invalidateTokenDraftLeases } from "@codomain/content/composition";
 import {
   createLocalDataSource,
   mcpSecurityProtectionPending,
@@ -49,7 +50,11 @@ export function createMcpCredentialManagement(
             return credentials.change(
               accountId,
               command,
-              recordMcpSecurityChange,
+              async (transaction, change) => {
+                if (change.state !== "active")
+                  await invalidateTokenDraftLeases(transaction, change.tokenId);
+                await recordMcpSecurityChange(transaction, change);
+              },
             );
           const issued = await credentials.issue(
             accountId,

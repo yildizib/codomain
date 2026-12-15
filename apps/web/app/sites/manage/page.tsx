@@ -8,6 +8,7 @@ import type {
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPanelApi } from "../../../src/api-client";
+import { DraftLeaseActions } from "./draft-lease-actions";
 
 const api = createPanelApi();
 const copy = {
@@ -212,6 +213,9 @@ function SiteActions({
           {text[result.status]}{" "}
           {result.status === "capacity" && `(${result.inUse}/${result.limit})`}
         </p>
+      )}
+      {(site.state === "online" || site.state === "offline") && (
+        <DraftLeaseActions siteId={site.id} language={language} />
       )}
       {site.state !== "purging" && (
         <fieldset disabled={busy}>

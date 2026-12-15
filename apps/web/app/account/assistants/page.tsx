@@ -55,6 +55,9 @@ const copy = {
     recentOperations: "Recent assistant operations",
     operationsUnavailable: "Assistant operations could not be loaded.",
     site_create: "Create site",
+    draft_lease_acquire: "Acquire editing lease",
+    draft_lease_heartbeat: "Renew editing lease",
+    draft_lease_release: "Release editing lease",
     site_rename: "Change site address",
     site_trash: "Move site to trash",
     pending: "Queued",
@@ -98,6 +101,9 @@ const copy = {
     recentOperations: "Son asistan işlemleri",
     operationsUnavailable: "Asistan işlemleri yüklenemedi.",
     site_create: "Site oluşturma",
+    draft_lease_acquire: "Düzenleme kilidini alma",
+    draft_lease_heartbeat: "Düzenleme kilidini yenileme",
+    draft_lease_release: "Düzenleme kilidini bırakma",
     site_rename: "Site adresini değiştirme",
     site_trash: "Siteyi çöp kutusuna taşıma",
     pending: "Sırada",
@@ -453,7 +459,10 @@ function McpOperationHistory({ language }: { language: keyof typeof copy }) {
           const title =
             tool === "site_create" ||
             tool === "site_rename" ||
-            tool === "site_trash"
+            tool === "site_trash" ||
+            tool === "draft_lease_acquire" ||
+            tool === "draft_lease_heartbeat" ||
+            tool === "draft_lease_release"
               ? text[tool]
               : tool;
           const status =

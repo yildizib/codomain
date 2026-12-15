@@ -13,6 +13,8 @@ const stubs = vi.hoisted(() => ({
   operation: vi.fn(),
   cancel: vi.fn(),
   read: vi.fn(),
+  lockSite: vi.fn(),
+  drafts: { read: vi.fn(), acquire: vi.fn(), touch: vi.fn() },
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
   createSiteCommands: () => ({
@@ -22,6 +24,15 @@ vi.mock("../modules/sites/dist/composition.js", () => ({
     hostname: (label: string) => `${label}.example.test`,
   }),
   listOwnedSites: stubs.discover,
+  lockOwnedActiveSite: stubs.lockSite,
+}));
+vi.mock("../modules/content/dist/composition.js", async (original) => ({
+  ...(await original<typeof import("../modules/content/src/composition")>()),
+  PostgresDraftLeases: class {
+    read = stubs.drafts.read;
+    acquire = stubs.drafts.acquire;
+    touch = stubs.drafts.touch;
+  },
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockActiveMcpCredential: stubs.authorize,
@@ -35,6 +46,107 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
   recordSiteActivity: vi.fn(),
   recordSiteCreation: vi.fn(),
 }));
+
+it("binds draft tools to the verified token and rechecks site ownership when replaying a receipt", async () => {
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const siteId = crypto.randomUUID();
+  const observed = { draftId: crypto.randomUUID(), revision: 0 };
+  const guard = {
+    ...observed,
+    leaseId: crypto.randomUUID(),
+    workSessionId: crypto.randomUUID(),
+  };
+  const key = crypto.randomUUID();
+  const operationId = crypto.randomUUID();
+  const manager = {};
+  const notify = vi.fn();
+  const call = createMcpSiteTools(
+    { manager } as Parameters<typeof createMcpSiteTools>[0],
+    { creation: vi.fn() },
+    { suffix: "example.test", labels: new Set() },
+    notify,
+  );
+  stubs.authorize.mockResolvedValue(true);
+  stubs.lockSite.mockResolvedValue(true);
+  stubs.drafts.read.mockResolvedValue({ status: "read", ...observed });
+  stubs.drafts.acquire.mockResolvedValue({ status: "acquired", ...guard });
+  stubs.drafts.touch.mockResolvedValue({ status: "renewed" });
+  stubs.operation.mockImplementation(
+    async (_actor, _key, _hash, _tool, execute, authorize) =>
+      (await authorize(manager))
+        ? {
+            status: "result",
+            operation: { operationId, result: await execute(manager) },
+          }
+        : { status: "not-found" },
+  );
+  expect(await call(actor, "draft_read", { siteId, owner: "forged" })).toEqual({
+    status: "invalid-input",
+  });
+  expect(await call(actor, "draft_read", { siteId })).toEqual({
+    status: "read",
+    ...observed,
+  });
+  expect(await call(actor, "draft_read", { siteId, guard })).toEqual({
+    status: "renewed",
+  });
+  expect(stubs.drafts.touch).toHaveBeenLastCalledWith(
+    siteId,
+    actor.tokenId,
+    guard,
+    "read",
+    expect.any(Function),
+  );
+  expect(
+    await call(actor, "draft_lease_acquire", { siteId, ...observed }),
+  ).toEqual({ status: "invalid-input" });
+  expect(
+    await call(actor, "draft_lease_acquire", {
+      siteId,
+      ...observed,
+      idempotencyKey: key,
+    }),
+  ).toEqual({ operationId, result: { status: "acquired", ...guard } });
+  expect(stubs.operation).toHaveBeenLastCalledWith(
+    actor,
+    key,
+    expect.stringMatching(/^[a-f0-9]{64}$/),
+    "draft_lease_acquire",
+    expect.any(Function),
+    expect.any(Function),
+  );
+  expect(stubs.authorize).toHaveBeenLastCalledWith(manager, actor);
+  expect(stubs.lockSite).toHaveBeenLastCalledWith(
+    manager,
+    actor.accountId,
+    siteId,
+  );
+  expect(
+    await call(actor, "draft_lease_heartbeat", {
+      siteId,
+      ...guard,
+      idempotencyKey: key,
+    }),
+  ).toEqual({ operationId, result: { status: "renewed" } });
+  expect(stubs.drafts.touch).toHaveBeenLastCalledWith(
+    siteId,
+    actor.tokenId,
+    expect.objectContaining(guard),
+    "heartbeat",
+    expect.any(Function),
+  );
+  stubs.lockSite.mockResolvedValue(false);
+  expect(
+    await call(actor, "draft_lease_release", {
+      siteId,
+      ...guard,
+      idempotencyKey: key,
+    }),
+  ).toEqual({ status: "not-found" });
+});
 
 it("scopes discovery, writes and status to the authenticated actor and never exposes Dashboard-only actions", async () => {
   const actor = {

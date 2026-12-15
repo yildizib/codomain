@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import ManageSitesPage from "./page";
+import { DraftLeaseActions } from "./draft-lease-actions";
 
 const respond = vi.fn<typeof fetch>();
 vi.mock("../../../src/api-client", async (importOriginal) => {
@@ -15,6 +16,101 @@ vi.mock("../../../src/api-client", async (importOriginal) => {
       return api;
     },
   };
+});
+
+it("requires confirmation before releasing a lease and preserves the retry key", async () => {
+  const browser = new Window({ url: "http://localhost/sites/manage" });
+  browser.document.body.innerHTML = "<div></div>";
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("self", browser);
+  vi.stubGlobal("document", browser.document);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.querySelector("div")!);
+  const siteId = crypto.randomUUID();
+  const leaseId = crypto.randomUUID();
+  const keys: (string | null)[] = [];
+  let readable = false;
+  let verified = false;
+  let processingUntil: string | undefined = new Date().toISOString();
+  respond.mockImplementation(async (request) => {
+    if (!(request instanceof Request)) throw new Error("Expected HTTP request");
+    if (request.url.endsWith("/account/session"))
+      return Response.json({ verified, csrfToken: "proof" });
+    expect(request.url).toContain(`/sites/${siteId}/draft-lease`);
+    if (request.method === "GET") {
+      if (!readable) return Response.json({}, { status: 503 });
+      return Response.json({
+        status: "read",
+        draftId: crypto.randomUUID(),
+        revision: 0,
+        lease: {
+          id: leaseId,
+          expiresAt: new Date().toISOString(),
+          processingUntil,
+          released: false,
+        },
+      });
+    }
+    expect(request.headers.get("X-CSRF-Token")).toBe("proof");
+    keys.push(request.headers.get("Idempotency-Key"));
+    const body = await request.json();
+    expect(body).toEqual({
+      leaseId,
+      processing: processingUntil ? "finish" : "cancel",
+    });
+    if (keys.length === 1) throw new Error("Connection lost");
+    return Response.json({
+      status: processingUntil ? "finishing" : "released",
+    });
+  });
+  const click = (caption: string) =>
+    act(async () => {
+      const button = [...document.querySelectorAll("button")].find(
+        (element) => element.textContent === caption,
+      );
+      expect(button).toBeDefined();
+      button!.click();
+    });
+  try {
+    await act(async () =>
+      root.render(<DraftLeaseActions siteId={siteId} language="en" />),
+    );
+    await click("Check draft editing lease");
+    expect(document.querySelector("[role=alert]")?.textContent).toContain(
+      "Try again",
+    );
+    readable = true;
+    await click("Check draft editing lease");
+    await click("Force release the editing lease?");
+    await click("Keep lease");
+    await click("Force release the editing lease?");
+    expect(keys).toEqual([]);
+    await click("Force release and let current processing finish");
+    expect(keys).toEqual([]);
+    verified = true;
+    await click("Force release and let current processing finish");
+    expect(document.querySelector("[role=alert]")?.textContent).toContain(
+      "Try again",
+    );
+    await click("Force release and let current processing finish");
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(document.body.textContent).toContain(
+      "Only the current operation may finish.",
+    );
+    processingUntil = undefined;
+    await click("Check draft editing lease");
+    await click("Force release the editing lease?");
+    await click("Confirm force release");
+    expect(keys[2]).not.toBe(keys[1]);
+    expect(document.body.textContent).toContain(
+      "The editing lease was released.",
+    );
+  } finally {
+    await act(async () => root.unmount());
+    await browser.happyDOM.close();
+    vi.unstubAllGlobals();
+  }
 });
 
 it("requires explicit alternative selection and canonical deletion confirmation after offline restoration", async () => {

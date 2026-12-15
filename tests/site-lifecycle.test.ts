@@ -172,9 +172,11 @@ it("releases capacity once on trash and reacquires it only for an eligible offli
   });
   const activity = vi.fn();
   const eligible = vi.fn().mockResolvedValue(true);
+  const discardDraftLease = vi.fn();
   const store = new PostgresSiteTrash(manager, {
     lockCapacity: lockSiteCapacity,
     lockEligibleOwner: eligible,
+    discardDraftLease,
     recordActivity: activity,
   });
   const change = (action: "trash" | "restore") =>
@@ -205,6 +207,7 @@ it("releases capacity once on trash and reacquires it only for an eligible offli
     status: "trashed",
     expiresAt: expect.any(Date),
   });
+  expect(discardDraftLease).toHaveBeenCalledExactlyOnceWith(manager, siteId);
   expect(sites.update).toHaveBeenLastCalledWith(
     siteId,
     expect.objectContaining({ state: "trash", linkGeneration: 1 }),

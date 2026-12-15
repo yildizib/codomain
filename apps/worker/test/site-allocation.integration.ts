@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEmptySiteDraft } from "@codomain/content/composition";
+import {
+  createEmptySiteDraft,
+  discardSiteDraftLease,
+} from "@codomain/content/composition";
 import { lockVerifiedSiteOwner } from "@codomain/identity/composition";
 import {
   recordSiteCreation,
@@ -217,6 +220,7 @@ try {
     new PostgresSiteTrash(database.manager, {
       lockCapacity: lockSiteCapacity,
       lockEligibleOwner: lockVerifiedSiteOwner,
+      discardDraftLease: discardSiteDraftLease,
       recordActivity: recordSiteActivity,
     });
   const trashed = await trash(first).change(customer, siteId, "trash");
