@@ -4,8 +4,26 @@
 
 ## Current handoff note
 
-2026-12-15 · T02.02a is in progress on `ci/86-phase-02-pr-checks` and shares one candidate with [F-026](../F-026-pr-checks/delivery-record.md). T02.02b waits for the merge and the owner review.
+2026-12-15 · 1/2 completed. The shared [F-026 delivery](../F-026-pr-checks/delivery-record.md) merged in [#87](https://github.com/yildizib/codomain/pull/87). The owner directed autonomous continuation after the combined baseline review. T02.02b remains open for independent read-only verification of the local Beads mirror. The owner suspended multi-agent assignments, not quality requirements.
+
+## Milestone verification
+
+At `c51c5faad9e0318992d05eba95911341554a926c`, the register and six active or completed M1 checklists define 15 parents and 53 subtasks across M1 and M2. The PO compared these IDs with `bd list --all --limit 200 --json` in the primary checkout. All 68 matched. F-023 retains its historical `codomain-jqs` record and #78 link. The remaining mappings use `lab:<feature>/<task>` external references.
+
+| M2 task | Beads parent | Required predecessors |
+| --- | --- | --- |
+| T03.01 | `codomain-olm` | T02.01, T02.02 |
+| T03.02 | `codomain-tep` | T03.01 |
+| T03.03 | `codomain-dlu` | T03.02 |
+| T03.04 | `codomain-e7g` | T03.01 |
+| T03.05 | `codomain-3cx` | T03.02, T03.04 |
+| T03.06 | `codomain-n15` | T03.01 |
+| T04.01 | `codomain-ww7` | T02.01, T02.02, T03.02, T03.03, T03.04, T03.06 |
+| T04.02 | `codomain-5lr` | T04.01 |
+| T04.03 | `codomain-ouf` | T04.01 |
+
+For M2 each `a` child inherits the listed start prerequisites explicitly and `b` depends on `a`. `bd dep cycles` found no cycles. `bd ready --json` returned `[]`: T02.02b is already assigned and the open T02.02 parent blocks T03.01. The first eligible M2 work after closure should be T03.01 and its `a` child only. Verify the live queue again after closure.
 
 ## Final acceptance
 
-Open. K1 and K2 are accepted with the Phase 02 PR; K3 and K4 follow the owner review.
+K1 and K2 passed on `43da473` in [#87](https://github.com/yildizib/codomain/pull/87#issuecomment-7723838503). K3: the owner instructed continuation from the reviewed product, architecture and engineering baseline. K4: local reconciliation complete; independent confirmation pending. Keep #86 and Phase 02 open until verification.
