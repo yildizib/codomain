@@ -1,6 +1,8 @@
 # Codomain quality profile
 
-**V1 · 2026-12-15 · Planning draft.** Applies to `yildizib/codomain` in OpenCode. Architect verification is pending. Sources: [project rules](../AGENTS.md), [engineering requirements](product.md#16-engineering-and-release-requirements) and [verification matrix](architecture.md#11-verification-and-release-gates). Engineering Skills Lab supplies role responsibilities and gate order.
+**V1 · 2026-12-15.** Applies to `yildizib/codomain` in OpenCode. Sources: [project rules](../AGENTS.md), [engineering requirements](product.md#16-engineering-and-release-requirements) and [verification matrix](architecture.md#11-verification-and-release-gates). Engineering Skills Lab supplies role responsibilities and gate order.
+
+**Single-agent delivery (owner decision, 2026-12-15).** While multi-agent assignments are suspended, use a separate verification pass on the fixed candidate and mandatory CI instead of an independent agent assignment. Record the actual checks and findings as single-agent verification, never as independent approval. This changes who performs the checks, not the coverage, security, architecture, evidence or release requirements. Required GitHub reviews still apply. Historical independent reports remain unchanged.
 
 ## Required checks
 

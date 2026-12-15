@@ -33,7 +33,7 @@ Prerequisite: phase 00. Source: [architecture](architecture.md).
 Prerequisite: phase 01. Sources: [quality](quality-profile.md), Engineering Skills Lab workflow.
 
 - [x] **F-026 · T02.01 — Establish the first PR checks with the owner (K19).** **Completed** · Mandatory · [#86](https://github.com/yildizib/codomain/issues/86) · [PR #87](https://github.com/yildizib/codomain/pull/87) · [Plan](features/F-026-pr-checks/plan.md) · [Checklist](features/F-026-pr-checks/tasks.md) · [Delivery record](features/F-026-pr-checks/delivery-record.md)
-- [ ] **F-027 · T02.02 — Approve engineering and delivery gates.** **In progress** · Start after T01.02 · Accept after T02.01 · Mandatory · [#86](https://github.com/yildizib/codomain/issues/86) · [Plan](features/F-027-engineering-gates/plan.md) · [Checklist](features/F-027-engineering-gates/tasks.md) · [Delivery record](features/F-027-engineering-gates/delivery-record.md)
+- [x] **F-027 · T02.02 — Approve engineering and delivery gates.** **Completed** · Start after T01.02 · Accept after T02.01 · Mandatory · [#86](https://github.com/yildizib/codomain/issues/86) · [PR #89](https://github.com/yildizib/codomain/pull/89) · [Plan](features/F-027-engineering-gates/plan.md) · [Checklist](features/F-027-engineering-gates/tasks.md) · [Delivery record](features/F-027-engineering-gates/delivery-record.md)
 
 ## M2 — Foundation
 

@@ -4,7 +4,7 @@
 
 ## Current handoff note
 
-2026-12-15 · 1/2 completed. The shared [F-026 delivery](../F-026-pr-checks/delivery-record.md) merged in [#87](https://github.com/yildizib/codomain/pull/87). The owner directed autonomous continuation after the combined baseline review. T02.02b remains open for independent read-only verification of the local Beads mirror. The owner suspended multi-agent assignments, not quality requirements.
+2026-12-15 · 2/2 completed. The shared [F-026 delivery](../F-026-pr-checks/delivery-record.md) merged in [#87](https://github.com/yildizib/codomain/pull/87). The owner directed autonomous continuation after the combined baseline review and approved a separate single-agent verification pass plus mandatory CI. [PR #89](https://github.com/yildizib/codomain/pull/89) records the post-merge verification.
 
 ## Milestone verification
 
@@ -26,4 +26,4 @@ For M2 each `a` child inherits the listed start prerequisites explicitly and `b`
 
 ## Final acceptance
 
-K1 and K2 passed on `43da473` in [#87](https://github.com/yildizib/codomain/pull/87#issuecomment-7723838503). K3: the owner instructed continuation from the reviewed product, architecture and engineering baseline. K4: local reconciliation complete; independent confirmation pending. Keep #86 and Phase 02 open until verification.
+K1 and K2 passed on `43da473` in [#87](https://github.com/yildizib/codomain/pull/87#issuecomment-7723838503). K3: the owner instructed continuation from the reviewed product, architecture and engineering baseline. K4: a separate read-only verification found all 68 IDs, no missing links, no cycles and no differences in the 27 M2 blocker sets. This was single-agent verification, not an independent reviewer approval. The final candidate checks and post-closure queue are recorded on #89.
