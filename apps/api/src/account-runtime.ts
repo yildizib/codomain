@@ -9,6 +9,19 @@ import {
   PostgresSmtpSettings,
 } from "@codomain/communications/composition";
 import {
+  contentPersistence,
+  createEmptySiteDraft,
+} from "@codomain/content/composition";
+import { AllocateSite } from "@codomain/sites";
+import {
+  PostgresSiteAllocation,
+  sitesPersistence,
+} from "@codomain/sites/composition";
+import {
+  lockSiteCapacity,
+  usagePersistence,
+} from "@codomain/usage/composition";
+import {
   AdminBootstrap,
   AdminAccess,
   AdminSetup,
@@ -25,6 +38,7 @@ import {
   createLoginOtpCipher,
   GoogleOpenId,
   identityPersistence,
+  lockVerifiedSiteOwner,
   panelRevocationsChannel,
   loginOtpSecurity,
   PostgresLoginChallenges,
@@ -46,6 +60,7 @@ import {
   createLocalDataSource,
   recordAdminAudit,
   recordCriticalIntent,
+  recordSiteCreation,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
 import { concat, filter, fromEvent, map, of } from "rxjs";
@@ -143,9 +158,22 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     throw new Error("Google sign-in requires client ID and client secret.");
   }
 
+  const siteSuffix = z
+    .hostname()
+    .refine((host) => host.includes(".") && !isIP(host))
+    .parse((env.CODOMAIN_SITE_SUFFIX || "codomain.test").toLowerCase());
+  const mandatoryLabels = new Set(["panel"]);
+  const panelHostname = new URL(runtime.panelOrigin).hostname;
+  if (panelHostname.endsWith(`.${siteSuffix}`)) {
+    const label = panelHostname.slice(0, -(siteSuffix.length + 1));
+    if (!label.includes(".")) mandatoryLabels.add(label);
+  }
   const database = createLocalDataSource(env, [
     identityPersistence,
     communicationsPersistence,
+    usagePersistence,
+    sitesPersistence,
+    contentPersistence,
   ]);
   await database.initialize();
   const redis = new Redis({ host: runtime.redisHost, maxRetriesPerRequest: 1 });
@@ -160,6 +188,18 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     await database.destroy();
   };
   try {
+    const siteAllocation = new AllocateSite(
+      new PostgresSiteAllocation(
+        database,
+        {
+          lockCapacity: lockSiteCapacity,
+          lockEligibleOwner: lockVerifiedSiteOwner,
+          createDraft: createEmptySiteDraft,
+          recordActivity: recordSiteCreation,
+        },
+        mandatoryLabels,
+      ),
+    );
     await subscriber.subscribe(panelRevocationsChannel, activityChannel);
     const sessions = new RedisPanelSessions(redis, runtime.key);
     const adminStore = new PostgresAdminBootstrap(
@@ -351,6 +391,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminAccess,
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
+      siteAllocation,
+      siteSuffix,
       panelOrigin: runtime.panelOrigin,
       trustedProxy,
       policies,

@@ -34,6 +34,7 @@ it("canonicalizes site names and addresses before attempting owner-scoped alloca
     status: "created",
     siteId: "site-one",
     draftId: "draft-one",
+    label: "atlas-9",
   });
   expect(store.create).toHaveBeenCalledExactlyOnceWith({
     owner,

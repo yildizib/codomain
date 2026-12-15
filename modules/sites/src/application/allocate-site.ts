@@ -51,6 +51,7 @@ export class AllocateSite {
       label,
       description,
     });
+    if (result.status === "created") return { ...result, label };
     if (result.status !== "address-unavailable") return result;
     return { ...result, suggestions: await this.suggest(label) };
   }

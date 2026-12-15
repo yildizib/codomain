@@ -9,6 +9,9 @@
   },
   "dependencies": {
     "@codomain/communications": "workspace:*",
+    "@codomain/content": "workspace:*",
+    "@codomain/sites": "workspace:*",
+    "@codomain/usage": "workspace:*",
     "@codomain/bootstrap": "workspace:*",
     "@codomain/contracts": "workspace:*",
     "@codomain/identity": "workspace:*",

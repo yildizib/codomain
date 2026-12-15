@@ -13,3 +13,4 @@ export {
   recordAdminAudit,
   pruneAdminAudit,
 } from "./infrastructure/admin-audit.js";
+export { recordSiteCreation } from "./infrastructure/site-activity.js";

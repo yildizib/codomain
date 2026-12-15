@@ -31,6 +31,11 @@ import {
   signInResponseSchema,
   signInActivitySchema,
 } from "./account.ts";
+import {
+  createSiteResultSchema,
+  createSiteRoute,
+  createSiteSchema,
+} from "./sites.ts";
 
 export const restPrefix = "api/v1";
 export const serviceStatusRoute = "status";
@@ -176,6 +181,14 @@ export const openApiDocument = {
         "Verify the setup email and issue recovery codes",
         adminRecoveryResultSchema,
         adminFinishSchema,
+      ),
+    },
+    [`/${restPrefix}/${createSiteRoute}`]: {
+      post: accountOperation(
+        "createSite",
+        "Allocate a platform hostname, site and empty draft",
+        createSiteResultSchema,
+        createSiteSchema,
       ),
     },
     [`/${restPrefix}/${accountRoutes.policies}`]: {

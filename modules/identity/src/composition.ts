@@ -39,6 +39,7 @@ export {
 export { RedisPasswordAttempts } from "./infrastructure/redis-password-attempts.js";
 export { AccountLinkDeliveries } from "./infrastructure/account-link-deliveries.js";
 export { readIdentityRuntime } from "./infrastructure/deployment.js";
+export { lockVerifiedSiteOwner } from "./infrastructure/site-owner.js";
 export { GoogleOpenId } from "./infrastructure/google-openid.js";
 export { RedisGoogleRedirects } from "./infrastructure/redis-google-redirects.js";
 export { loginOtpSecurity } from "./infrastructure/login-otp-security.js";

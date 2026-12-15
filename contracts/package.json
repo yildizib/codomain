@@ -6,7 +6,8 @@
     ".": "./dist/client.js",
     "./account": "./dist/account.js",
     "./admin": "./dist/admin.js",
-    "./rest": "./dist/rest.js"
+    "./rest": "./dist/rest.js",
+    "./sites": "./dist/sites.js"
   },
   "scripts": {
     "build": "tsc",
