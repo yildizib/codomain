@@ -218,7 +218,11 @@ function SiteActions({
       {(site.state === "online" || site.state === "offline") && (
         <>
           <DraftLeaseActions siteId={site.id} language={language} />
-          <VersionActions siteId={site.id} language={language} />
+          <VersionActions
+            siteId={site.id}
+            language={language}
+            refreshSite={refresh}
+          />
         </>
       )}
       {site.state !== "purging" && (

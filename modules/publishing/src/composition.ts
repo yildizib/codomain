@@ -17,7 +17,14 @@ export {
 } from "./infrastructure/analyze-snapshot.js";
 export { readSitemap } from "./infrastructure/read-sitemap.js";
 export { publicPagePath, sitemapRoutesAreValid } from "./domain/seo-paths.js";
-export { readSeoVersion } from "./infrastructure/site-version.js";
+export {
+  issueVersionPreview,
+  readSeoVersion,
+} from "./infrastructure/site-version.js";
+export {
+  changePublication,
+  clearLiveSelection,
+} from "./infrastructure/change-publication.js";
 import { publishingSites } from "./infrastructure/publishing-site.js";
 import {
   siteVersions,

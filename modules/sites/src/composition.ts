@@ -18,6 +18,7 @@ export {
   readDraftDeliverySite,
   readSiteAccountId,
   readActiveSiteAddress,
+  setOwnedSiteOnline,
 } from "./infrastructure/site-schema.js";
 export {
   finalizeSiteDeletion,

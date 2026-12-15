@@ -72,6 +72,7 @@ it("resolves a verified file only after confirming the capability, current draft
     id: crypto.randomUUID(),
     accountId: crypto.randomUUID(),
     linkGeneration: 3,
+    state: "online",
   };
   const draft = { id: crypto.randomUUID(), revision: 2 };
   const address = { siteId: site.id, label: "portfolio" };
@@ -90,6 +91,9 @@ it("resolves a verified file only after confirming the capability, current draft
     SiteDraft: { findOneBy: vi.fn().mockResolvedValue(draft) },
     DraftLink: { findOneBy: vi.fn().mockResolvedValue({ token }) },
     SiteVersion: { findOneBy: vi.fn().mockResolvedValue({ id: "version" }) },
+    PublishingSite: {
+      findOneBy: vi.fn().mockResolvedValue({ liveVersionId: "live" }),
+    },
     FileReference: {
       findBy: vi.fn().mockResolvedValue([
         { path: "Gallery/index.html", blobId: "index" },
@@ -130,6 +134,20 @@ it("resolves a verified file only after confirming the capability, current draft
     type: "text/html; charset=utf-8",
   });
   const previewHost = host.replace("draft-", "pr-");
+  const liveHost = "portfolio.codomain.test";
+  await expect(resolve(liveHost, "/Gallery/")).resolves.toMatchObject({
+    cache: "no-cache",
+  });
+  expect(reads.FileReference.findBy).toHaveBeenLastCalledWith(
+    expect.objectContaining({ snapshotId: "live" }),
+  );
+  reads.PublishingSite.findOneBy.mockResolvedValueOnce({ liveVersionId: null });
+  await expect(resolve(liveHost, "/Gallery/")).resolves.toBeUndefined();
+  reads.Site.findOne.mockResolvedValueOnce({ ...site, state: "offline" });
+  await expect(resolve(liveHost, "/Gallery/")).resolves.toBeUndefined();
+  await expect(
+    resolve("other.example.test", "/Gallery/"),
+  ).resolves.toBeUndefined();
   await expect(resolve(previewHost, "/Gallery/")).resolves.toMatchObject({
     cache: "no-cache",
     type: "text/html; charset=utf-8",

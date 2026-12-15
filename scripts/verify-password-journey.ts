@@ -827,6 +827,7 @@ assert.equal(sitesAfterRestore.status, 200);
 const siteCatalog = (await sitesAfterRestore.json()) as {
   id: string;
   state: string;
+  hostname: string;
 }[];
 assert.equal(siteCatalog.find(({ id }) => id === siteId)?.state, "offline");
 assert.equal((await readDraftDelivery(renamedDraftUrl.hostname)).status, 404);
@@ -1157,6 +1158,97 @@ assert.deepEqual(
 );
 console.log(
   "PASS: guarded MCP reset asks for an explicit decision, Dashboard save-and-reset rotates the draft, and Dashboard-only version trash, restore and confirmed purge preserve revocation",
+);
+const versionsForPublication = (await (
+  await request(`sites/${siteId}/versions`, undefined, independent)
+).json()) as { id: string; number: number }[];
+const savedForPublication = versionsForPublication.find(
+  ({ number }) => number === 3,
+);
+assert.ok(savedForPublication);
+const liveHostname = siteCatalog.find(({ id }) => id === siteId)?.hostname;
+assert.ok(liveHostname);
+const beforePublish = toolResult(await callTool("draft_read", { siteId }));
+const publication = (body: object, key = randomUUID()) =>
+  request(`sites/${siteId}/publication`, body, {
+    ...independent,
+    "Idempotency-Key": key,
+  });
+assert.equal((await readDraftDelivery(liveHostname)).status, 404);
+const firstPublishKey = randomUUID();
+const firstPublish = { kind: "publish", versionId: savedForPublication.id };
+assert.deepEqual(
+  await (await publication(firstPublish, firstPublishKey)).json(),
+  {
+    status: "published",
+    versionId: savedForPublication.id,
+  },
+);
+assert.equal(
+  await (await readDraftDelivery(liveHostname)).text(),
+  "<html><p>New draft</p></html>",
+);
+const rollback = toolResult(
+  await callTool("version_publish", {
+    siteId,
+    versionId: version.versionId,
+    idempotencyKey: randomUUID(),
+  }),
+);
+assert.equal(rollback.result?.status, "published");
+assert.deepEqual(
+  await (await publication(firstPublish, firstPublishKey)).json(),
+  {
+    status: "published",
+    versionId: savedForPublication.id,
+  },
+);
+assert.equal(await (await readDraftDelivery(liveHostname)).text(), cleanHtml);
+assert.equal(
+  toolResult(await callTool("draft_read", { siteId })).draftId,
+  beforePublish.draftId,
+);
+const replacementPreview = toolResult(
+  await callTool("preview_link_issue", {
+    siteId,
+    versionId: savedForPublication.id,
+    idempotencyKey: randomUUID(),
+  }),
+).result;
+assert.equal(replacementPreview?.status, "preview-ready");
+assert.ok(replacementPreview.previewUrl);
+assert.equal(
+  await (
+    await readDraftDelivery(new URL(replacementPreview.previewUrl).hostname)
+  ).text(),
+  "<html><p>New draft</p></html>",
+);
+const offline = toolResult(
+  await callTool("site_unpublish", { siteId, idempotencyKey: randomUUID() }),
+);
+assert.equal(offline.result?.status, "unpublished");
+assert.equal((await readDraftDelivery(liveHostname)).status, 404);
+const directGuard = await acquireSnapshotGuard();
+const directCommand = {
+  siteId,
+  ...directGuard,
+  description: "Direct publication fixture",
+  idempotencyKey: randomUUID(),
+};
+const direct = await callTool("draft_publish", directCommand);
+const directResult = toolResult(direct);
+assert.equal(directResult.result?.status, "published");
+assert.deepEqual(
+  toolResult(await callTool("draft_publish", directCommand)),
+  directResult,
+);
+assert.equal(await (await readDraftDelivery(liveHostname)).text(), cleanHtml);
+assert.notEqual(
+  toolResult(await callTool("draft_read", { siteId })).draftId,
+  directGuard.draftId,
+);
+console.log(
+  "PASS: direct and retained publication, rollback, idempotent replay and unpublishing select the expected Caddy live bytes",
 );
 const allowed = await Promise.all(
   Array.from({ length: 9 }, (_, index) =>

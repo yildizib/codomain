@@ -82,6 +82,34 @@ export async function revokePreview(
     .update({ id, siteId, previewRevoked: false }, { previewRevoked: true });
   return result.affected === 1;
 }
+export async function issueVersionPreview(
+  manager: EntityManager,
+  siteId: string,
+  id: string,
+  generation: number,
+) {
+  const versions = manager.getRepository(siteVersions);
+  const version = await versions.findOneBy({
+    id,
+    siteId,
+    trashExpiresAt: IsNull(),
+  });
+  if (!version) return { status: "not-found" } as const;
+  if ((await readPublishingSite(manager, siteId)).liveVersionId === id)
+    return { status: "live-version" } as const;
+  if (!version.previewRevoked && version.previewGeneration === generation)
+    return { status: "preview-ready", token: version.previewToken } as const;
+  const token = randomBytes(24).toString("hex");
+  await versions.update(
+    { id, siteId },
+    {
+      previewToken: token,
+      previewGeneration: generation,
+      previewRevoked: false,
+    },
+  );
+  return { status: "preview-ready", token } as const;
+}
 
 export async function rotateVersionPreviews(
   manager: EntityManager,

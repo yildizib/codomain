@@ -22,13 +22,11 @@ async function readSnapshotManifest(
     accountId: scope.accountId,
     id: In([...new Set(references.map(({ blobId }) => blobId))]),
   });
-  const verified = new Map(blobs.map(({ id, sha256 }) => [id, sha256]));
-  return references.map(({ path, blobId }) => {
-    const sha256 = verified.get(blobId);
-    if (!sha256)
-      throw new Error("Referenced verified snapshot bytes are unavailable.");
-    return { path, sha256 };
-  });
+  const verified = new Map(blobs.map((blob) => [blob.id, blob]));
+  return references.map(({ path, blobId }) => ({
+    path,
+    blob: verified.get(blobId),
+  }));
 }
 
 export async function readStaticSnapshot(
@@ -38,12 +36,37 @@ export async function readStaticSnapshot(
   signal: AbortSignal,
 ) {
   return {
-    files: await readSnapshotManifest(manager, scope),
+    files: (await readSnapshotManifest(manager, scope)).map(
+      ({ path, blob }) => {
+        if (!blob)
+          throw new Error(
+            "Referenced verified snapshot bytes are unavailable.",
+          );
+        return { path, sha256: blob.sha256 };
+      },
+    ),
     read: async (sha256: string) =>
       (await storage.readVerified(scope.accountId, sha256, signal)).toString(
         "utf8",
       ),
   };
+}
+export async function verifySnapshotAvailability(
+  manager: EntityManager,
+  scope: Parameters<typeof readSnapshotManifest>[1],
+  storage: Pick<PrivateUploadFiles, "hasVerified">,
+) {
+  const entries = await readSnapshotManifest(manager, scope);
+  if (!entries.some(({ path }) => path === "index.html")) return false;
+  const checked = new Set<string>();
+  for (const { blob } of entries) {
+    if (!blob) return false;
+    if (checked.has(blob.sha256)) continue;
+    if (!(await storage.hasVerified(scope.accountId, blob.sha256, blob.size)))
+      return false;
+    checked.add(blob.sha256);
+  }
+  return true;
 }
 
 export async function releaseSnapshotFiles(

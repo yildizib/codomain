@@ -25,6 +25,10 @@ const stubs = vi.hoisted(() => ({
   seoVersion: vi.fn(),
   seoReport: vi.fn(),
   scheduleSeo: vi.fn(),
+  publish: vi.fn(),
+  preview: vi.fn(),
+  online: vi.fn(),
+  verifySnapshot: vi.fn(),
   captureVersion: vi.fn(),
   revokePreview: vi.fn(),
   resetDraft: vi.fn(),
@@ -42,12 +46,14 @@ vi.mock("../modules/sites/dist/composition.js", () => ({
   listOwnedSites: stubs.discover,
   lockOwnedActiveSite: stubs.lockSite,
   lockDraftLinkSite: stubs.lockLinkSite,
+  setOwnedSiteOnline: stubs.online,
 }));
 vi.mock("../modules/content/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/content/src/composition")>()),
   readSiteDraft: stubs.linkDraft,
   readDraftSnapshot: stubs.snapshot,
   readStaticSnapshot: stubs.staticSnapshot,
+  verifySnapshotAvailability: stubs.verifySnapshot,
   PostgresDraftLeases: class {
     read = stubs.drafts.read;
     acquire = stubs.drafts.acquire;
@@ -70,6 +76,8 @@ vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
   readSeoVersion: stubs.seoVersion,
   readSeoReport: stubs.seoReport,
   scheduleSeoReport: stubs.scheduleSeo,
+  changePublication: stubs.publish,
+  issueVersionPreview: stubs.preview,
 }));
 vi.mock("../modules/usage/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/usage/src/composition")>()),
@@ -87,6 +95,136 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
   recordSiteActivity: vi.fn(),
   recordSiteCreation: vi.fn(),
 }));
+it("commits direct capture before publication, checks the actor again and guards explicit rollback replacement", async () => {
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const siteId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const manager = {};
+  const call = createMcpSiteTools(
+    { manager } as Parameters<typeof createMcpSiteTools>[0],
+    { creation: vi.fn() },
+    { suffix: "example.test", labels: new Set() },
+    vi.fn(),
+  );
+  const guard = {
+    draftId: crypto.randomUUID(),
+    revision: 1,
+    leaseId: crypto.randomUUID(),
+    workSessionId: crypto.randomUUID(),
+  };
+  const key = crypto.randomUUID();
+  const captureOperation = crypto.randomUUID();
+  const capture = { status: "captured", versionId };
+  const operationKeys: string[] = [];
+  stubs.operation.mockImplementation(
+    async (_actor, requestKey, _hash, _tool, execute) => {
+      operationKeys.push(requestKey);
+      if (requestKey === key)
+        return {
+          status: "result",
+          operation: { operationId: captureOperation, result: capture },
+        };
+      return {
+        status: "result",
+        operation: { operationId: "selection", result: await execute(manager) },
+      };
+    },
+  );
+  stubs.authorize.mockResolvedValue(true);
+  stubs.lockSite.mockResolvedValue(true);
+  stubs.publish.mockImplementation(async (_manager, _site, command, ports) => {
+    if (command.kind === "unpublish") {
+      await ports.setOnline(false);
+      return { status: "unpublished" };
+    }
+    if (!(await ports.verify({ id: versionId })))
+      return { status: "unavailable" };
+    if (ports.replaceDraft) return ports.replaceDraft({ id: versionId });
+    await ports.setOnline(true);
+    return { status: "published", versionId };
+  });
+  stubs.verifySnapshot.mockResolvedValueOnce(false).mockResolvedValue(true);
+  const direct = {
+    siteId,
+    ...guard,
+    description: "Direct",
+    idempotencyKey: key,
+  };
+  expect(await call(actor, "draft_publish", direct)).toMatchObject({
+    result: { status: "unavailable" },
+    capture: { operationId: captureOperation, result: capture },
+  });
+  expect(operationKeys).toEqual([key, captureOperation]);
+  expect(stubs.online).not.toHaveBeenCalled();
+  stubs.authorize.mockResolvedValueOnce(false);
+  expect(await call(actor, "draft_publish", direct)).toMatchObject({
+    result: { status: "not-found" },
+  });
+  const mutation = { siteId, idempotencyKey: crypto.randomUUID() };
+  expect(
+    await call(actor, "version_publish", { ...mutation, versionId }),
+  ).toMatchObject({ result: { status: "published" } });
+  expect(stubs.online).toHaveBeenLastCalledWith(
+    manager,
+    actor.accountId,
+    siteId,
+    true,
+  );
+  expect(await call(actor, "site_unpublish", mutation)).toMatchObject({
+    result: { status: "unpublished" },
+  });
+  expect(stubs.online).toHaveBeenLastCalledWith(
+    manager,
+    actor.accountId,
+    siteId,
+    false,
+  );
+  stubs.drafts.write.mockImplementation(
+    async (_site, _token, _guard, authorize, execute) =>
+      (await authorize(manager))
+        ? execute(manager, new Date())
+        : { status: "not-found" },
+  );
+  stubs.lockLinkSite.mockResolvedValue({ label: "portfolio", generation: 1 });
+  stubs.preview.mockResolvedValue({
+    status: "preview-ready",
+    token: "f".repeat(48),
+  });
+  expect(
+    await call(actor, "preview_link_issue", { ...mutation, versionId }),
+  ).toMatchObject({
+    result: {
+      status: "preview-ready",
+      previewUrl: `http://pr-${"f".repeat(48)}.portfolio.example.test`,
+    },
+  });
+  stubs.linkDraft.mockResolvedValue({ settings: {} });
+  stubs.resetDraft.mockResolvedValue({ status: "decision-required" });
+  expect(
+    await call(actor, "version_publish", {
+      ...mutation,
+      versionId,
+      replacement: guard,
+    }),
+  ).toMatchObject({
+    result: { status: "decision-required" },
+  });
+  expect(stubs.resetDraft).toHaveBeenCalledWith(
+    manager,
+    expect.objectContaining({
+      snapshotId: guard.draftId,
+      revision: guard.revision,
+    }),
+    expect.objectContaining({ target: { kind: "version", versionId } }),
+    1,
+    expect.any(Date),
+    expect.any(Object),
+  );
+  vi.clearAllMocks();
+});
 it("checks both retained versions before reporting or replaying SEO work", async () => {
   const actor = {
     accountId: crypto.randomUUID(),

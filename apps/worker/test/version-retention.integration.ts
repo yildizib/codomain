@@ -8,12 +8,16 @@ import {
 } from "@codomain/content/composition";
 import {
   captureSiteVersion,
+  changePublication,
   changeVersionLifecycle,
   listSiteVersions,
   readPreview,
   resetDraftVersion,
 } from "@codomain/publishing/composition";
-import { lockOwnedActiveSite } from "@codomain/sites/composition";
+import {
+  lockOwnedActiveSite,
+  setOwnedSiteOnline,
+} from "@codomain/sites/composition";
 import { lockAccountCapacity } from "@codomain/usage/composition";
 import { createWorkerDatabase } from "../src/database.ts";
 
@@ -137,6 +141,47 @@ try {
       revision: 1,
       settings: {},
     };
+    await assert.rejects(
+      run(async (manager) => {
+        const result = await changePublication(
+          manager,
+          siteId,
+          { kind: "publish", versionId: evictionTarget.id },
+          {
+            verify: async () => true,
+            setOnline: (online) =>
+              setOwnedSiteOnline(manager, accountId, siteId, online),
+          },
+        );
+        assert.equal(result.status, "published");
+        assert.equal(
+          await readPreview(manager, siteId, evictionTarget.previewToken, 0),
+          null,
+        );
+        throw new Error("fixture publication interruption");
+      }),
+      /fixture publication interruption/,
+    );
+    const previous = await database
+      .getRepository("PublishingSite")
+      .findOneByOrFail({ siteId });
+    assert.equal(previous.liveVersionId, live.id);
+    assert.equal(
+      (await database.getRepository("Site").findOneByOrFail({ id: siteId }))
+        .state,
+      "offline",
+    );
+    assert.ok(
+      await readPreview(
+        database.manager,
+        siteId,
+        evictionTarget.previewToken,
+        0,
+      ),
+    );
+    assert.ok(
+      await database.getRepository("SiteDraft").existsBy({ id: draftId }),
+    );
     const reset = (
       target: string,
       decision?: { action: "save"; description: string },
@@ -162,6 +207,36 @@ try {
         action: "save",
         description: "Rejected",
       }),
+      { status: "target-would-be-evicted" },
+    );
+    assert.deepEqual(
+      await run((manager) =>
+        changePublication(
+          manager,
+          siteId,
+          { kind: "publish", versionId: evictionTarget.id },
+          {
+            verify: async () => true,
+            setOnline: (online) =>
+              setOwnedSiteOnline(manager, accountId, siteId, online),
+            replaceDraft: () =>
+              resetDraftVersion(
+                manager,
+                draft,
+                {
+                  target: { kind: "version", versionId: evictionTarget.id },
+                  decision: {
+                    action: "save",
+                    description: "Protect rollback target",
+                  },
+                },
+                0,
+                now,
+                { snapshot: readDraftSnapshot, reset: resetSiteDraft },
+              ),
+          },
+        ),
+      ),
       { status: "target-would-be-evicted" },
     );
     assert.ok(

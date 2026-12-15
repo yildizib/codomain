@@ -87,6 +87,21 @@ export async function readActiveSiteAddress(
     ? { accountId: site.accountId, label: address.label }
     : undefined;
 }
+export async function setOwnedSiteOnline(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+  online: boolean,
+) {
+  const result = await manager
+    .getRepository(sites)
+    .update(
+      { id: siteId, accountId, state: In(["online", "offline"]) },
+      { state: online ? "online" : "offline" },
+    );
+  if (result.affected !== 1)
+    throw new Error("Owned site publication state is unavailable.");
+}
 
 export async function lockDraftLinkSite(
   manager: EntityManager,
@@ -96,14 +111,18 @@ export async function lockDraftLinkSite(
 ) {
   const site = await manager.getRepository(sites).findOne({
     where: { id: siteId, accountId, state: In(["online", "offline"]) },
-    select: { id: true, linkGeneration: true },
+    select: { id: true, linkGeneration: true, state: true },
     lock: { mode },
   });
   if (!site) return undefined;
   const address = await manager.getRepository(hostnameClaims).findOneByOrFail({
     siteId,
   });
-  return { label: address.label, generation: site.linkGeneration };
+  return {
+    label: address.label,
+    generation: site.linkGeneration,
+    state: site.state,
+  };
 }
 
 export async function readDraftDeliverySite(

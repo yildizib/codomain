@@ -50,6 +50,7 @@ interface SiteTrashPorts {
   ): Promise<boolean>;
   discardDraftLease(manager: EntityManager, siteId: string): Promise<void>;
   revokeDraftLink?(manager: EntityManager, siteId: string): Promise<boolean>;
+  clearLiveSelection?(manager: EntityManager, siteId: string): Promise<void>;
   recordActivity(
     manager: EntityManager,
     owner: SiteOwner,
@@ -94,6 +95,7 @@ export class PostgresSiteTrash {
         await capacity.release();
         await this.ports.discardDraftLease(manager, siteId);
         await this.ports.revokeDraftLink?.(manager, siteId);
+        await this.ports.clearLiveSelection?.(manager, siteId);
         await this.ports.recordActivity(
           manager,
           owner,

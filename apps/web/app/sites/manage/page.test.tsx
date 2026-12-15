@@ -129,6 +129,91 @@ it("loads localized SEO reports, compares versions and retries a failed analysis
   }
 });
 
+it("publishes the selected version, asks before replacing an edited draft and takes the site offline", async () => {
+  const browser = new Window({ url: "http://localhost/sites/manage" });
+  browser.document.body.innerHTML = "<div></div>";
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("self", browser);
+  vi.stubGlobal("document", browser.document);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.querySelector("div")!);
+  const siteId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  let live = false;
+  const requests: unknown[] = [];
+  respond.mockImplementation(async (request) => {
+    if (!(request instanceof Request)) throw new Error("Expected HTTP request");
+    if (request.url.endsWith("/account/session"))
+      return Response.json({ verified: true, csrfToken: "proof" });
+    if (request.url.endsWith("/draft-lease"))
+      return Response.json({ status: "read", draftId, revision: 2 });
+    if (request.method === "GET")
+      return Response.json([
+        {
+          id: versionId,
+          number: 1,
+          description: "Fixture",
+          createdAt: new Date().toISOString(),
+          live,
+          trashExpiresAt: null,
+        },
+      ]);
+    expect(request.url).toContain(`sites/${siteId}/publication`);
+    expect(request.headers.get("X-CSRF-Token")).toBe("proof");
+    const body = (await request.json()) as {
+      kind: string;
+      replacement?: { decision?: { action: string } };
+    };
+    requests.push(body);
+    if (body.kind === "unpublish") {
+      live = false;
+      return Response.json({ status: "unpublished" });
+    }
+    if (body.replacement && !body.replacement.decision)
+      return Response.json({ status: "decision-required" });
+    live = true;
+    return Response.json({ status: "published", versionId });
+  });
+  const click = (caption: string) =>
+    act(async () => {
+      [...document.querySelectorAll("button")]
+        .find((button) => button.textContent === caption)!
+        .click();
+    });
+  try {
+    await act(async () =>
+      root.render(<VersionActions siteId={siteId} language="en" />),
+    );
+    await click("Manage versions");
+    await click("Publish version");
+    expect(requests).toHaveLength(0);
+    await click("Publish and replace the draft");
+    expect(document.body.textContent).toContain(
+      "Choose whether to save or discard",
+    );
+    await click("Discard edits and continue");
+    expect(requests).toEqual([
+      { kind: "publish", versionId, replacement: { draftId, revision: 2 } },
+      {
+        kind: "publish",
+        versionId,
+        replacement: { draftId, revision: 2, decision: { action: "discard" } },
+      },
+    ]);
+    expect(document.body.textContent).toContain("Version published.");
+    await click("Take site offline");
+    await click("Confirm taking the site offline");
+    expect(document.body.textContent).toContain("Site is offline.");
+    await click("Publish version");
+    await click("Confirm publication and keep the draft");
+    expect(requests.at(-1)).toEqual({ kind: "publish", versionId });
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    await browser.close();
+  }
+});
 it("confirms Dashboard version deletion and requires a separate choice to replace edited drafts", async () => {
   const browser = new Window({ url: "http://localhost/sites/manage" });
   browser.document.body.innerHTML = "<div></div>";

@@ -59,6 +59,9 @@ import {
   siteDraftResetRoute,
   draftResetSchema,
   draftResetResultSchema,
+  publicationResultSchema,
+  publicationSchema,
+  sitePublicationRoute,
 } from "./sites.ts";
 import {
   seoQueuedSchema,
@@ -339,6 +342,18 @@ export const openApiDocument = {
           parameters: [mutationHeaderParameter],
         },
       },
+    [`/${restPrefix}/${sitePublicationRoute.replace(":siteId", "{siteId}")}`]: {
+      parameters: [sitePathParameter],
+      post: {
+        ...accountOperation(
+          "changeSitePublication",
+          "Change the live selection for an owned site",
+          publicationResultSchema,
+          publicationSchema,
+        ),
+        parameters: [mutationHeaderParameter],
+      },
+    },
     [`/${restPrefix}/${siteDraftResetRoute.replace(":siteId", "{siteId}")}`]: {
       parameters: [sitePathParameter],
       post: {

@@ -7,6 +7,7 @@ import {
   parseDraftHostname,
   readActiveDraftLink,
   readPreview,
+  readPublishingSite,
 } from "@codomain/publishing/composition";
 import {
   lockDraftLinkSite,
@@ -57,13 +58,21 @@ export function createDraftDelivery(
   suffix: string,
 ) {
   return (hostname: string, uri: string) => {
-    const preview = hostname.toLowerCase().startsWith("pr-");
-    const host = parseDraftHostname(hostname, suffix, preview);
+    const normalized = hostname.toLowerCase();
+    const preview = normalized.startsWith("pr-");
+    const host = parseDraftHostname(normalized, suffix, preview);
+    const ending = `.${suffix}`;
+    const liveLabel = normalized.endsWith(ending)
+      ? normalized.slice(0, -ending.length)
+      : "";
+    const siteLabel =
+      host?.siteLabel ??
+      (/^[a-z0-9][a-z0-9-]{0,31}$/.test(liveLabel) ? liveLabel : undefined);
     const paths = draftPathCandidates(uri.split("?", 1)[0] ?? "");
-    if (!host || !paths.length) return Promise.resolve(undefined);
+    if (!siteLabel || !paths.length) return Promise.resolve(undefined);
 
     return database.transaction(async (manager) => {
-      const site = await readDraftDeliverySite(manager, host.siteLabel);
+      const site = await readDraftDeliverySite(manager, siteLabel);
       if (!site || !(await lockVerifiedSiteOwner(manager, site.accountId)))
         return undefined;
       const current = await lockDraftLinkSite(
@@ -72,9 +81,14 @@ export function createDraftDelivery(
         site.id,
         "pessimistic_read",
       );
-      if (current?.label !== host.siteLabel) return undefined;
+      if (current?.label !== siteLabel) return undefined;
       let snapshotId: string;
-      if (preview) {
+      if (!host) {
+        if (current.state !== "online") return undefined;
+        const { liveVersionId } = await readPublishingSite(manager, site.id);
+        if (!liveVersionId) return undefined;
+        snapshotId = liveVersionId;
+      } else if (preview) {
         const version = await readPreview(
           manager,
           site.id,
@@ -108,7 +122,7 @@ export function createDraftDelivery(
       const extension = extname(file.path).toLowerCase();
       const filename = basename(file.path);
       return {
-        ...(preview && { cache: "no-cache" }),
+        ...((preview || !host) && { cache: "no-cache" }),
         path: `/${site.accountId}/${file.sha256}`,
         type: contentTypes.get(extension) ?? "application/octet-stream",
         disposition:

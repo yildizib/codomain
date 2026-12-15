@@ -9,6 +9,17 @@ const dependencies = vi.hoisted(() => ({
   trash: vi.fn(),
   purge: vi.fn(),
   catalog: vi.fn(),
+  owner: vi.fn(),
+  activeSite: vi.fn(),
+  linkSite: vi.fn(),
+  online: vi.fn(),
+  snapshot: vi.fn(),
+  draft: vi.fn(),
+  draftLease: vi.fn(),
+  publish: vi.fn(),
+  preview: vi.fn(),
+  reset: vi.fn(),
+  storage: vi.fn(),
   initialized: vi.fn().mockResolvedValue(undefined),
   destroyed: vi.fn().mockResolvedValue(undefined),
   subscribed: vi.fn().mockResolvedValue(1),
@@ -48,6 +59,9 @@ vi.mock("../modules/operations/dist/composition.js", async (importOriginal) => {
 vi.mock("../modules/sites/dist/composition.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   listOwnedSites: dependencies.catalog,
+  lockOwnedActiveSite: dependencies.activeSite,
+  lockDraftLinkSite: dependencies.linkSite,
+  setOwnedSiteOnline: dependencies.online,
   createSiteCommands: () => ({
     address: { execute: dependencies.address },
     trash: { change: dependencies.trash },
@@ -62,6 +76,31 @@ vi.mock("../modules/sites/dist/composition.js", async (importOriginal) => ({
   PostgresSitePurge: class {
     confirm = dependencies.purge;
   },
+}));
+vi.mock("../modules/identity/dist/composition.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  lockVerifiedSiteOwner: dependencies.owner,
+}));
+vi.mock("../modules/content/dist/composition.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  verifySnapshotAvailability: dependencies.snapshot,
+  readSiteDraft: dependencies.draft,
+  PostgresDraftLeases: class {
+    read = dependencies.draftLease;
+  },
+}));
+vi.mock(
+  "../modules/publishing/dist/composition.js",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    changePublication: dependencies.publish,
+    issueVersionPreview: dependencies.preview,
+    resetDraftVersion: dependencies.reset,
+  }),
+);
+vi.mock("../modules/usage/dist/composition.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  lockStorageCapacity: dependencies.storage,
 }));
 
 vi.mock("../modules/identity/dist/index.js", async (importOriginal) => ({
@@ -79,6 +118,129 @@ const env = {
   CODOMAIN_REDIS_HOST: "redis",
 };
 const token = "b".repeat(43);
+it("authorizes publication and replay and keeps explicit replacement inside the live transaction", async () => {
+  const runtime = await createAccountRuntime(env);
+  if (!runtime) throw new Error("Expected configured runtime");
+  const accountId = crypto.randomUUID();
+  const siteId = crypto.randomUUID();
+  const key = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const manager = {};
+  dependencies.mutation.mockImplementation(
+    async (_db, _owner, _key, _hash, run, parse) => ({
+      status: "result",
+      result: parse(await run(manager)),
+    }),
+  );
+  dependencies.owner.mockResolvedValue(true);
+  dependencies.activeSite.mockResolvedValue(true);
+  dependencies.linkSite.mockResolvedValue({ label: "fixture", generation: 3 });
+  dependencies.snapshot.mockResolvedValue(true);
+  dependencies.draftLease.mockResolvedValue({
+    status: "read",
+    draftId,
+    revision: 2,
+    lease: null,
+  });
+  dependencies.draft.mockResolvedValue({ settings: {} });
+  dependencies.reset.mockResolvedValue({ status: "decision-required" });
+  dependencies.preview.mockResolvedValue({
+    status: "preview-ready",
+    token: "a".repeat(48),
+  });
+  dependencies.publish.mockImplementation(
+    async (_manager, _siteId, input, ports) => {
+      if (input.kind === "unpublish") {
+        await ports.setOnline(false);
+        return { status: "unpublished" };
+      }
+      expect(await ports.verify({ id: versionId })).toBe(true);
+      if (ports.replaceDraft) return ports.replaceDraft({ id: versionId });
+      await ports.setOnline(true);
+      return { status: "published", versionId };
+    },
+  );
+  try {
+    const publish = { kind: "publish", versionId } as const;
+    expect(
+      await runtime.versionLifecycle(accountId, siteId, key, {
+        action: "preview",
+        versionId,
+      }),
+    ).toMatchObject({
+      result: {
+        status: "preview-ready",
+        previewUrl: `http://pr-${"a".repeat(48)}.fixture.codomain.test`,
+      },
+    });
+    dependencies.owner.mockResolvedValueOnce(false);
+    expect(
+      await runtime.updatePublication(accountId, siteId, key, publish),
+    ).toMatchObject({ result: { status: "not-found" } });
+    dependencies.linkSite.mockResolvedValueOnce(undefined);
+    expect(
+      await runtime.updatePublication(accountId, siteId, key, publish),
+    ).toMatchObject({ result: { status: "not-found" } });
+    expect(
+      await runtime.updatePublication(accountId, siteId, key, publish),
+    ).toMatchObject({ result: { status: "published" } });
+    expect(dependencies.online).toHaveBeenCalledWith(
+      manager,
+      accountId,
+      siteId,
+      true,
+    );
+    const options = dependencies.mutation.mock.lastCall?.[6] as {
+      authorize: (manager: object) => Promise<boolean>;
+    };
+    expect(await options.authorize(manager)).toBe(true);
+    dependencies.activeSite.mockResolvedValueOnce(false);
+    expect(await options.authorize(manager)).toBe(false);
+    const replace = { ...publish, replacement: { draftId, revision: 2 } };
+    expect(
+      await runtime.updatePublication(accountId, siteId, key, replace),
+    ).toMatchObject({ result: { status: "decision-required" } });
+    expect(dependencies.storage).toHaveBeenCalledWith(
+      manager,
+      accountId,
+      siteId,
+    );
+    expect(dependencies.reset).toHaveBeenCalledWith(
+      manager,
+      expect.objectContaining({ snapshotId: draftId }),
+      expect.objectContaining({ target: { kind: "version", versionId } }),
+      3,
+      expect.any(Date),
+      expect.any(Object),
+    );
+    dependencies.draftLease.mockResolvedValueOnce({
+      status: "read",
+      draftId,
+      revision: 3,
+      lease: null,
+    });
+    expect(
+      await runtime.updatePublication(accountId, siteId, key, replace),
+    ).toMatchObject({ result: { status: "stale" } });
+    dependencies.draftLease.mockResolvedValueOnce({
+      status: "read",
+      draftId,
+      revision: 2,
+      lease: {},
+    });
+    expect(
+      await runtime.updatePublication(accountId, siteId, key, replace),
+    ).toMatchObject({ result: { status: "busy" } });
+    expect(
+      await runtime.updatePublication(accountId, siteId, key, {
+        kind: "unpublish",
+      }),
+    ).toMatchObject({ result: { status: "unpublished" } });
+  } finally {
+    await runtime.onApplicationShutdown();
+  }
+});
 
 it("rejects malformed overrides before startup and releases dependencies if Redis cannot subscribe", async () => {
   expect(await createAccountRuntime({})).toBeNull();

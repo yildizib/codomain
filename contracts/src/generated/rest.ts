@@ -247,6 +247,25 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sites/{siteId}/publication": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Change the live selection for an owned site */
+    post: operations["changeSitePublication"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sites/{siteId}/draft-reset": {
     parameters: {
       query?: never;
@@ -1444,6 +1463,12 @@ export interface operations {
             }
           | {
               /** @constant */
+              action: "preview";
+              /** Format: uuid */
+              versionId: string;
+            }
+          | {
+              /** @constant */
               action: "purge";
               versionIds: string[];
               /** @constant */
@@ -1458,17 +1483,24 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            /** @enum {string} */
-            status:
-              | "trashed"
-              | "restored"
-              | "purged"
-              | "not-found"
-              | "not-in-trash"
-              | "live-version"
-              | "version-limit";
-          };
+          "application/json":
+            | {
+                /** @enum {string} */
+                status:
+                  | "trashed"
+                  | "restored"
+                  | "purged"
+                  | "not-found"
+                  | "not-in-trash"
+                  | "live-version"
+                  | "version-limit";
+              }
+            | {
+                /** @constant */
+                status: "preview-ready";
+                /** Format: uri */
+                previewUrl: string;
+              };
         };
       };
       /** @description The account operation could not be completed */
@@ -1610,6 +1642,112 @@ export interface operations {
             /** @constant */
             status: "queued";
           };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeSitePublication: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** @constant */
+              kind: "publish";
+              /** Format: uuid */
+              versionId: string;
+              replacement?: {
+                /** Format: uuid */
+                draftId: string;
+                revision: number;
+                decision?:
+                  | {
+                      /** @enum {string} */
+                      action: "discard" | "cancel";
+                    }
+                  | {
+                      /** @constant */
+                      action: "save";
+                      description: string;
+                    };
+              };
+            }
+          | {
+              /** @constant */
+              kind: "unpublish";
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | {
+                /** @constant */
+                status: "published";
+                /** Format: uuid */
+                versionId: string;
+                replacement?: {
+                  /** @enum {string} */
+                  status:
+                    | "reset"
+                    | "stale"
+                    | "busy"
+                    | "cancelled"
+                    | "target-not-found"
+                    | "decision-required"
+                    | "missing-index"
+                    | "invalid-sitemap"
+                    | "version-limit"
+                    | "target-would-be-evicted"
+                    | "not-found";
+                  /** Format: uuid */
+                  draftId?: string;
+                };
+              }
+            | {
+                /** @enum {string} */
+                status: "unpublished" | "unavailable";
+              }
+            | {
+                /** @enum {string} */
+                status:
+                  | "reset"
+                  | "stale"
+                  | "busy"
+                  | "cancelled"
+                  | "target-not-found"
+                  | "decision-required"
+                  | "missing-index"
+                  | "invalid-sitemap"
+                  | "version-limit"
+                  | "target-would-be-evicted"
+                  | "not-found";
+                /** Format: uuid */
+                draftId?: string;
+              };
         };
       };
       /** @description The account operation could not be completed */
