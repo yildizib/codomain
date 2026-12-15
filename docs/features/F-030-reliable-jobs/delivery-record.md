@@ -2,11 +2,13 @@
 
 ## Current handoff note
 
-2026-12-15 · [Issue #94](https://github.com/yildizib/codomain/issues/94), base `5d84faf5703120a97c3af60f3047916cd303b094`. Local fault scenarios passed with real PostgreSQL and Redis. Fixed-candidate CI and final acceptance are pending.
+2026-12-15 · 2/2 complete. [Issue #94](https://github.com/yildizib/codomain/issues/94) closed after [PR #95](https://github.com/yildizib/codomain/pull/95) merged. Continue with the [verification harness](../F-031-verification-harness/plan.md).
 
 ## Final acceptance
 
-Pending.
+Accepted candidate `9154e8e7ffcd954117f68a2ee293c8fb7154f24e`; same-tree squash merge `b3b8649adb71c91f3d845a62337a047979d40087`. K1–K4 passed in separate local verification and all four required jobs in [run 49523718848](https://github.com/yildizib/codomain/actions/runs/49523718848). The CI run repeated the fault and ordinary Redis restart scenarios with real PostgreSQL and Redis. No independent approval claimed.
+
+Both delivery branches were removed, local `develop` fast-forwarded, and no F-030 test containers, networks or volumes remained. Only the primary checkout remained.
 
 ## Verification and resource disposition
 
