@@ -83,7 +83,7 @@ Prerequisite: phase 06. Source: [editing and uploads](product.md#7-editing-and-u
 
 Scope note: T07.04 delivers the minimal private draft resolver and Caddy route: draft link lookup, revocation and account/site eligibility, exact file and directory index, 404, `no-store` and no indexing, failing closed.
 
-- [ ] **F-042 · T07.01 — Protect the shared draft.** **In progress** · After T05.01, T06.01 · [#133](https://github.com/yildizib/codomain/issues/133) · `codomain-405` · [Plan](features/F-042-shared-draft-leases/plan.md) · [Checklist](features/F-042-shared-draft-leases/tasks.md) · [Delivery record](features/F-042-shared-draft-leases/delivery-record.md)
+- [x] **F-042 · T07.01 — Protect the shared draft.** **Complete** · After T05.01, T06.01 · [#133](https://github.com/yildizib/codomain/issues/133) · [PR #134](https://github.com/yildizib/codomain/pull/134) · `codomain-405` · [Plan](features/F-042-shared-draft-leases/plan.md) · [Checklist](features/F-042-shared-draft-leases/tasks.md) · [Delivery record](features/F-042-shared-draft-leases/delivery-record.md)
 - [ ] **F-043 · T07.02 — Admit atomic batches and reserve storage (K15–K16).** Start after T07.01.
 - [ ] **F-044 · T07.03 — Verify, scan and commit uploads.** Start after T07.02.
 - [ ] **F-045 · T07.04 — Serve and revoke the draft link.** Start after T07.03, T06.02. Accept after T05.02.
