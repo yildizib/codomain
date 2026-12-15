@@ -26,7 +26,7 @@ import {
   readSiteAddressChangeLimit,
 } from "@codomain/usage/composition";
 import { createWorkerDatabase } from "../src/database.ts";
-import { sweepSiteDeletions } from "../src/site-deletion.ts";
+import { sweepSiteDeletions } from "../dist/site-deletion.js";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable")
   throw new Error("Run only against disposable integration services.");

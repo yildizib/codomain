@@ -62,6 +62,7 @@ import { McpCredentials1765756806530 } from "./infrastructure/migrations/1765756
 import { CustomerOnboarding1765756806700 } from "./infrastructure/migrations/1765756806700-customer-onboarding.js";
 import { OwnerDeletionDeadline1765756806780 } from "./infrastructure/migrations/1765756806780-owner-deletion-deadline.js";
 import { PermanentOwnerDeletion1765756806800 } from "./infrastructure/migrations/1765756806800-permanent-owner-deletion.js";
+import { OwnerActionOtp1765756806820 } from "./infrastructure/migrations/1765756806820-owner-action-otp.js";
 import {
   mcpCredentialLimits,
   mcpCredentials,
@@ -99,6 +100,7 @@ export const identityPersistence = {
     CustomerOnboarding1765756806700,
     OwnerDeletionDeadline1765756806780,
     PermanentOwnerDeletion1765756806800,
+    OwnerActionOtp1765756806820,
   ],
 };
 export { readCustomerAlertRecipient } from "./infrastructure/postgres-password-accounts.js";

@@ -11,7 +11,10 @@ import {
   PrivateUploadFiles,
 } from "../modules/content/dist/composition.js";
 import {
+  createLoginOtpCipher,
+  loginOtpSecurity,
   PostgresMcpCredentials,
+  PostgresLoginChallenges,
   startDueOwnerDeletions,
 } from "../modules/identity/dist/composition.js";
 import {
@@ -66,13 +69,86 @@ try {
   const credentials = new PostgresMcpCredentials(manager);
   const issued = await credentials.issue(owner.id, "Deletion fixture", null);
   assert.ok(issued.status === "issued");
+  const key = Buffer.alloc(32, 7);
+  const security = { ...loginOtpSecurity(key), newCode: () => "123456" };
+  let deliveryId: string | undefined;
+  const challenges = new PostgresLoginChallenges(
+    database,
+    createLoginOtpCipher(key),
+    async (_manager, id) => {
+      deliveryId = id;
+    },
+  );
+  const details = {
+    accountId: owner.id,
+    credentialVersion: owner.sessionVersion,
+    method: "password",
+    remember: false,
+    device: "fixture",
+    browser: "fixture",
+    ip: "192.0.2.2",
+    deviceKey: "",
+  } as const;
+  const purpose = "schedule-deletion" as const;
+  const sessionDigest = "a".repeat(64);
+  const challenge = await challenges.beginOwnerAction(
+    details,
+    { purpose, sessionDigest },
+    security,
+  );
+  assert.ok(challenge.status === "sent" && deliveryId);
+  assert.equal(
+    await challenges.change(challenge.id, () => {
+      throw new Error("Privacy code entered login verification.");
+    }),
+    undefined,
+  );
+  const message = await challenges.pendingCode(deliveryId, now);
+  assert.equal(message?.purpose, purpose);
+  assert.equal(message?.code, "123456");
+  await challenges.discard(deliveryId);
+  const proof = {
+    id: challenge.id,
+    code: "123456",
+    accountId: owner.id,
+    credentialVersion: owner.sessionVersion,
+    purpose,
+    sessionDigest,
+  };
+  const mustNotApply = async () => {
+    throw new Error("Unbound OTP reached account deletion.");
+  };
+  assert.deepEqual(
+    await challenges.confirmOwnerAction(
+      { ...proof, purpose: "export" },
+      security,
+      mustNotApply,
+    ),
+    { status: "unavailable" },
+  );
+  assert.deepEqual(
+    await challenges.confirmOwnerAction(
+      { ...proof, sessionDigest: "b".repeat(64) },
+      security,
+      mustNotApply,
+    ),
+    { status: "unavailable" },
+  );
+  assert.deepEqual(
+    await challenges.confirmOwnerAction(
+      { ...proof, code: "999999" },
+      security,
+      mustNotApply,
+    ),
+    { status: "rejected" },
+  );
   const sites = manager.getRepository("Site");
   const deletionRecords = manager.getRepository("OwnerDeletionLedger");
   const aborted = new Error(
     "Disposable transaction aborted after applying deletion.",
   );
   await assert.rejects(
-    database.transaction(async (transaction) => {
+    challenges.confirmOwnerAction(proof, security, async (transaction) => {
       assert.equal(
         (await applyOwnerDeletion(transaction, owner, "schedule")).status,
         "scheduled",
@@ -86,11 +162,15 @@ try {
   assert.equal(await deletionRecords.countBy({ accountId: owner.id }), 0);
   assert.equal(
     (
-      await database.transaction((transaction) =>
+      await challenges.confirmOwnerAction(proof, security, (transaction) =>
         applyOwnerDeletion(transaction, owner, "schedule"),
       )
     ).status,
-    "scheduled",
+    "verified",
+  );
+  assert.deepEqual(
+    await challenges.confirmOwnerAction(proof, security, mustNotApply),
+    { status: "unavailable" },
   );
   assert.equal(await credentials.authenticate(issued.secret), undefined);
   assert.equal(

@@ -1,15 +1,42 @@
 import { randomUUID } from "node:crypto";
-import { LessThanOrEqual, type DataSource, type EntityManager } from "typeorm";
+import {
+  LessThanOrEqual,
+  MoreThan,
+  type DataSource,
+  type EntityManager,
+} from "typeorm";
 import type {
   LoginChallenge,
   LoginChallengeChange,
   LoginChallengeStore,
+  LoginDetails,
+  LoginOtpSecurity,
+  OwnerActionProof,
+  OwnerActionPurpose,
 } from "../application/login-challenges.js";
+import { beginLoginOtp, verifyLoginOtp } from "../domain/login-otp.js";
 import {
   loginChallenge,
   loginCodeDelivery,
   passwordAccount,
+  type PasswordAccountRow,
 } from "./account-schema.js";
+
+function canVerifyOwnerAction(
+  account: PasswordAccountRow | null,
+  purpose: OwnerActionPurpose,
+  now: Date,
+): account is PasswordAccountRow {
+  if (
+    !account?.verifiedAt ||
+    account.deletionStartedAt ||
+    (account.deletionDueAt && account.deletionDueAt <= now)
+  )
+    return false;
+  if (purpose === "schedule-deletion") return account.deletionDueAt === null;
+  if (purpose === "cancel-deletion") return account.deletionDueAt !== null;
+  return true;
+}
 
 export class PostgresLoginChallenges implements LoginChallengeStore {
   constructor(
@@ -51,7 +78,7 @@ export class PostgresLoginChallenges implements LoginChallengeStore {
         where: { id },
         lock: { mode: "pessimistic_write" },
       });
-      if (!current) return undefined;
+      if (!current || current.state.ownerAction) return undefined;
       if (!(await this.currentAccount(manager, current.state))) {
         await challenges.delete({ id });
         return undefined;
@@ -78,6 +105,113 @@ export class PostgresLoginChallenges implements LoginChallengeStore {
     });
   }
 
+  beginOwnerAction(
+    details: LoginDetails,
+    proof: Pick<OwnerActionProof, "purpose" | "sessionDigest">,
+    security: LoginOtpSecurity,
+    clock: () => Date = () => new Date(),
+  ) {
+    return this.database.transaction(async (manager) => {
+      const account = await manager.getRepository(passwordAccount).findOne({
+        where: {
+          id: details.accountId,
+          sessionVersion: details.credentialVersion,
+        },
+        lock: { mode: "pessimistic_write" },
+      });
+      const now = clock();
+      if (!canVerifyOwnerAction(account, proof.purpose, now)) {
+        return { status: "unavailable" } as const;
+      }
+      const challenges = manager.getRepository(loginChallenge);
+      const outstanding = await challenges.findOneBy({
+        accountId: details.accountId,
+        purpose: proof.purpose,
+        expiresAt: MoreThan(now),
+      });
+      if (outstanding)
+        return { status: "cooldown", retryAt: outstanding.expiresAt } as const;
+      const id = security.newId();
+      const code = security.newCode();
+      const otp = beginLoginOtp(now.getTime());
+      const codeDigest = security.digest(id, code);
+      const expiresAt = new Date(otp.codeExpiresAt);
+      await challenges.insert({
+        id,
+        accountId: details.accountId,
+        expiresAt,
+        purpose: proof.purpose,
+        state: { details, otp, codeDigest, ownerAction: proof },
+      });
+      await this.queueCode(manager, id, codeDigest, code);
+      return { status: "sent", id, expiresAt } as const;
+    });
+  }
+
+  confirmOwnerAction<Result>(
+    input: {
+      id: string;
+      code: string;
+      accountId: string;
+      credentialVersion: number;
+      purpose: OwnerActionPurpose;
+      sessionDigest: string;
+    },
+    security: LoginOtpSecurity,
+    apply: (manager: EntityManager, now: Date) => Promise<Result>,
+    clock: () => Date = () => new Date(),
+  ) {
+    return this.database.transaction(async (manager) => {
+      const challenges = manager.getRepository(loginChallenge);
+      const current = await challenges.findOne({
+        where: {
+          id: input.id,
+          accountId: input.accountId,
+          purpose: input.purpose,
+        },
+        lock: { mode: "pessimistic_write" },
+      });
+      const proof = current?.state.ownerAction;
+      if (
+        !current ||
+        !proof ||
+        proof.consumed ||
+        proof.purpose !== input.purpose ||
+        !security.matches(proof.sessionDigest, input.sessionDigest) ||
+        current.state.details.credentialVersion !== input.credentialVersion
+      )
+        return { status: "unavailable" } as const;
+      const account = await manager.getRepository(passwordAccount).findOne({
+        where: { id: input.accountId, sessionVersion: input.credentialVersion },
+        lock: { mode: "pessimistic_write" },
+      });
+      const now = clock();
+      if (!canVerifyOwnerAction(account, input.purpose, now))
+        return { status: "unavailable" } as const;
+      const result = verifyLoginOtp(
+        current.state.otp,
+        security.matches(
+          current.state.codeDigest,
+          security.digest(input.id, input.code),
+        ),
+        now.getTime(),
+      );
+      if (result.status === "expired")
+        return { status: "unavailable" } as const;
+      if (result.status === "rejected") {
+        await challenges.update(current.id, {
+          state: { ...current.state, otp: result.challenge },
+        });
+        return { status: "rejected" } as const;
+      }
+      await challenges.update(current.id, {
+        state: { ...current.state, ownerAction: { ...proof, consumed: true } },
+      });
+      if (result.status === "ended") return { status: "unavailable" } as const;
+      return { status: "verified", result: await apply(manager, now) } as const;
+    });
+  }
+
   async owns(id: string) {
     return this.database.getRepository(loginCodeDelivery).existsBy({ id });
   }
@@ -96,15 +230,28 @@ export class PostgresLoginChallenges implements LoginChallengeStore {
       challenge.state.codeDigest !== delivery.codeDigest
     )
       return undefined;
-    const account = await this.currentAccount(
-      this.database.manager,
-      challenge.state,
-    );
+    const proof = challenge.state.ownerAction;
+    let account: PasswordAccountRow | null;
+    if (proof) {
+      if (proof.consumed) return undefined;
+      const { accountId, credentialVersion } = challenge.state.details;
+      account = await this.database.getRepository(passwordAccount).findOneBy({
+        id: accountId,
+        sessionVersion: credentialVersion,
+      });
+      if (!canVerifyOwnerAction(account, proof.purpose, now)) return undefined;
+    } else {
+      account = await this.currentAccount(
+        this.database.manager,
+        challenge.state,
+      );
+    }
     if (!account) return undefined;
     return {
       email: account.email,
       language: account.language,
       code: this.cipher.open(delivery.sealedCode, delivery.codeDigest),
+      ...(proof && { purpose: proof.purpose }),
     };
   }
 

@@ -20,6 +20,16 @@ export interface LoginChallenge {
   details: LoginDetails;
   codeDigest: string;
   otp: LoginOtp;
+  ownerAction?: OwnerActionProof;
+}
+
+export type OwnerActionPurpose =
+  "schedule-deletion" | "cancel-deletion" | "export";
+
+export interface OwnerActionProof {
+  purpose: OwnerActionPurpose;
+  sessionDigest: string;
+  consumed?: boolean;
 }
 
 export type LoginChallengeChange<Result> =

@@ -13,6 +13,18 @@ const copy = {
       "Codomain'e giriş yapmak için bu kodu girin. Kodun süresi beş dakikadır.",
   },
 };
+const ownerActionCopy = {
+  en: {
+    "schedule-deletion": "schedule your account for deletion",
+    "cancel-deletion": "cancel your account deletion",
+    export: "request your data export",
+  },
+  tr: {
+    "schedule-deletion": "hesap silme işlemini başlatmak",
+    "cancel-deletion": "hesap silme işlemini iptal etmek",
+    export: "verilerinizin dışa aktarılmasını istemek",
+  },
+};
 
 export function deliverLoginCode(
   id: string,
@@ -31,7 +43,18 @@ export function deliverLoginCode(
     async () => {
       const code = await deliveries.pendingCode(id, now());
       if (code) {
-        const message = copy[code.language];
+        const language = code.language;
+        const message = code.purpose
+          ? language === "tr"
+            ? {
+                subject: "Codomain gizlilik işlemi kodu",
+                message: `${ownerActionCopy.tr[code.purpose]} için bu kodu girin. Kod beş dakika geçerlidir.`,
+              }
+            : {
+                subject: "Codomain privacy action code",
+                message: `Enter this code to ${ownerActionCopy.en[code.purpose]}. It expires in five minutes.`,
+              }
+          : copy[language];
         await send({
           to: code.email,
           subject: message.subject,

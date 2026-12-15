@@ -1,5 +1,8 @@
 import { EntitySchema } from "typeorm";
-import type { LoginChallenge } from "../application/login-challenges.js";
+import type {
+  LoginChallenge,
+  OwnerActionPurpose,
+} from "../application/login-challenges.js";
 import type {
   AccountLanguage,
   AccountLinkPurpose,
@@ -92,6 +95,7 @@ export interface LoginChallengeRow {
   accountId: string;
   state: LoginChallenge;
   expiresAt: Date;
+  purpose: "login" | OwnerActionPurpose;
 }
 
 export interface LoginCodeDeliveryRow {
@@ -109,6 +113,7 @@ export const loginChallenge = new EntitySchema<LoginChallengeRow>({
     accountId: { name: "account_id", type: "uuid" },
     state: { type: "jsonb" },
     expiresAt: { name: "expires_at", type: "timestamptz" },
+    purpose: { type: "varchar", default: "'login'" },
   },
 });
 

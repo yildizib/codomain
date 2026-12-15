@@ -14,6 +14,7 @@ import { GoogleCredentials1765756802000 } from "../modules/identity/src/infrastr
 import { LoginChallenges1765756803000 } from "../modules/identity/src/infrastructure/migrations/1765756803000-login-challenges";
 import { SignInActivity1765756804000 } from "../modules/identity/src/infrastructure/migrations/1765756804000-sign-in-activity";
 import { PostgresLoginChallenges } from "../modules/identity/src/infrastructure/postgres-login-challenges";
+import { loginOtpSecurity } from "../modules/identity/src/infrastructure/login-otp-security";
 import { PostgresPasswordAccounts } from "../modules/identity/src/infrastructure/postgres-password-accounts";
 import { PostgresSignInActivity } from "../modules/identity/src/infrastructure/postgres-sign-in-activity";
 
@@ -234,6 +235,92 @@ it("writes protected OTP intents, rejects replaced and expired codes and sends o
   await store.change("challenge", () => ({ action: "delete", result: "used" }));
   await store.discardExpired(expiry);
   expect(f.challenges.delete).toHaveBeenCalledTimes(3);
+});
+
+it("binds action OTPs to the session, purpose and current credential version independently of login OTP", async () => {
+  const f = fixture();
+  const store = new PostgresLoginChallenges(f.db, f.encryption, f.intent);
+  const security = {
+    ...loginOtpSecurity(Buffer.alloc(32, 7)),
+    newCode: () => "123456",
+  };
+  const proof = {
+    purpose: "schedule-deletion",
+    sessionDigest: "e".repeat(64),
+  } as const;
+  f.owner.findOne.mockResolvedValue({ ...account, loginOtpEnabled: false });
+  f.owner.findOneBy.mockResolvedValue({ ...account, loginOtpEnabled: false });
+  const begin = () =>
+    store.beginOwnerAction(details, proof, security, () => now);
+  const issued = await begin();
+  expect(issued.status).toBe("sent");
+  if (issued.status !== "sent")
+    throw new Error("Fixture challenge was not issued.");
+  const state = f.challenges.insert.mock.calls[0]?.[0];
+  const delivery = f.codes.insert.mock.calls[0]?.[0];
+  f.challenges.findOneBy.mockResolvedValue(state);
+  f.challenges.findOne.mockResolvedValue(state);
+  f.codes.findOneBy.mockResolvedValue(delivery);
+  expect(await begin()).toEqual({ status: "cooldown", retryAt: expiry });
+  expect(
+    await store.change(issued.id, () => {
+      throw new Error("Login code substitution.");
+    }),
+  ).toBeUndefined();
+  const send = vi.fn();
+  await deliverLoginCode(delivery.id, f.jobs, store, send, () => now);
+  expect(send).toHaveBeenCalledWith({
+    to: identity.email,
+    subject: "Codomain gizlilik işlemi kodu",
+    text: expect.stringContaining("\n\n123456"),
+  });
+  const input = {
+    ...proof,
+    id: issued.id,
+    accountId: details.accountId,
+    credentialVersion: details.credentialVersion,
+    code: "123456",
+  };
+  const apply = vi.fn().mockResolvedValue("scheduled");
+  expect(
+    await store.confirmOwnerAction(
+      { ...input, sessionDigest: "a".repeat(64) },
+      security,
+      apply,
+      () => now,
+    ),
+  ).toEqual({ status: "unavailable" });
+  expect(
+    await store.confirmOwnerAction(
+      { ...input, credentialVersion: 5 },
+      security,
+      apply,
+      () => now,
+    ),
+  ).toEqual({ status: "unavailable" });
+  expect(
+    await store.confirmOwnerAction(input, security, apply, () => expiry),
+  ).toEqual({ status: "unavailable" });
+  expect(
+    await store.confirmOwnerAction(
+      { ...input, code: "000000" },
+      security,
+      apply,
+      () => now,
+    ),
+  ).toEqual({ status: "rejected" });
+  expect(apply).not.toHaveBeenCalled();
+  expect(
+    await store.confirmOwnerAction(input, security, apply, () => now),
+  ).toEqual({ status: "verified", result: "scheduled" });
+  expect(apply).toHaveBeenCalledExactlyOnceWith(f.manager, now);
+  const consumed = f.challenges.update.mock.lastCall?.[1]?.state;
+  f.challenges.findOne.mockResolvedValue({ ...state, state: consumed });
+  f.challenges.findOneBy.mockResolvedValue({ ...state, state: consumed });
+  expect(
+    await store.confirmOwnerAction(input, security, apply, () => now),
+  ).toEqual({ status: "unavailable" });
+  expect(await store.pendingCode(delivery.id, now)).toBeUndefined();
 });
 
 it("records owner-scoped sign-in activity, deduplicates security alerts and renders localized mail without credentials", async () => {
