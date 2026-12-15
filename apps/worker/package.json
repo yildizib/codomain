@@ -3,12 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "admin:bootstrap": "node dist/admin-bootstrap.js",
+    "admin:smtp-repair": "node dist/admin-smtp-repair.js",
     "build": "tsc",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@codomain/communications": "workspace:*",
+    "@codomain/contracts": "workspace:*",
     "@codomain/identity": "workspace:*",
     "@codomain/operations": "workspace:*",
     "@nestjs/bullmq": "12.0.2",

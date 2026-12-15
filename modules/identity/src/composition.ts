@@ -8,10 +8,17 @@ import {
   signInActivity,
   signInAlert,
 } from "./infrastructure/account-schema.js";
+import {
+  adminAccount,
+  adminLoginChallenge,
+  adminRecoveryCode,
+  adminSetup,
+} from "./infrastructure/admin-schema.js";
 import { PasswordAccounts1765756801000 } from "./infrastructure/migrations/1765756801000-password-accounts.js";
 import { GoogleCredentials1765756802000 } from "./infrastructure/migrations/1765756802000-google-credentials.js";
 import { LoginChallenges1765756803000 } from "./infrastructure/migrations/1765756803000-login-challenges.js";
 import { SignInActivity1765756804000 } from "./infrastructure/migrations/1765756804000-sign-in-activity.js";
+import { AdminBootstrap1765756805000 } from "./infrastructure/migrations/1765756805000-admin-bootstrap.js";
 
 export {
   createAccountLinkCipher,
@@ -38,6 +45,12 @@ export { loginOtpSecurity } from "./infrastructure/login-otp-security.js";
 export { RedisLoginAdmissions } from "./infrastructure/redis-login-admissions.js";
 export { PostgresLoginChallenges } from "./infrastructure/postgres-login-challenges.js";
 export { PostgresSignInActivity } from "./infrastructure/postgres-sign-in-activity.js";
+export { PostgresAdminBootstrap } from "./infrastructure/postgres-admin-bootstrap.js";
+export { PostgresAdminAccess } from "./infrastructure/postgres-admin-access.js";
+export {
+  adminSessionLifetimeSeconds,
+  RedisAdminSessions,
+} from "./infrastructure/redis-admin-sessions.js";
 
 export const identityPersistence = {
   entities: [
@@ -49,11 +62,16 @@ export const identityPersistence = {
     loginCodeDelivery,
     signInActivity,
     signInAlert,
+    adminSetup,
+    adminAccount,
+    adminRecoveryCode,
+    adminLoginChallenge,
   ],
   migrations: [
     PasswordAccounts1765756801000,
     GoogleCredentials1765756802000,
     LoginChallenges1765756803000,
     SignInActivity1765756804000,
+    AdminBootstrap1765756805000,
   ],
 };

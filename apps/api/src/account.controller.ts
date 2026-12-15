@@ -74,6 +74,8 @@ export class AccountController {
     @Body() body: unknown,
   ) {
     const account = this.fromPanel(request);
+    if (!(await account.customerAccessOpen()))
+      throw new ServiceUnavailableException();
     const result = await account.identity.register(
       parse(registrationSchema, body),
       clientIP(request, account.trustedProxy),
@@ -153,6 +155,8 @@ export class AccountController {
     @Body() body: unknown,
   ) {
     const account = this.fromPanel(request);
+    if (!(await account.customerAccessOpen()))
+      throw new ServiceUnavailableException();
     const { email, password, remember = false } = parse(loginSchema, body);
     const details = loginDetails(
       request,

@@ -14,15 +14,23 @@ import {
   createAccountLinkCipher,
   createLoginOtpCipher,
   PostgresLoginChallenges,
+  PostgresAdminAccess,
   PostgresSignInActivity,
   readIdentityRuntime,
 } from "@codomain/identity/composition";
+import {
+  createAdminSmtpSettingsCipher,
+  PostgresSmtpSettings,
+  sendWithAdminSmtp,
+} from "@codomain/communications/composition";
 import { dispatchPending } from "@codomain/operations";
 import {
   BullMqCriticalQueue,
   criticalQueueName,
   PostgresCriticalJobs,
   recordCriticalIntent,
+  recordAdminAudit,
+  pruneAdminAudit,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
@@ -55,9 +63,15 @@ async function createWorkerContext(
   const cipher = createAccountLinkCipher(runtime.key);
   const database = createWorkerDatabase(env);
   await database.initialize();
+  const adminAccess = new PostgresAdminAccess(database, recordAdminAudit);
+  const smtpSettings = new PostgresSmtpSettings(database);
+  const smtpCipher = createAdminSmtpSettingsCipher(runtime.key);
   const queue = new BullMqCriticalQueue({ host: runtime.redisHost });
   return {
     database,
+    adminAccess,
+    smtpSettings,
+    smtpCipher,
     queue,
     mail,
     sender,
@@ -89,6 +103,8 @@ class IdentityDeliveryProcessor extends WorkerHost {
       activity,
       mail,
       sender,
+      smtpSettings,
+      smtpCipher,
       panelOrigin,
     } = this.context;
     try {
@@ -97,9 +113,12 @@ class IdentityDeliveryProcessor extends WorkerHost {
         subject: string;
         text: string;
       }) {
-        const result = await mail.sendMail({ from: sender, ...message });
-        if (result.accepted.length !== 1)
-          throw new Error("Identity mail was not accepted.");
+        const active = await smtpSettings.active();
+        const accepted = active
+          ? await sendWithAdminSmtp(smtpCipher.open(active), message)
+          : (await mail.sendMail({ from: sender, ...message })).accepted
+              .length === 1;
+        if (!accepted) throw new Error("Identity mail was not accepted.");
       }
       const id = job.data.operationId;
       if (await loginCodes.owns(id)) {
@@ -157,7 +176,8 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async runDispatch(): Promise<void> {
-    const { operations, queue, loginCodes, activity } = this.context;
+    const { operations, queue, loginCodes, activity, adminAccess, database } =
+      this.context;
     try {
       await dispatchPending(operations, queue, 20);
       const now = new Date();
@@ -167,6 +187,8 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
       }
       if (now.getTime() >= this.nextActivityPruneAt) {
         await activity.prune(now);
+        await adminAccess.pruneExpired(now);
+        await pruneAdminAudit(database, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {

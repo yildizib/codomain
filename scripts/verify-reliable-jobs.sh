@@ -37,5 +37,6 @@ unset CODOMAIN_PANEL_SESSION_LIMIT CODOMAIN_GOOGLE_CLIENT_ID CODOMAIN_GOOGLE_CLI
 address="$("${compose[@]}" port caddy 8080)"
 export CODOMAIN_PANEL_ORIGIN="http://localhost:${address##*:}"
 "${compose[@]}" --profile tools up -d --wait --wait-timeout 45 --no-build api web worker
+node scripts/verify-admin-access.ts
 node scripts/verify-customer-access.ts
 node scripts/verify-password-journey.ts

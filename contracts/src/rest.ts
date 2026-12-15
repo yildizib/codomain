@@ -1,5 +1,16 @@
 import { z } from "zod";
 import {
+  adminAccessRoutes,
+  adminClaimSchema,
+  adminFinishSchema,
+  adminLoginResultSchema,
+  adminLoginSchema,
+  adminPrepareResultSchema,
+  adminPrepareSchema,
+  adminRecoveryResultSchema,
+  adminSetupRoutes,
+} from "./admin.ts";
+import {
   acceptedSchema,
   accountRoutes,
   addressSchema,
@@ -106,6 +117,67 @@ export const openApiDocument = {
     version: "1.0.0",
   },
   paths: {
+    [`/${restPrefix}/${adminAccessRoutes.login}`]: {
+      post: accountOperation(
+        "loginAdmin",
+        "Authenticate an administrator by password and request email verification or use a recovery code",
+        adminLoginResultSchema,
+        adminLoginSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAccessRoutes.verify}`]: {
+      post: accountOperation(
+        "verifyAdminLogin",
+        "Complete administrator sign-in with an email code",
+        acceptedSchema,
+        adminFinishSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAccessRoutes.resend}`]: {
+      post: accountOperation(
+        "resendAdminLoginCode",
+        "Replace the administrator sign-in email code",
+        adminLoginResultSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAccessRoutes.session}`]: {
+      get: accountOperation(
+        "getAdminSession",
+        "Check an active administrator session",
+        acceptedSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAccessRoutes.logout}`]: {
+      post: accountOperation(
+        "logoutAdmin",
+        "End the administrator session",
+        acceptedSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSetupRoutes.claim}`]: {
+      post: accountOperation(
+        "claimAdminSetup",
+        "Exchange a bootstrap token for a setup-only cookie",
+        acceptedSchema,
+        adminClaimSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSetupRoutes.prepare}`]: {
+      post: accountOperation(
+        "prepareAdminSetup",
+        "Test SMTP and send the setup verification code",
+        adminPrepareResultSchema,
+        adminPrepareSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSetupRoutes.finish}`]: {
+      post: accountOperation(
+        "finishAdminSetup",
+        "Verify the setup email and issue recovery codes",
+        adminRecoveryResultSchema,
+        adminFinishSchema,
+      ),
+    },
     [`/${restPrefix}/${accountRoutes.policies}`]: {
       get: accountOperation(
         "getAccountPolicies",

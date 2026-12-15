@@ -1,0 +1,46 @@
+import { randomUUID } from "node:crypto";
+import {
+  EntitySchema,
+  LessThan,
+  type DataSource,
+  type EntityManager,
+} from "typeorm";
+
+export interface AdminAuditEvent {
+  actor: string;
+  action: string;
+  outcome: "succeeded" | "denied" | "failed";
+  occurredAt: Date;
+}
+
+export const adminAudit = new EntitySchema<AdminAuditEvent & { id: string }>({
+  name: "AdminAudit",
+  tableName: "operations_admin_audit",
+  columns: {
+    id: { type: "uuid", primary: true },
+    occurredAt: { name: "occurred_at", type: "timestamptz" },
+    actor: { type: "varchar" },
+    action: { type: "varchar" },
+    outcome: { type: "varchar" },
+  },
+  indices: [
+    { name: "ix_operations_admin_audit_time", columns: ["occurredAt"] },
+  ],
+});
+
+export async function recordAdminAudit(
+  manager: EntityManager,
+  event: AdminAuditEvent,
+) {
+  await manager
+    .getRepository(adminAudit)
+    .insert({ id: randomUUID(), ...event });
+}
+
+export async function pruneAdminAudit(database: DataSource, now: Date) {
+  const cutoff = new Date(now);
+  cutoff.setUTCFullYear(now.getUTCFullYear() - 2);
+  await database
+    .getRepository(adminAudit)
+    .delete({ occurredAt: LessThan(cutoff) });
+}

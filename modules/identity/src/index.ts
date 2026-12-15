@@ -1,4 +1,7 @@
 export { CustomerLogin } from "./application/customer-login.js";
+export { AdminBootstrap } from "./application/admin-bootstrap.js";
+export { AdminAccess } from "./application/admin-access.js";
+export { AdminSetup } from "./application/admin-setup.js";
 export {
   PasswordIdentity,
   type AccountLinkRateLimiter,

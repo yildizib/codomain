@@ -1,7 +1,17 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
 import {
+  activateSmtpForSetup,
+  communicationsPersistence,
+  createAdminSmtpMail,
+  createAdminSmtpSettingsCipher,
+  PostgresSmtpSettings,
+} from "@codomain/communications/composition";
+import {
+  AdminBootstrap,
+  AdminAccess,
+  AdminSetup,
   CustomerLogin,
   GoogleAccounts,
   GoogleSignIn,
@@ -18,11 +28,14 @@ import {
   panelRevocationsChannel,
   loginOtpSecurity,
   PostgresLoginChallenges,
+  PostgresAdminBootstrap,
+  PostgresAdminAccess,
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
   PostgresSignInActivity,
   readIdentityRuntime,
   RedisAccountLinkLimiter,
+  RedisAdminSessions,
   RedisGoogleRedirects,
   RedisLoginAdmissions,
   RedisPanelSessions,
@@ -31,6 +44,7 @@ import {
 } from "@codomain/identity/composition";
 import {
   createLocalDataSource,
+  recordAdminAudit,
   recordCriticalIntent,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
@@ -129,7 +143,10 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     throw new Error("Google sign-in requires client ID and client secret.");
   }
 
-  const database = createLocalDataSource(env, [identityPersistence]);
+  const database = createLocalDataSource(env, [
+    identityPersistence,
+    communicationsPersistence,
+  ]);
   await database.initialize();
   const redis = new Redis({ host: runtime.redisHost, maxRetriesPerRequest: 1 });
   const subscriber = redis.duplicate();
@@ -145,6 +162,52 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
   try {
     await subscriber.subscribe(panelRevocationsChannel, activityChannel);
     const sessions = new RedisPanelSessions(redis, runtime.key);
+    const adminStore = new PostgresAdminBootstrap(
+      database,
+      recordAdminAudit,
+      activateSmtpForSetup,
+    );
+    const adminAccessStore = new PostgresAdminAccess(
+      database,
+      recordAdminAudit,
+    );
+    const smtpSettings = new PostgresSmtpSettings(database);
+    const adminMail = createAdminSmtpMail(runtime.key);
+    const adminSmtp = createAdminSmtpSettingsCipher(runtime.key);
+    const adminAccess = new AdminAccess(
+      adminAccessStore,
+      new RedisAdminSessions(redis),
+      new RedisPasswordAttempts(
+        redis,
+        createHmac("sha256", runtime.key)
+          .update("admin-password-attempt")
+          .digest(),
+      ),
+      passwordIdentitySecurity,
+      loginOtpSecurity(runtime.key),
+      verifyPassword,
+      async (admin, code) => {
+        const envelope = await smtpSettings.active();
+        return envelope
+          ? adminMail.deliverCode(
+              adminSmtp.open(envelope),
+              admin.email,
+              admin.language,
+              code,
+            )
+          : false;
+      },
+    );
+    const adminBootstrap = new AdminBootstrap(
+      adminStore,
+      passwordIdentitySecurity,
+    );
+    const adminSetup = new AdminSetup(
+      adminStore,
+      passwordIdentitySecurity,
+      loginOtpSecurity(runtime.key),
+      adminMail,
+    );
     await sessions.indexExistingSessions();
     const cipher = createAccountLinkCipher(runtime.key);
     const accounts = new PostgresPasswordAccounts(
@@ -284,6 +347,10 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         ),
     };
     return {
+      adminBootstrap,
+      adminAccess,
+      adminSetup,
+      customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       panelOrigin: runtime.panelOrigin,
       trustedProxy,
       policies,

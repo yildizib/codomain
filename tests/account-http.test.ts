@@ -32,6 +32,7 @@ it("enforces panel origin, localized errors and session CSRF over the account HT
   const beforeApplicationShutdown = vi.fn();
   const onApplicationShutdown = vi.fn();
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
+    customerAccessOpen: vi.fn().mockResolvedValue(true),
     panelOrigin,
     policies,
     trustedProxy: "127.0.0.1",
