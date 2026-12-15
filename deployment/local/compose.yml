@@ -10,14 +10,29 @@ services:
     <<: *workspace
     command: ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"]
     working_dir: /workspace/apps/web
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exitCode = 1 })"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   api:
     <<: *workspace
     command: ["node", "apps/api/dist/main.js"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect(3001, '127.0.0.1').on('connect', function () { this.end() })"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   mcp:
     <<: *workspace
     command: ["node", "apps/mcp/dist/main.js"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect(3002, '127.0.0.1').on('connect', function () { this.end() })"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   migrate:
     <<: *workspace
@@ -64,10 +79,36 @@ services:
       retries: 30
 
   clamav:
-    image: clamav/clamav:1.4.3@sha256:75fb5fd95fcbe1d7e6d240c369c1572b686ee2c95949d1042b5148de8eddebb4
+    image: ${COMPOSE_PROJECT_NAME:-codomain-local}-scanner:local
+    build:
+      context: ./clamav
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        until { test -s /var/lib/clamav/main.cvd || test -s /var/lib/clamav/main.cld; } &&
+              { test -s /var/lib/clamav/daily.cvd || test -s /var/lib/clamav/daily.cld; }; do
+          sleep 2
+        done
+        exec clamd --config-file=/etc/clamav/clamd.conf
+    depends_on: [clamav-signatures]
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'nPING\\n' | nc -w 2 127.0.0.1 3310 | grep -qx PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 5m
+    volumes:
+      - clamav-data:/var/lib/clamav:ro
+    networks: [backend]
+
+  clamav-signatures:
+    image: ${COMPOSE_PROJECT_NAME:-codomain-local}-scanner:local
+    pull_policy: never
+    command: ["freshclam", "--daemon", "--foreground", "--stdout", "--config-file=/etc/clamav/freshclam.conf"]
     volumes:
       - clamav-data:/var/lib/clamav
-    networks: [backend, signatures]
+    networks: [signatures]
 
   smtp:
     image: axllent/mailpit:v1.27.10@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a
@@ -83,6 +124,11 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks: [edge, backend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
 networks:
   edge:

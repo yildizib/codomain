@@ -14,7 +14,9 @@ docker compose -p codomain-local -f deployment/local/compose.yml up -d --build
 docker compose -p codomain-local -f deployment/local/compose.yml run --rm migrate
 ```
 
-Use `docker-compose` on hosts that install Compose as a standalone binary. Caddy is published on `127.0.0.1:8080` by default; set `CODOMAIN_HTTP_PORT` to override it. Open `/development/mail/` there to inspect captured mail. The backend network is internal; SMTP has no published port or relay. ClamAV has a separate egress network to update signatures, and remains unready until its signature database is available.
+Use `docker-compose` on hosts that install Compose as a standalone binary. Caddy is published on `127.0.0.1:8080` by default; set `CODOMAIN_HTTP_PORT` to override it. Open `/development/mail/` there to inspect captured mail. The backend network is internal; SMTP has no published port or relay. The scanner uses a native Alpine package on ARM64 and AMD64. A separate `freshclam` service updates the shared signature volume with egress access; the scanner reads the signatures from the private backend and stays unready until it can answer `PING`.
+
+On a host without the Compose build plugin, prebuild both images with `docker build -t codomain-local-workspace:local -f deployment/local/Dockerfile .` and `docker build -t codomain-local-scanner:local deployment/local/clamav`, then use `up -d --no-build` for the `codomain-local` project.
 
 The migration runner initializes TypeORM's migration history and runs pending migrations. No business tables are introduced in this task. Use `--profile tools` with `down` to include tool resources, and omit `--volumes` to retain data. The Worker command is available in that profile; a resident queue consumer arrives in F-030.
 
