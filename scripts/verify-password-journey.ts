@@ -1846,6 +1846,13 @@ assert.equal((await mcp("tools/list", authorization)).status, 401);
 console.log(
   "PASS: owner deletion and cancellation require session-bound email codes; cancellation keeps live and MCP access offline.",
 );
+const restoredPublication = await request(
+  `sites/${siteId}/publication`,
+  firstPublish,
+  { ...renewed, "Idempotency-Key": randomUUID() },
+);
+assert.equal(restoredPublication.status, 200);
+assert.equal((await readDraftDelivery(liveHostname)).status, 200);
 const revoked = await request(
   mcpPath,
   { action: "revoke", id: issued.credential.id },
