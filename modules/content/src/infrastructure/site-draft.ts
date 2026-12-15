@@ -46,3 +46,27 @@ export async function deleteSiteDraft(manager: EntityManager, siteId: string) {
 export function readSiteDraft(manager: EntityManager, siteId: string) {
   return manager.getRepository(siteDraft).findOneBy({ siteId });
 }
+export async function saveDraftRouting(
+  manager: EntityManager,
+  siteId: string,
+  guard: { draftId: string; revision: number },
+  settings: object,
+  currentSettings: object,
+) {
+  if (JSON.stringify(currentSettings) === JSON.stringify(settings))
+    return {
+      status: "unchanged" as const,
+      draftId: guard.draftId,
+      revision: guard.revision,
+    };
+  const revision = guard.revision + 1;
+  const result = await manager
+    .getRepository(siteDraft)
+    .update(
+      { siteId, id: guard.draftId, revision: guard.revision },
+      { revision, settings },
+    );
+  return result.affected === 1
+    ? { status: "saved" as const, draftId: guard.draftId, revision }
+    : { status: "stale" as const };
+}

@@ -247,6 +247,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sites/{siteId}/draft-routing": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    /** Read routing settings for an owned draft */
+    get: operations["readDraftRouting"];
+    put?: never;
+    /** Save versioned routing settings for an owned draft */
+    post: operations["changeDraftRouting"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sites/{siteId}/indexing": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    /** Read live indexing for an owned site */
+    get: operations["readSiteIndexing"];
+    put?: never;
+    /** Change live indexing for an owned site */
+    post: operations["changeSiteIndexing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sites/{siteId}/publication": {
     parameters: {
       query?: never;
@@ -1641,6 +1681,195 @@ export interface operations {
           "application/json": {
             /** @constant */
             status: "queued";
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readDraftRouting: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            draftId: string;
+            revision: number;
+            settings: {
+              /** @default false */
+              spa: boolean;
+              /** @default [] */
+              redirects: {
+                from: string;
+                to: string;
+                status: 301 | 302;
+                /** @default false */
+                preserveQuery: boolean;
+              }[];
+              /** @default [] */
+              sitemapRoutes: string[];
+            };
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeDraftRouting: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          draftId: string;
+          revision: number;
+          settings: {
+            /** @default false */
+            spa: boolean;
+            /** @default [] */
+            redirects: {
+              from: string;
+              to: string;
+              status: 301 | 302;
+              /** @default false */
+              preserveQuery: boolean;
+            }[];
+            /** @default [] */
+            sitemapRoutes: string[];
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | {
+                /** Format: uuid */
+                draftId: string;
+                revision: number;
+                /** @enum {string} */
+                status: "saved" | "unchanged";
+              }
+            | {
+                /** @enum {string} */
+                status: "stale" | "busy" | "not-found" | "invalid-redirects";
+              };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readSiteIndexing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            enabled: boolean;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeSiteIndexing: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          enabled: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            enabled: boolean;
           };
         };
       };

@@ -49,34 +49,52 @@
 				route {
 					request_header -X-Codomain-Draft-*
 					request_header -X-Codomain-Private-Cache
+					request_header -X-Codomain-Navigation
 					request_header -Cookie
 					request_header -Authorization
-					forward_auth api:3001 {
-						uri /_delivery/draft
+					@navigation header Accept *text/html*
+					request_header @navigation X-Codomain-Navigation 1
+					reverse_proxy api:3001 {
+						method GET
+						rewrite /_delivery/draft
 						header_up Host api
 						header_up X-Codomain-Draft-Host {host}
 						header_up X-Codomain-Draft-Uri {http.request.orig_uri}
-						copy_headers X-Codomain-Draft-File X-Codomain-Draft-Type X-Codomain-Draft-Disposition X-Codomain-Private-Cache
 						@resolverFailure status 5xx
 						handle_response @resolverFailure {
 							respond "Not found\n" 404
 						}
-					}
-					@verified header_regexp X-Codomain-Draft-File ^/[0-9a-f-]{36}/[0-9a-f]{64}$
-					handle @verified {
-						route {
-							header Cache-Control {http.request.header.X-Codomain-Private-Cache}
-							header Content-Type {http.request.header.X-Codomain-Draft-Type}
-							header Content-Disposition {http.request.header.X-Codomain-Draft-Disposition}
-							rewrite * {http.request.header.X-Codomain-Draft-File}
-							encode zstd gzip
-							file_server {
-								root /var/lib/codomain/uploads/verified
-								pass_thru
+						@verified status 204
+						handle_response @verified {
+							route {
+								header Cache-Control {rp.header.X-Codomain-Private-Cache}
+								header Content-Type {rp.header.X-Codomain-Draft-Type}
+								header Content-Disposition {rp.header.X-Codomain-Draft-Disposition}
+								header ETag {rp.header.X-Codomain-Draft-Etag}
+								@noIndex expression `{rp.header.X-Codomain-Draft-Robots} == "noindex, nofollow"`
+								header @noIndex X-Robots-Tag "noindex, nofollow"
+								# Blob timestamps do not track live selection, especially after rollback.
+								@live expression `{rp.header.X-Codomain-Draft-Live} == "1"`
+								request_header @live -If-Modified-Since
+								rewrite * {rp.header.X-Codomain-Draft-File}
+								encode zstd gzip
+								@notFound expression `{rp.header.X-Codomain-Draft-Status} == "404"`
+								handle @notFound {
+									route {
+										request_header -If-*
+										request_header -Range
+										file_server {
+											root /var/lib/codomain/uploads/verified
+											status 404
+										}
+									}
+								}
+								file_server {
+									root /var/lib/codomain/uploads/verified
+								}
 							}
 						}
 					}
-					respond "Not found\n" 404
 				}
 			}
 			respond "Not found\n" 404
@@ -94,11 +112,17 @@
 			respond "Not found\n" 404
 		}
 	}
-	@mcp path /mcp/* /mcp
-	handle @mcp {
-		respond 403
+	@panel expression `{host}.lowerAscii() in ["localhost", "127.0.0.1", "panel.{$CODOMAIN_SITE_SUFFIX:codomain.test}"]`
+	handle @panel {
+		@mcp path /mcp/* /mcp
+		handle @mcp {
+			respond 403
+		}
+		import local_routes
 	}
-	import local_routes
+	handle {
+		respond "Not found\n" 404
+	}
 }
 
 https://localhost:8443 {

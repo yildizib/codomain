@@ -616,10 +616,15 @@ const readDraftDelivery = (
             if (typeof value === "string") headers.set(name, value);
           assert.ok(response.statusCode);
           resolve(
-            new Response(Buffer.concat(chunks), {
-              status: response.statusCode,
-              headers,
-            }),
+            new Response(
+              [204, 304].includes(response.statusCode)
+                ? null
+                : Buffer.concat(chunks),
+              {
+                status: response.statusCode,
+                headers,
+              },
+            ),
           );
         } catch (error) {
           reject(error);
@@ -862,7 +867,16 @@ async function acquireSnapshotGuard() {
 
 const capture = async (
   snapshotGuard: typeof guard,
-  settings?: { spa: boolean; sitemapRoutes?: string[] },
+  settings?: {
+    spa: boolean;
+    sitemapRoutes?: string[];
+    redirects?: {
+      from: string;
+      to: string;
+      status: 301 | 302;
+      preserveQuery: boolean;
+    }[];
+  },
 ) =>
   toolResult(
     await callTool("version_capture", {
@@ -901,11 +915,43 @@ assert.equal(reused?.status, "reused");
 assert.equal(reused?.versionId, version.versionId);
 assert.equal(reused?.draftId, inherited.draftId);
 assert.equal(reused?.previewUrl, version.previewUrl);
-const settingsOnly = await capture(inherited, { spa: true });
+const settingsOnly = await capture(inherited, {
+  spa: true,
+  redirects: [
+    { from: "/old*", to: "/Gallery/", status: 302, preserveQuery: true },
+  ],
+});
 assert.equal(settingsOnly?.status, "captured");
 assert.equal(settingsOnly?.number, 2);
 assert.ok(settingsOnly?.previewUrl);
 assert.ok(settingsOnly.versionId);
+const routingPreview = new URL(settingsOnly.previewUrl).hostname;
+const rewrittenPreview = await readDraftDelivery(
+  routingPreview,
+  "/old/example?ref=one",
+);
+assert.equal(rewrittenPreview.status, 302);
+assert.equal(rewrittenPreview.headers.get("Location"), "/Gallery/?ref=one");
+assert.equal(
+  await (
+    await readDraftDelivery(routingPreview, "/client-route", {
+      Accept: "text/html",
+    })
+  ).text(),
+  cleanHtml,
+);
+assert.equal(
+  (await readDraftDelivery(routingPreview, "/client-route")).status,
+  404,
+);
+assert.equal(
+  (
+    await readDraftDelivery(routingPreview, "/gallery/", {
+      Accept: "text/html",
+    })
+  ).status,
+  404,
+);
 const seoPath = (id: string) => `sites/${siteId}/versions/${id}/seo`;
 interface FixtureSeoStatus {
   status: string;
@@ -1184,10 +1230,10 @@ assert.deepEqual(
     versionId: savedForPublication.id,
   },
 );
-assert.equal(
-  await (await readDraftDelivery(liveHostname)).text(),
-  "<html><p>New draft</p></html>",
-);
+const beforeRollback = await readDraftDelivery(liveHostname);
+const beforeTag = beforeRollback.headers.get("ETag");
+assert.ok(beforeTag);
+assert.equal(await beforeRollback.text(), "<html><p>New draft</p></html>");
 const rollback = toolResult(
   await callTool("version_publish", {
     siteId,
@@ -1196,6 +1242,66 @@ const rollback = toolResult(
   }),
 );
 assert.equal(rollback.result?.status, "published");
+const afterRollback = await readDraftDelivery(liveHostname);
+assert.equal(afterRollback.status, 200);
+assert.match(afterRollback.headers.get("ETag") ?? "", /^"[a-f0-9]{64}"$/);
+const confirmedTag = afterRollback.headers.get("ETag");
+assert.ok(confirmedTag);
+assert.notEqual(confirmedTag, beforeTag);
+const staleTag = await readDraftDelivery(liveHostname, "/", {
+  "If-None-Match": beforeTag,
+});
+assert.equal(staleTag.status, 200);
+assert.equal(await staleTag.text(), cleanHtml);
+assert.equal(
+  (
+    await readDraftDelivery(liveHostname, "/", {
+      "If-None-Match": confirmedTag,
+    })
+  ).status,
+  304,
+);
+const discovery = await readDraftDelivery(liveHostname, "/sitemap.xml");
+assert.equal(discovery.status, 200);
+assert.match(
+  await discovery.text(),
+  new RegExp(liveHostname.replaceAll(".", "\\.")),
+);
+const indexingPath = `sites/${siteId}/indexing`;
+const indexingKey = { ...independent, "Idempotency-Key": randomUUID() };
+assert.deepEqual(
+  await (await request(indexingPath, undefined, independent)).json(),
+  { enabled: true },
+);
+assert.deepEqual(
+  await (await request(indexingPath, { enabled: false }, indexingKey)).json(),
+  { enabled: false },
+);
+assert.equal(
+  (await readDraftDelivery(liveHostname)).headers.get("X-Robots-Tag"),
+  "noindex, nofollow",
+);
+assert.match(
+  await (await readDraftDelivery(liveHostname, "/robots.txt")).text(),
+  /Disallow: \//,
+);
+assert.equal(
+  (await readDraftDelivery(liveHostname, "/%73itemap.xml")).status,
+  404,
+);
+const indexingTool = await callTool("site_indexing_set", {
+  siteId,
+  enabled: true,
+  idempotencyKey: randomUUID(),
+});
+assert.match(indexingTool.body, /enabled.*true/);
+assert.equal(
+  (await readDraftDelivery(liveHostname)).headers.get("X-Robots-Tag"),
+  null,
+);
+console.log(
+  "PASS: Caddy applies snapshot redirects, navigation-only SPA, case-exact routing, conditional responses and independent live indexing",
+);
 assert.deepEqual(
   await (await publication(firstPublish, firstPublishKey)).json(),
   {
@@ -1229,9 +1335,14 @@ const offline = toolResult(
 assert.equal(offline.result?.status, "unpublished");
 assert.equal((await readDraftDelivery(liveHostname)).status, 404);
 const directGuard = await acquireSnapshotGuard();
+const customMissing = "<h1>Fixture custom 404</h1>";
+assert.ok(
+  await committedUpload(directGuard, customMissing, "completed", "404.html"),
+);
 const directCommand = {
   siteId,
   ...directGuard,
+  revision: directGuard.revision + 1,
   description: "Direct publication fixture",
   idempotencyKey: randomUUID(),
 };
@@ -1243,6 +1354,36 @@ assert.deepEqual(
   directResult,
 );
 assert.equal(await (await readDraftDelivery(liveHostname)).text(), cleanHtml);
+const missingAsset = await readDraftDelivery(liveHostname, "/missing.png", {
+  Accept: "text/html",
+  Range: "bytes=0-6",
+});
+assert.equal(missingAsset.status, 404);
+assert.equal(await missingAsset.text(), customMissing);
+const partial = await readDraftDelivery(liveHostname, "/", {
+  Range: "bytes=0-5",
+});
+assert.equal(partial.status, 206);
+assert.equal(await partial.text(), cleanHtml.slice(0, 6));
+assert.equal((await readDraftDelivery("unknown.invalid")).status, 404);
+const routingGuard = await acquireSnapshotGuard();
+const savedRouting = toolResult(
+  await callTool("draft_routing_set", {
+    siteId,
+    ...routingGuard,
+    idempotencyKey: randomUUID(),
+    settings: {
+      spa: true,
+      redirects: [{ from: "/new-route", to: "/Gallery/", status: 302 }],
+    },
+  }),
+).result;
+assert.equal(savedRouting?.status, "saved");
+assert.equal(
+  toolResult(await callTool("draft_read", { siteId })).revision,
+  routingGuard.revision + 1,
+);
+assert.equal((await readDraftDelivery(liveHostname, "/new-route")).status, 404);
 assert.notEqual(
   toolResult(await callTool("draft_read", { siteId })).draftId,
   directGuard.draftId,

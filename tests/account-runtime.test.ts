@@ -13,11 +13,17 @@ const dependencies = vi.hoisted(() => ({
   activeSite: vi.fn(),
   linkSite: vi.fn(),
   online: vi.fn(),
+  indexing: vi.fn(),
+  activity: vi.fn(),
+  transaction: vi.fn(),
   snapshot: vi.fn(),
   draft: vi.fn(),
   draftLease: vi.fn(),
   publish: vi.fn(),
   preview: vi.fn(),
+  draftRouting: vi.fn(),
+  snapshotPaths: vi.fn(),
+  ensureDraftLink: vi.fn(),
   reset: vi.fn(),
   storage: vi.fn(),
   initialized: vi.fn().mockResolvedValue(undefined),
@@ -52,8 +58,10 @@ vi.mock("../modules/operations/dist/composition.js", async (importOriginal) => {
       initialize: dependencies.initialized,
       destroy: dependencies.destroyed,
       manager: {},
+      transaction: dependencies.transaction,
     }),
     runSiteMutation: (...args: unknown[]) => dependencies.mutation(...args),
+    recordSiteActivity: dependencies.activity,
   };
 });
 vi.mock("../modules/sites/dist/composition.js", async (importOriginal) => ({
@@ -62,6 +70,7 @@ vi.mock("../modules/sites/dist/composition.js", async (importOriginal) => ({
   lockOwnedActiveSite: dependencies.activeSite,
   lockDraftLinkSite: dependencies.linkSite,
   setOwnedSiteOnline: dependencies.online,
+  setSiteLiveIndexing: dependencies.indexing,
   createSiteCommands: () => ({
     address: { execute: dependencies.address },
     trash: { change: dependencies.trash },
@@ -85,6 +94,8 @@ vi.mock("../modules/content/dist/composition.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   verifySnapshotAvailability: dependencies.snapshot,
   readSiteDraft: dependencies.draft,
+  saveDraftRouting: dependencies.draftRouting,
+  listSnapshotPaths: dependencies.snapshotPaths,
   PostgresDraftLeases: class {
     read = dependencies.draftLease;
   },
@@ -95,6 +106,7 @@ vi.mock(
     ...(await importOriginal<object>()),
     changePublication: dependencies.publish,
     issueVersionPreview: dependencies.preview,
+    ensureDraftLink: dependencies.ensureDraftLink,
     resetDraftVersion: dependencies.reset,
   }),
 );
@@ -118,6 +130,153 @@ const env = {
   CODOMAIN_REDIS_HOST: "redis",
 };
 const token = "b".repeat(43);
+it("saves guarded draft routes without touching live selection and keeps a valid preview route", async () => {
+  const runtime = await createAccountRuntime(env);
+  if (!runtime) throw new Error("Expected configured runtime");
+  const accountId = crypto.randomUUID();
+  const siteId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const key = crypto.randomUUID();
+  const manager = {};
+  const settings = { spa: true, redirects: [], sitemapRoutes: [] };
+  const input = { draftId, revision: 2, settings };
+  dependencies.transaction.mockImplementation((run) => run(manager));
+  dependencies.mutation.mockImplementation(
+    async (_db, _owner, _key, _hash, run, parse) => ({
+      status: "result",
+      result: parse(await run(manager)),
+    }),
+  );
+  dependencies.owner.mockResolvedValue(true);
+  dependencies.activeSite.mockResolvedValue(true);
+  dependencies.linkSite.mockResolvedValue({ label: "fixture", generation: 4 });
+  dependencies.draft.mockResolvedValue({
+    id: draftId,
+    revision: 2,
+    settings: {},
+  });
+  dependencies.draftLease.mockResolvedValue({
+    status: "read",
+    draftId,
+    revision: 2,
+    lease: null,
+  });
+  dependencies.draftRouting.mockResolvedValue({
+    status: "saved",
+    draftId,
+    revision: 3,
+  });
+  dependencies.snapshotPaths.mockResolvedValue(new Set(["index.html"]));
+  try {
+    dependencies.activeSite.mockResolvedValueOnce(false);
+    expect(await runtime.readDraftRouting(accountId, siteId)).toBeUndefined();
+    expect(await runtime.readDraftRouting(accountId, siteId)).toEqual({
+      draftId,
+      revision: 2,
+      settings: { ...settings, spa: false },
+    });
+    dependencies.owner.mockResolvedValueOnce(false);
+    expect(
+      await runtime.updateDraftRouting(accountId, siteId, key, input),
+    ).toMatchObject({ result: { status: "not-found" } });
+    dependencies.linkSite.mockResolvedValueOnce(undefined);
+    expect(
+      await runtime.updateDraftRouting(accountId, siteId, key, input),
+    ).toMatchObject({ result: { status: "not-found" } });
+    dependencies.draftLease.mockResolvedValueOnce({
+      status: "read",
+      draftId,
+      revision: 2,
+      lease: {},
+    });
+    expect(
+      await runtime.updateDraftRouting(accountId, siteId, key, input),
+    ).toMatchObject({ result: { status: "busy" } });
+    expect(
+      await runtime.updateDraftRouting(accountId, siteId, key, {
+        ...input,
+        revision: 0,
+      }),
+    ).toMatchObject({ result: { status: "stale" } });
+    expect(
+      await runtime.updateDraftRouting(accountId, siteId, key, input),
+    ).toMatchObject({ result: { status: "saved", revision: 3 } });
+    expect(dependencies.ensureDraftLink).toHaveBeenCalledWith(
+      manager,
+      siteId,
+      draftId,
+      4,
+    );
+    expect(dependencies.publish).not.toHaveBeenCalled();
+  } finally {
+    await runtime.onApplicationShutdown();
+  }
+});
+it("audits each actual live indexing change and keeps owner-scoped reads and replay", async () => {
+  const runtime = await createAccountRuntime(env);
+  if (!runtime) throw new Error("Expected configured runtime");
+  const accountId = crypto.randomUUID();
+  const siteId = crypto.randomUUID();
+  const key = crypto.randomUUID();
+  const manager = {};
+  dependencies.transaction.mockImplementation((run) => run(manager));
+  dependencies.mutation.mockImplementation(
+    async (_db, _owner, _key, _hash, run, parse) => ({
+      status: "result",
+      result: parse(await run(manager)),
+    }),
+  );
+  dependencies.owner.mockResolvedValue(true);
+  dependencies.activeSite.mockResolvedValue(true);
+  dependencies.linkSite.mockResolvedValue({ liveIndexing: true });
+  try {
+    dependencies.owner.mockResolvedValueOnce(false);
+    expect(await runtime.readSiteIndexing(accountId, siteId)).toBeUndefined();
+    expect(await runtime.readSiteIndexing(accountId, siteId)).toEqual({
+      enabled: true,
+    });
+    expect(dependencies.linkSite).toHaveBeenLastCalledWith(
+      manager,
+      accountId,
+      siteId,
+      "pessimistic_read",
+    );
+    dependencies.owner.mockResolvedValueOnce(false);
+    expect(
+      await runtime.updateSiteIndexing(accountId, siteId, key, false),
+    ).toMatchObject({ result: { status: "not-found" } });
+    dependencies.linkSite.mockResolvedValueOnce(undefined);
+    expect(
+      await runtime.updateSiteIndexing(accountId, siteId, key, false),
+    ).toMatchObject({ result: { status: "not-found" } });
+    expect(
+      await runtime.updateSiteIndexing(accountId, siteId, key, true),
+    ).toMatchObject({ result: { enabled: true } });
+    expect(dependencies.indexing).not.toHaveBeenCalled();
+    expect(
+      await runtime.updateSiteIndexing(accountId, siteId, key, false),
+    ).toMatchObject({ result: { enabled: false } });
+    expect(dependencies.indexing).toHaveBeenCalledExactlyOnceWith(
+      manager,
+      accountId,
+      siteId,
+      false,
+    );
+    expect(dependencies.activity).toHaveBeenCalledExactlyOnceWith(
+      manager,
+      { accountId, channel: "panel" },
+      siteId,
+      expect.any(Date),
+      "site.indexing-disabled",
+    );
+    const replay = dependencies.mutation.mock.lastCall?.[6] as {
+      authorize: (manager: object) => Promise<boolean>;
+    };
+    expect(await replay.authorize(manager)).toBe(true);
+  } finally {
+    await runtime.onApplicationShutdown();
+  }
+});
 it("authorizes publication and replay and keeps explicit replacement inside the live transaction", async () => {
   const runtime = await createAccountRuntime(env);
   if (!runtime) throw new Error("Expected configured runtime");

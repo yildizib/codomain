@@ -90,11 +90,24 @@ it("resolves a verified file only after confirming the capability, current draft
     },
     SiteDraft: { findOneBy: vi.fn().mockResolvedValue(draft) },
     DraftLink: { findOneBy: vi.fn().mockResolvedValue({ token }) },
-    SiteVersion: { findOneBy: vi.fn().mockResolvedValue({ id: "version" }) },
+    SiteVersion: {
+      findOneBy: vi
+        .fn()
+        .mockImplementation(({ id }: { id?: string }) =>
+          Promise.resolve({ id: id ?? "version", siteId: site.id }),
+        ),
+    },
     PublishingSite: {
       findOneBy: vi.fn().mockResolvedValue({ liveVersionId: "live" }),
     },
     FileReference: {
+      find: vi
+        .fn()
+        .mockResolvedValue([
+          { path: "Gallery/index.html" },
+          { path: "Gallery" },
+          { path: "package.zip" },
+        ]),
       findBy: vi.fn().mockResolvedValue([
         { path: "Gallery/index.html", blobId: "index" },
         { path: "Gallery", blobId: "exact" },
@@ -138,6 +151,48 @@ it("resolves a verified file only after confirming the capability, current draft
   await expect(resolve(liveHost, "/Gallery/")).resolves.toMatchObject({
     cache: "no-cache",
   });
+  await expect(resolve(liveHost, "/sitemap.xml")).resolves.toMatchObject({
+    kind: "managed",
+    type: "application/xml; charset=utf-8",
+    body: expect.stringContaining("http://portfolio.codomain.test/Gallery/"),
+  });
+  await expect(resolve(liveHost, "/robots.txt")).resolves.toMatchObject({
+    kind: "managed",
+    body: expect.stringContaining(
+      "Sitemap: http://portfolio.codomain.test/sitemap.xml",
+    ),
+  });
+  reads.Site.findOne.mockResolvedValueOnce({ ...site, liveIndexing: false });
+  await expect(resolve(liveHost, "/%72obots.txt")).resolves.toMatchObject({
+    kind: "managed",
+    noIndex: true,
+    body: "User-agent: *\nDisallow: /\n",
+  });
+  reads.Site.findOne.mockResolvedValueOnce({ ...site, liveIndexing: false });
+  await expect(resolve(liveHost, "/sitemap.xml")).resolves.toEqual({
+    kind: "indexing-disabled",
+  });
+  reads.Site.findOne.mockResolvedValueOnce({ ...site, liveIndexing: false });
+  await expect(resolve(liveHost, "/Gallery/")).resolves.toMatchObject({
+    noIndex: true,
+  });
+  reads.SiteVersion.findOneBy.mockResolvedValueOnce({
+    id: "live",
+    siteId: site.id,
+    settings: { redirects: [{ from: "/old", to: "/Gallery/", status: 301 }] },
+  });
+  await expect(resolve(liveHost, "/old?q=1")).resolves.toMatchObject({
+    kind: "redirect",
+    status: 301,
+    location: "/Gallery/",
+    cache: "no-cache",
+  });
+  reads.SiteVersion.findOneBy.mockResolvedValueOnce({
+    id: "live",
+    siteId: "other",
+  });
+  await expect(resolve(liveHost, "/Gallery/")).resolves.toBeUndefined();
+  await expect(resolve(liveHost, "/Gallery/")).resolves.toBeDefined();
   expect(reads.FileReference.findBy).toHaveBeenLastCalledWith(
     expect.objectContaining({ snapshotId: "live" }),
   );
@@ -267,4 +322,50 @@ it("returns only internal delivery metadata for an authorized reference and a un
   await controller.resolve(["spoof"], "/", fixture);
   expect(response.statusCode).toBe(404);
   expect(delivery).toHaveBeenCalledTimes(2);
+  delivery.mockResolvedValueOnce({
+    kind: "redirect",
+    status: 302,
+    location: "/new",
+    cache: "no-store",
+    noIndex: true,
+  });
+  await controller.resolve("draft-host", "/old", fixture, "1");
+  expect(delivery).toHaveBeenLastCalledWith("draft-host", "/old", true);
+  expect(response.statusCode).toBe(302);
+  expect(response.setHeader).toHaveBeenCalledWith("Location", "/new");
+  expect(response.setHeader).toHaveBeenCalledWith(
+    "X-Robots-Tag",
+    "noindex, nofollow",
+  );
+  delivery.mockResolvedValueOnce({
+    kind: "managed",
+    type: "text/plain",
+    body: "Generated robots",
+    noIndex: true,
+  });
+  await controller.resolve("live-host", "/robots.txt", fixture);
+  expect(response.statusCode).toBe(200);
+  expect(response.end).toHaveBeenLastCalledWith("Generated robots");
+  delivery.mockResolvedValueOnce({ kind: "indexing-disabled" });
+  await controller.resolve("live-host", "/sitemap.xml", fixture);
+  expect(response.statusCode).toBe(404);
+  delivery.mockResolvedValueOnce({
+    path: "/reference",
+    type: "text/html",
+    disposition: "inline",
+    status: 404,
+    live: true,
+    noIndex: true,
+  });
+  await controller.resolve("live-host", "/missing", fixture);
+  expect(response.statusCode).toBe(204);
+  expect(response.setHeader).toHaveBeenCalledWith(
+    "X-Codomain-Draft-Status",
+    "404",
+  );
+  expect(response.setHeader).toHaveBeenCalledWith("X-Codomain-Draft-Live", "1");
+  expect(response.setHeader).toHaveBeenCalledWith(
+    "X-Codomain-Draft-Robots",
+    "noindex, nofollow",
+  );
 });

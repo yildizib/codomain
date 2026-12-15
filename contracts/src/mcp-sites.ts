@@ -3,6 +3,7 @@ import {
   createSiteSchema,
   draftResetSchema,
   siteRequestKeySchema,
+  siteIndexingSchema,
 } from "./sites.ts";
 
 const operationId = z.strictObject({ operationId: z.uuid() });
@@ -77,6 +78,22 @@ export const versionSettingsSchema = z
     );
   }, "Redirects must not form chains or loops.");
 
+export const draftRoutingRoute = "sites/:siteId/draft-routing";
+const routingRevision = z.strictObject({
+  draftId: z.uuid(),
+  revision: z.int().nonnegative(),
+});
+export const draftRoutingSchema = routingRevision.extend({
+  settings: versionSettingsSchema,
+});
+export const draftRoutingResultSchema = z.union([
+  routingRevision.extend({ status: z.enum(["saved", "unchanged"]) }),
+  z.strictObject({
+    status: z.enum(["stale", "busy", "not-found", "invalid-redirects"]),
+  }),
+]);
+export type DraftRouting = z.infer<typeof draftRoutingSchema>;
+
 export const mcpSiteTools = {
   sites_list: {
     description:
@@ -134,6 +151,11 @@ export const mcpSiteTools = {
       settings: versionSettingsSchema.optional(),
     }),
   },
+  draft_routing_set: {
+    description:
+      "Save versioned draft routing settings with the current editing lease. Duplicate, chained and looping redirects are invalid.",
+    input: draftLeaseToolInput.extend({ settings: versionSettingsSchema }),
+  },
   versions_list: {
     description:
       "List retained versions of an owned site for review or draft reset.",
@@ -171,6 +193,15 @@ export const mcpSiteTools = {
       baselineVersionId: z.uuid().optional(),
       language: z.enum(["en", "tr"]).default("en"),
     }),
+  },
+  site_indexing: {
+    description: "Read site-wide live indexing for an owned site.",
+    input: z.strictObject({ siteId: z.uuid() }),
+  },
+  site_indexing_set: {
+    description:
+      "Change live indexing for an owned site without changing its live selection.",
+    input: mutation.extend(siteIndexingSchema.shape),
   },
   seo_analyze: {
     description:

@@ -1,5 +1,10 @@
 import { basename, extname } from "node:path";
-import { readDraftFile, readSiteDraft } from "@codomain/content/composition";
+import {
+  listSnapshotPaths,
+  readDraftFile,
+  readSiteDraft,
+} from "@codomain/content/composition";
+import { versionSettingsSchema } from "@codomain/contracts/mcp-sites";
 import { lockVerifiedSiteOwner } from "@codomain/identity/composition";
 import type { createLocalDataSource } from "@codomain/operations/composition";
 import {
@@ -8,6 +13,9 @@ import {
   readActiveDraftLink,
   readPreview,
   readPublishingSite,
+  readSeoVersion,
+  resolveCustomerRoute,
+  publicPagePath,
 } from "@codomain/publishing/composition";
 import {
   lockDraftLinkSite,
@@ -57,7 +65,7 @@ export function createDraftDelivery(
   database: ReturnType<typeof createLocalDataSource>,
   suffix: string,
 ) {
-  return (hostname: string, uri: string) => {
+  return (hostname: string, uri: string, navigation = false) => {
     const normalized = hostname.toLowerCase();
     const preview = normalized.startsWith("pr-");
     const host = parseDraftHostname(normalized, suffix, preview);
@@ -83,11 +91,15 @@ export function createDraftDelivery(
       );
       if (current?.label !== siteLabel) return undefined;
       let snapshotId: string;
+      let capturedSettings: object | undefined;
       if (!host) {
         if (current.state !== "online") return undefined;
         const { liveVersionId } = await readPublishingSite(manager, site.id);
         if (!liveVersionId) return undefined;
-        snapshotId = liveVersionId;
+        const version = await readSeoVersion(manager, liveVersionId);
+        if (version?.siteId !== site.id) return undefined;
+        snapshotId = version.id;
+        capturedSettings = version.settings;
       } else if (preview) {
         const version = await readPreview(
           manager,
@@ -97,6 +109,7 @@ export function createDraftDelivery(
         );
         if (!version) return undefined;
         snapshotId = version.id;
+        capturedSettings = version.settings;
       } else {
         const draft = await readSiteDraft(manager, site.id);
         if (!draft || draft.revision === 0) return undefined;
@@ -108,21 +121,86 @@ export function createDraftDelivery(
         );
         if (link?.token !== host.token) return undefined;
         snapshotId = draft.id;
+        capturedSettings = draft.settings;
       }
-      const file = await readDraftFile(
-        manager,
-        {
-          accountId: site.accountId,
-          siteId: site.id,
-          snapshotId,
-        },
-        paths,
-      );
+      const settings = versionSettingsSchema.parse(capturedSettings ?? {});
+      const scope = { accountId: site.accountId, siteId: site.id, snapshotId };
+      const noIndex = Boolean(host) || current.liveIndexing === false;
+      const indexingHeaders = noIndex ? { noIndex: true as const } : {};
+      const directPath = !uri.split("?", 1)[0]?.endsWith("/")
+        ? paths[0]
+        : undefined;
+      if (!host && noIndex && directPath === "robots.txt")
+        return {
+          kind: "managed" as const,
+          type: "text/plain; charset=utf-8",
+          body: "User-agent: *\nDisallow: /\n",
+          ...indexingHeaders,
+        };
+      if (!host && noIndex && directPath === "sitemap.xml")
+        return { kind: "indexing-disabled" as const };
+      const exact = await readDraftFile(manager, scope, paths);
+      const manifest = exact
+        ? new Set([exact.path])
+        : await listSnapshotPaths(manager, scope);
+      const route = resolveCustomerRoute({
+        uri,
+        manifest,
+        navigation,
+        ...settings,
+      });
+      if (route.kind === "redirect" || route.kind === "missing")
+        return route.kind === "redirect"
+          ? {
+              ...route,
+              ...indexingHeaders,
+              cache: host && !preview ? "no-store" : "no-cache",
+            }
+          : undefined;
+      if (route.kind === "discovery") {
+        if (host) return undefined;
+        const origin = `http://${normalized}`;
+        if (route.path === "/robots.txt")
+          return {
+            kind: "managed" as const,
+            type: "text/plain; charset=utf-8",
+            body: `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
+          };
+        const routes = settings.sitemapRoutes.length
+          ? settings.sitemapRoutes
+          : [...manifest]
+              .filter((path) => /\.html?$/i.test(path) && path !== "404.html")
+              .map(publicPagePath)
+              .sort();
+        return {
+          kind: "managed" as const,
+          type: "application/xml; charset=utf-8",
+          body: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${routes.map((path) => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>\n`,
+        };
+      }
+      const file =
+        exact?.path === route.path
+          ? exact
+          : await readDraftFile(manager, scope, [route.path]);
       if (!file || !/^[a-f0-9]{64}$/.test(file.sha256)) return undefined;
       const extension = extname(file.path).toLowerCase();
       const filename = basename(file.path);
       return {
-        ...((preview || !host) && { cache: "no-cache" }),
+        ...(!host && indexingHeaders),
+        ...(!host && { live: true as const }),
+        ...((preview || !host) && {
+          cache:
+            route.status === 404
+              ? "no-store"
+              : !host &&
+                  extension !== ".html" &&
+                  extension !== ".htm" &&
+                  !["robots.txt", "sitemap.xml"].includes(filename) &&
+                  filename.split(/[._-]/).includes(file.sha256)
+                ? "public, max-age=31536000, immutable"
+                : "no-cache",
+        }),
+        ...(route.status === 404 && { status: 404 as const }),
         path: `/${site.accountId}/${file.sha256}`,
         type: contentTypes.get(extension) ?? "application/octet-stream",
         disposition:

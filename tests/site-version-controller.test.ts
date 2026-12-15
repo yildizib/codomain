@@ -6,6 +6,59 @@ vi.mock("../apps/api/src/verified-panel-owner.js", () => ({
   requireVerifiedPanelOwner: panel.owner,
   requireVerifiedPanelMutation: panel.mutation,
 }));
+it("exposes no-store indexing only through verified owner reads and mutations", async () => {
+  const owner = { id: crypto.randomUUID() };
+  const siteId = crypto.randomUUID();
+  const key = crypto.randomUUID();
+  const request = {} as Parameters<SitesController["indexing"]>[0];
+  const runtime = {
+    readSiteIndexing: vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue({ enabled: true }),
+    updateSiteIndexing: vi
+      .fn()
+      .mockResolvedValueOnce({ status: "conflict" })
+      .mockResolvedValueOnce({
+        status: "result",
+        result: { status: "not-found" },
+      })
+      .mockResolvedValue({ status: "result", result: { enabled: false } }),
+  };
+  panel.owner.mockResolvedValue({ runtime, owner });
+  panel.mutation.mockResolvedValue({ runtime, owner, key });
+  const controller = new SitesController(
+    runtime as unknown as ConstructorParameters<typeof SitesController>[0],
+  );
+  await expect(controller.indexing(request, "bad")).rejects.toMatchObject({
+    status: 400,
+  });
+  await expect(controller.indexing(request, siteId)).rejects.toMatchObject({
+    status: 404,
+  });
+  await expect(controller.indexing(request, siteId)).resolves.toEqual({
+    enabled: true,
+  });
+  await expect(
+    controller.changeIndexing(request, siteId, {}),
+  ).rejects.toMatchObject({ status: 400 });
+  const body = { enabled: false };
+  await expect(
+    controller.changeIndexing(request, siteId, body),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    controller.changeIndexing(request, siteId, body),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(
+    controller.changeIndexing(request, siteId, body),
+  ).resolves.toEqual(body);
+  expect(runtime.updateSiteIndexing).toHaveBeenLastCalledWith(
+    owner.id,
+    siteId,
+    key,
+    false,
+  );
+});
 it("validates and forwards a publication request through the verified owner mutation boundary", async () => {
   const owner = { id: crypto.randomUUID() };
   const siteId = crypto.randomUUID();

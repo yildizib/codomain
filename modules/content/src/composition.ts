@@ -25,6 +25,7 @@ export {
 } from "./infrastructure/postgres-draft-leases.js";
 export {
   createEmptySiteDraft,
+  saveDraftRouting,
   deleteSiteDraft,
   readSiteDraft,
 } from "./infrastructure/site-draft.js";
@@ -47,7 +48,10 @@ export const contentPersistence = {
 };
 
 export { PrivateUploadFiles } from "./infrastructure/private-upload-files.js";
-export { readDraftFile } from "./infrastructure/upload-schema.js";
+export {
+  listSnapshotPaths,
+  readDraftFile,
+} from "./infrastructure/upload-schema.js";
 export {
   readDraftSnapshot,
   releaseSnapshotFiles,

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { mcpOperationHistorySchema, mcpOperationsRoute } from "./mcp-sites.ts";
+import {
+  draftRoutingResultSchema,
+  draftRoutingRoute,
+  draftRoutingSchema,
+  mcpOperationHistorySchema,
+  mcpOperationsRoute,
+} from "./mcp-sites.ts";
 import {
   mcpCredentialCommandSchema,
   mcpCredentialListSchema,
@@ -62,6 +68,8 @@ import {
   publicationResultSchema,
   publicationSchema,
   sitePublicationRoute,
+  siteIndexingRoute,
+  siteIndexingSchema,
 } from "./sites.ts";
 import {
   seoQueuedSchema,
@@ -342,6 +350,40 @@ export const openApiDocument = {
           parameters: [mutationHeaderParameter],
         },
       },
+    [`/${restPrefix}/${draftRoutingRoute.replace(":siteId", "{siteId}")}`]: {
+      parameters: [sitePathParameter],
+      get: accountOperation(
+        "readDraftRouting",
+        "Read routing settings for an owned draft",
+        draftRoutingSchema,
+      ),
+      post: {
+        ...accountOperation(
+          "changeDraftRouting",
+          "Save versioned routing settings for an owned draft",
+          draftRoutingResultSchema,
+          draftRoutingSchema,
+        ),
+        parameters: [mutationHeaderParameter],
+      },
+    },
+    [`/${restPrefix}/${siteIndexingRoute.replace(":siteId", "{siteId}")}`]: {
+      parameters: [sitePathParameter],
+      get: accountOperation(
+        "readSiteIndexing",
+        "Read live indexing for an owned site",
+        siteIndexingSchema,
+      ),
+      post: {
+        ...accountOperation(
+          "changeSiteIndexing",
+          "Change live indexing for an owned site",
+          siteIndexingSchema,
+          siteIndexingSchema,
+        ),
+        parameters: [mutationHeaderParameter],
+      },
+    },
     [`/${restPrefix}/${sitePublicationRoute.replace(":siteId", "{siteId}")}`]: {
       parameters: [sitePathParameter],
       post: {

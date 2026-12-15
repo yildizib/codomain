@@ -14,6 +14,10 @@ import {
   Req,
 } from "@nestjs/common";
 import { restPrefix } from "@codomain/contracts/rest";
+import {
+  draftRoutingRoute,
+  draftRoutingSchema,
+} from "@codomain/contracts/mcp-sites";
 import { seoRequestSchema, siteSeoRoute } from "@codomain/contracts/seo";
 import {
   createSiteRoute,
@@ -26,6 +30,8 @@ import {
   siteDraftResetRoute,
   siteLifecycleRoute,
   siteLifecycleSchema,
+  siteIndexingRoute,
+  siteIndexingSchema,
   siteVersionsRoute,
   versionLifecycleSchema,
 } from "@codomain/contracts/sites";
@@ -43,6 +49,90 @@ export class SitesController {
     @Inject(accountRuntimeToken)
     private readonly runtime: AccountRuntime | null,
   ) {}
+  @Get(draftRoutingRoute)
+  @Header("Cache-Control", "no-store")
+  async draftRouting(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    if (!z.uuid().safeParse(siteId).success) throw new BadRequestException();
+    const result = await runtime.readDraftRouting(owner.id, siteId);
+    if (!result) throw new NotFoundException();
+    return result;
+  }
+  @Post(draftRoutingRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeDraftRouting(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
+    if (!z.uuid().safeParse(siteId).success) throw new BadRequestException();
+    const parsed = draftRoutingSchema.safeParse(body);
+    if (!parsed.success) {
+      if (parsed.error.issues.some(({ path }) => path[0] === "settings"))
+        return { status: "invalid-redirects" };
+      throw new BadRequestException();
+    }
+    const result = await runtime.updateDraftRouting(
+      owner.id,
+      siteId,
+      key,
+      parsed.data,
+    );
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.result.status === "not-found") throw new NotFoundException();
+    return result.result;
+  }
+  @Get(siteIndexingRoute)
+  @Header("Cache-Control", "no-store")
+  async indexing(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    if (!z.uuid().safeParse(siteId).success) throw new BadRequestException();
+    const result = await runtime.readSiteIndexing(owner.id, siteId);
+    if (!result) throw new NotFoundException();
+    return result;
+  }
+  @Post(siteIndexingRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeIndexing(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
+    const parsed = siteIndexingSchema.safeParse(body);
+    if (!parsed.success || !z.uuid().safeParse(siteId).success)
+      throw new BadRequestException();
+    const result = await runtime.updateSiteIndexing(
+      owner.id,
+      siteId,
+      key,
+      parsed.data.enabled,
+    );
+    if (result.status === "conflict") throw new ConflictException();
+    if ("status" in result.result) throw new NotFoundException();
+    return result.result;
+  }
   @Get(siteSeoRoute)
   @Header("Cache-Control", "no-store")
   async seoReport(
