@@ -588,9 +588,12 @@ assert.equal(
 assert.equal(toolResult(await callTool("draft_read", { siteId })).revision, 1);
 let alerts = new Set<string>();
 for (let attempt = 0; attempt < 35 && alerts.size < 2; attempt++) {
-  const inbox = await fetch(`${origin}/development/mail/api/v1/messages`, {
-    signal: AbortSignal.timeout(3_000),
-  });
+  const inbox: Response = await fetch(
+    `${origin}/development/mail/api/v1/messages`,
+    {
+      signal: AbortSignal.timeout(3_000),
+    },
+  );
   assert.equal(inbox.status, 200);
   const { messages } = (await inbox.json()) as {
     messages: { Subject: string }[];
