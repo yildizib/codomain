@@ -129,6 +129,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@codomain/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@codomain/identity':
         specifier: workspace:*
         version: link:../../modules/identity
@@ -175,18 +178,28 @@ importers:
 
   modules/identity:
     dependencies:
+      '@codomain/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       ioredis:
         specifier: 6.2.0
         version: 6.2.0(supports-color@10.2.2)
       jose:
         specifier: 6.3.1
         version: 6.3.1
+      nodemailer:
+        specifier: 10.6.7
+        version: 10.6.7
       typeorm:
         specifier: 1.1.4
         version: 1.1.4(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(supports-color@10.2.2)
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@types/nodemailer':
+        specifier: 8.0.2
+        version: 8.0.2
 
   modules/operations:
     dependencies:

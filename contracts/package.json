@@ -5,6 +5,7 @@
   "exports": {
     ".": "./dist/client.js",
     "./account": "./dist/account.js",
+    "./admin": "./dist/admin.js",
     "./rest": "./dist/rest.js"
   },
   "scripts": {

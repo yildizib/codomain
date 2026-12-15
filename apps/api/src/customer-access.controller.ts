@@ -82,7 +82,8 @@ export class CustomerAccessController {
     @Body() body: unknown,
   ) {
     const account = this.fromPanel(request);
-    if (!account.google) throw new ServiceUnavailableException();
+    if (!account.google || !(await account.customerAccessOpen()))
+      throw new ServiceUnavailableException();
     const input = parse(googleStartSchema, body);
     let intent: GoogleIntent;
     if (input.kind === "link") {
@@ -144,7 +145,8 @@ export class CustomerAccessController {
     @Res() response: ServerResponse,
   ) {
     const account = this.runtime;
-    if (!account?.google) throw new ServiceUnavailableException();
+    if (!account?.google || !(await account.customerAccessOpen()))
+      throw new ServiceUnavailableException();
     const query = new URL(request.url ?? "/", account.panelOrigin).searchParams;
     const browser = readCookieToken(request.headers.cookie, googleCookie);
     const state = query.get("state");

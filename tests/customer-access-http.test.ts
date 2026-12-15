@@ -68,6 +68,7 @@ it("keeps covered sign-in challenges, session inventory and Google linking on th
     .mockResolvedValue({ status: "verified", account: owner });
   const configureLoginOtp = vi.fn().mockResolvedValue(true);
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
+    customerAccessOpen: vi.fn().mockResolvedValue(true),
     panelOrigin,
     google,
     login,

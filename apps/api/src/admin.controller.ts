@@ -1,0 +1,211 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Post,
+  Req,
+  Res,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import {
+  adminAccessRoutes,
+  adminClaimSchema,
+  adminFinishSchema,
+  adminLoginSchema,
+  adminOtpCookie,
+  adminPrepareSchema,
+  adminSetupCookie,
+  adminSetupRoutes,
+  adminSessionCookie,
+} from "@codomain/contracts/admin";
+import { restPrefix } from "@codomain/contracts/rest";
+import { adminSessionLifetimeSeconds } from "@codomain/identity/composition";
+import type { AccountRuntime } from "./account-runtime.js";
+import { accountRuntimeToken } from "./account.controller.js";
+import { clientIP, cookie } from "./customer-login-http.js";
+import { PublicHttpException } from "./http-errors.js";
+import { isFromPanelOrigin, readCookieToken } from "./panel-request.js";
+
+@Controller(restPrefix)
+export class AdminController {
+  constructor(
+    @Inject(accountRuntimeToken)
+    private readonly runtime: AccountRuntime | null,
+  ) {}
+
+  @Post(adminAccessRoutes.login)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async login(
+    @Body() body: unknown,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const runtime = this.fromPanel(request);
+    const parsed = adminLoginSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    const result = await runtime.adminAccess.password({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      ip: clientIP(request, runtime.trustedProxy),
+      ...(parsed.data.recoveryCode
+        ? { recoveryCode: parsed.data.recoveryCode }
+        : {}),
+    });
+    if (result.status === "denied") throw new UnauthorizedException();
+    if (result.status === "rate-limited") {
+      response.setHeader("Retry-After", String(result.retryAfter));
+      throw new PublicHttpException("RATE_LIMITED", 429);
+    }
+    if (result.status === "otp-required") {
+      response.setHeader(
+        "Set-Cookie",
+        cookie(adminOtpCookie, result.token, 300),
+      );
+    } else if (result.status === "signed-in") {
+      this.setSession(response, result.token);
+    }
+    return { status: result.status };
+  }
+
+  @Post(adminAccessRoutes.verify)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async verify(
+    @Body() body: unknown,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const runtime = this.fromPanel(request);
+    const otp = readCookieToken(request.headers.cookie, adminOtpCookie);
+    const parsed = adminFinishSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    const session =
+      otp && (await runtime.adminAccess.code(otp, parsed.data.code));
+    if (!session) throw new UnauthorizedException();
+    this.setSession(response, session);
+    return { accepted: true };
+  }
+
+  @Get(adminAccessRoutes.session)
+  @Header("Cache-Control", "no-store")
+  async session(@Req() request: IncomingMessage) {
+    const token = readCookieToken(request.headers.cookie, adminSessionCookie);
+    if (!token || !(await this.runtime?.adminAccess.active(token)))
+      throw new UnauthorizedException();
+    return { accepted: true };
+  }
+
+  @Post(adminAccessRoutes.resend)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async resend(
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const runtime = this.fromPanel(request);
+    const otp = readCookieToken(request.headers.cookie, adminOtpCookie);
+    if (!otp) throw new UnauthorizedException();
+    const result = await runtime.adminAccess.resend(otp);
+    if (result.status === "denied") throw new UnauthorizedException();
+    if (result.status === "rate-limited") {
+      response.setHeader("Retry-After", String(result.retryAfter));
+      throw new PublicHttpException("RATE_LIMITED", 429);
+    }
+    response.setHeader("Set-Cookie", cookie(adminOtpCookie, otp, 300));
+    return { status: result.status };
+  }
+
+  @Post(adminAccessRoutes.logout)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async logout(
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const runtime = this.fromPanel(request);
+    const token = readCookieToken(request.headers.cookie, adminSessionCookie);
+    if (token) await runtime.adminAccess.logout(token);
+    response.setHeader("Set-Cookie", cookie(adminSessionCookie, "", 0));
+    return { accepted: true };
+  }
+
+  @Post(adminSetupRoutes.claim)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async claim(
+    @Body() body: unknown,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const runtime = this.fromPanel(request);
+    const parsed = adminClaimSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    const grant = await runtime.adminBootstrap.claim(parsed.data.token);
+    if (!grant) throw new UnauthorizedException();
+    response.setHeader("Set-Cookie", cookie(adminSetupCookie, grant, 1800));
+    return { accepted: true };
+  }
+
+  @Post(adminSetupRoutes.prepare)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async prepare(@Body() body: unknown, @Req() request: IncomingMessage) {
+    const runtime = this.fromPanel(request);
+    const grant = this.setupGrant(request);
+    const parsed = adminPrepareSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    const status = await runtime.adminSetup.prepare(grant, parsed.data);
+    if (status === "invalid-input") throw new BadRequestException();
+    if (status === "setup-unavailable") throw new UnauthorizedException();
+    return { status };
+  }
+
+  @Post(adminSetupRoutes.finish)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async finish(
+    @Body() body: unknown,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const runtime = this.fromPanel(request);
+    const grant = this.setupGrant(request);
+    const parsed = adminFinishSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    const recoveryCodes = await runtime.adminSetup.finish(
+      grant,
+      parsed.data.code,
+    );
+    if (!recoveryCodes) throw new UnauthorizedException();
+    response.setHeader("Set-Cookie", cookie(adminSetupCookie, "", 0));
+    return { recoveryCodes };
+  }
+
+  private fromPanel(request: IncomingMessage) {
+    if (!this.runtime) throw new ServiceUnavailableException();
+    if (!isFromPanelOrigin(request, this.runtime.panelOrigin))
+      throw new ForbiddenException();
+    return this.runtime;
+  }
+
+  private setupGrant(request: IncomingMessage) {
+    const grant = readCookieToken(request.headers.cookie, adminSetupCookie);
+    if (!grant) throw new UnauthorizedException();
+    return grant;
+  }
+
+  private setSession(response: ServerResponse, token: string) {
+    response.setHeader("Set-Cookie", [
+      cookie(adminSessionCookie, token, adminSessionLifetimeSeconds),
+      cookie(adminOtpCookie, "", 0),
+    ]);
+  }
+}

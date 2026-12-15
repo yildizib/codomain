@@ -12,10 +12,13 @@ import nodemailer from "nodemailer";
 import {
   AccountLinkDeliveries,
   createAccountLinkCipher,
+  createAdminSmtpSettingsCipher,
   createLoginOtpCipher,
   PostgresLoginChallenges,
+  PostgresAdminAccess,
   PostgresSignInActivity,
   readIdentityRuntime,
+  sendWithAdminSmtp,
 } from "@codomain/identity/composition";
 import { dispatchPending } from "@codomain/operations";
 import {
@@ -55,9 +58,13 @@ async function createWorkerContext(
   const cipher = createAccountLinkCipher(runtime.key);
   const database = createWorkerDatabase(env);
   await database.initialize();
+  const adminAccess = new PostgresAdminAccess(database);
+  const smtpCipher = createAdminSmtpSettingsCipher(runtime.key);
   const queue = new BullMqCriticalQueue({ host: runtime.redisHost });
   return {
     database,
+    adminAccess,
+    smtpCipher,
     queue,
     mail,
     sender,
@@ -89,6 +96,8 @@ class IdentityDeliveryProcessor extends WorkerHost {
       activity,
       mail,
       sender,
+      adminAccess,
+      smtpCipher,
       panelOrigin,
     } = this.context;
     try {
@@ -97,9 +106,12 @@ class IdentityDeliveryProcessor extends WorkerHost {
         subject: string;
         text: string;
       }) {
-        const result = await mail.sendMail({ from: sender, ...message });
-        if (result.accepted.length !== 1)
-          throw new Error("Identity mail was not accepted.");
+        const active = await adminAccess.activeSmtp();
+        const accepted = active
+          ? await sendWithAdminSmtp(smtpCipher.open(active), message)
+          : (await mail.sendMail({ from: sender, ...message })).accepted
+              .length === 1;
+        if (!accepted) throw new Error("Identity mail was not accepted.");
       }
       const id = job.data.operationId;
       if (await loginCodes.owns(id)) {
@@ -157,7 +169,8 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async runDispatch(): Promise<void> {
-    const { operations, queue, loginCodes, activity } = this.context;
+    const { operations, queue, loginCodes, activity, adminAccess } =
+      this.context;
     try {
       await dispatchPending(operations, queue, 20);
       const now = new Date();
@@ -167,6 +180,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
       }
       if (now.getTime() >= this.nextActivityPruneAt) {
         await activity.prune(now);
+        await adminAccess.pruneExpired(now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {
