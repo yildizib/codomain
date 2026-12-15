@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
   In,
+  IsNull,
+  MoreThan,
+  Not,
   QueryFailedError,
   type DataSource,
   type EntityManager,
@@ -12,6 +15,7 @@ import type {
   SiteOwner,
 } from "../application/allocate-site.js";
 import { hostnameClaims, sites } from "./site-schema.js";
+import { claimHostname } from "./hostname-claims.js";
 
 interface SiteAllocationPorts {
   lockCapacity(
@@ -78,9 +82,7 @@ export class PostgresSiteAllocation implements SiteAllocationStore {
           createdAt: at,
           state: "offline",
         });
-        await manager
-          .getRepository(hostnameClaims)
-          .insert({ label: command.label, siteId });
+        await claimHostname(manager, command.label, siteId, at);
         const draftId = await this.ports.createDraft(manager, siteId, at);
         await capacity.allocate();
         await this.ports.recordActivity(manager, owner, siteId, at);
@@ -121,9 +123,12 @@ export class PostgresSiteAllocation implements SiteAllocationStore {
       (label) => !this.mandatoryLabels.has(label),
     );
     if (!candidates.length) return [];
-    const claims = await this.database.getRepository(hostnameClaims).findBy({
-      label: In(candidates),
-    });
+    const label = In(candidates);
+    const claims = await this.database.getRepository(hostnameClaims).findBy([
+      { label, reserved: true },
+      { label, siteId: Not(IsNull()) },
+      { label, expiresAt: MoreThan(new Date()) },
+    ]);
     const claimed = new Set(claims.map(({ label }) => label));
     return candidates.filter((label) => !claimed.has(label));
   }

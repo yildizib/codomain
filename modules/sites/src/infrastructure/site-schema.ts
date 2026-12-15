@@ -7,13 +7,25 @@ export interface SiteRow {
   nameKey: string;
   description: string | null;
   createdAt: Date;
-  state: "offline" | "online" | "trash";
+  state: "offline" | "online" | "trash" | "purging";
+  trashExpiresAt: Date | null;
+  linkGeneration: number;
 }
 
 export interface HostnameClaimRow {
   label: string;
   siteId: string | null;
   reserved: boolean;
+  formerSiteId: string | null;
+  expiresAt: Date | null;
+}
+export interface SiteAddressChangeRow {
+  id: string;
+  siteId: string;
+  fromLabel: string;
+  toLabel: string;
+  changedAt: Date;
+  reversion: boolean;
 }
 
 export const sites = new EntitySchema<SiteRow>({
@@ -27,6 +39,12 @@ export const sites = new EntitySchema<SiteRow>({
     description: { type: "varchar", length: 500, nullable: true },
     createdAt: { name: "created_at", type: "timestamptz" },
     state: { type: "varchar" },
+    trashExpiresAt: {
+      name: "trash_expires_at",
+      type: "timestamptz",
+      nullable: true,
+    },
+    linkGeneration: { name: "link_generation", type: "integer", default: 0 },
   },
   uniques: [{ name: "uq_sites_owner_name", columns: ["accountId", "nameKey"] }],
 });
@@ -43,6 +61,22 @@ export const hostnameClaims = new EntitySchema<HostnameClaimRow>({
     },
     siteId: { name: "site_id", type: "uuid", nullable: true },
     reserved: { type: "boolean", default: false },
+    formerSiteId: { name: "former_site_id", type: "uuid", nullable: true },
+    expiresAt: { name: "expires_at", type: "timestamptz", nullable: true },
   },
   uniques: [{ name: "uq_sites_current_hostname", columns: ["siteId"] }],
+});
+
+export const siteAddressChanges = new EntitySchema<SiteAddressChangeRow>({
+  name: "SiteAddressChange",
+  tableName: "sites_address_change",
+  columns: {
+    id: { type: "uuid", primary: true },
+    siteId: { name: "site_id", type: "uuid" },
+    fromLabel: { name: "from_label", type: "varchar", length: 32 },
+    toLabel: { name: "to_label", type: "varchar", length: 32 },
+    changedAt: { name: "changed_at", type: "timestamptz" },
+    reversion: { type: "boolean" },
+  },
+  indices: [{ columns: ["siteId", "changedAt"] }],
 });

@@ -5,6 +5,7 @@ import {
   Module,
   type DynamicModule,
   type OnApplicationShutdown,
+  type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
 import type { Job } from "bullmq";
@@ -38,6 +39,10 @@ import { deliverAccountLink } from "./account-link-mail.js";
 import { createWorkerDatabase } from "./database.js";
 import { deliverLoginCode } from "./login-code-mail.js";
 import { deliverSignInAlert } from "./sign-in-alert-mail.js";
+import {
+  sweepSiteDeletions,
+  verifyRecoveryLedgerMount,
+} from "./site-deletion.js";
 
 const workerContext = Symbol("Identity worker context");
 
@@ -70,6 +75,7 @@ async function createWorkerContext(
   const queue = new BullMqCriticalQueue({ host: runtime.redisHost });
   return {
     database,
+    recoveryLedgerDirectory: env.CODOMAIN_RECOVERY_LEDGER_DIRECTORY,
     adminAccess,
     smtpSettings,
     smtpCipher,
@@ -156,6 +162,43 @@ class IdentityDeliveryProcessor extends WorkerHost {
 }
 
 @Injectable()
+class SiteDeletionSweep implements OnModuleInit, OnModuleDestroy {
+  private timer: NodeJS.Timeout | undefined;
+  private pending: Promise<void> | undefined;
+  private stopped = false;
+
+  constructor(@Inject(workerContext) private readonly context: WorkerContext) {}
+
+  onModuleInit() {
+    this.schedule();
+  }
+
+  private schedule() {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => {
+      const { database, recoveryLedgerDirectory } = this.context;
+      this.pending = sweepSiteDeletions(
+        database,
+        recoveryLedgerDirectory,
+        verifyRecoveryLedgerMount,
+      )
+        .catch(() =>
+          console.error(
+            "Site deletion protection failed. Pending records will be retried.",
+          ),
+        )
+        .finally(() => this.schedule());
+    }, 2_000);
+  }
+
+  async onModuleDestroy() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    await this.pending;
+  }
+}
+
+@Injectable()
 class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   private timer: NodeJS.Timeout | undefined;
   private dispatch: Promise<void> | undefined;
@@ -228,6 +271,7 @@ export function identityWorkerModule(
       },
       IdentityDeliveryProcessor,
       IdentityDispatch,
+      SiteDeletionSweep,
     ],
   };
 }

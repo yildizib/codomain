@@ -6,7 +6,7 @@ export interface SiteActivityRow {
   accountId: string;
   siteId: string;
   channel: "panel" | "mcp";
-  action: "site.created";
+  action: "site.created" | "site.trashed" | "site.restored";
   occurredAt: Date;
 }
 
@@ -35,11 +35,21 @@ export async function recordSiteCreation(
   siteId: string,
   occurredAt: Date,
 ): Promise<void> {
+  await recordSiteActivity(manager, owner, siteId, occurredAt, "site.created");
+}
+
+export async function recordSiteActivity(
+  manager: EntityManager,
+  owner: { accountId: string; channel: "panel" | "mcp" },
+  siteId: string,
+  occurredAt: Date,
+  action: SiteActivityRow["action"],
+): Promise<void> {
   await manager.getRepository(siteActivity).insert({
     id: randomUUID(),
     ...owner,
     siteId,
-    action: "site.created",
+    action,
     occurredAt,
   });
 }

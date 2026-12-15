@@ -52,5 +52,11 @@ export async function lockSiteCapacity(
       if (result.affected !== 1)
         throw new Error("Unable to reserve the site slot.");
     },
+    async release() {
+      if (current.allocated <= 0) throw new Error("No site slot to release.");
+      const result = await capacity.decrement({ accountId }, "allocated", 1);
+      if (result.affected !== 1)
+        throw new Error("Unable to release the site slot.");
+    },
   };
 }

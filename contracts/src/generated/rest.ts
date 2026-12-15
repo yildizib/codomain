@@ -153,6 +153,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sites/lifecycle": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sites and retained trash owned by the customer */
+    get: operations["listOwnedSites"];
+    put?: never;
+    /** Rename, trash, restore or permanently delete an owned site */
+    post: operations["changeSiteLifecycle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/policies": {
     parameters: {
       query?: never;
@@ -916,6 +934,144 @@ export interface operations {
                   | "invalid-name"
                   | "invalid-address"
                   | "invalid-description";
+              };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listOwnedSites: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            state: "online" | "offline" | "trash" | "purging";
+            label: string;
+            /** Format: hostname */
+            hostname: string;
+            trashExpiresAt: string | null;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeSiteLifecycle: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** @constant */
+              action: "rename";
+              /** Format: uuid */
+              siteId: string;
+              label: string;
+            }
+          | {
+              /** @constant */
+              action: "trash";
+              /** Format: uuid */
+              siteId: string;
+            }
+          | {
+              /** @constant */
+              action: "restore";
+              /** Format: uuid */
+              siteId: string;
+            }
+          | {
+              /** @constant */
+              action: "purge";
+              /** Format: uuid */
+              siteId: string;
+              confirmation: string;
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | {
+                /** @enum {string} */
+                status: "changed" | "unchanged" | "restored";
+                label: string;
+                /** Format: hostname */
+                hostname: string;
+              }
+            | {
+                /** @constant */
+                status: "trashed";
+                /** Format: date-time */
+                expiresAt: string;
+              }
+            | {
+                /** @constant */
+                status: "address-unavailable";
+                suggestions: string[];
+              }
+            | {
+                /** @constant */
+                status: "change-limit";
+                limit: number;
+              }
+            | {
+                /** @constant */
+                status: "capacity";
+                limit: number;
+                inUse: number;
+              }
+            | {
+                /** @enum {string} */
+                status:
+                  | "invalid-address"
+                  | "not-found"
+                  | "not-restorable"
+                  | "confirmation-mismatch"
+                  | "deletion-pending";
               };
         };
       };
