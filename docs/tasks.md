@@ -41,7 +41,7 @@ Prerequisite: phase 01. Sources: [quality](quality-profile.md), Engineering Skil
 
 Prerequisite: phase 02. Sources: [runtime topology](architecture.md#1-runtime-topology), [quality](quality-profile.md).
 
-- [ ] **F-028 · T03.01 — Bootstrap independently buildable applications.**
+- [ ] **F-028 · T03.01 — Bootstrap independently buildable applications.** **In progress** · Mandatory · [#90](https://github.com/yildizib/codomain/issues/90) · [Plan](features/F-028-bootstrap/plan.md) · [Checklist](features/F-028-bootstrap/tasks.md) · [Delivery record](features/F-028-bootstrap/delivery-record.md)
 - [ ] **F-029 · T03.02 — Bring up isolated local infrastructure.** After T03.01.
 - [ ] **F-030 · T03.03 — Establish reliable job execution.** After T03.02.
 - [ ] **F-031 · T03.04 — Build the verification and cleanup harness.** After T03.01.
@@ -152,8 +152,6 @@ Prerequisites: phase 13 and explicit owner authorization. Source: [release proce
 - [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
 
 <!-- Deferred leaf details; descriptions preserved from the source register.
-F-028 · T03.01a: Create the pnpm workspace, one lockfile, strict TypeScript and web, API, MCP and Worker entry points.
-F-028 · T03.01b: Add applicable builds, lint, formatting, tests, coverage, dependency and security checks in the introducing PR. Prove prohibited imports and raw SQL fail, including in migrations.
 F-029 · T03.02a: Configure private Compose networking, PostgreSQL, Redis, Caddy, ClamAV, persistent file storage and isolated SMTP.
 F-029 · T03.02b: Migrate an empty database through TypeORM. Verify restart persistence, readiness, shutdown, validated settings, redacted logs and blocked external customer mail.
 F-030 · T03.03a: Persist critical operations and dispatch intent transactionally. Dispatch to BullMQ after commit.

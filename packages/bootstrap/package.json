@@ -1,0 +1,10 @@
+{
+  "name": "@codomain/bootstrap",
+  "private": true,
+  "main": "./dist/http.js",
+  "types": "./dist/http.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  }
+}
