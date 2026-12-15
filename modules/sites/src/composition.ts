@@ -20,6 +20,7 @@ export {
   readSiteAccountId,
   readActiveSiteAddress,
   setOwnedSiteOnline,
+  takeOwnedSitesOffline,
   setSiteLiveIndexing,
 } from "./infrastructure/site-schema.js";
 export {

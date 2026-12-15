@@ -62,6 +62,7 @@ import {
   mcpCredentials,
 } from "./infrastructure/mcp-credential.js";
 export {
+  deactivateOwnedMcpCredentials,
   lockActiveMcpCredential,
   PostgresMcpCredentials,
 } from "./infrastructure/mcp-credential.js";

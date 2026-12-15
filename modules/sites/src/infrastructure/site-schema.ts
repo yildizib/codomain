@@ -105,6 +105,26 @@ export async function setOwnedSiteOnline(
     throw new Error("Owned site publication state is unavailable.");
 }
 
+export async function takeOwnedSitesOffline(
+  manager: EntityManager,
+  accountId: string,
+) {
+  const repository = manager.getRepository(sites);
+  const active = await repository.find({
+    where: { accountId, state: In(["online", "offline"]) },
+    select: { id: true, linkGeneration: true },
+    order: { id: "ASC" },
+    lock: { mode: "pessimistic_write" },
+  });
+  for (const site of active) {
+    await repository.update(site.id, {
+      state: "offline",
+      linkGeneration: site.linkGeneration + 1,
+    });
+  }
+  return active.map(({ id }) => id);
+}
+
 export async function lockDraftLinkSite(
   manager: EntityManager,
   accountId: string,

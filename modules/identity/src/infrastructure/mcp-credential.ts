@@ -213,3 +213,32 @@ export async function lockActiveMcpCredential(
   });
   return Boolean(token && (!token.expiresAt || token.expiresAt > new Date()));
 }
+
+export async function deactivateOwnedMcpCredentials(
+  manager: EntityManager,
+  accountId: string,
+  occurredAt: Date,
+  recordSecurity: SecurityRecorder,
+) {
+  const credentials = manager.getRepository(mcpCredentials);
+  const active = await credentials.find({
+    where: { accountId, state: "active" },
+    select: { id: true },
+    order: { id: "ASC" },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (active.length > 0) {
+    await credentials.update(
+      { accountId, state: "active" },
+      { state: "inactive" },
+    );
+  }
+  for (const { id } of active) {
+    await recordSecurity(manager, {
+      accountId,
+      tokenId: id,
+      state: "inactive",
+      occurredAt,
+    });
+  }
+}

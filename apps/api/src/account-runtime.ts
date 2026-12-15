@@ -78,6 +78,7 @@ import {
   validateSnapshotSitemap,
 } from "@codomain/publishing/composition";
 import { createDraftDelivery } from "./draft-delivery.js";
+import { applyOwnerDeletion } from "./owner-deletion.js";
 import {
   createSiteCommands,
   readPlatformAddresses,
@@ -1078,6 +1079,13 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       notificationPreferences: (id: string) =>
         readNotificationPreferences(database.manager, id),
       customerActivity: (id: string) => readSiteActivity(database.manager, id),
+      changeOwnerDeletion: (
+        owner: Parameters<typeof applyOwnerDeletion>[1],
+        action: Parameters<typeof applyOwnerDeletion>[2],
+      ) =>
+        database.transaction((manager) =>
+          applyOwnerDeletion(manager, owner, action),
+        ),
       notificationRetention: () => readNotificationRetention(database.manager),
       saveNotificationRetention: (actor: string, days: number) =>
         database.transaction(async (manager) => {

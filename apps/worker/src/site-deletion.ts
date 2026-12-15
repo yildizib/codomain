@@ -57,6 +57,7 @@ export async function sweepRecoveryRecords(
     if (!accountId) continue;
     await database.transaction(async (manager) => {
       await lockAccountCapacity(manager, accountId);
+      if (!(await lockVerifiedSiteOwner(manager, accountId))) return;
       if (
         !(await lockOwnedActiveSite(
           manager,

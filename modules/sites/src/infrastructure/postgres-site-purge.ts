@@ -50,8 +50,9 @@ export class PostgresSitePurge {
       order: { trashExpiresAt: "ASC", id: "ASC" },
       take: 20,
     });
-    for (const { id } of candidates) {
+    for (const { id, accountId } of candidates) {
       await this.database.transaction(async (manager) => {
+        if (!(await this.ports.lockEligibleOwner(manager, accountId))) return;
         const site = await manager.getRepository(sites).findOne({
           where: { id, ...expired },
           lock: { mode: "pessimistic_write" },

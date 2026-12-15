@@ -1,6 +1,16 @@
 import { expect, it, vi } from "vitest";
+import { applyOwnerDeletion } from "../apps/api/src/owner-deletion";
 import { changeOwnerDeletion } from "../modules/identity/src/infrastructure/owner-deletion";
 import { OwnerDeletionDeadline1765756806780 } from "../modules/identity/src/infrastructure/migrations/1765756806780-owner-deletion-deadline";
+
+vi.mock("../modules/identity/dist/composition.js", async () => ({
+  ...(await import("../modules/identity/src/infrastructure/owner-deletion")),
+  ...(await import("../modules/identity/src/infrastructure/mcp-credential")),
+}));
+vi.mock(
+  "../modules/sites/dist/composition.js",
+  async () => import("../modules/sites/src/infrastructure/site-schema"),
+);
 
 it("preserves a scheduled deadline across repeats and disallows cancellation at the deadline", async () => {
   const id = crypto.randomUUID();
@@ -72,4 +82,91 @@ it("refuses to roll back the deadline column while a deletion is pending", async
     "identity_account",
     "deletion_due_at",
   );
+});
+
+it("takes owned sites offline and retires credentials and draft access only when scheduling", async () => {
+  const owner = { id: crypto.randomUUID(), sessionVersion: 0 };
+  const siteId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const tokenId = crypto.randomUUID();
+  const account = { id: owner.id, deletionDueAt: null as Date | null };
+  const retireCredentials = vi.fn();
+  const recordSecurity = vi.fn();
+  const updateSite = vi.fn();
+  const discardLease = vi.fn();
+  const discardUploads = vi.fn();
+  const retireLink = vi.fn().mockResolvedValue({ affected: 1 });
+  const clearLive = vi.fn();
+  const repositories = new Map<string, object>([
+    [
+      "PasswordAccount",
+      {
+        findOne: vi.fn().mockResolvedValue(account),
+        update: async (_id: string, change: Partial<typeof account>) => {
+          Object.assign(account, change);
+        },
+      },
+    ],
+    [
+      "McpCredential",
+      {
+        find: vi.fn().mockResolvedValue([{ id: tokenId }]),
+        update: retireCredentials,
+      },
+    ],
+    ["McpSecurityLedger", { insert: recordSecurity }],
+    [
+      "Site",
+      {
+        find: vi.fn().mockResolvedValue([{ id: siteId, linkGeneration: 3 }]),
+        update: updateSite,
+      },
+    ],
+    ["SiteDraft", { findOne: vi.fn().mockResolvedValue({ id: draftId }) }],
+    ["DraftLease", { delete: discardLease }],
+    ["UploadSession", { delete: discardUploads }],
+    ["DraftLink", { update: retireLink }],
+    ["PublishingSite", { update: clearLive }],
+  ]);
+  const transaction = {
+    getRepository: (schema: { options: { name: string } }) => {
+      const repository = repositories.get(schema.options.name);
+      if (!repository)
+        throw new Error(`Unexpected repository: ${schema.options.name}`);
+      return repository;
+    },
+  } as unknown as Parameters<typeof applyOwnerDeletion>[0];
+  expect(
+    (await applyOwnerDeletion(transaction, owner, "schedule")).status,
+  ).toBe("scheduled");
+  expect(retireCredentials).toHaveBeenCalledWith(
+    { accountId: owner.id, state: "active" },
+    { state: "inactive" },
+  );
+  expect(recordSecurity).toHaveBeenCalledWith(
+    expect.objectContaining({
+      accountId: owner.id,
+      tokenId,
+      state: "inactive",
+    }),
+  );
+  expect(updateSite).toHaveBeenCalledWith(siteId, {
+    state: "offline",
+    linkGeneration: 4,
+  });
+  expect(discardLease).toHaveBeenCalledWith({ draftId });
+  expect(discardUploads).toHaveBeenCalledWith({ draftId });
+  expect(retireLink).toHaveBeenCalledWith(
+    { activeSiteId: siteId },
+    { activeSiteId: null },
+  );
+  expect(clearLive).toHaveBeenCalledWith({ siteId }, { liveVersionId: null });
+  expect(
+    (await applyOwnerDeletion(transaction, owner, "schedule")).status,
+  ).toBe("already-pending");
+  expect((await applyOwnerDeletion(transaction, owner, "cancel")).status).toBe(
+    "cancelled",
+  );
+  expect(retireCredentials).toHaveBeenCalledTimes(1);
+  expect(updateSite).toHaveBeenCalledTimes(1);
 });

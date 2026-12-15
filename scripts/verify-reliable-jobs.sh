@@ -20,6 +20,8 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
 "${compose[@]}" up -d --wait --wait-timeout 45 postgres redis
 "${compose[@]}" run --rm --no-deps migrate
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  --entrypoint node migrate scripts/verify-owner-deletion.ts
+"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/customer-notification-inbox.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/reliable-jobs.integration.ts

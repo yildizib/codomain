@@ -26,6 +26,7 @@ const account = {
   language: "tr",
   verifiedAt: now,
   sessionVersion: 3,
+  deletionDueAt: null,
 };
 const details = {
   accountId: account.id,
@@ -157,7 +158,11 @@ it("reserves Google identities transactionally and compares existing owner email
   expect(await accounts.linkGoogleAccount(identity, account.id, 3)).toBe(false);
   expect(await accounts.configureLoginOtp(account.id, 3, true)).toBe(true);
   expect(f.owner.update).toHaveBeenCalledWith(
-    { id: account.id, sessionVersion: 3 },
+    {
+      id: account.id,
+      sessionVersion: 3,
+      deletionDueAt: expect.objectContaining({ type: "isNull" }),
+    },
     { sessionVersion: 4, loginOtpEnabled: true },
   );
 });
