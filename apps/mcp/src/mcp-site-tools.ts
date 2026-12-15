@@ -3,6 +3,7 @@ import type { z } from "zod";
 import {
   mcpSiteTools,
   queuedUploadSchema,
+  versionSettingsSchema,
 } from "@codomain/contracts/mcp-sites";
 import {
   createEmptySiteDraft,
@@ -13,6 +14,7 @@ import {
   type UploadTransfer,
   readDraftLeaseSeconds,
   readSiteDraft,
+  readDraftSnapshot,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
 import {
@@ -24,9 +26,11 @@ import {
 } from "@codomain/operations/composition";
 import {
   draftUrl,
+  captureSiteVersion,
   ensureDraftLink,
   revokeDraftLink,
-  rotateDraftLink,
+  revokePreview,
+  rotatePrivateLinks,
 } from "@codomain/publishing/composition";
 import {
   createSiteCommands,
@@ -99,7 +103,7 @@ export function createMcpSiteTools(
               createDraft: createEmptySiteDraft,
               discardDraftLease: discardSiteDraftLease,
               revokeDraftLink,
-              rotateDraftLink,
+              rotateDraftLink: rotatePrivateLinks,
               recordCreation: recordSiteCreation,
               recordActivity: recordSiteActivity,
               addressChangeLimit: readSiteAddressChangeLimit,
@@ -195,6 +199,94 @@ export function createMcpSiteTools(
         : { operationId, result };
     }
     switch (name) {
+      case "version_capture": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, description } = parsed.data;
+        return draftMutation(parsed.data, async (manager) => {
+          await lockStorageCapacity(manager, actor.accountId, siteId);
+          return new PostgresDraftLeases(
+            manager,
+            inactivitySeconds,
+          ).withDraftWrite(
+            siteId,
+            actor.tokenId,
+            parsed.data,
+            async (transaction) =>
+              (await lockActiveMcpCredential(transaction, actor)) &&
+              (await lockOwnedActiveSite(
+                transaction,
+                actor.accountId,
+                siteId,
+                "pessimistic_write",
+              )),
+            async (transaction, now) => {
+              const site = await lockDraftLinkSite(
+                transaction,
+                actor.accountId,
+                siteId,
+              );
+              if (!site) return { status: "not-found" };
+              const draft = await readSiteDraft(transaction, siteId);
+              const settings =
+                parsed.data.settings ??
+                versionSettingsSchema.parse(draft?.settings ?? {});
+              const snapshot = await readDraftSnapshot(
+                transaction,
+                {
+                  accountId: actor.accountId,
+                  siteId,
+                  snapshotId: parsed.data.draftId,
+                },
+                settings,
+              );
+              if (!snapshot) return { status: "missing-index" };
+              let draftId = parsed.data.draftId;
+              const { status, version } = await captureSiteVersion(
+                transaction,
+                {
+                  siteId,
+                  description,
+                  fingerprint: snapshot.fingerprint,
+                  settings,
+                  createdAt: now,
+                  previewGeneration: site.generation,
+                },
+                async (versionId) => {
+                  draftId = await snapshot.promote(versionId, now);
+                  await revokeDraftLink(transaction, siteId);
+                },
+              );
+              const previewUrl =
+                version.previewRevoked ||
+                version.previewGeneration !== site.generation
+                  ? null
+                  : `http://pr-${version.previewToken}.${site.label}.${addresses.suffix}`;
+              return {
+                status,
+                versionId: version.id,
+                number: version.number,
+                draftId,
+                previewUrl,
+              };
+            },
+          );
+        });
+      }
+      case "preview_link_revoke": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, versionId } = parsed.data;
+        return draftMutation(parsed.data, async (manager) => {
+          if (!(await authorizeDraft(manager, siteId)))
+            return { status: "not-found" };
+          return {
+            status: (await revokePreview(manager, siteId, versionId))
+              ? "revoked"
+              : "no-link",
+          };
+        });
+      }
       case "draft_share":
       case "draft_link_revoke": {
         const parsed = mcpSiteTools[name].input.safeParse(input);

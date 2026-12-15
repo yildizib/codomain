@@ -34,7 +34,7 @@
 }
 
 :8080 {
-	@draft expression `{host}.lowerAscii().startsWith("draft-")`
+	@draft expression `{host}.lowerAscii().startsWith("draft-") || {host}.lowerAscii().startsWith("pr-")`
 	handle @draft {
 		route {
 			header {
@@ -47,6 +47,7 @@
 			handle @read {
 				route {
 					request_header -X-Codomain-Draft-*
+					request_header -X-Codomain-Private-Cache
 					request_header -Cookie
 					request_header -Authorization
 					forward_auth api:3001 {
@@ -54,7 +55,7 @@
 						header_up Host api
 						header_up X-Codomain-Draft-Host {host}
 						header_up X-Codomain-Draft-Uri {http.request.orig_uri}
-						copy_headers X-Codomain-Draft-File X-Codomain-Draft-Type X-Codomain-Draft-Disposition
+						copy_headers X-Codomain-Draft-File X-Codomain-Draft-Type X-Codomain-Draft-Disposition X-Codomain-Private-Cache
 						@resolverFailure status 5xx
 						handle_response @resolverFailure {
 							respond "Not found\n" 404
@@ -63,6 +64,7 @@
 					@verified header_regexp X-Codomain-Draft-File ^/[0-9a-f-]{36}/[0-9a-f]{64}$
 					handle @verified {
 						route {
+							header Cache-Control {http.request.header.X-Codomain-Private-Cache}
 							header Content-Type {http.request.header.X-Codomain-Draft-Type}
 							header Content-Disposition {http.request.header.X-Codomain-Draft-Disposition}
 							rewrite * {http.request.header.X-Codomain-Draft-File}

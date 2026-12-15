@@ -89,6 +89,7 @@ it("resolves a verified file only after confirming the capability, current draft
     },
     SiteDraft: { findOneBy: vi.fn().mockResolvedValue(draft) },
     DraftLink: { findOneBy: vi.fn().mockResolvedValue({ token }) },
+    SiteVersion: { findOneBy: vi.fn().mockResolvedValue({ id: "version" }) },
     FileReference: {
       findBy: vi.fn().mockResolvedValue([
         { path: "Gallery/index.html", blobId: "index" },
@@ -128,6 +129,16 @@ it("resolves a verified file only after confirming the capability, current draft
   await expect(resolve(host, "/Gallery/")).resolves.toMatchObject({
     type: "text/html; charset=utf-8",
   });
+  const previewHost = host.replace("draft-", "pr-");
+  await expect(resolve(previewHost, "/Gallery/")).resolves.toMatchObject({
+    cache: "no-cache",
+    type: "text/html; charset=utf-8",
+  });
+  expect(reads.FileReference.findBy).toHaveBeenLastCalledWith(
+    expect.objectContaining({ snapshotId: "version" }),
+  );
+  reads.SiteVersion.findOneBy.mockResolvedValueOnce(null);
+  await expect(resolve(previewHost, "/Gallery/")).resolves.toBeUndefined();
   await expect(resolve(host, "/package.zip")).resolves.toMatchObject({
     disposition: 'attachment; filename="package.zip"',
   });

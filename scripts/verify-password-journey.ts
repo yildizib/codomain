@@ -311,6 +311,9 @@ function toolResult(response: Awaited<ReturnType<typeof callTool>>) {
       missing?: unknown[];
       violations?: unknown[];
       draftUrl?: string | null;
+      previewUrl?: string | null;
+      versionId?: string;
+      number?: number;
     };
     sites?: { siteId: string; name: string }[];
   };
@@ -575,6 +578,17 @@ const emptyShare = toolResult(
   }),
 );
 assert.equal(emptyShare.result?.status, "no-link");
+assert.equal(
+  toolResult(
+    await callTool("version_capture", {
+      siteId,
+      ...guard,
+      description: "Empty draft",
+      idempotencyKey: randomUUID(),
+    }),
+  ).result?.status,
+  "missing-index",
+);
 const cleanHtml = "<html><p>Clean fixture</p></html>";
 const cleanUpload = await committedUpload(guard, cleanHtml, "completed");
 assert.equal(cleanUpload?.status, "committed");
@@ -819,6 +833,113 @@ assert.equal((await readDraftDelivery(renamedDraftUrl.hostname)).status, 404);
 assert.equal((await readDraftDelivery(firstDraftUrl.hostname)).status, 404);
 console.log(
   "PASS: HTTP private draft delivery serves stable exact files and directory indexes, refuses staged bytes and untrusted headers, and permanently retires revoked, renamed and trashed links even after offline restore",
+);
+async function acquireSnapshotGuard() {
+  const draft = toolResult(await callTool("draft_read", { siteId }));
+  const claim = toolResult(
+    await callTool("draft_lease_acquire", {
+      siteId,
+      draftId: draft.draftId,
+      revision: draft.revision,
+      idempotencyKey: randomUUID(),
+    }),
+  ).result;
+  assert.equal(claim?.status, "acquired");
+  assert.ok(
+    draft.draftId &&
+      draft.revision !== undefined &&
+      claim?.leaseId &&
+      claim.workSessionId,
+  );
+  return {
+    draftId: draft.draftId,
+    revision: draft.revision,
+    leaseId: claim.leaseId,
+    workSessionId: claim.workSessionId,
+  };
+}
+
+const capture = async (
+  snapshotGuard: typeof guard,
+  settings?: { spa: boolean },
+) =>
+  toolResult(
+    await callTool("version_capture", {
+      siteId,
+      ...snapshotGuard,
+      description: "Fixture version",
+      idempotencyKey: randomUUID(),
+      settings,
+    }),
+  ).result;
+const beforeCapture = await acquireSnapshotGuard();
+const version = await capture(beforeCapture);
+assert.equal(version?.status, "captured");
+assert.equal(version?.number, 1);
+assert.ok(version?.previewUrl && version.versionId);
+assert.notEqual(version.draftId, beforeCapture.draftId);
+const previewHost = new URL(version.previewUrl).hostname;
+const preview = await readDraftDelivery(previewHost);
+assert.equal(preview.status, 200);
+assert.equal(preview.headers.get("Cache-Control"), "no-cache");
+assert.equal(preview.headers.get("X-Robots-Tag"), "noindex, nofollow");
+assert.equal(await preview.text(), cleanHtml);
+assert.equal((await capture(beforeCapture))?.status, "stale");
+const inherited = await acquireSnapshotGuard();
+const reused = await capture(inherited);
+assert.equal(reused?.status, "reused");
+assert.equal(reused?.versionId, version.versionId);
+assert.equal(reused?.draftId, inherited.draftId);
+assert.equal(reused?.previewUrl, version.previewUrl);
+const settingsOnly = await capture(inherited, { spa: true });
+assert.equal(settingsOnly?.status, "captured");
+assert.equal(settingsOnly?.number, 2);
+assert.ok(settingsOnly?.previewUrl);
+const afterSettings = await acquireSnapshotGuard();
+const updated = await committedUpload(
+  afterSettings,
+  "<html><p>New draft</p></html>",
+  "completed",
+);
+assert.ok(updated?.draftUrl);
+assert.equal(
+  await (await readDraftDelivery(new URL(updated.draftUrl).hostname)).text(),
+  "<html><p>New draft</p></html>",
+);
+assert.equal(await (await readDraftDelivery(previewHost)).text(), cleanHtml);
+assert.equal(
+  await (
+    await readDraftDelivery(new URL(settingsOnly.previewUrl).hostname)
+  ).text(),
+  cleanHtml,
+);
+assert.equal(
+  toolResult(
+    await callTool("preview_link_revoke", {
+      siteId,
+      versionId: version.versionId,
+      idempotencyKey: randomUUID(),
+    }),
+  ).result?.status,
+  "revoked",
+);
+assert.equal((await readDraftDelivery(previewHost)).status, 404);
+const sitesAfterCapture = await request(
+  "sites/lifecycle",
+  undefined,
+  independent,
+);
+assert.equal(sitesAfterCapture.status, 200);
+const unchangedCatalog = (await sitesAfterCapture.json()) as {
+  id: string;
+  state: string;
+}[];
+assert.equal(
+  unchangedCatalog.find(({ id }) => id === siteId)?.state,
+  "offline",
+);
+console.log(
+  "PASS: MCP captures immutable previews, reuses unchanged snapshots, rotates draft identity on settings-only changes and preserves preview bytes through later draft edits and revocation",
 );
 const allowed = await Promise.all(
   Array.from({ length: 9 }, (_, index) =>

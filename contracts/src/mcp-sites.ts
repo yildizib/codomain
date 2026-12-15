@@ -30,6 +30,48 @@ const draftLeaseGuard = draftRevision.extend({
   workSessionId: z.uuid(),
 });
 const draftLeaseToolInput = draftLeaseGuard.extend(mutation.shape);
+const sitePath = z
+  .string()
+  .max(1024)
+  .regex(/^\/(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]*$/)
+  .refine((path) =>
+    path.split("/").every((part) => part !== "." && part !== ".."),
+  );
+const redirectSource = z
+  .string()
+  .max(1024)
+  .refine(
+    (path) =>
+      sitePath.safeParse(path.endsWith("*") ? path.slice(0, -1) : path).success,
+  );
+export const versionSettingsSchema = z
+  .strictObject({
+    spa: z.boolean().default(false),
+    redirects: z
+      .array(
+        z.strictObject({
+          from: redirectSource,
+          to: sitePath,
+          status: z.union([z.literal(301), z.literal(302)]),
+          preserveQuery: z.boolean().default(false),
+        }),
+      )
+      .max(100)
+      .default([]),
+    sitemapRoutes: z.array(sitePath).max(5000).default([]),
+  })
+  .refine(({ redirects }) => {
+    const sources = new Set(redirects.map(({ from }) => from));
+    const prefixes = redirects.filter(({ from }) => from.endsWith("*"));
+    return (
+      sources.size === redirects.length &&
+      redirects.every(
+        ({ to }) =>
+          !sources.has(to) &&
+          !prefixes.some(({ from }) => to.startsWith(from.slice(0, -1))),
+      )
+    );
+  }, "Redirects must not form chains or loops.");
 
 export const mcpSiteTools = {
   sites_list: {
@@ -79,6 +121,18 @@ export const mcpSiteTools = {
     description:
       "Permanently revoke the current private draft link without changing draft content.",
     input: mutation,
+  },
+  version_capture: {
+    description:
+      "Capture the current clean draft as an immutable version and return its private preview.",
+    input: draftLeaseToolInput.extend({
+      description: z.string().trim().min(1).max(500),
+      settings: versionSettingsSchema.optional(),
+    }),
+  },
+  preview_link_revoke: {
+    description: "Permanently revoke the preview link for an owned version.",
+    input: mutation.extend({ versionId: z.uuid() }),
   },
   draft_lease_acquire: {
     description:

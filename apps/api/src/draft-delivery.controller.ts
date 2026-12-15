@@ -30,6 +30,7 @@ export class DraftDeliveryController {
     response.setHeader("X-Codomain-Draft-File", file.path);
     response.setHeader("X-Codomain-Draft-Type", file.type);
     response.setHeader("X-Codomain-Draft-Disposition", file.disposition);
+    response.setHeader("X-Codomain-Private-Cache", file.cache ?? "no-store");
     response.end();
   }
 }

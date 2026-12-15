@@ -6,6 +6,7 @@ export interface SiteDraftRow {
   siteId: string;
   revision: number;
   createdAt: Date;
+  settings?: object;
 }
 
 export const siteDraft = new EntitySchema<SiteDraftRow>({
@@ -16,6 +17,7 @@ export const siteDraft = new EntitySchema<SiteDraftRow>({
     siteId: { name: "site_id", type: "uuid" },
     revision: { type: "integer" },
     createdAt: { name: "created_at", type: "timestamptz" },
+    settings: { type: "jsonb", default: {} },
   },
   uniques: [{ name: "uq_content_site_draft", columns: ["siteId"] }],
 });
@@ -24,6 +26,7 @@ export async function createEmptySiteDraft(
   manager: EntityManager,
   siteId: string,
   createdAt: Date,
+  settings: object = {},
 ): Promise<string> {
   const id = randomUUID();
   await manager.getRepository(siteDraft).insert({
@@ -31,6 +34,7 @@ export async function createEmptySiteDraft(
     siteId,
     revision: 0,
     createdAt,
+    settings,
   });
   return id;
 }
