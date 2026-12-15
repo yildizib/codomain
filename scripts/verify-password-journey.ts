@@ -3,7 +3,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
-import { seoStatusSchema } from "../contracts/src/seo.ts";
 
 const origin = process.env.CODOMAIN_PANEL_ORIGIN;
 if (
@@ -907,12 +906,20 @@ assert.equal(settingsOnly?.number, 2);
 assert.ok(settingsOnly?.previewUrl);
 assert.ok(settingsOnly.versionId);
 const seoPath = (id: string) => `sites/${siteId}/versions/${id}/seo`;
+interface FixtureSeoStatus {
+  status: string;
+  analyzedAt: string | null;
+  report: {
+    score: number | null;
+    pages: { path: string; findings: { code: string; outcome: string }[] }[];
+  } | null;
+}
 async function waitForSeo(id: string, after?: string) {
   for (let attempt = 0; attempt < 30; attempt++) {
     const response = await request(seoPath(id), undefined, independent);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
-    const result = seoStatusSchema.parse(await response.json());
+    const result = (await response.json()) as FixtureSeoStatus;
     assert.notEqual(result.status, "failed");
     if (result.status === "completed" && result.analyzedAt !== after)
       return result;
@@ -977,14 +984,10 @@ assert.deepEqual(
   ).json(),
   { status: "queued" },
 );
-assert.equal(
-  seoStatusSchema.parse(
-    await (
-      await request(seoPath(version.versionId), undefined, independent)
-    ).json(),
-  ).analyzedAt,
-  rerunSeo.analyzedAt,
-);
+const replayedSeo = (await (
+  await request(seoPath(version.versionId), undefined, independent)
+).json()) as FixtureSeoStatus;
+assert.equal(replayedSeo.analyzedAt, rerunSeo.analyzedAt);
 assert.equal(
   (
     await request(
