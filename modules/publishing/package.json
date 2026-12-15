@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "parse5": "8.1.1",
+    "saxes": "6.0.0",
     "typeorm": "1.1.4"
   }
 }

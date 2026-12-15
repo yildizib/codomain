@@ -1449,6 +1449,300 @@
         ]
       }
     },
+    "/api/v1/sites/{siteId}/versions/{versionId}/seo": {
+      "parameters": [
+        {
+          "name": "siteId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        {
+          "name": "versionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readSiteSeo",
+        "summary": "Read technical SEO for an owned retained version",
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "not-analyzed",
+                        "pending",
+                        "running",
+                        "completed",
+                        "failed"
+                      ]
+                    },
+                    "analyzedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "report": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "rubric": { "type": "number", "const": 1 },
+                            "discoverySource": {
+                              "type": "string",
+                              "enum": ["sitemap", "explicit", "discovered"]
+                            },
+                            "earned": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "available": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "score": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "unevaluatedRoutes": {
+                              "type": "array",
+                              "items": { "type": "string" }
+                            },
+                            "pages": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": { "type": "string" },
+                                  "earned": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "available": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "score": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "findings": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "criterion": {
+                                          "type": "string",
+                                          "enum": [
+                                            "metadata",
+                                            "headings",
+                                            "imageAlternatives",
+                                            "canonical",
+                                            "socialMetadata",
+                                            "structuredData",
+                                            "internalReferences",
+                                            "mobile",
+                                            "languageAndEncoding",
+                                            "discovery"
+                                          ]
+                                        },
+                                        "outcome": {
+                                          "type": "string",
+                                          "enum": [
+                                            "critical",
+                                            "high",
+                                            "medium",
+                                            "suggestion",
+                                            "pass",
+                                            "unevaluated"
+                                          ]
+                                        },
+                                        "code": {
+                                          "type": "string",
+                                          "enum": [
+                                            "title",
+                                            "description",
+                                            "main-heading",
+                                            "image-alternatives",
+                                            "canonical",
+                                            "social-metadata",
+                                            "structured-data",
+                                            "spa-route",
+                                            "broken-reference",
+                                            "static-references",
+                                            "viewport",
+                                            "document-language",
+                                            "encoding",
+                                            "robots-blocks-root",
+                                            "sitemap-valid",
+                                            "sitemap-missing",
+                                            "sitemap-invalid"
+                                          ]
+                                        },
+                                        "reference": { "type": "string" },
+                                        "line": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "pointsAtStake": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "criterion",
+                                        "outcome",
+                                        "code",
+                                        "pointsAtStake"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "earned",
+                                  "available",
+                                  "score",
+                                  "findings"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "rubric",
+                            "discoverySource",
+                            "earned",
+                            "available",
+                            "score",
+                            "unevaluatedRoutes",
+                            "pages"
+                          ],
+                          "additionalProperties": false
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  },
+                  "required": ["status", "analyzedAt", "report"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "analyzeSiteSeo",
+        "summary": "Queue technical SEO for an owned retained version",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "action": { "type": "string", "const": "analyze" }
+                },
+                "required": ["action"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "const": "queued" }
+                  },
+                  "required": ["status"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/sites/{siteId}/draft-reset": {
       "parameters": [
         {
@@ -1566,6 +1860,7 @@
                         "target-not-found",
                         "decision-required",
                         "missing-index",
+                        "invalid-sitemap",
                         "version-limit",
                         "target-would-be-evicted",
                         "not-found"

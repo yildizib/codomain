@@ -44,6 +44,9 @@ import { deliverLoginCode } from "./login-code-mail.js";
 import { deliverSignInAlert } from "./sign-in-alert-mail.js";
 import { sweepRecoveryRecords } from "./site-deletion.js";
 import { createUploadWorker } from "./upload-worker.js";
+import { createSeoWorker } from "./seo-worker.js";
+import { PrivateUploadFiles } from "@codomain/content/composition";
+import { readPlatformAddresses } from "@codomain/sites/composition";
 
 const workerContext = Symbol("Identity worker context");
 
@@ -82,6 +85,13 @@ async function createWorkerContext(
     smtpCipher,
     queue,
     uploads: createUploadWorker(database, env, runtime.redisHost),
+    seo: createSeoWorker(
+      database,
+      new PrivateUploadFiles(
+        env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
+      ),
+      readPlatformAddresses(env, runtime.panelOrigin).suffix,
+    ),
     mail,
     sender,
     panelOrigin: runtime.panelOrigin,
@@ -228,6 +238,30 @@ class RecoveryProtectionSweep implements OnModuleInit, OnModuleDestroy {
 }
 
 @Injectable()
+class SeoSweep implements OnModuleInit, OnModuleDestroy {
+  private timer: NodeJS.Timeout | undefined;
+  private pending: Promise<void> | undefined;
+  private stopped = false;
+  constructor(@Inject(workerContext) private readonly context: WorkerContext) {}
+  onModuleInit() {
+    this.schedule();
+  }
+  private schedule() {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => {
+      this.pending = this.context
+        .seo()
+        .catch(() => console.error("Static SEO analysis failed."))
+        .finally(() => this.schedule());
+    }, 2_000);
+  }
+  async onModuleDestroy() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    await this.pending;
+  }
+}
+@Injectable()
 class UploadCommitSweep implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
   private pending: Promise<void> | undefined;
@@ -337,6 +371,7 @@ export function identityWorkerModule(
       IdentityDispatch,
       RecoveryProtectionSweep,
       UploadCommitSweep,
+      SeoSweep,
     ],
   };
 }

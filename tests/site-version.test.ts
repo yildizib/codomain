@@ -230,6 +230,12 @@ it("allocates a new local number only for new content and never replaces a revok
     findBy: vi.fn().mockResolvedValue([]),
     upsert: vi.fn(),
     insert: vi.fn(),
+    createQueryBuilder: vi.fn(() => ({
+      insert: vi.fn().mockReturnThis(),
+      values: vi.fn().mockReturnThis(),
+      orIgnore: vi.fn().mockReturnThis(),
+      execute: vi.fn(),
+    })),
     update: vi
       .fn()
       .mockResolvedValueOnce({ affected: 1 })

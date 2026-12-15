@@ -14,6 +14,10 @@ type ResetDecision =
 type DraftReference = { accountId: string; siteId: string; snapshotId: string };
 
 interface ResetDraftPorts {
+  validateSitemap?(
+    manager: EntityManager,
+    draft: DraftReference,
+  ): Promise<boolean>;
   snapshot(
     manager: EntityManager,
     draft: DraftReference,
@@ -81,6 +85,11 @@ export async function resetDraftVersion(
   if (command.decision?.action === "save") {
     const snapshot = await ports.snapshot(manager, reference, draft.settings);
     if (!snapshot) return { status: "missing-index" } as const;
+    if (
+      ports.validateSitemap &&
+      !(await ports.validateSitemap(manager, reference))
+    )
+      return { status: "invalid-sitemap" } as const;
     const result = await captureSiteVersion(
       manager,
       {

@@ -1,4 +1,10 @@
 import { createHash } from "node:crypto";
+import {
+  compareSeoReports,
+  seoFindingLabel,
+  seoFindingRemedy,
+  seoStatusView,
+} from "@codomain/contracts/seo";
 import type { z } from "zod";
 import {
   mcpSiteTools,
@@ -15,6 +21,8 @@ import {
   readDraftLeaseSeconds,
   readSiteDraft,
   readDraftSnapshot,
+  readStaticSnapshot,
+  PrivateUploadFiles,
   resetSiteDraft,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
@@ -30,6 +38,10 @@ import {
   captureSiteVersion,
   listSiteVersions,
   readPublishingSite,
+  readSeoReport,
+  readSeoVersion,
+  scheduleSeoReport,
+  validateSnapshotSitemap,
   ensureDraftLink,
   revokeDraftLink,
   revokePreview,
@@ -80,6 +92,9 @@ export function createMcpSiteTools(
   createTransfer?: (
     manager: Manager,
   ) => Pick<UploadTransfer, "resume" | "prepareCommit">,
+  seoFiles: Pick<PrivateUploadFiles, "readVerified"> = new PrivateUploadFiles(
+    "/var/lib/codomain/uploads",
+  ),
 ) {
   const store = new PostgresMcpOperations(database.manager);
   const drafts = new PostgresDraftLeases(database.manager, inactivitySeconds);
@@ -174,6 +189,31 @@ export function createMcpSiteTools(
     const authorizeDraft = async (manager: Manager, siteId: string) =>
       (await lockActiveMcpCredential(manager, actor)) &&
       (await lockOwnedActiveSite(manager, actor.accountId, siteId));
+    async function ownedSeoVersion(
+      manager: Manager,
+      siteId: string,
+      versionId: string,
+    ) {
+      if (!(await authorizeDraft(manager, siteId))) return false;
+      return (await readSeoVersion(manager, versionId))?.siteId === siteId;
+    }
+    const sitemapCheck = async (
+      manager: Manager,
+      siteId: string,
+      snapshotId: string,
+      label: string,
+      settings: z.infer<typeof versionSettingsSchema>,
+    ) =>
+      validateSnapshotSitemap({
+        ...(await readStaticSnapshot(
+          manager,
+          { accountId: actor.accountId, siteId, snapshotId },
+          seoFiles,
+          AbortSignal.timeout(15_000),
+        )),
+        settings,
+        origin: new URL(`http://${label}.${addresses.suffix}`),
+      });
     async function draftMutation<Result>(
       {
         idempotencyKey,
@@ -203,6 +243,64 @@ export function createMcpSiteTools(
         : { operationId, result };
     }
     switch (name) {
+      case "seo_report": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, versionId, baselineVersionId, language } = parsed.data;
+        return database.transaction(async (manager) => {
+          if (!(await ownedSeoVersion(manager, siteId, versionId)))
+            return { status: "not-found" };
+          const status = seoStatusView(await readSeoReport(manager, versionId));
+          if (
+            baselineVersionId &&
+            !(await ownedSeoVersion(manager, siteId, baselineVersionId))
+          )
+            return { status: "not-found" };
+          const baseline =
+            baselineVersionId &&
+            seoStatusView(await readSeoReport(manager, baselineVersionId));
+          const report = status.report && {
+            ...status.report,
+            pages: status.report.pages.map((page) => ({
+              ...page,
+              findings: page.findings.map((finding) => ({
+                ...finding,
+                message: seoFindingLabel(finding.code, language),
+                ...(finding.outcome !== "pass" && {
+                  remedy: seoFindingRemedy(finding.code, language),
+                }),
+              })),
+            })),
+          };
+          return {
+            ...status,
+            report,
+            ...(baseline && {
+              baseline: {
+                status: baseline.status,
+                score: baseline.report?.score ?? null,
+              },
+              comparison: compareSeoReports(status.report, baseline.report),
+            }),
+          };
+        });
+      }
+      case "seo_analyze": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, versionId } = parsed.data;
+        return draftMutation(
+          parsed.data,
+          async (manager) => {
+            if (!(await ownedSeoVersion(manager, siteId, versionId)))
+              return { status: "not-found" };
+            await scheduleSeoReport(manager, versionId, new Date(), true);
+            return { status: "queued" };
+          },
+          undefined,
+          (manager) => ownedSeoVersion(manager, siteId, versionId),
+        );
+      }
       case "versions_list": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
@@ -256,6 +354,9 @@ export function createMcpSiteTools(
               );
               if (!site) return { status: "not-found" };
               const draft = await readSiteDraft(transaction, command.siteId);
+              const settings = versionSettingsSchema.parse(
+                draft?.settings ?? {},
+              );
               return resetDraftVersion(
                 transaction,
                 {
@@ -263,12 +364,23 @@ export function createMcpSiteTools(
                   accountId: actor.accountId,
                   snapshotId: command.draftId,
                   revision: command.revision,
-                  settings: versionSettingsSchema.parse(draft?.settings ?? {}),
+                  settings,
                 },
                 command,
                 site.generation,
                 now,
-                { snapshot: readDraftSnapshot, reset: resetSiteDraft },
+                {
+                  snapshot: readDraftSnapshot,
+                  reset: resetSiteDraft,
+                  validateSitemap: (manager, reference) =>
+                    sitemapCheck(
+                      manager,
+                      reference.siteId,
+                      reference.snapshotId,
+                      site.label,
+                      settings,
+                    ),
+                },
               );
             },
           );
@@ -316,6 +428,16 @@ export function createMcpSiteTools(
                 settings,
               );
               if (!snapshot) return { status: "missing-index" };
+              if (
+                !(await sitemapCheck(
+                  transaction,
+                  siteId,
+                  parsed.data.draftId,
+                  site.label,
+                  settings,
+                ))
+              )
+                return { status: "invalid-sitemap" };
               let draftId = parsed.data.draftId;
               const captured = await captureSiteVersion(
                 transaction,

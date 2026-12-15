@@ -96,6 +96,7 @@ async function createContext(env: NodeJS.ProcessEnv) {
         (accountId) => redis.publish(mcpOperationUpdatesChannel, accountId),
         inactivitySeconds,
         transfer,
+        files,
       ),
     },
   };

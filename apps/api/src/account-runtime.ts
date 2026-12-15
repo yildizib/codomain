@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
 import { versionSettingsSchema } from "@codomain/contracts/mcp-sites";
+import { seoQueueResultSchema, seoStatusView } from "@codomain/contracts/seo";
 import {
   createSiteResultSchema,
   draftResetResultSchema,
@@ -29,9 +30,11 @@ import {
   createEmptySiteDraft,
   discardSiteDraftLease,
   PostgresDraftLeases,
+  PrivateUploadFiles,
   readDraftLeaseSeconds,
   readDraftSnapshot,
   readSiteDraft,
+  readStaticSnapshot,
   releaseSnapshotFiles,
   resetSiteDraft,
 } from "@codomain/content/composition";
@@ -40,9 +43,13 @@ import {
   changeVersionLifecycle,
   listSiteVersions,
   readPublishingSite,
+  readSeoReport,
+  readSeoVersion,
   resetDraftVersion,
   revokeDraftLink,
   rotatePrivateLinks,
+  scheduleSeoReport,
+  validateSnapshotSitemap,
 } from "@codomain/publishing/composition";
 import { createDraftDelivery } from "./draft-delivery.js";
 import {
@@ -204,6 +211,9 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
   }
 
   const platformAddresses = readPlatformAddresses(env, runtime.panelOrigin);
+  const seoFiles = new PrivateUploadFiles(
+    env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
+  );
   const mcpOrigin =
     env.CODOMAIN_MCP_ORIGIN ??
     (runtime.panelOrigin.startsWith("https://")
@@ -412,6 +422,50 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           })),
         );
       });
+    const ownsSeoVersion = async (
+      manager: typeof database.manager,
+      accountId: string,
+      siteId: string,
+      versionId: string,
+    ) =>
+      Boolean(await authorizeDraft(accountId)(manager, siteId)) &&
+      (await readSeoVersion(manager, versionId))?.siteId === siteId;
+    const siteSeoReport = (
+      accountId: string,
+      siteId: string,
+      versionId: string,
+    ) =>
+      database.transaction(async (manager) => {
+        if (!(await ownsSeoVersion(manager, accountId, siteId, versionId)))
+          return undefined;
+        return seoStatusView(await readSeoReport(manager, versionId));
+      });
+    const analyzeSiteSeo = (
+      accountId: string,
+      siteId: string,
+      versionId: string,
+      key: string,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(JSON.stringify(["seo-analyze", siteId, versionId]))
+          .digest("hex"),
+        async (manager) => {
+          if (!(await ownsSeoVersion(manager, accountId, siteId, versionId)))
+            return { status: "not-found" } as const;
+          await scheduleSeoReport(manager, versionId, new Date(), true);
+          return { status: "queued" } as const;
+        },
+        seoQueueResultSchema.parse,
+        {
+          authorize: (manager) =>
+            ownsSeoVersion(manager, accountId, siteId, versionId),
+          denied: { status: "not-found" } as const,
+        },
+      );
     const versionLifecycle = (
       accountId: string,
       siteId: string,
@@ -484,6 +538,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           if (current.lease && input.decision?.action !== "cancel")
             return { status: "busy" } as const;
           const draft = await readSiteDraft(manager, siteId);
+          const settings = versionSettingsSchema.parse(draft?.settings ?? {});
           return resetDraftVersion(
             manager,
             {
@@ -491,12 +546,28 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
               accountId,
               snapshotId: current.draftId,
               revision: current.revision,
-              settings: versionSettingsSchema.parse(draft?.settings ?? {}),
+              settings,
             },
             input,
             site.generation,
             new Date(),
-            { snapshot: readDraftSnapshot, reset: resetSiteDraft },
+            {
+              snapshot: readDraftSnapshot,
+              reset: resetSiteDraft,
+              validateSitemap: async (transaction, { snapshotId }) =>
+                validateSnapshotSitemap({
+                  ...(await readStaticSnapshot(
+                    transaction,
+                    { accountId, siteId, snapshotId },
+                    seoFiles,
+                    AbortSignal.timeout(15_000),
+                  )),
+                  settings,
+                  origin: new URL(
+                    `http://${site.label}.${platformAddresses.suffix}`,
+                  ),
+                }),
+            },
           );
         },
         draftResetResultSchema.parse,
@@ -718,6 +789,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,
       siteVersions,
+      siteSeoReport,
+      analyzeSiteSeo,
       versionLifecycle,
       resetDraft,
       readDraftLease,

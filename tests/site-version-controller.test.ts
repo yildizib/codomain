@@ -6,6 +6,66 @@ vi.mock("../apps/api/src/verified-panel-owner.js", () => ({
   requireVerifiedPanelOwner: panel.owner,
   requireVerifiedPanelMutation: panel.mutation,
 }));
+it("requires an owned version and an idempotency key for the SEO endpoints", async () => {
+  const owner = { id: crypto.randomUUID() };
+  const siteId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const key = crypto.randomUUID();
+  const request = {} as Parameters<SitesController["seoReport"]>[0];
+  const report = { status: "pending", analyzedAt: null, report: null };
+  const runtime = {
+    siteSeoReport: vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue(report),
+    analyzeSiteSeo: vi
+      .fn()
+      .mockResolvedValueOnce({ status: "conflict" })
+      .mockResolvedValueOnce({
+        status: "result",
+        result: { status: "not-found" },
+      })
+      .mockResolvedValue({ status: "result", result: { status: "queued" } }),
+  };
+  panel.owner.mockResolvedValue({ runtime, owner });
+  panel.mutation.mockResolvedValue({ runtime, owner, key });
+  const controller = new SitesController(
+    runtime as unknown as ConstructorParameters<typeof SitesController>[0],
+  );
+  await expect(
+    controller.seoReport(request, siteId, "bad"),
+  ).rejects.toMatchObject({ status: 400 });
+  await expect(
+    controller.seoReport(request, siteId, versionId),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(
+    controller.seoReport(request, siteId, versionId),
+  ).resolves.toEqual(report);
+  expect(runtime.siteSeoReport).toHaveBeenCalledWith(
+    owner.id,
+    siteId,
+    versionId,
+  );
+  const queue = { action: "analyze" };
+  await expect(
+    controller.analyzeSeo(request, siteId, versionId, {}),
+  ).rejects.toMatchObject({ status: 400 });
+  await expect(
+    controller.analyzeSeo(request, siteId, versionId, queue),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    controller.analyzeSeo(request, siteId, versionId, queue),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(
+    controller.analyzeSeo(request, siteId, versionId, queue),
+  ).resolves.toEqual({ status: "queued" });
+  expect(runtime.analyzeSiteSeo).toHaveBeenCalledWith(
+    owner.id,
+    siteId,
+    versionId,
+    key,
+  );
+});
 
 it("validates version and reset requests and returns explicit owner-scoped statuses", async () => {
   const owner = { id: crypto.randomUUID() };

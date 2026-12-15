@@ -38,6 +38,8 @@ services:
       CODOMAIN_RESERVED_SITE_LABELS: ${CODOMAIN_RESERVED_SITE_LABELS:-}
       CODOMAIN_GOOGLE_CLIENT_ID: ${CODOMAIN_GOOGLE_CLIENT_ID:-}
       CODOMAIN_GOOGLE_CLIENT_SECRET: ${CODOMAIN_GOOGLE_CLIENT_SECRET:-}
+    volumes:
+      - file-data:/var/lib/codomain:ro
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:net').connect(3001, '127.0.0.1').on('connect', function () { this.end() })"]
       interval: 3s

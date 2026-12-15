@@ -5,6 +5,7 @@ import type {
 } from "@codomain/contracts/sites";
 import { useRef, useState } from "react";
 import { createPanelApi } from "../../../src/api-client";
+import { VersionSeo } from "./version-seo";
 
 const api = createPanelApi();
 const copy = {
@@ -44,6 +45,8 @@ const copy = {
         "Choose whether to save or discard the draft changes.",
       "missing-index":
         "Save requires a root index.html. Add it, discard the edits explicitly, or cancel.",
+      "invalid-sitemap":
+        "Correct the sitemap before saving, discard the edits explicitly, or cancel.",
       "target-would-be-evicted":
         "Saving would remove this target. Free a version slot, discard explicitly, or cancel.",
     },
@@ -85,6 +88,8 @@ const copy = {
         "Taslak değişikliklerini kaydetmeyi veya atmayı seçin.",
       "missing-index":
         "Kaydetmek için kökte index.html gerekli. Dosyayı ekleyin, düzenlemeleri açıkça atın veya vazgeçin.",
+      "invalid-sitemap":
+        "Kaydetmeden önce site haritasını düzeltin, düzenlemeleri açıkça atın veya vazgeçin.",
       "target-would-be-evicted":
         "Kaydetmek bu hedefi kaldırır. Sürüm alanı açın, düzenlemeleri açıkça atın veya vazgeçin.",
     },
@@ -255,6 +260,7 @@ export function VersionActions({
               </li>
             ))}
           </ul>
+          <VersionSeo siteId={siteId} versions={versions} language={language} />
           {!!selected.length && (
             <button
               type="button"
