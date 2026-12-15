@@ -1,4 +1,4 @@
-import { EntitySchema } from "typeorm";
+import { EntitySchema, In, type EntityManager } from "typeorm";
 import type { ManifestFile } from "../domain/upload-manifest.js";
 
 export interface VerifiedBlobRow {
@@ -40,6 +40,26 @@ export const fileReferences = new EntitySchema<FileReferenceRow>({
   },
   indices: [{ columns: ["accountId", "siteId"] }, { columns: ["blobId"] }],
 });
+
+export async function readDraftFile(
+  manager: EntityManager,
+  draft: { accountId: string; siteId: string; snapshotId: string },
+  paths: string[],
+) {
+  const references = await manager.getRepository(fileReferences).findBy({
+    ...draft,
+    path: In(paths),
+  });
+  const reference = paths
+    .map((path) => references.find((file) => file.path === path))
+    .find((file) => file !== undefined);
+  if (!reference) return undefined;
+  const blob = await manager.getRepository(verifiedBlobs).findOneBy({
+    accountId: draft.accountId,
+    id: reference.blobId,
+  });
+  return blob ? { path: reference.path, sha256: blob.sha256 } : undefined;
+}
 
 export interface UploadSessionRow {
   id: string;

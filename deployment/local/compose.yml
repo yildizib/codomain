@@ -80,6 +80,7 @@ services:
     profiles: [tools]
     command: ["node", "apps/worker/dist/main.js"]
     environment:
+      CODOMAIN_SITE_SUFFIX: ${CODOMAIN_SITE_SUFFIX:-codomain.test}
       <<: *identity
       CODOMAIN_SMTP_HOST: smtp
       CODOMAIN_MAIL_FROM: no-reply@codomain.test
@@ -160,6 +161,7 @@ services:
       - "127.0.0.1:${CODOMAIN_HTTPS_PORT:-8443}:8443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - file-data:/var/lib/codomain:ro
     networks: [edge, backend]
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health"]

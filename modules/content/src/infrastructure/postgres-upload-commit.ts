@@ -14,7 +14,14 @@ import {
 } from "./upload-schema.js";
 import { quoteUploadStorage } from "./upload-storage-quote.js";
 
-class UploadCommitRejected extends Error {}
+type CommitRejection =
+  "stale" | "storage-limit" | "draft-file-limit" | "hash-mismatch";
+
+class UploadCommitRejected extends Error {
+  constructor(readonly code: CommitRejection) {
+    super(code);
+  }
+}
 
 export class PostgresUploadCommit {
   constructor(
@@ -52,7 +59,9 @@ export class PostgresUploadCommit {
       };
       const authorize = (transaction: EntityManager, id: string) =>
         this.ports.authorize(transaction, actor, id);
-      let failure: string = verification;
+      let failure:
+        typeof verification | CommitRejection | "not-found" | "settled" =
+        verification;
       if (verification === "clean") {
         try {
           const result = await leases.finishProcessing(
@@ -160,7 +169,7 @@ export class PostgresUploadCommit {
           failure = result.status;
         } catch (error) {
           if (!(error instanceof UploadCommitRejected)) throw error;
-          failure = error.message;
+          failure = error.code;
         }
       }
       await leases.finishProcessing(processing, authorize);

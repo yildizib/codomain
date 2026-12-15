@@ -14,6 +14,10 @@ const stubs = vi.hoisted(() => ({
   cancel: vi.fn(),
   read: vi.fn(),
   lockSite: vi.fn(),
+  lockLinkSite: vi.fn(),
+  linkDraft: vi.fn(),
+  issueLink: vi.fn(),
+  revokeLink: vi.fn(),
   drafts: { read: vi.fn(), acquire: vi.fn(), touch: vi.fn() },
   admit: vi.fn(),
 }));
@@ -26,9 +30,11 @@ vi.mock("../modules/sites/dist/composition.js", () => ({
   }),
   listOwnedSites: stubs.discover,
   lockOwnedActiveSite: stubs.lockSite,
+  lockDraftLinkSite: stubs.lockLinkSite,
 }));
 vi.mock("../modules/content/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/content/src/composition")>()),
+  readSiteDraft: stubs.linkDraft,
   PostgresDraftLeases: class {
     read = stubs.drafts.read;
     acquire = stubs.drafts.acquire;
@@ -37,6 +43,11 @@ vi.mock("../modules/content/dist/composition.js", async (original) => ({
   PostgresUploadAdmission: class {
     admit = stubs.admit;
   },
+}));
+vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
+  ...(await original<typeof import("../modules/publishing/src/composition")>()),
+  ensureDraftLink: stubs.issueLink,
+  revokeDraftLink: stubs.revokeLink,
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockActiveMcpCredential: stubs.authorize,
@@ -173,6 +184,82 @@ it("binds draft and upload tools to the verified token and rechecks site ownersh
       idempotencyKey: key,
     }),
   ).toEqual({ status: "not-found" });
+});
+
+it("shares only an eligible clean draft and rechecks ownership before replaying or revoking a link", async () => {
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const siteId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const key = crypto.randomUUID();
+  const operationId = crypto.randomUUID();
+  const token = "e".repeat(48);
+  const manager = {};
+  const command = { siteId, idempotencyKey: key };
+  const call = createMcpSiteTools(
+    { manager } as Parameters<typeof createMcpSiteTools>[0],
+    { creation: vi.fn() },
+    { suffix: "example.test", labels: new Set() },
+    vi.fn(),
+  );
+  stubs.operation.mockImplementation(
+    async (_actor, _key, _hash, _tool, execute, authorize) =>
+      (await authorize(manager))
+        ? {
+            status: "result",
+            operation: { operationId, result: await execute(manager) },
+          }
+        : { status: "not-found" },
+  );
+  stubs.authorize.mockResolvedValue(true);
+  stubs.lockSite.mockResolvedValue(true);
+  stubs.lockLinkSite.mockResolvedValue({ label: "portfolio", generation: 2 });
+  stubs.linkDraft.mockResolvedValueOnce({ id: draftId, revision: 0 });
+  stubs.linkDraft.mockResolvedValue({ id: draftId, revision: 1 });
+  stubs.issueLink.mockResolvedValue(token);
+  stubs.revokeLink.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+  expect(await call(actor, "draft_share", { siteId })).toEqual({
+    status: "invalid-input",
+  });
+  expect(await call(actor, "draft_share", command)).toMatchObject({
+    result: { status: "no-link" },
+  });
+  expect(await call(actor, "draft_share", command)).toMatchObject({
+    operationId,
+    result: {
+      status: "shared",
+      draftUrl: `http://draft-${token}.portfolio.example.test`,
+    },
+  });
+  expect(stubs.issueLink).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    siteId,
+    draftId,
+    2,
+  );
+  stubs.lockSite.mockResolvedValueOnce(false);
+  expect(await call(actor, "draft_share", command)).toEqual({
+    status: "not-found",
+  });
+  expect(stubs.lockSite).toHaveBeenLastCalledWith(
+    manager,
+    actor.accountId,
+    siteId,
+    "pessimistic_write",
+  );
+  stubs.authorize.mockResolvedValueOnce(false);
+  expect(await call(actor, "draft_link_revoke", command)).toEqual({
+    status: "not-found",
+  });
+  expect(await call(actor, "draft_link_revoke", command)).toMatchObject({
+    result: { status: "revoked" },
+  });
+  expect(await call(actor, "draft_link_revoke", command)).toMatchObject({
+    result: { status: "no-link" },
+  });
 });
 
 it("scopes discovery, writes and status to the authenticated actor and never exposes Dashboard-only actions", async () => {

@@ -1,0 +1,241 @@
+import { expect, it, vi } from "vitest";
+import { createDraftDelivery } from "../apps/api/src/draft-delivery";
+import { DraftDeliveryController } from "../apps/api/src/draft-delivery.controller";
+import {
+  draftPathCandidates,
+  draftUrl,
+  parseDraftHostname,
+} from "../modules/publishing/src/domain/draft-delivery";
+import {
+  ensureDraftLink,
+  revokeDraftLink,
+  rotateDraftLink,
+} from "../modules/publishing/src/infrastructure/draft-links";
+import { DraftLinks1765756806600 } from "../modules/publishing/src/infrastructure/1765756806600-draft-links";
+
+it("binds the private capability to an exact site label and platform suffix", () => {
+  const token = "a".repeat(48);
+  const host = `draft-${token}.portfolio.codomain.test`;
+
+  expect(draftUrl(token, "portfolio", "codomain.test")).toBe(`http://${host}`);
+  expect(parseDraftHostname(host.toUpperCase(), "codomain.test")).toEqual({
+    token,
+    siteLabel: "portfolio",
+  });
+  expect(
+    parseDraftHostname(`${host}.example.test`, "codomain.test"),
+  ).toBeUndefined();
+  expect(
+    parseDraftHostname(
+      `draft-${token}.foo.portfolio.codomain.test`,
+      "codomain.test",
+    ),
+  ).toBeUndefined();
+  expect(
+    parseDraftHostname("portfolio.codomain.test", "codomain.test"),
+  ).toBeUndefined();
+});
+
+it("checks the exact case-sensitive file before the corresponding directory index", () => {
+  expect(draftPathCandidates("/")).toEqual(["index.html"]);
+  expect(draftPathCandidates("/Gallery")).toEqual([
+    "Gallery",
+    "Gallery/index.html",
+  ]);
+  expect(draftPathCandidates("/Gallery/")).toEqual(["Gallery/index.html"]);
+  expect(draftPathCandidates("/%47allery/index.html")).toEqual([
+    "Gallery/index.html",
+    "Gallery/index.html/index.html",
+  ]);
+});
+
+it.each([
+  "Gallery/",
+  "//",
+  "/a//b",
+  "/a/../b",
+  "/a/%2e%2e/b",
+  "/a%2fb",
+  "/a%5cb",
+  "/a\\b",
+  "/%00",
+  "/%ff",
+])("rejects a malformed or ambiguous request path: %s", (path) =>
+  expect(draftPathCandidates(path)).toEqual([]),
+);
+
+it("resolves a verified file only after confirming the capability, current draft and site owner", async () => {
+  const token = "a".repeat(48);
+  const host = `draft-${token}.portfolio.codomain.test`;
+  const sha256 = "b".repeat(64);
+  const site = {
+    id: crypto.randomUUID(),
+    accountId: crypto.randomUUID(),
+    linkGeneration: 3,
+  };
+  const draft = { id: crypto.randomUUID(), revision: 2 };
+  const address = { siteId: site.id, label: "portfolio" };
+  const reads = {
+    Site: {
+      findOneBy: vi.fn().mockResolvedValue(site),
+      findOne: vi.fn().mockResolvedValue(site),
+    },
+    HostnameClaim: {
+      findOneBy: vi.fn().mockResolvedValue(address),
+      findOneByOrFail: vi.fn().mockResolvedValue(address),
+    },
+    PasswordAccount: {
+      findOne: vi.fn().mockResolvedValue({ verifiedAt: new Date() }),
+    },
+    SiteDraft: { findOneBy: vi.fn().mockResolvedValue(draft) },
+    DraftLink: { findOneBy: vi.fn().mockResolvedValue({ token }) },
+    FileReference: {
+      findBy: vi.fn().mockResolvedValue([
+        { path: "Gallery/index.html", blobId: "index" },
+        { path: "Gallery", blobId: "exact" },
+        { path: "package.zip", blobId: "attachment" },
+      ]),
+    },
+    VerifiedBlob: { findOneBy: vi.fn().mockResolvedValue({ sha256 }) },
+  };
+  const manager = {
+    getRepository: ({ options }: { options: { name: keyof typeof reads } }) =>
+      reads[options.name],
+  };
+  const database = {
+    transaction: async (action: (input: typeof manager) => unknown) =>
+      action(manager),
+  };
+  const resolve = createDraftDelivery(
+    database as unknown as Parameters<typeof createDraftDelivery>[0],
+    "codomain.test",
+  );
+
+  await expect(resolve(host, "/Gallery?ignored=1")).resolves.toEqual({
+    path: `/${site.accountId}/${sha256}`,
+    type: "application/octet-stream",
+    disposition: "inline",
+  });
+  expect(reads.VerifiedBlob.findOneBy).toHaveBeenLastCalledWith({
+    accountId: site.accountId,
+    id: "exact",
+  });
+  expect(reads.DraftLink.findOneBy).toHaveBeenLastCalledWith({
+    activeSiteId: site.id,
+    draftId: draft.id,
+    generation: site.linkGeneration,
+  });
+  await expect(resolve(host, "/Gallery/")).resolves.toMatchObject({
+    type: "text/html; charset=utf-8",
+  });
+  await expect(resolve(host, "/package.zip")).resolves.toMatchObject({
+    disposition: 'attachment; filename="package.zip"',
+  });
+  await expect(resolve(host, "/gallery")).resolves.toBeUndefined();
+  reads.VerifiedBlob.findOneBy.mockResolvedValueOnce({ sha256: "invalid" });
+  await expect(resolve(host, "/Gallery/")).resolves.toBeUndefined();
+
+  reads.FileReference.findBy.mockClear();
+  reads.PasswordAccount.findOne.mockResolvedValueOnce({ verifiedAt: null });
+  await expect(resolve(host, "/Gallery/")).resolves.toBeUndefined();
+  reads.HostnameClaim.findOneByOrFail.mockResolvedValueOnce({
+    ...address,
+    label: "renamed",
+  });
+  await expect(resolve(host, "/Gallery/")).resolves.toBeUndefined();
+  reads.SiteDraft.findOneBy.mockResolvedValueOnce({ ...draft, revision: 0 });
+  await expect(resolve(host, "/Gallery/")).resolves.toBeUndefined();
+  reads.DraftLink.findOneBy.mockResolvedValueOnce(null);
+  await expect(resolve(host, "/Gallery/")).resolves.toBeUndefined();
+  await expect(
+    resolve(host.replace(token, "f".repeat(48)), "/Gallery/"),
+  ).resolves.toBeUndefined();
+  await expect(resolve(host, "/.%2e")).resolves.toBeUndefined();
+  expect(reads.FileReference.findBy).not.toHaveBeenCalled();
+});
+
+it("retains a revoked capability while issuing exactly one replacement for the new generation", async () => {
+  const siteId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const insert = vi.fn();
+  const update = vi.fn().mockResolvedValue({ affected: 1 });
+  const findOneBy = vi.fn();
+  const manager = { getRepository: () => ({ findOneBy, insert, update }) };
+  const fixture = manager as unknown as Parameters<typeof ensureDraftLink>[0];
+
+  const first = await ensureDraftLink(fixture, siteId, draftId, 1);
+  expect(first).toMatch(/^[a-f0-9]{48}$/);
+  findOneBy.mockResolvedValueOnce({ token: first });
+  await expect(ensureDraftLink(fixture, siteId, draftId, 1)).resolves.toBe(
+    first,
+  );
+  expect(insert).toHaveBeenCalledTimes(1);
+
+  findOneBy.mockResolvedValueOnce({ token: first, draftId });
+  await rotateDraftLink(fixture, siteId, 2);
+  expect(update).toHaveBeenLastCalledWith(
+    { activeSiteId: siteId },
+    { activeSiteId: null },
+  );
+  expect(insert).toHaveBeenLastCalledWith({
+    token: expect.not.stringMatching(first),
+    activeSiteId: siteId,
+    draftId,
+    generation: 2,
+  });
+  await expect(revokeDraftLink(fixture, siteId)).resolves.toBe(true);
+  update.mockResolvedValueOnce({ affected: 0 });
+  await expect(revokeDraftLink(fixture, siteId)).resolves.toBe(false);
+  await rotateDraftLink(fixture, siteId, 3);
+  expect(insert).toHaveBeenCalledTimes(2);
+});
+
+it("preserves retired capabilities if asked to roll back the publishing schema", async () => {
+  const exists = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  const createTable = vi.fn();
+  const dropTable = vi.fn();
+  const migration = new DraftLinks1765756806600();
+  const runner = {
+    manager: { getRepository: () => ({ exists }) },
+    createTable,
+    dropTable,
+  } as unknown as Parameters<typeof migration.up>[0];
+  await migration.up(runner);
+  expect(createTable).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "publishing_draft_link" }),
+  );
+  await expect(migration.down(runner)).rejects.toThrow("Refusing to discard");
+  expect(dropTable).not.toHaveBeenCalled();
+  await migration.down(runner);
+  expect(dropTable).toHaveBeenCalledWith("publishing_draft_link");
+});
+
+it("returns only internal delivery metadata for an authorized reference and a uniform denial for everything else", async () => {
+  const delivery = vi.fn().mockResolvedValueOnce({
+    path: "/reference",
+    type: "text/plain",
+    disposition: "inline",
+  });
+  const controller = new DraftDeliveryController({
+    draftDelivery: delivery,
+  } as unknown as ConstructorParameters<typeof DraftDeliveryController>[0]);
+  const response = { statusCode: 0, setHeader: vi.fn(), end: vi.fn() };
+  const fixture = response as unknown as Parameters<
+    typeof controller.resolve
+  >[2];
+  await controller.resolve("draft-host", "/", fixture);
+  expect(response.statusCode).toBe(204);
+  expect(response.setHeader).toHaveBeenCalledWith(
+    "X-Codomain-Draft-File",
+    "/reference",
+  );
+  await controller.resolve("draft-host", "/unknown", fixture);
+  expect(response.statusCode).toBe(404);
+  expect(response.end).toHaveBeenLastCalledWith("Not found\n");
+  await controller.resolve(["spoof"], "/", fixture);
+  expect(response.statusCode).toBe(404);
+  expect(delivery).toHaveBeenCalledTimes(2);
+});

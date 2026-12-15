@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -309,6 +310,7 @@ function toolResult(response: Awaited<ReturnType<typeof callTool>>) {
       uploadId?: string;
       missing?: unknown[];
       violations?: unknown[];
+      draftUrl?: string | null;
     };
     sites?: { siteId: string; name: string }[];
   };
@@ -560,29 +562,76 @@ async function committedUpload(
     );
     if (status.status === "completed" || status.status === "failed") {
       assert.equal(status.status, expected);
-      return status.result?.status;
+      return status.result;
     }
     await delay(500);
   }
   throw new Error("Upload never reached a terminal state.");
 }
-assert.equal(
-  await committedUpload(
-    guard,
-    "<html><p>Clean fixture</p></html>",
-    "completed",
-  ),
-  "committed",
+const emptyShare = toolResult(
+  await callTool("draft_share", {
+    siteId,
+    idempotencyKey: randomUUID(),
+  }),
 );
+assert.equal(emptyShare.result?.status, "no-link");
+const cleanHtml = "<html><p>Clean fixture</p></html>";
+const cleanUpload = await committedUpload(guard, cleanHtml, "completed");
+assert.equal(cleanUpload?.status, "committed");
+assert.ok(cleanUpload?.draftUrl);
+const firstDraftUrl = new URL(cleanUpload.draftUrl);
+assert.equal(firstDraftUrl.protocol, "http:");
+const readDraftDelivery = (
+  host: string,
+  path = "/",
+  headers: Record<string, string> = {},
+) =>
+  new Promise<Response>((resolve, reject) => {
+    const connection = httpRequest(
+      new URL(path, origin),
+      {
+        headers: { ...headers, Host: host },
+        signal: AbortSignal.timeout(5_000),
+      },
+      async (response) => {
+        try {
+          const chunks: Buffer[] = [];
+          for await (const chunk of response) chunks.push(chunk as Buffer);
+          const headers = new Headers();
+          for (const [name, value] of Object.entries(response.headers))
+            if (typeof value === "string") headers.set(name, value);
+          assert.ok(response.statusCode);
+          resolve(
+            new Response(Buffer.concat(chunks), {
+              status: response.statusCode,
+              headers,
+            }),
+          );
+        } catch (error) {
+          reject(error);
+        }
+      },
+    );
+    connection.on("error", reject);
+    connection.end();
+  });
+const firstDelivery = await readDraftDelivery(firstDraftUrl.hostname);
+assert.equal(firstDelivery.status, 200);
+assert.match(firstDelivery.headers.get("Content-Type") ?? "", /^text\/html/);
+assert.equal(firstDelivery.headers.get("Cache-Control"), "no-store");
+assert.equal(firstDelivery.headers.get("X-Robots-Tag"), "noindex, nofollow");
+assert.equal(await firstDelivery.text(), cleanHtml);
 const clean = toolResult(await callTool("draft_read", { siteId }));
 assert.equal(clean.revision, 1);
 assert.equal(
-  await committedUpload(
-    { ...guard, revision: 1 },
-    "codomain disposable scanner marker",
-    "failed",
-    "blocked.txt",
-  ),
+  (
+    await committedUpload(
+      { ...guard, revision: 1 },
+      "codomain disposable scanner marker",
+      "failed",
+      "blocked.txt",
+    )
+  )?.status,
   "infected",
 );
 assert.equal(toolResult(await callTool("draft_read", { siteId })).revision, 1);
@@ -613,6 +662,61 @@ assert.equal(alerts.size, 2);
 console.log(
   "PASS: TLS upload stages and resumes hash-verified files, commits clean content, and preserves its revision on ClamAV rejection with localized owner and administrator alerts",
 );
+const nestedHtml = "<html><p>Nested draft index</p></html>";
+const nestedUpload = await committedUpload(
+  { ...guard, revision: 1 },
+  nestedHtml,
+  "completed",
+  "Gallery/index.html",
+);
+assert.equal(nestedUpload?.draftUrl, firstDraftUrl.origin);
+for (const path of ["/Gallery", "/Gallery/", "/Gallery/index.html"]) {
+  const nested = await readDraftDelivery(firstDraftUrl.hostname, path);
+  assert.equal(nested.status, 200);
+  assert.equal(await nested.text(), nestedHtml);
+}
+const wrongCase = await readDraftDelivery(firstDraftUrl.hostname, "/gallery");
+const protectedResponse = await readDraftDelivery(
+  firstDraftUrl.hostname,
+  "/blocked.txt",
+);
+const unknownLink = await readDraftDelivery(
+  firstDraftUrl.hostname.replace(/^draft-[^.]+/, `draft-${"f".repeat(48)}`),
+  "/",
+  {
+    "X-Codomain-Draft-Host": firstDraftUrl.hostname,
+    "X-Codomain-Draft-Uri": "/",
+    "X-Codomain-Draft-File": "/index.html",
+  },
+);
+for (const denied of [wrongCase, protectedResponse, unknownLink]) {
+  assert.equal(denied.status, 404);
+  assert.equal(denied.headers.get("Cache-Control"), "no-store");
+  assert.equal(denied.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  assert.equal(await denied.text(), "Not found\n");
+}
+assert.equal(
+  toolResult(
+    await callTool("draft_link_revoke", {
+      siteId,
+      idempotencyKey: randomUUID(),
+    }),
+  ).result?.status,
+  "revoked",
+);
+assert.equal((await readDraftDelivery(firstDraftUrl.hostname)).status, 404);
+const sharedDraft = toolResult(
+  await callTool("draft_share", {
+    siteId,
+    idempotencyKey: randomUUID(),
+  }),
+).result;
+assert.equal(sharedDraft?.status, "shared");
+assert.ok(sharedDraft?.draftUrl);
+const sharedDraftUrl = new URL(sharedDraft.draftUrl);
+assert.notEqual(sharedDraftUrl.hostname, firstDraftUrl.hostname);
+assert.equal((await readDraftDelivery(firstDraftUrl.hostname)).status, 404);
+assert.equal((await readDraftDelivery(sharedDraftUrl.hostname)).status, 200);
 assert.equal(
   toolResult(
     await callTool(
@@ -661,15 +765,60 @@ assert.equal(
   ).result?.status,
   "changed",
 );
+assert.equal((await readDraftDelivery(sharedDraftUrl.hostname)).status, 404);
+const renamedDraft = toolResult(
+  await callTool("draft_share", {
+    siteId,
+    idempotencyKey: randomUUID(),
+  }),
+).result;
+assert.ok(renamedDraft?.draftUrl);
+const renamedDraftUrl = new URL(renamedDraft.draftUrl);
+assert.match(renamedDraftUrl.hostname, /\.mcp-atlas-new\./);
+assert.notEqual(
+  renamedDraftUrl.hostname.split(".")[0],
+  sharedDraftUrl.hostname.split(".")[0],
+);
+assert.equal((await readDraftDelivery(renamedDraftUrl.hostname)).status, 200);
 assert.equal(
   toolResult(
     await callTool("site_trash", { siteId, idempotencyKey: randomUUID() }),
   ).result?.status,
   "trashed",
 );
+assert.equal((await readDraftDelivery(renamedDraftUrl.hostname)).status, 404);
 assert.deepEqual(
   toolResult(await callTool("sites_list", { name: "MCP Atlas" })).sites,
   [],
+);
+const restoredDraftSite = await request(
+  "sites/lifecycle",
+  { siteId, action: "restore" },
+  {
+    ...independent,
+    "Idempotency-Key": randomUUID(),
+  },
+);
+assert.equal(restoredDraftSite.status, 200);
+assert.equal(
+  ((await restoredDraftSite.json()) as { status: string }).status,
+  "restored",
+);
+const sitesAfterRestore = await request(
+  "sites/lifecycle",
+  undefined,
+  independent,
+);
+assert.equal(sitesAfterRestore.status, 200);
+const siteCatalog = (await sitesAfterRestore.json()) as {
+  id: string;
+  state: string;
+}[];
+assert.equal(siteCatalog.find(({ id }) => id === siteId)?.state, "offline");
+assert.equal((await readDraftDelivery(renamedDraftUrl.hostname)).status, 404);
+assert.equal((await readDraftDelivery(firstDraftUrl.hostname)).status, 404);
+console.log(
+  "PASS: HTTP private draft delivery serves stable exact files and directory indexes, refuses staged bytes and untrusted headers, and permanently retires revoked, renamed and trashed links even after offline restore",
 );
 const allowed = await Promise.all(
   Array.from({ length: 9 }, (_, index) =>

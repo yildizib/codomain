@@ -18,7 +18,16 @@ import {
   recordSiteActivity,
   recordUploadAlerts,
 } from "@codomain/operations/composition";
-import { lockOwnedActiveSite } from "@codomain/sites/composition";
+import {
+  draftUrl,
+  ensureDraftLink,
+  readActiveDraftLink,
+} from "@codomain/publishing/composition";
+import {
+  lockDraftLinkSite,
+  lockOwnedActiveSite,
+  readPlatformAddresses,
+} from "@codomain/sites/composition";
 import {
   lockAccountCapacity,
   lockStorageCapacity,
@@ -41,6 +50,10 @@ export function createUploadWorker(
   const scanner = { host: env.CODOMAIN_CLAMAV_HOST ?? "clamav", port: 3310 };
   const inactivitySeconds = readDraftLeaseSeconds(
     env.CODOMAIN_DRAFT_LEASE_SECONDS,
+  );
+  const { suffix } = readPlatformAddresses(
+    env,
+    env.CODOMAIN_PANEL_ORIGIN ?? "http://localhost",
   );
   const ports = {
     lockCapacity: lockStorageCapacity,
@@ -134,6 +147,39 @@ export function createUploadWorker(
               request.uploadId,
               verification,
             );
+            if (result.status === "committed") {
+              const site = await lockDraftLinkSite(
+                manager,
+                actor.accountId,
+                request.siteId,
+              );
+              if (!site) throw new Error("Committed draft site was not found.");
+              const linkToken =
+                result.revision === 1
+                  ? await ensureDraftLink(
+                      manager,
+                      request.siteId,
+                      result.draftId,
+                      site.generation,
+                    )
+                  : (
+                      await readActiveDraftLink(
+                        manager,
+                        request.siteId,
+                        result.draftId,
+                        site.generation,
+                      )
+                    )?.token;
+              return {
+                status: "completed",
+                result: {
+                  ...result,
+                  draftUrl: linkToken
+                    ? draftUrl(linkToken, site.label, suffix)
+                    : null,
+                },
+              };
+            }
             if (result.status === "infected") {
               const now = new Date();
               await recordSiteActivity(
@@ -152,7 +198,7 @@ export function createUploadWorker(
               await recordUploadAlerts(manager, actor.accountId, now);
             }
             return {
-              status: result.status === "committed" ? "completed" : "failed",
+              status: "failed",
               result,
             };
           },
