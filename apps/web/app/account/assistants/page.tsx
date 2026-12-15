@@ -4,6 +4,7 @@ import type { McpCredentialCommand } from "@codomain/contracts/mcp-credentials";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../../src/api-client";
+import { useCustomerLanguage } from "../../../src/customer-language";
 import {
   clients,
   renderSetupPrompt,
@@ -144,7 +145,7 @@ const copy = {
 };
 
 export default function AssistantCredentialsPage() {
-  const [language, setLanguage] = useState<keyof typeof copy>("en");
+  const [language, setLanguage] = useCustomerLanguage();
   const [rows, setRows] = useState<CredentialList>([]);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);

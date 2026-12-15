@@ -54,6 +54,7 @@ export {
 } from "./infrastructure/redis-admin-sessions.js";
 
 import { McpCredentials1765756806530 } from "./infrastructure/migrations/1765756806530-mcp-credentials.js";
+import { CustomerOnboarding1765756806700 } from "./infrastructure/migrations/1765756806700-customer-onboarding.js";
 import {
   mcpCredentialLimits,
   mcpCredentials,
@@ -87,6 +88,7 @@ export const identityPersistence = {
     SignInActivity1765756804000,
     AdminBootstrap1765756805000,
     McpCredentials1765756806530,
+    CustomerOnboarding1765756806700,
   ],
 };
 export { readCustomerAlertRecipient } from "./infrastructure/postgres-password-accounts.js";

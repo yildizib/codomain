@@ -16,6 +16,9 @@ export interface PasswordAccountRow {
   verifiedAt: Date | null;
   sessionVersion: number;
   loginOtpEnabled: boolean;
+  onboardingStep:
+    "intro" | "site" | "credential" | "connection" | "prompt" | "publish";
+  onboardingStatus: "active" | "skipped" | "complete";
 }
 
 export interface AccountLinkRow {
@@ -57,6 +60,16 @@ export const passwordAccount = new EntitySchema<PasswordAccountRow>({
       name: "login_otp_enabled",
       type: "boolean",
       default: false,
+    },
+    onboardingStep: {
+      name: "onboarding_step",
+      type: "varchar",
+      default: "'intro'",
+    },
+    onboardingStatus: {
+      name: "onboarding_status",
+      type: "varchar",
+      default: "'active'",
     },
   },
   uniques: [{ name: "uq_identity_account_email", columns: ["email"] }],

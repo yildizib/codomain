@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { useCustomerLanguage } from "../../src/customer-language";
 
 const api = createPanelApi();
 const copy = {
@@ -60,7 +61,7 @@ type ErrorStatus = Exclude<
 >;
 
 export default function CreateSitePage() {
-  const [language, setLanguage] = useState<"en" | "tr">("en");
+  const [language, setLanguage] = useCustomerLanguage();
   const [label, setLabel] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [hostname, setHostname] = useState("");

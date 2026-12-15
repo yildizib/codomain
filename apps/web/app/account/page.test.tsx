@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AccountPage from "./page";
+import type { OnboardingProgress } from "@codomain/contracts/account";
 
 const fetchReply = vi.fn<typeof fetch>();
 
@@ -33,6 +34,9 @@ let events: EventTarget | undefined;
 let requireOtp: boolean;
 let atLimit: boolean;
 let showSettings: boolean;
+let onboarding: OnboardingProgress;
+let profileLanguage: "en" | "tr";
+let jobStatus: "running" | "completed";
 const ownedSession = {
   id: "a".repeat(64),
   expiresAt: 1_234_000,
@@ -50,6 +54,22 @@ const codePending = {
 function reply(request: Request) {
   const path = new URL(request.url).pathname.replace("/api/v1/account/", "");
   switch (path) {
+    case "/api/v1/sites/lifecycle":
+      return Response.json([
+        { id: "site", name: "Atlas", state: "online" },
+        { id: "trashed", name: "Old site", state: "trash" },
+      ]);
+    case "mcp-operations":
+      return Response.json([{ status: jobStatus }, { status: "failed" }]);
+    case "usage":
+      return Response.json({
+        totals: { confirmedBytes: "9007199254740993" },
+        trafficNotices: [{ threshold: 80 }],
+      });
+    case "onboarding":
+      return Response.json(onboarding);
+    case "profile":
+      return Response.json({ email: address, language: profileLanguage });
     case "policies":
       return Response.json(policies);
     case "sessions":
@@ -151,7 +171,125 @@ async function mount(hash = "") {
   await act(async () => root.render(<AccountPage />));
 }
 
+it("shows owned site and job status in Turkish after verified sign-in", async () => {
+  loggedIn = { ...session, verified: true };
+  profileLanguage = "tr";
+  await mount("?language=tr");
+  const overview = element("section[aria-labelledby=customer-overview]");
+  expect(overview.querySelector("h2")?.textContent).toBe("Genel bakış");
+  expect(
+    [...overview.querySelectorAll("dd")].map((item) => item.textContent),
+  ).toEqual(["1", "0", "1", "1", "9.007.199.254.740.993", "1"]);
+  expect(overview.querySelector('a[href="/sites/manage"]')?.textContent).toBe(
+    "Siteleri yönet",
+  );
+  expect(window.localStorage.getItem("codomain-language")).toBe("tr");
+});
+it("uses the verified profile language and saves changes with CSRF", async () => {
+  loggedIn = { ...session, verified: true };
+  profileLanguage = "tr";
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/profile") && request.method === "POST") {
+      expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+      profileLanguage = ((await request.json()) as { language: "en" | "tr" })
+        .language;
+    }
+    return reply(request);
+  });
+  await mount("?language=en");
+  expect(element("main").getAttribute("lang")).toBe("tr");
+  const select = element<HTMLSelectElement>('select[aria-label="Profil dili"]');
+  await act(async () => {
+    select.value = "en";
+    select.dispatchEvent(
+      new current.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  expect(element("main").getAttribute("lang")).toBe("en");
+  expect(profileLanguage).toBe("en");
+});
+it("applies and remembers explicit appearance choices", async () => {
+  window.localStorage.setItem("codomain-appearance", "dark");
+  await mount();
+  const appearance = element<HTMLSelectElement>(
+    'select:has(option[value="system"])',
+  );
+  expect(appearance.value).toBe("dark");
+  await act(async () => {
+    appearance.value = "light";
+    appearance.dispatchEvent(
+      new current.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  expect(document.documentElement.dataset.appearance).toBe("light");
+  expect(window.localStorage.getItem("codomain-appearance")).toBe("light");
+  await act(async () => {
+    appearance.value = "system";
+    appearance.dispatchEvent(
+      new current.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  expect(document.documentElement.dataset.appearance).toBeUndefined();
+});
+
+it("keeps site actions visible if the job report fails", async () => {
+  loggedIn = { ...session, verified: true };
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/mcp-operations")) throw new Error("offline");
+    return reply(request);
+  });
+  await mount();
+  const overview = element("section[aria-labelledby=customer-overview]");
+  expect(overview.textContent).toContain(
+    "Job status is temporarily unavailable.",
+  );
+  expect(overview.querySelector('a[href="/sites/manage"]')?.textContent).toBe(
+    "Manage sites",
+  );
+  expect(overview.querySelector("dd")?.textContent).toBe("1");
+});
+it("refreshes the overview from the authenticated jobs event", async () => {
+  loggedIn = { ...session, verified: true };
+  await mount();
+  const overview = element("section[aria-labelledby=customer-overview]");
+  expect(overview.textContent).toContain("Pending or running1");
+  jobStatus = "completed";
+  await act(async () => events?.dispatchEvent(new Event("jobs.changed")));
+  expect(overview.textContent).toContain("Pending or running0");
+});
+it("resumes a skipped guide on return, restarts it, and saves completion", async () => {
+  loggedIn = { ...session, verified: true };
+  onboarding = { step: "connection", status: "skipped" };
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/onboarding") && request.method === "POST") {
+      expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+      onboarding = (await request.json()) as OnboardingProgress;
+      return Response.json(onboarding);
+    }
+    return reply(request);
+  });
+  await mount();
+  await act(async () => button("Resume guide").click());
+  expect(onboarding).toEqual({ step: "connection", status: "active" });
+  await act(async () => button("Skip guide").click());
+  expect(onboarding).toEqual({ step: "connection", status: "skipped" });
+  await act(async () => root.unmount());
+  await mount();
+  await act(async () => button("Restart guide").click());
+  expect(onboarding).toEqual({ step: "intro", status: "active" });
+  for (let i = 0; i < 5; i++) await act(async () => button("Next").click());
+  await act(async () => button("Finish guide").click());
+  expect(onboarding).toEqual({ step: "publish", status: "complete" });
+  expect(document.body.textContent).toContain("You’ve completed the guide.");
+});
+
 beforeEach(() => {
+  onboarding = { step: "intro", status: "active" };
+  profileLanguage = "en";
+  jobStatus = "running";
   current = new Window({ url: "http://localhost/account" });
   current.document.body.innerHTML = "<div></div>";
   vi.stubGlobal("window", current);
@@ -167,6 +305,9 @@ beforeEach(() => {
         events = new EventTarget();
         events.addEventListener("error", () =>
           this.dispatchEvent(new Event("error")),
+        );
+        events.addEventListener("jobs.changed", () =>
+          this.dispatchEvent(new Event("jobs.changed")),
         );
       }
       close() {}
@@ -222,6 +363,7 @@ it("registers with current policy versions and switches to the unverified sessio
 
 it("removes the verification secret from the URL and reconciles an expired verified session", async () => {
   current.localStorage.setItem("codomain-language", "tr");
+  profileLanguage = "tr";
   loggedIn = session;
   await mount(`#action=verify-email&token=${token}`);
   expect(window.location.hash).toBe("");

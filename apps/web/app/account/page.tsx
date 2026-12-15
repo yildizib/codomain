@@ -4,6 +4,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { SignInResponse } from "@codomain/contracts/account";
 import { createPanelApi } from "../../src/api-client";
+import {
+  readCustomerLanguage,
+  rememberCustomerLanguage,
+} from "../../src/customer-language";
+import { AppearanceControl } from "../appearance";
+import { CustomerOnboarding } from "./customer-onboarding";
+import { CustomerOverview } from "./customer-overview";
+import { CustomerProfile } from "./customer-profile";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
 
@@ -34,6 +42,10 @@ const copy = {
     reset: "Password changed. Sign in again.",
     pending: "Verify your email to access the dashboard.",
     dashboard: "Dashboard access is active.",
+    navigation: "Customer navigation",
+    overview: "Overview",
+    guide: "Getting started",
+    settings: "Account settings",
     createSite: "Create a site",
     assistants: "Assistant credentials",
     usage: "Usage",
@@ -64,6 +76,10 @@ const copy = {
     reset: "Parola değiştirildi. Tekrar giriş yapın.",
     pending: "Kontrol paneline erişmek için e-postanızı doğrulayın.",
     dashboard: "Kontrol paneli erişiminiz açık.",
+    navigation: "Müşteri menüsü",
+    overview: "Genel bakış",
+    guide: "Başlangıç rehberi",
+    settings: "Hesap ayarları",
     createSite: "Site oluştur",
     assistants: "Asistan erişim anahtarları",
     usage: "Kullanım",
@@ -92,13 +108,22 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingLogin>();
   const [securityVersion, setSecurityVersion] = useState(0);
+  const [overviewVersion, setOverviewVersion] = useState(0);
   const labels = copy[language];
   const headers = { "Accept-Language": language };
 
   useEffect(() => {
     const pending = new AbortController();
-    const prefs = window.localStorage.getItem("codomain-language");
-    if (prefs === "tr" || prefs === "en") setLanguage(prefs);
+    const requested = new URLSearchParams(window.location.search).get(
+      "language",
+    );
+    const prefs =
+      requested === "en" || requested === "tr"
+        ? requested
+        : readCustomerLanguage();
+    if (requested === "en" || requested === "tr")
+      rememberCustomerLanguage(requested);
+    setLanguage(prefs);
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     const action = fragment.get("action");
     if (action === "verify-email" || action === "reset-password") {
@@ -147,8 +172,10 @@ export default function AccountPage() {
     if (!verified) return;
     const pending = new AbortController();
     const events = new EventSource("/api/v1/events");
+    const refreshOverview = () => setOverviewVersion((version) => version + 1);
     const refresh = () => {
       setSecurityVersion((version) => version + 1);
+      refreshOverview();
       void api
         .GET("/api/v1/account/session", { signal: pending.signal })
         .then(({ data }) => {
@@ -160,9 +187,11 @@ export default function AccountPage() {
     };
     events.addEventListener("refresh", refresh);
     events.addEventListener("error", refresh);
-    events.addEventListener("notifications.changed", () =>
-      setSecurityVersion((version) => version + 1),
-    );
+    events.addEventListener("jobs.changed", refreshOverview);
+    events.addEventListener("notifications.changed", () => {
+      setSecurityVersion((version) => version + 1);
+      refreshOverview();
+    });
     return () => {
       pending.abort();
       events.close();
@@ -307,20 +336,26 @@ export default function AccountPage() {
   return (
     <main lang={language}>
       <h1>{labels.title}</h1>
-      <label>
-        {labels.language}{" "}
-        <select
-          value={language}
-          onChange={(event) => {
-            const selected = event.currentTarget.value === "tr" ? "tr" : "en";
-            setLanguage(selected);
-            window.localStorage.setItem("codomain-language", selected);
-          }}
-        >
-          <option value="en">English</option>
-          <option value="tr">Türkçe</option>
-        </select>
-      </label>
+      <div className="customer-preferences">
+        {!session?.verified && (
+          <label>
+            {labels.language}{" "}
+            <select
+              value={language}
+              onChange={(event) => {
+                const selected =
+                  event.currentTarget.value === "tr" ? "tr" : "en";
+                setLanguage(selected);
+                rememberCustomerLanguage(selected);
+              }}
+            >
+              <option value="en">English</option>
+              <option value="tr">Türkçe</option>
+            </select>
+          </label>
+        )}
+        <AppearanceControl language={language} />
+      </div>
       {notice && <p role="status">{notice}</p>}
       {pending && (
         <LoginContinuation
@@ -334,22 +369,45 @@ export default function AccountPage() {
         <>
           <p>{session.verified ? labels.dashboard : labels.pending}</p>
           {session.verified && (
-            <nav>
-              <Link href="/sites">{labels.createSite}</Link>{" "}
-              <Link href="/account/assistants">{labels.assistants}</Link>{" "}
+            <nav className="customer-navigation" aria-label={labels.navigation}>
+              <a href="#customer-overview">{labels.overview}</a>
+              <a href="#customer-onboarding">{labels.guide}</a>
+              <Link href="/sites">{labels.createSite}</Link>
+              <Link href="/account/assistants">{labels.assistants}</Link>
               <Link href="/account/usage">{labels.usage}</Link>
+              <a href="#account-settings">{labels.settings}</a>
             </nav>
           )}
           <button type="button" disabled={busy} onClick={() => void logout()}>
             {labels.logout}
           </button>
           {session.verified && (
-            <SecuritySettings
-              language={language}
-              csrfToken={session.csrfToken}
-              refresh={securityVersion}
-              onSignedOut={() => setSession(undefined)}
-            />
+            <>
+              <CustomerOverview
+                key={session.csrfToken}
+                language={language}
+                refresh={overviewVersion}
+              />
+              <CustomerOnboarding
+                key={session.csrfToken}
+                language={language}
+                csrfToken={session.csrfToken}
+              />
+              <div id="account-settings">
+                <CustomerProfile
+                  key={session.csrfToken}
+                  language={language}
+                  csrfToken={session.csrfToken}
+                  onLanguage={setLanguage}
+                />
+                <SecuritySettings
+                  language={language}
+                  csrfToken={session.csrfToken}
+                  refresh={securityVersion}
+                  onSignedOut={() => setSession(undefined)}
+                />
+              </div>
+            </>
           )}
         </>
       )}

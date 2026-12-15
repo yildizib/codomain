@@ -20,7 +20,28 @@ export const accountRoutes = {
   pendingSessions: "account/login/sessions",
   sessionReplace: "account/login/sessions/replace",
   activity: "account/sign-in-activity",
+  onboarding: "account/onboarding",
+  profile: "account/profile",
 } as const;
+export const customerProfileSchema = z.strictObject({
+  email: z.string().min(1),
+  language: z.enum(["en", "tr"]),
+});
+export const customerProfileUpdateSchema = customerProfileSchema.pick({
+  language: true,
+});
+export const onboardingProgressSchema = z.strictObject({
+  step: z.enum([
+    "intro",
+    "site",
+    "credential",
+    "connection",
+    "prompt",
+    "publish",
+  ]),
+  status: z.enum(["active", "skipped", "complete"]),
+});
+export type OnboardingProgress = z.infer<typeof onboardingProgressSchema>;
 
 export const policyVersionsSchema = z.strictObject({
   terms: z.string().min(1),
