@@ -8,5 +8,11 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["*.ts", "scripts/*.ts", "tests/**/*.ts"]
+  "include": [
+    "*.ts",
+    "scripts/*.ts",
+    "tests/**/*.ts",
+    "packages/*/test/*.ts",
+    "apps/*/test/*.ts"
+  ]
 }

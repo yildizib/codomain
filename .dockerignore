@@ -19,3 +19,4 @@
 **/dist/
 **/coverage/
 **/*.test.*
+!apps/worker/test/reliable-jobs.integration.ts
