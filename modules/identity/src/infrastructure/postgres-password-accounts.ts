@@ -17,6 +17,16 @@ import {
   passwordAccount,
 } from "./account-schema.js";
 
+export function readCustomerAlertRecipient(
+  manager: EntityManager,
+  accountId: string,
+) {
+  return manager.getRepository(passwordAccount).findOne({
+    where: { id: accountId },
+    select: { email: true, language: true },
+  });
+}
+
 function duplicateConstraint(error: unknown): string | undefined {
   if (!(error instanceof QueryFailedError)) return undefined;
   const driver: unknown = error.driverError;

@@ -127,6 +127,7 @@ it("binds draft and upload tools to the verified token and rechecks site ownersh
     "draft_lease_acquire",
     expect.any(Function),
     expect.any(Function),
+    undefined,
   );
   expect(stubs.authorize).toHaveBeenLastCalledWith(manager, actor);
   expect(stubs.lockSite).toHaveBeenLastCalledWith(
@@ -280,6 +281,7 @@ it("scopes discovery, writes and status to the authenticated actor and never exp
   expect(stubs.cancel).toHaveBeenCalledWith(
     actor,
     operationId,
+    expect.any(Function),
     expect.any(Function),
   );
   creation.mockResolvedValueOnce({

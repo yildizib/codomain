@@ -201,6 +201,9 @@ importers:
       bullmq:
         specifier: 6.7.14
         version: 6.7.14(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)
+      ioredis:
+        specifier: 6.2.0
+        version: 6.2.0(supports-color@10.2.2)
       nodemailer:
         specifier: 10.6.7
         version: 10.6.7
@@ -214,9 +217,6 @@ importers:
       '@types/nodemailer':
         specifier: 8.0.2
         version: 8.0.2
-      ioredis:
-        specifier: 6.2.0
-        version: 6.2.0(supports-color@10.2.2)
 
   contracts:
     dependencies:

@@ -89,3 +89,4 @@ export const identityPersistence = {
     McpCredentials1765756806530,
   ],
 };
+export { readCustomerAlertRecipient } from "./infrastructure/postgres-password-accounts.js";

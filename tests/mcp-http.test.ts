@@ -1,7 +1,93 @@
 import { createServer } from "node:http";
 import { expect, it, vi } from "vitest";
-import { handleMcpRequest } from "../apps/mcp/src/mcp-http";
+import { handleMcpRequest, handleMcpUpload } from "../apps/mcp/src/mcp-http";
 import { McpRateLimited } from "../apps/mcp/src/mcp-site-tools";
+
+it("authorizes and limits raw upload bytes before invoking the transfer service", async () => {
+  const token = `cdm_${"a".repeat(43)}`;
+  const origin = "https://localhost:8443";
+  const address = {
+    siteId: crypto.randomUUID(),
+    uploadId: crypto.randomUUID(),
+    sha256: "a".repeat(64),
+  };
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const authorize = vi.fn().mockResolvedValue(actor);
+  const requestLimit = vi
+    .fn()
+    .mockResolvedValue({ allowed: true, remaining: 1 });
+  const release = vi.fn();
+  const operation = vi
+    .fn()
+    .mockResolvedValue({ allowed: true, remaining: 1, release });
+  const receive = vi.fn(
+    async (_actor, _destination, input: AsyncIterable<Buffer>) => {
+      const parts: Buffer[] = [];
+      for await (const part of input) parts.push(part);
+      expect(Buffer.concat(parts).toString()).toBe("fixture bytes");
+      return { status: "staged" as const };
+    },
+  );
+  const server = createServer((request, response) => {
+    void handleMcpUpload(
+      request,
+      response,
+      address,
+      authorize,
+      origin,
+      { request: requestLimit, operation },
+      { receive },
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const listening = server.address();
+  if (!listening || typeof listening === "string")
+    throw new Error("Expected HTTP fixture port.");
+  const send = (headers: Record<string, string> = {}) =>
+    fetch(`http://127.0.0.1:${listening.port}/upload`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Forwarded-Proto": "https",
+        Authorization: `Bearer ${token}`,
+        ...headers,
+      },
+      body: "fixture bytes",
+    });
+  try {
+    expect((await send({ Authorization: "" })).status).toBe(401);
+    expect((await send({ "Content-Type": "application/json" })).status).toBe(
+      400,
+    );
+    requestLimit.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      retryAfter: 3,
+    });
+    const throttled = await send();
+    expect(throttled.status).toBe(429);
+    expect(throttled.headers.get("Retry-After")).toBe("3");
+    expect(receive).not.toHaveBeenCalled();
+    const staged = await send();
+    expect(staged.status).toBe(200);
+    expect(staged.headers.get("Cache-Control")).toBe("no-store");
+    expect(await staged.json()).toEqual({ status: "staged" });
+    expect(receive).toHaveBeenCalledExactlyOnceWith(
+      actor,
+      address,
+      expect.anything(),
+      expect.any(AbortSignal),
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
 
 it("uses authenticated Streamable HTTP and rejects insecure, foreign-origin and cookie-only requests", async () => {
   const credential = `cdm_${"a".repeat(43)}`;

@@ -38,3 +38,7 @@ export {
   pruneMcpOperations,
   type McpOperationActor,
 } from "./infrastructure/mcp-operation.js";
+export {
+  readUploadAlert,
+  recordUploadAlerts,
+} from "./infrastructure/upload-alert.js";

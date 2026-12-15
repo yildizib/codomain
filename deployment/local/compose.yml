@@ -56,6 +56,8 @@ services:
       CODOMAIN_REDIS_HOST: redis
       CODOMAIN_SITE_SUFFIX: ${CODOMAIN_SITE_SUFFIX:-codomain.test}
       CODOMAIN_RESERVED_SITE_LABELS: ${CODOMAIN_RESERVED_SITE_LABELS:-}
+    volumes:
+      - file-data:/var/lib/codomain
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:net').connect(3002, '127.0.0.1').on('connect', function () { this.end() })"]
       interval: 3s

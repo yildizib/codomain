@@ -23,6 +23,15 @@ export class PostgresAdminAccess implements AdminAccessStore {
     return this.database.getRepository(adminAccount).findOneBy({ email });
   }
 
+  async alertRecipient() {
+    const accounts = await this.database.getRepository(adminAccount).find({
+      select: { email: true, language: true },
+      order: { id: "ASC" },
+      take: 1,
+    });
+    return accounts[0];
+  }
+
   async createChallenge(challenge: AdminLoginChallenge): Promise<void> {
     const repo = this.database.getRepository(adminLoginChallenge);
     await repo.delete({ expiresAt: LessThanOrEqual(new Date()) });

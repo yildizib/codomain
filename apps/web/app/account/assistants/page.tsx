@@ -59,6 +59,7 @@ const copy = {
     draft_lease_heartbeat: "Renew editing lease",
     draft_lease_release: "Release editing lease",
     upload_preflight: "Check upload manifest",
+    upload_commit: "Verify and commit upload",
     site_rename: "Change site address",
     site_trash: "Move site to trash",
     pending: "Queued",
@@ -106,6 +107,7 @@ const copy = {
     draft_lease_heartbeat: "Düzenleme kilidini yenileme",
     draft_lease_release: "Düzenleme kilidini bırakma",
     upload_preflight: "Yükleme listesini doğrulama",
+    upload_commit: "Yüklemeyi doğrulama ve kaydetme",
     site_rename: "Site adresini değiştirme",
     site_trash: "Siteyi çöp kutusuna taşıma",
     pending: "Sırada",
@@ -465,7 +467,8 @@ function McpOperationHistory({ language }: { language: keyof typeof copy }) {
             tool === "draft_lease_acquire" ||
             tool === "draft_lease_heartbeat" ||
             tool === "draft_lease_release" ||
-            tool === "upload_preflight"
+            tool === "upload_preflight" ||
+            tool === "upload_commit"
               ? text[tool]
               : tool;
           const status =

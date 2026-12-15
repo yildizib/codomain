@@ -16,6 +16,11 @@ const mutation = z.strictObject({
   siteId: z.uuid(),
   idempotencyKey: siteRequestKeySchema,
 });
+export const queuedUploadSchema = z.strictObject({
+  status: z.literal("queued"),
+  siteId: z.uuid(),
+  uploadId: z.uuid(),
+});
 const draftRevision = z.strictObject({
   draftId: z.uuid(),
   revision: z.int().min(0),
@@ -84,5 +89,15 @@ export const mcpSiteTools = {
     input: draftLeaseToolInput.extend({
       files: z.array(z.unknown()).max(1000),
     }),
+  },
+  upload_resume: {
+    description:
+      "List files that still need transfer for your upload ID. PUT their bytes to /mcp/upload/{siteId}/{uploadId}/{sha256} as application/octet-stream using the original bearer token.",
+    input: z.strictObject({ siteId: z.uuid(), uploadId: z.uuid() }),
+  },
+  upload_commit: {
+    description:
+      "Explicitly submit a complete upload for verification and atomic draft commit.",
+    input: mutation.extend({ uploadId: z.uuid() }),
   },
 } as const;

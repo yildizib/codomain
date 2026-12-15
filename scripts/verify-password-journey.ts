@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -465,6 +465,153 @@ assert.equal(
 assert.equal(toolResult(await callTool("draft_read", { siteId })).revision, 0);
 console.log(
   "PASS: TLS MCP upload preflight reports manifest errors, returns a stable reservation receipt, and preserves the draft",
+);
+async function putUpload(
+  uploadId: string,
+  sha256: string,
+  bytes: Buffer,
+  credential = authorization,
+) {
+  return new Promise<{ status: number | undefined; body: string }>(
+    (resolve, reject) => {
+      const target = new URL(
+        `/mcp/upload/${siteId}/${uploadId}/${sha256}`,
+        process.env.CODOMAIN_MCP_ORIGIN,
+      );
+      const connection = httpsRequest(
+        target,
+        {
+          ca: process.env.CODOMAIN_MCP_CA,
+          method: "PUT",
+          signal: AbortSignal.timeout(8_000),
+          headers: {
+            Authorization: credential,
+            "Content-Type": "application/octet-stream",
+            "Content-Length": bytes.length,
+          },
+        },
+        (response) => {
+          let body = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk) => {
+            body += chunk;
+          });
+          response.on("end", () =>
+            resolve({ status: response.statusCode, body }),
+          );
+          response.on("error", reject);
+        },
+      );
+      connection.on("error", reject);
+      connection.end(bytes);
+    },
+  );
+}
+
+async function committedUpload(
+  currentGuard: typeof guard,
+  input: string,
+  expected: "completed" | "failed",
+  path = "index.html",
+) {
+  const bytes = Buffer.from(input);
+  const file = {
+    path,
+    size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+  const result = toolResult(
+    await callTool("upload_preflight", {
+      siteId,
+      ...currentGuard,
+      files: [file],
+      idempotencyKey: randomUUID(),
+    }),
+  );
+  const uploadId = result.result?.uploadId;
+  assert.ok(uploadId);
+  assert.equal(
+    (
+      await putUpload(
+        uploadId,
+        file.sha256,
+        bytes,
+        `Bearer ${independentCredential.secret}`,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await putUpload(uploadId, file.sha256, Buffer.alloc(bytes.length, 0x78)))
+      .status,
+    422,
+  );
+  assert.equal((await putUpload(uploadId, file.sha256, bytes)).status, 200);
+  const resumed = await callTool("upload_resume", { siteId, uploadId });
+  assert.match(resumed.body, /"missing":\[\]/);
+  const command = { siteId, uploadId, idempotencyKey: randomUUID() };
+  const queued = toolResult(await callTool("upload_commit", command));
+  assert.ok(queued.operationId);
+  const replay = toolResult(await callTool("upload_commit", command));
+  assert.equal(replay.operationId, queued.operationId);
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const status = toolResult(
+      await callTool("operation_status", { operationId: queued.operationId }),
+    );
+    if (status.status === "completed" || status.status === "failed") {
+      assert.equal(status.status, expected);
+      return status.result?.status;
+    }
+    await delay(500);
+  }
+  throw new Error("Upload never reached a terminal state.");
+}
+assert.equal(
+  await committedUpload(
+    guard,
+    "<html><p>Clean fixture</p></html>",
+    "completed",
+  ),
+  "committed",
+);
+const clean = toolResult(await callTool("draft_read", { siteId }));
+assert.equal(clean.revision, 1);
+assert.equal(
+  await committedUpload(
+    { ...guard, revision: 1 },
+    "codomain disposable scanner marker",
+    "failed",
+    "blocked.txt",
+  ),
+  "infected",
+);
+assert.equal(toolResult(await callTool("draft_read", { siteId })).revision, 1);
+let alerts = new Set<string>();
+for (let attempt = 0; attempt < 35 && alerts.size < 2; attempt++) {
+  const inbox: Response = await fetch(
+    `${origin}/development/mail/api/v1/messages`,
+    {
+      signal: AbortSignal.timeout(3_000),
+    },
+  );
+  assert.equal(inbox.status, 200);
+  const { messages } = (await inbox.json()) as {
+    messages: { Subject: string }[];
+  };
+  alerts = new Set(
+    messages
+      .map(({ Subject }) => Subject)
+      .filter(
+        (subject) =>
+          subject === "Codomain blocked an upload" ||
+          subject === "Codomain yüklemeyi engelledi",
+      ),
+  );
+  if (alerts.size < 2) await delay(300);
+}
+assert.equal(alerts.size, 2);
+console.log(
+  "PASS: TLS upload stages and resumes hash-verified files, commits clean content, and preserves its revision on ClamAV rejection with localized owner and administrator alerts",
 );
 assert.equal(
   toolResult(

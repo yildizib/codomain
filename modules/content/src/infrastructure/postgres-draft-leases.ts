@@ -311,7 +311,7 @@ export class PostgresDraftLeases {
     );
   }
 
-  withActiveWriter<Result>(
+  withDraftWrite<Result>(
     siteId: string,
     tokenId: string,
     guard: DraftLeaseGuard,
@@ -321,12 +321,16 @@ export class PostgresDraftLeases {
       now: Date,
       renew: () => Promise<unknown>,
     ) => Promise<Result>,
+    operationId?: string,
   ) {
     return this.withDraft(
       siteId,
       authorize,
       async (manager, draft, lease, now) => {
-        if (!lease || !authorizesDraftWrite(draft, lease, guard, tokenId, now))
+        if (
+          !lease ||
+          !authorizesDraftWrite(draft, lease, guard, tokenId, now, operationId)
+        )
           return { status: "stale" } as const;
         return action(manager, now, () =>
           manager
