@@ -1,8 +1,8 @@
 # Codomain V1 task register
 
-Owner review of this register is pending. Priorities and mandatory status remain **to confirm at owner review**. Product implementation is blocked on T00.01.
+The owner approved the V1 work order on 2026-12-15. All listed work items are mandatory for V1; release authorization and other explicit prerequisites still apply. Prioritize eligible work by the phase and row order below, subject to the recorded dependencies and parallel-work exceptions. Product implementation remains blocked until T00.01 is delivered and the required upstream work is complete.
 
-F-022–F-067 retain the original task sequence; F-001–F-021 are archived. F-023 links to its active plan and checklist; other work records are deferred until their parent starts. When a parent starts, move its deferred leaf details into that task's checklist, keeping IDs and descriptions unchanged; the parent row remains the central status.
+F-022–F-067 retain the original task sequence; F-001–F-021 are archived. Work records are linked when their parent starts. Move started work's deferred leaf details into its checklist, keeping IDs and descriptions unchanged; the parent row remains the central status.
 
 ## How to use this register
 
@@ -16,7 +16,7 @@ Track status only on each visible parent row. Deferred leaf descriptions and sta
 
 Prerequisites: none. Source: [product decisions](product.md).
 
-- [ ] **F-022 · T00.01 — Review the task register with the owner.**
+- [ ] **F-022 · T00.01 — Review the task register with the owner.** **In progress (delivery)** · First priority · Mandatory · [#80](https://github.com/yildizib/codomain/issues/80) · [Plan](features/F-022-review-task-register/plan.md) · [Checklist](features/F-022-review-task-register/tasks.md) · [Delivery record](features/F-022-review-task-register/delivery-record.md)
 - [ ] **F-023 · T00.02 — Reconcile the approved baseline.** After T00.01. [#78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs` · **Paused**. [Plan](features/F-023-reconcile-baseline/plan.md) · [Checklist](features/F-023-reconcile-baseline/tasks.md)
 
 ### Phase 01 — System architecture and technical design
@@ -144,8 +144,6 @@ Prerequisites: phase 13 and explicit owner authorization. Source: [release proce
 - [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
 
 <!-- Deferred leaf details; descriptions preserved from the source register.
-F-022 · T00.01a: Check coverage of the V1 journeys, exclusions, milestones and acceptance checks.
-F-022 · T00.01b: Confirm task boundaries, dependencies and safe parallel work before creating the execution backlog.
 F-024 · T01.01a: Map web, API, MCP and Worker entry points to shared use cases and persistence boundaries.
 F-024 · T01.01b: Review REST, SSE, MCP, private delivery and error contracts for cross-account isolation.
 F-025 · T01.02a: Walk through upload, publication and restore with explicit commit points, lock order and failure outcomes.
