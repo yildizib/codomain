@@ -6,6 +6,7 @@ import {
   draftPathCandidates,
   parseDraftHostname,
   readActiveDraftLink,
+  readPreview,
 } from "@codomain/publishing/composition";
 import {
   lockDraftLinkSite,
@@ -56,7 +57,8 @@ export function createDraftDelivery(
   suffix: string,
 ) {
   return (hostname: string, uri: string) => {
-    const host = parseDraftHostname(hostname, suffix);
+    const preview = hostname.toLowerCase().startsWith("pr-");
+    const host = parseDraftHostname(hostname, suffix, preview);
     const paths = draftPathCandidates(uri.split("?", 1)[0] ?? "");
     if (!host || !paths.length) return Promise.resolve(undefined);
 
@@ -71,21 +73,34 @@ export function createDraftDelivery(
         "pessimistic_read",
       );
       if (current?.label !== host.siteLabel) return undefined;
-      const draft = await readSiteDraft(manager, site.id);
-      if (!draft || draft.revision === 0) return undefined;
-      const link = await readActiveDraftLink(
-        manager,
-        site.id,
-        draft.id,
-        current.generation,
-      );
-      if (link?.token !== host.token) return undefined;
+      let snapshotId: string;
+      if (preview) {
+        const version = await readPreview(
+          manager,
+          site.id,
+          host.token,
+          current.generation,
+        );
+        if (!version) return undefined;
+        snapshotId = version.id;
+      } else {
+        const draft = await readSiteDraft(manager, site.id);
+        if (!draft || draft.revision === 0) return undefined;
+        const link = await readActiveDraftLink(
+          manager,
+          site.id,
+          draft.id,
+          current.generation,
+        );
+        if (link?.token !== host.token) return undefined;
+        snapshotId = draft.id;
+      }
       const file = await readDraftFile(
         manager,
         {
           accountId: site.accountId,
           siteId: site.id,
-          snapshotId: draft.id,
+          snapshotId,
         },
         paths,
       );
@@ -93,6 +108,7 @@ export function createDraftDelivery(
       const extension = extname(file.path).toLowerCase();
       const filename = basename(file.path);
       return {
+        ...(preview && { cache: "no-cache" }),
         path: `/${site.accountId}/${file.sha256}`,
         type: contentTypes.get(extension) ?? "application/octet-stream",
         disposition:

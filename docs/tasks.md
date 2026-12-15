@@ -94,7 +94,7 @@ Prerequisite: phase 07. Source: [version history](product.md#6-version-history-a
 
 Scope note: T08.01 extends the T07.04 resolver to previews. T09.02 later adds live serving, redirects, SPA routing, custom 404s and caching.
 
-- [ ] **F-046 · T08.01 — Capture immutable snapshots.** Start after T07.04.
+- [ ] **F-046 · T08.01 — Capture immutable snapshots.** **In progress** · After T07.04 · [#145](https://github.com/yildizib/codomain/issues/145) · `codomain-ejg` · [Plan](features/F-046-immutable-snapshots/plan.md) · [Checklist](features/F-046-immutable-snapshots/tasks.md) · [Delivery record](features/F-046-immutable-snapshots/delivery-record.md)
 - [ ] **F-047 · T08.02 — Enforce retention and safe resets (K12).** Start after T08.01.
 - [ ] **F-048 · T08.03 — Analyze static technical SEO.** Start after T07.03. Accept after T08.01.
 

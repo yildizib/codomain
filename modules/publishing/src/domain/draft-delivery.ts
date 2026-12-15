@@ -1,10 +1,17 @@
 const draftHost = /^draft-([a-f0-9]{48})\.([a-z0-9][a-z0-9-]{0,31})$/;
+const previewHost = /^pr-([a-f0-9]{48})\.([a-z0-9][a-z0-9-]{0,31})$/;
 
-export function parseDraftHostname(hostname: string, suffix: string) {
+export function parseDraftHostname(
+  hostname: string,
+  suffix: string,
+  preview = false,
+) {
   const normalized = hostname.toLowerCase();
   const ending = `.${suffix}`;
   if (!normalized.endsWith(ending)) return undefined;
-  const match = draftHost.exec(normalized.slice(0, -ending.length));
+  const match = (preview ? previewHost : draftHost).exec(
+    normalized.slice(0, -ending.length),
+  );
   if (!match?.[1] || !match[2]) return undefined;
   return { token: match[1], siteLabel: match[2] };
 }

@@ -28,7 +28,7 @@ import {
 import {
   publishingPersistence,
   revokeDraftLink,
-  rotateDraftLink,
+  rotatePrivateLinks,
 } from "@codomain/publishing/composition";
 import { createDraftDelivery } from "./draft-delivery.js";
 import {
@@ -229,7 +229,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       lockCapacity: lockSiteCapacity,
       lockEligibleOwner: lockVerifiedSiteOwner,
       revokeDraftLink,
-      rotateDraftLink,
+      rotateDraftLink: rotatePrivateLinks,
       createDraft: createEmptySiteDraft,
       discardDraftLease: discardSiteDraftLease,
       recordCreation: recordSiteCreation,

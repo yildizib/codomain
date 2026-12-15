@@ -18,7 +18,11 @@ const stubs = vi.hoisted(() => ({
   linkDraft: vi.fn(),
   issueLink: vi.fn(),
   revokeLink: vi.fn(),
-  drafts: { read: vi.fn(), acquire: vi.fn(), touch: vi.fn() },
+  drafts: { read: vi.fn(), acquire: vi.fn(), touch: vi.fn(), write: vi.fn() },
+  lockStorage: vi.fn(),
+  snapshot: vi.fn(),
+  captureVersion: vi.fn(),
+  revokePreview: vi.fn(),
   admit: vi.fn(),
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
@@ -35,10 +39,12 @@ vi.mock("../modules/sites/dist/composition.js", () => ({
 vi.mock("../modules/content/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/content/src/composition")>()),
   readSiteDraft: stubs.linkDraft,
+  readDraftSnapshot: stubs.snapshot,
   PostgresDraftLeases: class {
     read = stubs.drafts.read;
     acquire = stubs.drafts.acquire;
     touch = stubs.drafts.touch;
+    withDraftWrite = stubs.drafts.write;
   },
   PostgresUploadAdmission: class {
     admit = stubs.admit;
@@ -48,6 +54,12 @@ vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/publishing/src/composition")>()),
   ensureDraftLink: stubs.issueLink,
   revokeDraftLink: stubs.revokeLink,
+  captureSiteVersion: stubs.captureVersion,
+  revokePreview: stubs.revokePreview,
+}));
+vi.mock("../modules/usage/dist/composition.js", async (original) => ({
+  ...(await original<typeof import("../modules/usage/src/composition")>()),
+  lockStorageCapacity: stubs.lockStorage,
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockActiveMcpCredential: stubs.authorize,
@@ -260,6 +272,125 @@ it("shares only an eligible clean draft and rechecks ownership before replaying 
   expect(await call(actor, "draft_link_revoke", command)).toMatchObject({
     result: { status: "no-link" },
   });
+});
+
+it("captures a guarded clean draft atomically and reuses a revoked version without resurrecting its preview", async () => {
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const siteId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const newDraftId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const manager = {};
+  const call = createMcpSiteTools(
+    { manager } as Parameters<typeof createMcpSiteTools>[0],
+    { creation: vi.fn() },
+    { suffix: "example.test", labels: new Set() },
+    vi.fn(),
+  );
+  const command = {
+    siteId,
+    draftId,
+    revision: 2,
+    leaseId: crypto.randomUUID(),
+    workSessionId: crypto.randomUUID(),
+    idempotencyKey: crypto.randomUUID(),
+    description: "  First version  ",
+  };
+  const promote = vi.fn().mockResolvedValue(newDraftId);
+  const now = new Date();
+  const token = "c".repeat(48);
+  stubs.authorize.mockResolvedValue(true);
+  stubs.lockSite.mockResolvedValue(true);
+  stubs.lockLinkSite.mockResolvedValue({ label: "portfolio", generation: 1 });
+  stubs.linkDraft.mockResolvedValue({
+    id: draftId,
+    revision: 2,
+    settings: { spa: true },
+  });
+  stubs.operation.mockImplementation(
+    async (_actor, _key, _hash, _tool, execute) => ({
+      status: "result",
+      operation: { operationId: "receipt", result: await execute(manager) },
+    }),
+  );
+  stubs.drafts.write.mockImplementation(
+    async (_site, _token, _guard, authorize, execute) =>
+      (await authorize(manager))
+        ? execute(manager, now)
+        : { status: "not-found" },
+  );
+  stubs.snapshot
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValue({ fingerprint: "a".repeat(64), promote });
+  stubs.captureVersion
+    .mockImplementationOnce(async (_manager, _input, rotate) => {
+      await rotate(versionId);
+      return {
+        status: "captured",
+        version: {
+          id: versionId,
+          number: 1,
+          previewToken: token,
+          previewGeneration: 1,
+        },
+      };
+    })
+    .mockResolvedValueOnce({
+      status: "reused",
+      version: {
+        id: versionId,
+        number: 1,
+        previewToken: token,
+        previewGeneration: 1,
+        previewRevoked: true,
+      },
+    });
+  expect(
+    await call(actor, "version_capture", { ...command, description: "" }),
+  ).toEqual({ status: "invalid-input" });
+  expect(await call(actor, "version_capture", command)).toMatchObject({
+    result: { status: "missing-index" },
+  });
+  expect(await call(actor, "version_capture", command)).toMatchObject({
+    result: {
+      status: "captured",
+      versionId,
+      draftId: newDraftId,
+      previewUrl: `http://pr-${token}.portfolio.example.test`,
+    },
+  });
+  expect(stubs.captureVersion).toHaveBeenLastCalledWith(
+    manager,
+    expect.objectContaining({
+      description: "First version",
+      settings: { spa: true, redirects: [], sitemapRoutes: [] },
+    }),
+    expect.any(Function),
+  );
+  expect(promote).toHaveBeenCalledExactlyOnceWith(versionId, now);
+  expect(stubs.revokeLink).toHaveBeenLastCalledWith(manager, siteId);
+  expect(await call(actor, "version_capture", command)).toMatchObject({
+    result: { status: "reused", versionId, draftId, previewUrl: null },
+  });
+  expect(promote).toHaveBeenCalledTimes(1);
+  stubs.revokePreview.mockResolvedValue(true);
+  expect(
+    await call(actor, "preview_link_revoke", {
+      siteId,
+      versionId,
+      idempotencyKey: crypto.randomUUID(),
+    }),
+  ).toMatchObject({
+    result: { status: "revoked" },
+  });
+  expect(stubs.revokePreview).toHaveBeenLastCalledWith(
+    manager,
+    siteId,
+    versionId,
+  );
 });
 
 it("scopes discovery, writes and status to the authenticated actor and never exposes Dashboard-only actions", async () => {

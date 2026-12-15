@@ -1,4 +1,5 @@
 import { SiteDraft1765756806200 } from "./infrastructure/1765756806200-site-draft.js";
+import { DraftSettings1765756806620 } from "./infrastructure/1765756806620-draft-settings.js";
 import { DraftLeases1765756806560 } from "./infrastructure/1765756806560-draft-leases.js";
 import { draftLeases } from "./infrastructure/draft-lease-schema.js";
 import { siteDraft } from "./infrastructure/site-draft.js";
@@ -41,11 +42,13 @@ export const contentPersistence = {
     SiteDraft1765756806200,
     DraftLeases1765756806560,
     UploadAdmission1765756806570,
+    DraftSettings1765756806620,
   ],
 };
 
 export { PrivateUploadFiles } from "./infrastructure/private-upload-files.js";
 export { readDraftFile } from "./infrastructure/upload-schema.js";
+export { readDraftSnapshot } from "./infrastructure/draft-snapshot.js";
 export { scanWithClamAv } from "./infrastructure/clamav.js";
 export { UploadTransfer } from "./infrastructure/upload-transfer.js";
 export { verifyUploadFile } from "./infrastructure/verify-upload-file.js";
