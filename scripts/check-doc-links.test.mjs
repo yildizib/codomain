@@ -231,6 +231,34 @@ test("G6: a link inside a fence stays ignored", () => {
   assert.equal(check("```\n[x](absent.md)\n```\n").status, 0);
 });
 
+// G7: fences inside blockquote containers hide code but not links outside them.
+test("G7: a quoted fence hides example links but checks a following quoted link", () => {
+  const result = check("> ```text\n> [example](missing.md)\n> ```\n> [real](absent.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:4: missing file: absent\.md/);
+  assert.doesNotMatch(result.stderr, /missing\.md/);
+});
+test("G7: headings in a quoted fence are not anchors for a following quoted link", () => {
+  const result = check("> ```md\n> # hidden\n> ```\n\n# visible\n\n[valid](#visible)\n[link](#hidden)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:8: missing anchor: #hidden/);
+  assert.doesNotMatch(result.stderr, /missing anchor: #visible/);
+});
+test("G7: nested quoted fences inside a list hide code and check following links", () => {
+  const result = check(
+    "> - item\n>   > ```js\n>   > [example](missing.md)\n>   > ```\n>   > [real](absent.md)\n",
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:5: missing file: absent\.md/);
+  assert.doesNotMatch(result.stderr, /missing\.md/);
+});
+test("G7: leaving a blockquote closes its unclosed fenced-code container", () => {
+  const result = check("> ```text\n> [example](missing.md)\n[real](absent.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:3: missing file: absent\.md/);
+  assert.doesNotMatch(result.stderr, /missing\.md/);
+});
+
 // Internal failure: the checker must exit 2, not 1, when it cannot read the repository.
 test("internal failure outside a Git repository exits 2", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "doc-links-nogit-"));

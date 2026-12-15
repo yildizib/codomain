@@ -43,12 +43,20 @@ function scan(text, keepCode, literal) {
       const body = line.replace(/\r?\n$/, "");
       const ending = line.slice(body.length);
       if (fence) {
-        if (closesFence(body, fence)) fence = null;
-        return " ".repeat(body.length) + ending;
+        const container = blockquoteContent(body);
+        if (fence.quoteDepth > 0 && container.depth < fence.quoteDepth) {
+          // A fenced block cannot outlive the blockquote that contains it.
+          fence = null;
+        } else {
+          const fenceBody = removeBlockquotes(body, fence.quoteDepth);
+          if (closesFence(fenceBody, fence.marker)) fence = null;
+          return " ".repeat(body.length) + ending;
+        }
       }
-      const opener = comment ? null : body.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      const container = blockquoteContent(body);
+      const opener = comment ? null : container.content.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
       if (opener && !(opener[1][0] === "`" && opener[2].includes("`"))) {
-        fence = opener[1];
+        fence = { marker: opener[1], quoteDepth: container.depth };
         return " ".repeat(body.length) + ending;
       }
       const chars = body.split("");
@@ -87,6 +95,29 @@ function scan(text, keepCode, literal) {
     })
     .join("");
   return { masked, open: comment ? openAt : null };
+}
+
+// Remove blockquote container markers for fence parsing only. Ordinary quoted
+// lines remain unchanged so links outside fenced code are still checked.
+function blockquoteContent(body) {
+  let content = body;
+  let depth = 0;
+  for (;;) {
+    const marker = content.match(/^ {0,3}> ?/);
+    if (!marker) return { content, depth };
+    content = content.slice(marker[0].length);
+    depth++;
+  }
+}
+
+function removeBlockquotes(body, depth) {
+  let content = body;
+  for (let level = 0; level < depth; level++) {
+    const marker = content.match(/^ {0,3}> ?/);
+    if (!marker) break;
+    content = content.slice(marker[0].length);
+  }
+  return content;
 }
 
 // A closing fence has 0-3 spaces, the opener's character, at least the opener's length, and nothing else but spaces or tabs.
