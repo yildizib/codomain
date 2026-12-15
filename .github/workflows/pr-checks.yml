@@ -1,0 +1,75 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  documentation:
+    name: Documentation checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out PR merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Render all tracked Markdown as GFM
+        run: |
+          set -euo pipefail
+          pandoc_url="https://github.com/jgm/pandoc/releases/download/3.11/pandoc-3.11-linux-amd64.tar.gz"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL --retry 3 "$pandoc_url" -o "$tmp/pandoc.tar.gz"
+          echo "37edb3bbcf722f921a009941bf5874e2e0c09263226c9b4a2d980788cb062ab6  $tmp/pandoc.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/pandoc.tar.gz" -C "$tmp"
+          pandoc_bin="$(find "$tmp" -type f -name pandoc -perm -u+x -print -quit)"
+          test -n "$pandoc_bin"
+          echo "Node $(node --version)"
+          version="$("$pandoc_bin" --version)"
+          echo "${version%%$'\n'*}"
+          while IFS= read -r -d '' file; do
+            "$pandoc_bin" -f gfm -t html5 "$file" -o /dev/null
+          done < <(git ls-files -z -- '*.md')
+      - name: Run documentation link-checker tests
+        run: node --test scripts/check-doc-links.test.mjs
+      - name: Check relative links, anchors, and filename case
+        run: node scripts/check-doc-links.mjs
+      - name: Check whitespace
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: git diff --check "$BASE...$HEAD"
+
+  secret-scan:
+    name: PR secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out PR history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan PR range with Gitleaks
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          file="gitleaks_8.30.1_linux_x64.tar.gz"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$file" -o "$tmp/$file"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $tmp/$file" | sha256sum -c -
+          tar -xzf "$tmp/$file" -C "$tmp" gitleaks
+          echo "Gitleaks $("$tmp/gitleaks" version)"
+          "$tmp/gitleaks" git --redact --no-banner --log-opts="$BASE..$HEAD" .

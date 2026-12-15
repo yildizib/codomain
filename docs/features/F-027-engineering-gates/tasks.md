@@ -1,0 +1,10 @@
+# F-027 · T02.02 — Task checklist
+
+[Plan](plan.md) · [Delivery record](delivery-record.md) · [Main register](../../tasks.md#phase-02--engineering-standards-and-quality)
+
+| Task | Work | Owner | Criterion | Completion evidence | Status |
+| --- | --- | --- | --- | --- | --- |
+| T02.02a | Define changed-line coverage, exclusions, dependency and SQL restrictions, cleanup evidence and review requirements. | Architect | K1, K2 | [Quality profile](../../quality-profile.md) section on the accepted candidate | Ready for integration |
+| T02.02b | Review M1 with the owner. Map approved tasks and subtasks to Beads with explicit blockers and links; verify the ready queue. | PO | K3, K4 | After T02.01-D8; owner decision, mapping and ready-queue check | Waiting |
+
+**Progress: 0/2 leaf tasks completed.** The shared candidate, review, tests and delivery are tracked as T02.01-D1 to D8 in the [F-026 checklist](../F-026-pr-checks/tasks.md).
