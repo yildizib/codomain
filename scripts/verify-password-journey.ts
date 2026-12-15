@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { request as httpsRequest } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 
 const origin = process.env.CODOMAIN_PANEL_ORIGIN;
@@ -95,6 +96,62 @@ async function login(credential: string, verified: boolean) {
   };
 }
 
+async function mcp(
+  method: "initialize" | "tools/list",
+  authorization?: string,
+  cookie?: string,
+) {
+  const { CODOMAIN_MCP_ORIGIN: endpoint, CODOMAIN_MCP_CA: ca } = process.env;
+  assert.ok(endpoint?.startsWith("https://localhost:") && ca);
+  const payload = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method,
+    ...(method === "initialize"
+      ? {
+          params: {
+            protocolVersion: "2025-11-25",
+            capabilities: {},
+            clientInfo: { name: "fixture", version: "1" },
+          },
+        }
+      : {}),
+  });
+  const url = new URL("/mcp", endpoint);
+  return new Promise<{ status: number | undefined; body: string }>(
+    (resolve, reject) => {
+      const session = httpsRequest(
+        url,
+        {
+          ca,
+          method: "POST",
+          headers: {
+            Accept: "application/json, text/event-stream",
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload),
+            ...(authorization ? { Authorization: authorization } : {}),
+            ...(cookie ? { Cookie: cookie } : {}),
+          },
+          signal: AbortSignal.timeout(10_000),
+        },
+        (response) => {
+          let body = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk: string) => {
+            body += chunk;
+          });
+          response.on("end", () =>
+            resolve({ status: response.statusCode, body }),
+          );
+          response.on("error", reject);
+        },
+      );
+      session.on("error", reject);
+      session.end(payload);
+    },
+  );
+}
+
 async function stream(headers: Record<string, string>) {
   const response = await request("events", undefined, headers);
   assert.equal(response.status, 200);
@@ -165,6 +222,50 @@ assert.equal((await logoutStream.read()).done, true);
 assert.equal((await request("account/session", undefined, active)).status, 401);
 
 const independent = await login(password, true);
+const mcpPath = "account/mcp-credentials";
+const issuance = { action: "issue", name: "Transport fixture" };
+const mcpRequestHeaders = { ...independent, "Idempotency-Key": randomUUID() };
+const issuedResponse = await request(mcpPath, issuance, mcpRequestHeaders);
+assert.equal(issuedResponse.status, 200);
+assert.equal(issuedResponse.headers.get("cache-control"), "no-store");
+const issued = (await issuedResponse.json()) as {
+  status: string;
+  secret?: string;
+  credential: { id: string };
+};
+assert.equal(issued.status, "issued");
+assert.ok(issued.secret && /^cdm_[A-Za-z0-9_-]{43}$/.test(issued.secret));
+const authorization = `Bearer ${issued.secret}`;
+const replay = await request(mcpPath, issuance, mcpRequestHeaders);
+assert.equal(replay.status, 200);
+const replayBody = (await replay.json()) as { status: string; secret?: string };
+assert.equal(replayBody.status, "issued");
+assert.equal(replayBody.secret, undefined);
+assert.equal(
+  (
+    await request(
+      mcpPath,
+      { ...issuance, name: "Conflicting name" },
+      mcpRequestHeaders,
+    )
+  ).status,
+  409,
+);
+assert.equal(
+  (await mcp("initialize", undefined, independent.Cookie)).status,
+  401,
+);
+const plaintext = await fetch(`${origin}/mcp`, {
+  method: "POST",
+  headers: { "X-Forwarded-Proto": "https" },
+});
+assert.equal(plaintext.status, 403);
+const initialized = await mcp("initialize", authorization);
+assert.equal(initialized.status, 200);
+assert.match(initialized.body, /"name":"Codomain"/);
+const tools = await mcp("tools/list", authorization);
+assert.equal(tools.status, 200);
+assert.match(tools.body, /"tools":\[\]/);
 const resetStream = await stream(pending);
 const resetBody = { email };
 assert.equal(
@@ -192,7 +293,18 @@ assert.equal(
   (await request("account/password-reset/consume", reset)).status,
   400,
 );
-await login(newPassword, true);
+assert.equal((await mcp("tools/list", authorization)).status, 200);
+const renewed = await login(newPassword, true);
+const revoked = await request(
+  mcpPath,
+  { action: "revoke", id: issued.credential.id },
+  { ...renewed, "Idempotency-Key": randomUUID() },
+);
+assert.equal(revoked.status, 200);
+assert.equal((await mcp("tools/list", authorization)).status, 401);
+console.log(
+  "PASS: TLS MCP initialization and discovery, one-time disclosure, cookie/plaintext denial, password independence and immediate revoke",
+);
 
 const unknown = { email: `${randomUUID()}@example.test` };
 for (const route of ["verification/resend", "password-reset/request"]) {

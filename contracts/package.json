@@ -7,7 +7,8 @@
     "./account": "./dist/account.js",
     "./admin": "./dist/admin.js",
     "./rest": "./dist/rest.js",
-    "./sites": "./dist/sites.js"
+    "./sites": "./dist/sites.js",
+    "./mcp-credentials": "./dist/mcp-credentials.js"
   },
   "scripts": {
     "build": "tsc",

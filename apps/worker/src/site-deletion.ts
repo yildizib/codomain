@@ -4,6 +4,7 @@ import { lockVerifiedSiteOwner } from "@codomain/identity/composition";
 import {
   listPendingSiteDeletions,
   markSiteDeletionProtected,
+  protectPendingMcpChanges,
   protectSiteDeletion,
   recordPendingSiteDeletion,
 } from "@codomain/operations/composition";
@@ -28,6 +29,24 @@ export async function verifyRecoveryLedgerMount(directory: string) {
     );
   if (target === "/" || !mounted) {
     throw new Error("The independent recovery ledger mount is unavailable.");
+  }
+}
+
+export async function sweepRecoveryRecords(
+  database: ReturnType<typeof createWorkerDatabase>,
+  ledgerDirectory: string | undefined,
+) {
+  await sweepSiteDeletions(
+    database,
+    ledgerDirectory,
+    verifyRecoveryLedgerMount,
+  );
+  if (ledgerDirectory) {
+    await protectPendingMcpChanges(
+      database.manager,
+      ledgerDirectory,
+      verifyRecoveryLedgerMount,
+    );
   }
 }
 

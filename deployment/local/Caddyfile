@@ -1,9 +1,9 @@
 {
-	auto_https off
+	auto_https disable_redirects
 	admin off
 }
 
-:8080 {
+(local_routes) {
 	@localHealth path /health
 	handle @localHealth {
 		respond 204
@@ -17,11 +17,26 @@
 			header_up X-Codomain-Client-IP {client_ip}
 		}
 	}
-	@mcp path /mcp/* /mcp
-	handle @mcp {
-		reverse_proxy mcp:3002
-	}
 	handle {
 		reverse_proxy web:3000
 	}
+}
+
+:8080 {
+	@mcp path /mcp/* /mcp
+	handle @mcp {
+		respond 403
+	}
+	import local_routes
+}
+
+https://localhost:8443 {
+	tls internal
+	@mcp path /mcp/* /mcp
+	handle @mcp {
+		reverse_proxy mcp:3002 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	import local_routes
 }

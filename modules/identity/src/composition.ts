@@ -53,6 +53,13 @@ export {
   RedisAdminSessions,
 } from "./infrastructure/redis-admin-sessions.js";
 
+import { McpCredentials1765756806530 } from "./infrastructure/migrations/1765756806530-mcp-credentials.js";
+import {
+  mcpCredentialLimits,
+  mcpCredentials,
+} from "./infrastructure/mcp-credential.js";
+export { PostgresMcpCredentials } from "./infrastructure/mcp-credential.js";
+
 export const identityPersistence = {
   entities: [
     passwordAccount,
@@ -67,6 +74,8 @@ export const identityPersistence = {
     adminAccount,
     adminRecoveryCode,
     adminLoginChallenge,
+    mcpCredentials,
+    mcpCredentialLimits,
   ],
   migrations: [
     PasswordAccounts1765756801000,
@@ -74,5 +83,6 @@ export const identityPersistence = {
     LoginChallenges1765756803000,
     SignInActivity1765756804000,
     AdminBootstrap1765756805000,
+    McpCredentials1765756806530,
   ],
 };

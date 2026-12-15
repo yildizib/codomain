@@ -80,6 +80,7 @@ import {
 import { Redis } from "ioredis";
 import { concat, filter, fromEvent, map, of } from "rxjs";
 import { z } from "zod";
+import { createMcpCredentialManagement } from "./mcp-credentials.js";
 import type {
   PanelEventsDependencies,
   PanelEventsSession,
@@ -521,6 +522,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       createSite,
+      mcpCredentialManagement: createMcpCredentialManagement(database),
       siteCatalog,
       changeSiteLifecycle,
       panelOrigin: runtime.panelOrigin,

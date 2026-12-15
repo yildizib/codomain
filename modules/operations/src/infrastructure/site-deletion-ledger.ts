@@ -63,12 +63,20 @@ export async function protectSiteDeletion(
   ) {
     throw new Error("Invalid deletion record site ID.");
   }
-  const target = join(directory, `site-${entry.siteId}.json`);
-  const contents = JSON.stringify({
+  await appendRecoveryFile(directory, `site-${entry.siteId}.json`, {
     kind: "site",
     id: entry.siteId,
     at: entry.requestedAt,
   });
+}
+
+export async function appendRecoveryFile(
+  directory: string,
+  filename: string,
+  value: object,
+) {
+  const target = join(directory, filename);
+  const contents = JSON.stringify(value);
   const temporary = join(directory, `.pending-${randomUUID()}`);
   const file = await open(temporary, "wx", 0o600);
   try {
@@ -84,7 +92,7 @@ export async function protectSiteDeletion(
       if (!fileExists(error)) throw error;
       if ((await readFile(target, "utf8")) !== contents)
         throw new Error(
-          "Independent site deletion record does not match the pending entry.",
+          "Independent recovery record does not match the pending entry.",
         );
     }
   } finally {

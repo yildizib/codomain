@@ -46,6 +46,10 @@ services:
   mcp:
     <<: *workspace
     command: ["node", "apps/mcp/dist/main.js"]
+    environment:
+      CODOMAIN_DB_HOST: postgres
+      CODOMAIN_DB_PASSWORD: ${CODOMAIN_DB_PASSWORD:?Set a local PostgreSQL password}
+      CODOMAIN_MCP_ORIGIN: ${CODOMAIN_MCP_ORIGIN:-https://localhost:8443}
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:net').connect(3002, '127.0.0.1').on('connect', function () { this.end() })"]
       interval: 3s
@@ -145,6 +149,7 @@ services:
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     ports:
       - "127.0.0.1:${CODOMAIN_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${CODOMAIN_HTTPS_PORT:-8443}:8443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks: [edge, backend]

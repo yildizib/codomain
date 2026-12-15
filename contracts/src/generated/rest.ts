@@ -136,6 +136,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/account/mcp-credentials": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the owner's MCP credentials */
+    get: operations["listMcpCredentials"];
+    put?: never;
+    /** Manage an MCP credential */
+    post: operations["changeMcpCredential"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sites": {
     parameters: {
       query?: never;
@@ -867,6 +885,138 @@ export interface operations {
           "application/json": {
             recoveryCodes: string[];
           };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listMcpCredentials: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            state: "active" | "inactive" | "expired" | "revoked";
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt: string | null;
+            protectionPending: boolean;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeMcpCredential: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** @constant */
+              action: "issue";
+              name: string;
+              /** @default 90 */
+              days: 7 | 30 | 90 | 365 | null;
+            }
+          | {
+              /** @constant */
+              action: "rename";
+              /** Format: uuid */
+              id: string;
+              name: string;
+            }
+          | {
+              /** @enum {string} */
+              action: "deactivate" | "reactivate" | "revoke";
+              /** Format: uuid */
+              id: string;
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | {
+                /** @constant */
+                status: "issued";
+                credential: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                  /** @enum {string} */
+                  state: "active" | "inactive" | "expired" | "revoked";
+                  /** Format: date-time */
+                  createdAt: string;
+                  expiresAt: string | null;
+                };
+                secret?: string;
+              }
+            | {
+                /** @constant */
+                status: "changed";
+                credential: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                  /** @enum {string} */
+                  state: "active" | "inactive" | "expired" | "revoked";
+                  /** Format: date-time */
+                  createdAt: string;
+                  expiresAt: string | null;
+                };
+              }
+            | {
+                /** @constant */
+                status: "limit";
+                limit: number;
+              }
+            | {
+                /** @enum {string} */
+                status: "not-found" | "expired";
+              };
         };
       };
       /** @description The account operation could not be completed */

@@ -29,8 +29,11 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
   --entrypoint node migrate apps/worker/test/password-identity.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/site-allocation.integration.ts
+"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  --entrypoint node migrate apps/worker/test/mcp-credentials.integration.ts
 
 export CODOMAIN_HTTP_PORT=0
+export CODOMAIN_HTTPS_PORT=0
 export CODOMAIN_IDENTITY_KEY="$(openssl rand -hex 32)"
 export CODOMAIN_TERMS_VERSION=fixture-terms CODOMAIN_PRIVACY_VERSION=fixture-privacy
 unset CODOMAIN_ACCOUNT_LINK_LIMITS
@@ -38,7 +41,10 @@ unset CODOMAIN_PANEL_SESSION_LIMIT CODOMAIN_GOOGLE_CLIENT_ID CODOMAIN_GOOGLE_CLI
 "${compose[@]}" up -d --wait --wait-timeout 45 caddy smtp
 address="$("${compose[@]}" port caddy 8080)"
 export CODOMAIN_PANEL_ORIGIN="http://localhost:${address##*:}"
-"${compose[@]}" --profile tools up -d --wait --wait-timeout 45 --no-build api web worker
+https_address="$("${compose[@]}" port caddy 8443)"
+export CODOMAIN_MCP_ORIGIN="https://localhost:${https_address##*:}"
+export CODOMAIN_MCP_CA="$("${compose[@]}" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt)"
+"${compose[@]}" --profile tools up -d --wait --wait-timeout 45 --no-build api web worker mcp
 node scripts/verify-admin-access.ts
 node scripts/verify-customer-access.ts
 node scripts/verify-password-journey.ts
