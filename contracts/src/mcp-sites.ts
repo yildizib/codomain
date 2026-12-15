@@ -78,4 +78,11 @@ export const mcpSiteTools = {
     description: "Release your editing lease when work is complete.",
     input: draftLeaseToolInput,
   },
+  upload_preflight: {
+    description:
+      "Validate a whole draft upload manifest, reserve storage, and return missing files. Does not modify the draft.",
+    input: draftLeaseToolInput.extend({
+      files: z.array(z.unknown()).max(1000),
+    }),
+  },
 } as const;

@@ -10,6 +10,7 @@ import {
   Res,
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { startHttpProcess } from "@codomain/bootstrap";
 import {
   contentPersistence,
@@ -113,10 +114,14 @@ class McpController {
 })
 class McpModule {}
 
-void startHttpProcess(
-  () => NestFactory.create(McpModule, { abortOnError: false, logger: false }),
-  3002,
-).catch(() => {
+void startHttpProcess(async () => {
+  const app = await NestFactory.create<NestExpressApplication>(McpModule, {
+    abortOnError: false,
+    logger: false,
+  });
+  app.useBodyParser("json", { limit: "2mb" });
+  return app;
+}, 3002).catch(() => {
   console.error("MCP startup failed.");
   process.exitCode = 1;
 });

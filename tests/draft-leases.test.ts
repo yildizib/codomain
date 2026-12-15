@@ -43,8 +43,11 @@ function fixture() {
   const manager = {
     transaction: (action: (transaction: EntityManager) => unknown) =>
       action(manager as unknown as EntityManager),
-    getRepository: ({ options }: { options: { name: string } }) =>
-      options.name === "SiteDraft" ? draftRepository : leaseRepository,
+    getRepository: ({ options }: { options: { name: string } }) => {
+      if (options.name === "SiteDraft") return draftRepository;
+      if (options.name === "UploadSession") return { delete: vi.fn() };
+      return leaseRepository;
+    },
   } as unknown as EntityManager;
   return {
     draft,

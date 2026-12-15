@@ -32,6 +32,8 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/draft-leases.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  --entrypoint node migrate apps/worker/test/upload-admission.integration.ts
+"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/mcp-credentials.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/mcp-operations.integration.ts

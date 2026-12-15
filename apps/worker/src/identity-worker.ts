@@ -229,6 +229,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneAdminAudit(database, now);
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
+        await pruneExpiredUploads(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {
@@ -273,3 +274,4 @@ export function identityWorkerModule(
 
 @Module({})
 class IdentityWorkerModule {}
+import { pruneExpiredUploads } from "@codomain/content/composition";

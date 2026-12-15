@@ -2,7 +2,18 @@ import { SiteDraft1765756806200 } from "./infrastructure/1765756806200-site-draf
 import { DraftLeases1765756806560 } from "./infrastructure/1765756806560-draft-leases.js";
 import { draftLeases } from "./infrastructure/draft-lease-schema.js";
 import { siteDraft } from "./infrastructure/site-draft.js";
+import { UploadAdmission1765756806570 } from "./infrastructure/1765756806570-upload-admission.js";
+import {
+  fileReferences,
+  uploadBlobPins,
+  uploadSessions,
+  verifiedBlobs,
+} from "./infrastructure/upload-schema.js";
 
+export {
+  PostgresUploadAdmission,
+  pruneExpiredUploads,
+} from "./infrastructure/postgres-upload-admission.js";
 export { readDraftLeaseSeconds } from "./domain/draft-lease.js";
 export {
   discardSiteDraftLease,
@@ -15,6 +26,17 @@ export {
 } from "./infrastructure/site-draft.js";
 
 export const contentPersistence = {
-  entities: [siteDraft, draftLeases],
-  migrations: [SiteDraft1765756806200, DraftLeases1765756806560],
+  entities: [
+    siteDraft,
+    draftLeases,
+    verifiedBlobs,
+    fileReferences,
+    uploadSessions,
+    uploadBlobPins,
+  ],
+  migrations: [
+    SiteDraft1765756806200,
+    DraftLeases1765756806560,
+    UploadAdmission1765756806570,
+  ],
 };

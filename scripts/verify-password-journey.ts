@@ -306,6 +306,9 @@ function toolResult(response: Awaited<ReturnType<typeof callTool>>) {
       draftId?: string;
       leaseId?: string;
       workSessionId?: string;
+      uploadId?: string;
+      missing?: unknown[];
+      violations?: unknown[];
     };
     sites?: { siteId: string; name: string }[];
   };
@@ -425,6 +428,44 @@ const guard = {
   leaseId: lease.leaseId,
   workSessionId: lease.workSessionId,
 };
+const invalidManifest = toolResult(
+  await callTool("upload_preflight", {
+    siteId,
+    ...guard,
+    idempotencyKey: randomUUID(),
+    files: [{ path: "../file.exe", size: -1, sha256: "invalid" }],
+  }),
+);
+assert.equal(invalidManifest.result?.status, "invalid-manifest");
+assert.equal(invalidManifest.result?.violations?.length, 3);
+const uploadedFile = { path: "index.html", size: 20, sha256: "a".repeat(64) };
+const preflight = {
+  siteId,
+  ...guard,
+  idempotencyKey: randomUUID(),
+  files: [uploadedFile],
+};
+const admitted = toolResult(await callTool("upload_preflight", preflight));
+assert.equal(admitted.result?.status, "admitted");
+assert.ok(admitted.result?.uploadId);
+assert.deepEqual(admitted.result.missing, [uploadedFile]);
+assert.deepEqual(
+  toolResult(await callTool("upload_preflight", preflight)),
+  admitted,
+);
+assert.equal(
+  toolResult(
+    await callTool("upload_preflight", {
+      ...preflight,
+      files: [{ ...uploadedFile, size: 21 }],
+    }),
+  ).status,
+  "conflict",
+);
+assert.equal(toolResult(await callTool("draft_read", { siteId })).revision, 0);
+console.log(
+  "PASS: TLS MCP upload preflight reports manifest errors, returns a stable reservation receipt, and preserves the draft",
+);
 assert.equal(
   toolResult(
     await callTool(

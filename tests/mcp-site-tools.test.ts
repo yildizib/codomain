@@ -15,6 +15,7 @@ const stubs = vi.hoisted(() => ({
   read: vi.fn(),
   lockSite: vi.fn(),
   drafts: { read: vi.fn(), acquire: vi.fn(), touch: vi.fn() },
+  admit: vi.fn(),
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
   createSiteCommands: () => ({
@@ -33,6 +34,9 @@ vi.mock("../modules/content/dist/composition.js", async (original) => ({
     acquire = stubs.drafts.acquire;
     touch = stubs.drafts.touch;
   },
+  PostgresUploadAdmission: class {
+    admit = stubs.admit;
+  },
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockActiveMcpCredential: stubs.authorize,
@@ -47,7 +51,7 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
   recordSiteCreation: vi.fn(),
 }));
 
-it("binds draft tools to the verified token and rechecks site ownership when replaying a receipt", async () => {
+it("binds draft and upload tools to the verified token and rechecks site ownership when replaying a receipt", async () => {
   const actor = {
     accountId: crypto.randomUUID(),
     tokenId: crypto.randomUUID(),
@@ -74,6 +78,12 @@ it("binds draft tools to the verified token and rechecks site ownership when rep
   stubs.drafts.read.mockResolvedValue({ status: "read", ...observed });
   stubs.drafts.acquire.mockResolvedValue({ status: "acquired", ...guard });
   stubs.drafts.touch.mockResolvedValue({ status: "renewed" });
+  stubs.admit
+    .mockResolvedValueOnce({ status: "admitted" })
+    .mockResolvedValueOnce({
+      status: "upload-limit",
+      retryAfter: 20,
+    });
   stubs.operation.mockImplementation(
     async (_actor, _key, _hash, _tool, execute, authorize) =>
       (await authorize(manager))
@@ -138,6 +148,22 @@ it("binds draft tools to the verified token and rechecks site ownership when rep
     "heartbeat",
     expect.any(Function),
   );
+  const files = [{ path: "index.html", size: 10, sha256: "a".repeat(64) }];
+  const upload = { siteId, ...guard, idempotencyKey: key, files };
+  expect(
+    await call(actor, "upload_preflight", { ...upload, files: "invalid" }),
+  ).toEqual({
+    status: "invalid-input",
+  });
+  expect(await call(actor, "upload_preflight", upload)).toEqual({
+    operationId,
+    result: { status: "admitted" },
+  });
+  expect(stubs.admit).toHaveBeenLastCalledWith(actor, siteId, guard, files);
+  await expect(call(actor, "upload_preflight", upload)).rejects.toMatchObject({
+    retryAfter: 20,
+    remaining: 0,
+  });
   stubs.lockSite.mockResolvedValue(false);
   expect(
     await call(actor, "draft_lease_release", {
