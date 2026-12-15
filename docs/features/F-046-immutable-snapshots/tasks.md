@@ -4,5 +4,5 @@
 
 | Task | Beads | Status |
 | --- | --- | --- |
-| T08.01a — Capture immutable snapshots and rotate drafts | `codomain-ejg.1` | In progress |
-| T08.01b — Verify immutable preview delivery and revocation | `codomain-ejg.2` | In progress |
+| T08.01a — Capture immutable snapshots and rotate drafts | `codomain-ejg.1` | Accepted |
+| T08.01b — Verify immutable preview delivery and revocation | `codomain-ejg.2` | Accepted |
