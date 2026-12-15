@@ -34,6 +34,8 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/upload-admission.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  --entrypoint node migrate apps/worker/test/upload-commit.integration.ts
+"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/mcp-credentials.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/mcp-operations.integration.ts
@@ -50,6 +52,28 @@ export CODOMAIN_PANEL_ORIGIN="http://localhost:${address##*:}"
 https_address="$("${compose[@]}" port caddy 8443)"
 export CODOMAIN_MCP_ORIGIN="https://localhost:${https_address##*:}"
 export CODOMAIN_MCP_CA="$("${compose[@]}" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt)"
+scanner="$("${compose[@]}" run -d --no-deps --use-aliases --entrypoint /bin/sh clamav -ec '
+  mkdir -p /tmp/codomain-signatures
+  marker="codomain disposable scanner marker"
+  checksum=$(printf "%s" "$marker" | md5sum | cut -d " " -f1)
+  printf "%s:%s:Codomain.Fixture.Blocked\n" "$checksum" "${#marker}" > /tmp/codomain-signatures/fixture.hdb
+  sed "s|/var/lib/clamav|/tmp/codomain-signatures|" /etc/clamav/clamd.conf > /tmp/fixture-clamd.conf
+  exec clamd --config-file=/tmp/fixture-clamd.conf
+')"
+for ((attempt=0; attempt<30; attempt++)); do
+  if docker exec "$scanner" sh -ec "printf 'nPING\n' | nc -w 2 127.0.0.1 3310 | grep -qx PONG" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+docker exec "$scanner" sh -ec '
+  marker="codomain disposable scanner marker"
+  {
+    printf "zINSTREAM\000\000\000\000"
+    printf "\\$(printf "%03o" "${#marker}")"
+    printf "%s\000\000\000\000" "$marker"
+  } | nc -w 2 127.0.0.1 3310 | tr "\000" "\n" | grep -Eq "^stream: Codomain[.]Fixture[.]Blocked([.]UNOFFICIAL)? FOUND$"
+'
 "${compose[@]}" --profile tools up -d --wait --wait-timeout 45 --no-build api web worker mcp
 node scripts/verify-admin-access.ts
 node scripts/verify-customer-access.ts

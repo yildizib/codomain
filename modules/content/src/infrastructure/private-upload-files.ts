@@ -1,6 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { link, mkdir, readFile, rm, statfs } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  statfs,
+} from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -86,6 +94,30 @@ export class PrivateUploadFiles {
     }
   }
 
+  async hasStaged(uploadId: string, sha256: string): Promise<boolean> {
+    try {
+      return (
+        await stat(
+          this.contentPath(this.directory("staging", uploadId), sha256),
+        )
+      ).isFile();
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) return false;
+      throw error;
+    }
+  }
+
+  readVerified(
+    accountId: string,
+    sha256: string,
+    signal: AbortSignal,
+  ): Promise<Buffer> {
+    return readFile(
+      this.contentPath(this.directory("verified", accountId), sha256),
+      { signal },
+    );
+  }
+
   async installVerified(
     uploadId: string,
     accountId: string,
@@ -106,6 +138,50 @@ export class PrivateUploadFiles {
       force: true,
       recursive: true,
     });
+  }
+
+  async stagedUploadIds(): Promise<string[]> {
+    return this.uploadDirectories("staging");
+  }
+
+  async verifiedAccountIds(): Promise<string[]> {
+    return this.uploadDirectories("verified");
+  }
+
+  async verifiedHashes(accountId: string): Promise<string[]> {
+    try {
+      const entries = await readdir(this.directory("verified", accountId), {
+        withFileTypes: true,
+      });
+      return entries
+        .filter((entry) => entry.isFile() && digest.test(entry.name))
+        .map((entry) => entry.name);
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) return [];
+      throw error;
+    }
+  }
+
+  discardVerified(accountId: string, sha256: string): Promise<void> {
+    return rm(this.contentPath(this.directory("verified", accountId), sha256), {
+      force: true,
+    });
+  }
+
+  private async uploadDirectories(
+    kind: "verified" | "staging",
+  ): Promise<string[]> {
+    try {
+      const folders = await readdir(join(this.root, kind), {
+        withFileTypes: true,
+      });
+      return folders
+        .filter((entry) => entry.isDirectory() && identifier.test(entry.name))
+        .map((entry) => entry.name);
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) return [];
+      throw error;
+    }
   }
 
   private directory(kind: "verified" | "staging", id: string): string {

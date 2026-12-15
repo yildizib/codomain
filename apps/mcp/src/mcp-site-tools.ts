@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { mcpSiteTools } from "@codomain/contracts/mcp-sites";
+import {
+  mcpSiteTools,
+  queuedUploadSchema,
+} from "@codomain/contracts/mcp-sites";
 import {
   createEmptySiteDraft,
+  cancelUploadSession,
   discardSiteDraftLease,
   PostgresDraftLeases,
   PostgresUploadAdmission,
+  type UploadTransfer,
   readDraftLeaseSeconds,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
@@ -56,6 +61,9 @@ export function createMcpSiteTools(
   addresses: ReturnType<typeof readPlatformAddresses>,
   notify: (accountId: string) => Promise<unknown>,
   inactivitySeconds = readDraftLeaseSeconds(undefined),
+  createTransfer?: (
+    manager: Manager,
+  ) => Pick<UploadTransfer, "resume" | "prepareCommit">,
 ) {
   const store = new PostgresMcpOperations(database.manager);
   const drafts = new PostgresDraftLeases(database.manager, inactivitySeconds);
@@ -148,12 +156,13 @@ export function createMcpSiteTools(
     const authorizeDraft = async (manager: Manager, siteId: string) =>
       (await lockActiveMcpCredential(manager, actor)) &&
       (await lockOwnedActiveSite(manager, actor.accountId, siteId));
-    async function draftMutation(
+    async function draftMutation<Result>(
       {
         idempotencyKey,
         ...command
       }: { idempotencyKey: string; siteId: string },
-      execute: (manager: Manager) => Promise<unknown>,
+      execute: (manager: Manager) => Promise<Result>,
+      deferred?: (result: Result) => boolean,
     ) {
       const fingerprint = createHash("sha256")
         .update(JSON.stringify([name, command]))
@@ -165,13 +174,44 @@ export function createMcpSiteTools(
         name,
         execute,
         (manager) => authorizeDraft(manager, command.siteId),
+        deferred,
       );
       if (outcome.status !== "result") return outcome;
       await notify(actor.accountId);
       const { operationId, result } = outcome.operation;
-      return { operationId, result };
+      return outcome.operation.status === "pending"
+        ? outcome.operation
+        : { operationId, result };
     }
     switch (name) {
+      case "upload_resume": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        if (!createTransfer) return { status: "unavailable" };
+        return createTransfer(database.manager).resume(
+          actor,
+          parsed.data.siteId,
+          parsed.data.uploadId,
+        );
+      }
+      case "upload_commit": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        if (!createTransfer) return { status: "unavailable" };
+        const command = parsed.data;
+        return draftMutation(
+          command,
+          async (manager) => {
+            await lockStorageCapacity(manager, actor.accountId, command.siteId);
+            return createTransfer(manager).prepareCommit(
+              actor,
+              command.siteId,
+              command.uploadId,
+            );
+          },
+          (result) => result.status === "queued",
+        );
+      }
       case "upload_preflight": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
@@ -293,6 +333,18 @@ export function createMcpSiteTools(
           actor,
           parsed.data.operationId,
           (manager) => lockActiveMcpCredential(manager, actor),
+          async (manager, input) => {
+            const { siteId, uploadId } = queuedUploadSchema.parse(input);
+            await lockStorageCapacity(manager, actor.accountId, siteId);
+            return cancelUploadSession(
+              manager,
+              actor,
+              siteId,
+              uploadId,
+              inactivitySeconds,
+              authorizeDraft,
+            );
+          },
         );
         if (result.status === "cancelled") await notify(actor.accountId);
         return result;

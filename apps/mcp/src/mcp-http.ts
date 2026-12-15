@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { UploadTransfer } from "@codomain/content/composition";
 import { mcpSiteTools } from "@codomain/contracts/mcp-sites";
 import type { RedisMcpAdmission } from "@codomain/usage/composition";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -50,13 +51,11 @@ function rateLimited(
     );
 }
 
-export async function handleMcpRequest(
+export async function authenticateMcpRequest(
   request: IncomingMessage,
   response: ServerResponse,
-  body: unknown,
   authenticate: Authenticate,
   panelOrigin: string,
-  tools: McpHttpTools,
 ) {
   response.setHeader("Cache-Control", "no-store");
   if (request.headers["x-forwarded-proto"] !== "https") {
@@ -77,6 +76,97 @@ export async function handleMcpRequest(
     response.writeHead(401, { "WWW-Authenticate": "Bearer" }).end();
     return;
   }
+  return actor;
+}
+
+const uploadAddress = z.object({
+  siteId: z.uuid(),
+  uploadId: z.uuid(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export async function handleMcpUpload(
+  request: IncomingMessage,
+  response: ServerResponse,
+  parameters: unknown,
+  authenticate: Authenticate,
+  panelOrigin: string,
+  admission: McpHttpTools["admission"],
+  transfer: Pick<UploadTransfer, "receive">,
+) {
+  const actor = await authenticateMcpRequest(
+    request,
+    response,
+    authenticate,
+    panelOrigin,
+  );
+  if (!actor) return;
+  const address = uploadAddress.safeParse(parameters);
+  if (
+    !address.success ||
+    request.headers["content-type"] !== "application/octet-stream"
+  ) {
+    response.writeHead(400).end();
+    return;
+  }
+  const limit = await admission.request(actor);
+  const operation = limit.allowed
+    ? await admission.operation(actor.accountId)
+    : limit;
+  if (!("release" in operation)) {
+    response
+      .writeHead(429, {
+        "Retry-After": operation.retryAfter,
+        "X-RateLimit-Remaining": operation.remaining,
+      })
+      .end();
+    return;
+  }
+  const disconnected = new AbortController();
+  const disconnect = () => {
+    if (!request.complete) disconnected.abort();
+  };
+  request.once("close", disconnect);
+  try {
+    const result = await transfer.receive(
+      actor,
+      address.data,
+      request.iterator({ destroyOnReturn: false }),
+      disconnected.signal,
+    );
+    const codes = {
+      staged: 200,
+      "not-found": 404,
+      stale: 409,
+      "staging-full": 503,
+      "length-mismatch": 422,
+      "hash-mismatch": 422,
+    };
+    response
+      .writeHead(codes[result.status], { "Content-Type": "application/json" })
+      .end(JSON.stringify(result));
+  } finally {
+    request.removeListener("close", disconnect);
+    request.resume();
+    await operation.release();
+  }
+}
+
+export async function handleMcpRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  body: unknown,
+  authenticate: Authenticate,
+  panelOrigin: string,
+  tools: McpHttpTools,
+) {
+  const actor = await authenticateMcpRequest(
+    request,
+    response,
+    authenticate,
+    panelOrigin,
+  );
+  if (!actor) return;
   if (request.method !== "POST") {
     response.writeHead(405, { Allow: "POST" }).end();
     return;

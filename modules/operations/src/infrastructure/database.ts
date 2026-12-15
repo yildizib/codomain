@@ -14,6 +14,8 @@ import { mcpSecurityLedger } from "./mcp-security-ledger.js";
 import { McpSecurityLedger1765756806540 } from "./migrations/1765756806540-mcp-security-ledger.js";
 import { mcpOperations } from "./mcp-operation.js";
 import { McpOperations1765756806550 } from "./migrations/1765756806550-mcp-operations.js";
+import { UploadAlerts1765756806590 } from "./migrations/1765756806590-upload-alerts.js";
+import { uploadAlerts } from "./upload-alert.js";
 
 type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
 
@@ -53,6 +55,7 @@ export function createLocalDataSource(
       siteDeletionLedger,
       mcpSecurityLedger,
       mcpOperations,
+      uploadAlerts,
       ...modules.flatMap(({ entities }) => Object.values(entities ?? {})),
     ],
     migrations: [
@@ -63,6 +66,7 @@ export function createLocalDataSource(
       SiteDeletionLedger1765756806520,
       McpSecurityLedger1765756806540,
       McpOperations1765756806550,
+      UploadAlerts1765756806590,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });

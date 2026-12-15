@@ -6,6 +6,8 @@ import {
   Controller,
   Inject,
   Module,
+  Param,
+  Put,
   Req,
   Res,
 } from "@nestjs/common";
@@ -14,10 +16,14 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { startHttpProcess } from "@codomain/bootstrap";
 import {
   contentPersistence,
+  PostgresUploadAdmission,
+  PrivateUploadFiles,
   readDraftLeaseSeconds,
+  UploadTransfer,
 } from "@codomain/content/composition";
 import {
   identityPersistence,
+  lockActiveMcpCredential,
   PostgresMcpCredentials,
 } from "@codomain/identity/composition";
 import {
@@ -26,14 +32,16 @@ import {
 } from "@codomain/operations/composition";
 import {
   readPlatformAddresses,
+  lockOwnedActiveSite,
   sitesPersistence,
 } from "@codomain/sites/composition";
 import {
   RedisMcpAdmission,
+  lockStorageCapacity,
   usagePersistence,
 } from "@codomain/usage/composition";
 import { Redis } from "ioredis";
-import { handleMcpRequest } from "./mcp-http.js";
+import { handleMcpRequest, handleMcpUpload } from "./mcp-http.js";
 import { createMcpSiteTools } from "./mcp-site-tools.js";
 
 const databaseToken = Symbol("MCP database");
@@ -58,10 +66,24 @@ async function createContext(env: NodeJS.ProcessEnv) {
     maxRetriesPerRequest: 1,
   });
   const admission = new RedisMcpAdmission(redis);
+  const files = new PrivateUploadFiles(
+    env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
+  );
+  const transfer = (manager: typeof database.manager) =>
+    new UploadTransfer(
+      new PostgresUploadAdmission(manager, inactivitySeconds, {
+        lockCapacity: lockStorageCapacity,
+        authorize: async (manager, actor, siteId) =>
+          (await lockActiveMcpCredential(manager, actor)) &&
+          (await lockOwnedActiveSite(manager, actor.accountId, siteId)),
+      }),
+      files,
+    );
   return {
     database,
     redis,
     origin,
+    transfer: transfer(database.manager),
     credentials: new PostgresMcpCredentials(database.manager),
     tools: {
       admission,
@@ -71,6 +93,7 @@ async function createContext(env: NodeJS.ProcessEnv) {
         addresses,
         (accountId) => redis.publish(mcpOperationUpdatesChannel, accountId),
         inactivitySeconds,
+        transfer,
       ),
     },
   };
@@ -80,6 +103,23 @@ type McpContext = Awaited<ReturnType<typeof createContext>>;
 @Controller("mcp")
 class McpController {
   constructor(@Inject(databaseToken) private readonly context: McpContext) {}
+
+  @Put("upload/:siteId/:uploadId/:sha256")
+  async upload(
+    @Req() request: IncomingMessage,
+    @Res() response: ServerResponse,
+    @Param() parameters: unknown,
+  ) {
+    await handleMcpUpload(
+      request,
+      response,
+      parameters,
+      (secret) => this.context.credentials.authenticate(secret),
+      this.context.origin,
+      this.context.tools.admission,
+      this.context.transfer,
+    );
+  }
 
   @All()
   async handle(

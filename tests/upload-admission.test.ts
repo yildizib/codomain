@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   PostgresUploadAdmission,
   pruneExpiredUploads,
+  cancelUploadSession,
 } from "../modules/content/src/infrastructure/postgres-upload-admission";
 import type {
   UploadSessionRow,
@@ -148,8 +149,33 @@ it("validates first, reserves missing bytes, and starts processing only for the 
     processing,
   );
   expect(update).toHaveBeenCalledTimes(2);
+  expect(await store.inspect(actor, siteId, uploadId)).toMatchObject({
+    status: "available",
+    upload: { id: uploadId, processingUntil: processing.deadline },
+  });
+  expect(
+    await cancelUploadSession(
+      manager,
+      actor,
+      siteId,
+      uploadId,
+      900,
+      async () => false,
+    ),
+  ).toBe(false);
+  expect(
+    await cancelUploadSession(
+      manager,
+      actor,
+      siteId,
+      uploadId,
+      900,
+      async () => true,
+    ),
+  ).toBe(true);
+  expect(remove).toHaveBeenCalledWith({ ...actor, siteId, id: uploadId });
   await pruneExpiredUploads(manager, now);
-  expect(remove).toHaveBeenCalledExactlyOnceWith({
+  expect(remove).toHaveBeenLastCalledWith({
     expiresAt: expect.objectContaining({ value: now }),
   });
 });

@@ -1,25 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { In, LessThanOrEqual, MoreThan, type EntityManager } from "typeorm";
 import type { DraftLeaseGuard } from "../domain/draft-lease.js";
-import { measureStorageGrowth } from "../domain/storage-growth.js";
 import {
   uploadDefaults,
   validateUploadManifest,
 } from "../domain/upload-manifest.js";
 import { PostgresDraftLeases } from "./postgres-draft-leases.js";
 import {
-  fileReferences,
   uploadBlobPins,
   uploadSessions,
   verifiedBlobs,
 } from "./upload-schema.js";
+import { quoteUploadStorage } from "./upload-storage-quote.js";
 
-interface UploadActor {
+export interface UploadActor {
   accountId: string;
   tokenId: string;
 }
 
-interface UploadAdmissionPorts {
+export interface UploadAdmissionPorts {
   lockCapacity(
     manager: EntityManager,
     accountId: string,
@@ -64,29 +63,13 @@ export class PostgresUploadAdmission {
         this.inactivitySeconds,
         this.clock,
       );
-      return leases.withActiveWriter(
+      return leases.withDraftWrite(
         siteId,
         actor.tokenId,
         guard,
         (transaction, id) => this.ports.authorize(transaction, actor, id),
         async (transaction, now, renew) => {
           const { accountId, tokenId } = actor;
-          const entries = await transaction
-            .getRepository(fileReferences)
-            .findBy({ accountId });
-          const draft = entries.filter(
-            ({ snapshotId }) => snapshotId === guard.draftId,
-          );
-          const paths = new Set([...draft, ...files].map(({ path }) => path));
-          if (
-            paths.size > uploadDefaults.draftFiles &&
-            paths.size > draft.length
-          )
-            return {
-              status: "draft-file-limit",
-              limit: uploadDefaults.draftFiles,
-            } as const;
-
           const byHash = new Map(files.map((file) => [file.sha256, file]));
           const blobs = transaction.getRepository(verifiedBlobs);
           const verified = await blobs.findBy({
@@ -114,50 +97,20 @@ export class PostgresUploadAdmission {
               violations: badSizes,
             } as const;
 
-          const referenceCounts = new Map<
-            string,
-            { account: number; site: number }
-          >();
-          for (const entry of entries) {
-            const counts = referenceCounts.get(entry.blobId) ?? {
-              account: 0,
-              site: 0,
-            };
-            counts.account++;
-            if (entry.siteId === siteId) counts.site++;
-            referenceCounts.set(entry.blobId, counts);
-          }
-          const storedBlobs = await blobs.findBy({
-            accountId,
-            id: In([...referenceCounts.keys()]),
-          });
-          if (storedBlobs.length !== referenceCounts.size)
-            throw new Error(
-              "Account file references contain an unavailable blob.",
+          const { growth, accountUsed, siteUsed, beforeCount, afterCount } =
+            await quoteUploadStorage(
+              transaction,
+              { accountId, siteId, draftId: guard.draftId },
+              files,
             );
-          const references = new Map<
-            string,
-            { size: number; account: number; site: number }
-          >();
-          const hashes = new Map<string, string>();
-          let accountUsed = 0;
-          let siteUsed = 0;
-          for (const blob of storedBlobs) {
-            const counts = referenceCounts.get(blob.id)!;
-            references.set(blob.sha256, { size: blob.size, ...counts });
-            hashes.set(blob.id, blob.sha256);
-            accountUsed += blob.size;
-            if (counts.site) siteUsed += blob.size;
-          }
-          const replaced = new Map(
-            draft.map(({ path, blobId }) => {
-              const hash = hashes.get(blobId);
-              if (!hash)
-                throw new Error("Draft references an unavailable blob.");
-              return [path, hash] as const;
-            }),
-          );
-          const growth = measureStorageGrowth(files, replaced, references);
+          if (
+            afterCount > uploadDefaults.draftFiles &&
+            afterCount > beforeCount
+          )
+            return {
+              status: "draft-file-limit",
+              limit: uploadDefaults.draftFiles,
+            } as const;
           const sessions = transaction.getRepository(uploadSessions);
           const pending = await sessions.findBy({
             accountId,
@@ -289,10 +242,69 @@ export class PostgresUploadAdmission {
       return action;
     });
   }
+  inspect(actor: UploadActor, siteId: string, uploadId: string) {
+    return this.database.transaction(async (manager) => {
+      const identity = { id: uploadId, ...actor, siteId };
+      const upload = await manager
+        .getRepository(uploadSessions)
+        .findOneBy(identity);
+      if (!upload) return { status: "not-found" } as const;
+      const leases = new PostgresDraftLeases(
+        manager,
+        this.inactivitySeconds,
+        this.clock,
+      );
+      return leases.withDraftWrite(
+        siteId,
+        actor.tokenId,
+        upload,
+        (transaction, id) => this.ports.authorize(transaction, actor, id),
+        async (transaction, now) => {
+          const current = await transaction
+            .getRepository(uploadSessions)
+            .findOneBy({
+              ...identity,
+              expiresAt: MoreThan(now),
+            });
+          return current
+            ? ({ status: "available", upload: current } as const)
+            : ({ status: "not-found" } as const);
+        },
+        upload.processingUntil ? upload.id : undefined,
+      );
+    });
+  }
+}
+
+export async function cancelUploadSession(
+  manager: EntityManager,
+  actor: UploadActor,
+  siteId: string,
+  uploadId: string,
+  inactivitySeconds: number,
+  authorize: (transaction: EntityManager, siteId: string) => Promise<boolean>,
+) {
+  if (!(await authorize(manager, siteId))) return false;
+  const sessions = manager.getRepository(uploadSessions);
+  const identity = { ...actor, siteId, id: uploadId };
+  const upload = await sessions.findOneBy(identity);
+  if (upload) {
+    const leases = new PostgresDraftLeases(manager, inactivitySeconds);
+    await leases.finishProcessing(
+      { siteId, tokenId: actor.tokenId, guard: upload, operationId: uploadId },
+      authorize,
+    );
+    await sessions.delete(identity);
+  }
+  return true;
 }
 
 export async function pruneExpiredUploads(manager: EntityManager, now: Date) {
   await manager
     .getRepository(uploadSessions)
     .delete({ expiresAt: LessThanOrEqual(now) });
+}
+
+export function uploadSessionExists(manager: EntityManager, id: string) {
+  return manager.getRepository(uploadSessions).existsBy({ id });
 }

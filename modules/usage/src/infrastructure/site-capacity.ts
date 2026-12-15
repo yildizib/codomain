@@ -30,16 +30,24 @@ export const siteLimit = new EntitySchema<SiteLimitRow>({
   },
 });
 
-export async function lockSiteCapacity(
+export async function lockAccountCapacity(
   manager: EntityManager,
   accountId: string,
 ) {
   const capacity = manager.getRepository(siteCapacity);
   await capacity.upsert({ accountId }, { conflictPaths: ["accountId"] });
-  const current = await capacity.findOneOrFail({
+  return capacity.findOneOrFail({
     where: { accountId },
     lock: { mode: "pessimistic_write" },
   });
+}
+
+export async function lockSiteCapacity(
+  manager: EntityManager,
+  accountId: string,
+) {
+  const capacity = manager.getRepository(siteCapacity);
+  const current = await lockAccountCapacity(manager, accountId);
   const effective =
     current.override ??
     (await manager.getRepository(siteLimit).findOneByOrFail({ id: 1 }))

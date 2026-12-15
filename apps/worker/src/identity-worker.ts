@@ -18,13 +18,14 @@ import {
   PostgresAdminAccess,
   PostgresSignInActivity,
   readIdentityRuntime,
+  readCustomerAlertRecipient,
 } from "@codomain/identity/composition";
 import {
   createAdminSmtpSettingsCipher,
   PostgresSmtpSettings,
   sendWithAdminSmtp,
 } from "@codomain/communications/composition";
-import { dispatchPending } from "@codomain/operations";
+import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
   BullMqCriticalQueue,
   criticalQueueName,
@@ -34,6 +35,7 @@ import {
   pruneAdminAudit,
   pruneSiteMutationReceipts,
   pruneMcpOperations,
+  readUploadAlert,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
@@ -41,6 +43,7 @@ import { createWorkerDatabase } from "./database.js";
 import { deliverLoginCode } from "./login-code-mail.js";
 import { deliverSignInAlert } from "./sign-in-alert-mail.js";
 import { sweepRecoveryRecords } from "./site-deletion.js";
+import { createUploadWorker } from "./upload-worker.js";
 
 const workerContext = Symbol("Identity worker context");
 
@@ -78,6 +81,7 @@ async function createWorkerContext(
     smtpSettings,
     smtpCipher,
     queue,
+    uploads: createUploadWorker(database, env, runtime.redisHost),
     mail,
     sender,
     panelOrigin: runtime.panelOrigin,
@@ -126,6 +130,37 @@ class IdentityDeliveryProcessor extends WorkerHost {
         if (!accepted) throw new Error("Identity mail was not accepted.");
       }
       const id = job.data.operationId;
+      const uploadAlert = await readUploadAlert(
+        this.context.database.manager,
+        id,
+      );
+      if (uploadAlert) {
+        return await executeClaimed(
+          operations,
+          id,
+          async () => {
+            const recipient =
+              uploadAlert.recipient === "admin"
+                ? await this.context.adminAccess.alertRecipient()
+                : await readCustomerAlertRecipient(
+                    this.context.database.manager,
+                    uploadAlert.accountId,
+                  );
+            if (!recipient) return;
+            const turkish = recipient.language === "tr";
+            await send({
+              to: recipient.email,
+              subject: turkish
+                ? "Codomain yüklemeyi engelledi"
+                : "Codomain blocked an upload",
+              text: turkish
+                ? "Güvenlik taraması bir dosyayı reddetti. Temiz taslak değiştirilmedi."
+                : "The security scan rejected a file. The last clean draft was preserved.",
+            });
+          },
+          new Date(),
+        );
+      }
       if (await loginCodes.owns(id)) {
         return await deliverLoginCode(
           id,
@@ -193,6 +228,40 @@ class RecoveryProtectionSweep implements OnModuleInit, OnModuleDestroy {
 }
 
 @Injectable()
+class UploadCommitSweep implements OnModuleInit, OnModuleDestroy {
+  private timer: NodeJS.Timeout | undefined;
+  private pending: Promise<void> | undefined;
+  private stopped = false;
+
+  constructor(@Inject(workerContext) private readonly context: WorkerContext) {}
+
+  onModuleInit() {
+    this.schedule();
+  }
+
+  private schedule() {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => {
+      this.pending = this.context.uploads
+        .sweep()
+        .catch(() =>
+          console.error(
+            "Upload processing failed. Pending uploads will be retried.",
+          ),
+        )
+        .finally(() => this.schedule());
+    }, 2_000);
+  }
+
+  async onModuleDestroy() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    await this.pending;
+    this.context.uploads.close();
+  }
+}
+
+@Injectable()
 class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   private timer: NodeJS.Timeout | undefined;
   private dispatch: Promise<void> | undefined;
@@ -229,7 +298,6 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneAdminAudit(database, now);
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
-        await pruneExpiredUploads(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {
@@ -268,10 +336,10 @@ export function identityWorkerModule(
       IdentityDeliveryProcessor,
       IdentityDispatch,
       RecoveryProtectionSweep,
+      UploadCommitSweep,
     ],
   };
 }
 
 @Module({})
 class IdentityWorkerModule {}
-import { pruneExpiredUploads } from "@codomain/content/composition";

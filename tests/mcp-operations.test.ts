@@ -41,6 +41,9 @@ it("scopes operation receipts and progress, preserves a replay, and cancels only
     findOneBy: vi.fn().mockImplementation(async () => stored),
     findOne: vi.fn().mockImplementation(async () => stored),
     find: vi.fn().mockImplementation(async () => [stored]),
+    existsBy: vi
+      .fn()
+      .mockImplementation(async ({ status }) => stored?.status === status),
     delete: vi.fn(),
   };
   const manager = {
@@ -111,6 +114,70 @@ it("scopes operation receipts and progress, preserves a replay, and cancels only
   expect(execute).toHaveBeenCalledTimes(2);
   await pruneMcpOperations(manager, new Date());
   expect(records.delete).toHaveBeenCalledOnce();
+  stored = undefined;
+  const input = {
+    status: "queued",
+    siteId: crypto.randomUUID(),
+    uploadId: crypto.randomUUID(),
+  };
+  const queued = await operations.run(
+    actor,
+    key,
+    fingerprint,
+    "upload_commit",
+    async () => input,
+    authorize,
+    (result) => result.status === "queued",
+  );
+  if (queued.status !== "result") throw new Error("Expected queued upload");
+  const queuedId = queued.operation.operationId;
+  expect(queued.operation).toMatchObject({
+    status: "pending",
+    cancellable: true,
+    progress: 0,
+  });
+  expect(await operations.pendingUploadCommits()).toEqual([
+    { ...actor, id: queuedId, input },
+  ]);
+  const cancelUpload = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  expect(
+    await operations.cancel(actor, queuedId, authorize, cancelUpload),
+  ).toEqual({ status: "not-found" });
+  expect(
+    await operations.cancel(actor, queuedId, authorize, cancelUpload),
+  ).toMatchObject({ status: "cancelled" });
+  expect(cancelUpload).toHaveBeenLastCalledWith(manager, input);
+  records.findOne.mockResolvedValueOnce(null);
+  expect(await operations.finishUploadCommit(queuedId, vi.fn())).toBe(false);
+  stored = undefined;
+  const secondUpload = await operations.run(
+    actor,
+    crypto.randomUUID(),
+    fingerprint,
+    "upload_commit",
+    async () => input,
+    authorize,
+    () => true,
+  );
+  if (secondUpload.status !== "result")
+    throw new Error("Expected another queued upload");
+  const secondId = secondUpload.operation.operationId;
+  expect(await operations.startUploadCommit(secondId)).toBe(true);
+  const atomicCommit = vi
+    .fn()
+    .mockResolvedValue({ status: "completed", result: { revision: 1 } });
+  expect(await operations.finishUploadCommit(secondId, atomicCommit)).toBe(
+    true,
+  );
+  expect(atomicCommit).toHaveBeenCalledExactlyOnceWith(manager);
+  expect(await operations.read(actor, secondId)).toMatchObject({
+    status: "completed",
+    progress: 100,
+    result: { revision: 1 },
+  });
 });
 
 it("defends tool admission, checks a credential again inside mutations, and keeps platform labels shared", async () => {

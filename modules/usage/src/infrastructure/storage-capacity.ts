@@ -1,5 +1,5 @@
 import { EntitySchema, type EntityManager } from "typeorm";
-import { lockSiteCapacity } from "./site-capacity.js";
+import { lockAccountCapacity } from "./site-capacity.js";
 
 const defaultAccountStorageBytes = 1_000_000_000;
 
@@ -27,7 +27,7 @@ export async function lockStorageCapacity(
   accountId: string,
   siteId: string,
 ) {
-  await lockSiteCapacity(manager, accountId);
+  await lockAccountCapacity(manager, accountId);
   const limits = manager.getRepository(storageLimits);
   const account = await limits.findOneBy({
     scope: "account",

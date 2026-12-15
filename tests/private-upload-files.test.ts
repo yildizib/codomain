@@ -57,11 +57,17 @@ it("accepts only complete digest-matched files and installs content in its accou
     expect(await store.readStaged(uploadId, sha256, signal)).toEqual(bytes);
     await store.installVerified(uploadId, accountId, sha256);
     await store.installVerified(uploadId, accountId, sha256);
+    expect(await store.stagedUploadIds()).toEqual([uploadId]);
+    expect(await store.verifiedAccountIds()).toEqual([accountId]);
+    expect(await store.verifiedHashes(accountId)).toEqual([sha256]);
+    expect(await store.readVerified(accountId, sha256, signal)).toEqual(bytes);
     await store.discardStaged(uploadId);
     expect(await store.readStaged(uploadId, sha256, signal)).toBeUndefined();
     expect(
       await readFile(join(directory, "verified", accountId, sha256)),
     ).toEqual(bytes);
+    await store.discardVerified(accountId, sha256);
+    expect(await store.verifiedHashes(accountId)).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

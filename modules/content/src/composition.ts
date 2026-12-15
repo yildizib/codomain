@@ -12,7 +12,9 @@ import {
 
 export {
   PostgresUploadAdmission,
+  cancelUploadSession,
   pruneExpiredUploads,
+  uploadSessionExists,
 } from "./infrastructure/postgres-upload-admission.js";
 export { readDraftLeaseSeconds } from "./domain/draft-lease.js";
 export {
@@ -40,3 +42,12 @@ export const contentPersistence = {
     UploadAdmission1765756806570,
   ],
 };
+
+export { PrivateUploadFiles } from "./infrastructure/private-upload-files.js";
+export { scanWithClamAv } from "./infrastructure/clamav.js";
+export { UploadTransfer } from "./infrastructure/upload-transfer.js";
+export { verifyUploadFile } from "./infrastructure/verify-upload-file.js";
+export {
+  discardOrphanedUploadFiles,
+  PostgresUploadCommit,
+} from "./infrastructure/postgres-upload-commit.js";

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   EntitySchema,
+  In,
   IsNull,
   LessThanOrEqual,
   MoreThan,
@@ -79,6 +80,7 @@ export class PostgresMcpOperations {
     tool: string,
     execute: (manager: EntityManager) => Promise<Result>,
     authorizeReplay: (manager: EntityManager) => Promise<boolean>,
+    deferred?: (result: Result) => boolean,
   ) {
     return this.database.transaction(async (manager) => {
       const records = manager.getRepository(mcpOperations);
@@ -109,20 +111,78 @@ export class PostgresMcpOperations {
         return { status: "result", operation: snapshot(row) } as const;
       }
       const result = await execute(manager);
+      const pending = deferred?.(result) === true;
       const saved = {
         ...row,
         id,
         fingerprint,
         tool,
-        status: "completed" as const,
-        progress: 100,
-        cancellable: false,
+        status: pending ? ("pending" as const) : ("completed" as const),
+        progress: pending ? 0 : 100,
+        cancellable: pending,
         result: JSON.stringify(result),
-        expiresAt: deadline(),
+        expiresAt: pending ? null : deadline(),
         updatedAt: new Date(),
       };
       await records.update({ id: row.id }, saved);
       return { status: "result", operation: snapshot(saved) } as const;
+    });
+  }
+
+  async pendingUploadCommits() {
+    const rows = await this.database.getRepository(mcpOperations).find({
+      where: { tool: "upload_commit", status: In(["pending", "running"]) },
+      order: { updatedAt: "ASC", id: "ASC" },
+      take: 10,
+    });
+    return rows.map(({ id, accountId, tokenId, result }) => ({
+      id,
+      accountId,
+      tokenId,
+      input: result === null ? null : (JSON.parse(result) as unknown),
+    }));
+  }
+
+  async startUploadCommit(id: string) {
+    const operations = this.database.getRepository(mcpOperations);
+    await operations.update(
+      { id, tool: "upload_commit", status: In(["pending", "running"]) },
+      { status: "running", progress: 50, updatedAt: new Date() },
+    );
+    return operations.existsBy({
+      id,
+      tool: "upload_commit",
+      status: "running",
+    });
+  }
+
+  finishUploadCommit(
+    id: string,
+    execute: (manager: EntityManager) => Promise<{
+      status: "completed" | "failed";
+      result: object;
+    }>,
+  ) {
+    return this.database.transaction(async (manager) => {
+      const operations = manager.getRepository(mcpOperations);
+      const operation = await operations.findOne({
+        where: { id, tool: "upload_commit", status: "running" },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!operation) return false;
+      const { status, result } = await execute(manager);
+      await operations.update(
+        { id },
+        {
+          status,
+          result: JSON.stringify(result),
+          progress: 100,
+          cancellable: false,
+          expiresAt: deadline(),
+          updatedAt: new Date(),
+        },
+      );
+      return true;
     });
   }
 
@@ -157,6 +217,7 @@ export class PostgresMcpOperations {
     actor: McpOperationActor,
     id: string,
     authorize: (manager: EntityManager) => Promise<boolean>,
+    cancelUpload?: (manager: EntityManager, input: unknown) => Promise<boolean>,
   ) {
     return this.database.transaction(async (manager) => {
       const records = manager.getRepository(mcpOperations);
@@ -164,12 +225,18 @@ export class PostgresMcpOperations {
         where: { ...actor, id },
         lock: { mode: "pessimistic_write" },
       });
-      if (
-        !row ||
-        (row.expiresAt && row.expiresAt <= new Date()) ||
-        !(await authorize(manager))
-      )
+      if (!row || (row.expiresAt && row.expiresAt <= new Date()))
         return { status: "not-found" } as const;
+      const pendingUpload =
+        row.tool === "upload_commit" &&
+        row.status === "pending" &&
+        row.cancellable &&
+        row.result !== null;
+      const authorized =
+        pendingUpload && cancelUpload
+          ? await cancelUpload(manager, JSON.parse(row.result!) as unknown)
+          : await authorize(manager);
+      if (!authorized) return { status: "not-found" } as const;
       if (row.status === "cancelled") return snapshot(row);
       if (row.status !== "pending" || !row.cancellable)
         return { status: "not-cancellable" } as const;
