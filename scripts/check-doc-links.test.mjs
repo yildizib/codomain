@@ -163,6 +163,74 @@ test("G5: a single unmatched backtick does not hide a following link", () => {
   assert.match(result.stderr, /docs\/a\.md:1: missing file: absent\.md/);
 });
 
+// G6: fences follow CommonMark opener and closer rules, line by line; a broken link after a fence is reported.
+test("G6: an empty backtick fence does not hide the following link", () => {
+  const result = check("```\n```\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:4: missing file: no\.md/);
+});
+test("G6: an empty tilde fence does not hide the following link", () => {
+  const result = check("~~~\n~~~\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:4: missing file: no\.md/);
+});
+test("G6: an empty fence with CRLF line endings does not hide the following link", () => {
+  const result = check("```\r\n```\r\n\r\n[b](no.md)\r\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:4: missing file: no\.md/);
+});
+test("G6: a closer with an info string does not close the fence", () => {
+  const result = check("```md\n``` js\nb\n```\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:6: missing file: no\.md/);
+});
+test("G6: a backtick info string containing a backtick is not a fence", () => {
+  const result = check("``` a`b\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:3: missing file: no\.md/);
+});
+test("G6: an empty fence inside a list item does not hide the following link", () => {
+  const result = check("* x\n  ```\n  ```\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:5: missing file: no\.md/);
+});
+test("G6: a closer longer than the opener closes the fence", () => {
+  const result = check("```\nx\n````\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:5: missing file: no\.md/);
+});
+test("G6: a closer with trailing spaces closes the fence", () => {
+  const result = check("```\n[x](absent.md)\n```   \n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:5: missing file: no\.md/);
+  assert.doesNotMatch(result.stderr, /absent/);
+});
+test("G6: a tilde run inside a backtick fence does not close it", () => {
+  const result = check("```\n~~~\n```\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:5: missing file: no\.md/);
+});
+test("G6: a shorter backtick run inside a longer fence does not close it", () => {
+  const result = check("````\n```\n[x](absent.md)\n````\n\n[b](no.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:6: missing file: no\.md/);
+  assert.doesNotMatch(result.stderr, /absent/);
+});
+test("G6: two empty fences in a row each leave a following broken link reported", () => {
+  const result = check("```\n```\n[b](no.md)\n```\n```\n[c](no2.md)\n");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:3: missing file: no\.md/);
+  assert.match(result.stderr, /docs\/a\.md:6: missing file: no2\.md/);
+});
+test("G6: a fence at end of file without a trailing newline is handled", () => {
+  const result = check("[b](no.md)\n```\n```");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/a\.md:1: missing file: no\.md/);
+});
+test("G6: a link inside a fence stays ignored", () => {
+  assert.equal(check("```\n[x](absent.md)\n```\n").status, 0);
+});
+
 // Internal failure: the checker must exit 2, not 1, when it cannot read the repository.
 test("internal failure outside a Git repository exits 2", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "doc-links-nogit-"));

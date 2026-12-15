@@ -19,12 +19,80 @@ function slugHeading(text) {
     .replace(/\s/g, "-");
 }
 
-// One left-to-right scan: a fence (at line start), an HTML comment or an inline code span
-// blanks its own text, so a marker inside an earlier construct is literal. Newlines are kept
-// so line numbers hold. Inline code keeps its text when keepCode is set (headings).
-const markup = /(?<![^\n])[ ]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*|$)|<!--[\s\S]*?-->|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`)/g;
+// Masks fenced blocks, HTML comments and inline code, line by line, following CommonMark
+// opener and closer rules. Masked text becomes spaces, so line endings and numbers hold.
+// Inside a comment, a fence marker is literal; inline code wins over a comment marker that
+// starts after it. Inline code keeps its text when keepCode is set (headings).
 function mask(text, keepCode) {
-  return text.replace(markup, (m, fence, code) => (keepCode && code !== undefined ? m : m.replace(/[^\n]/g, " ")));
+  const literal = new Set();
+  for (;;) {
+    const { masked, open } = scan(text, keepCode, literal);
+    if (open === null) return masked;
+    // An unclosed comment hides nothing: its opener is literal, so the text is scanned again.
+    literal.add(open);
+  }
+}
+
+function scan(text, keepCode, literal) {
+  let fence = null;
+  let comment = false;
+  let openAt = null;
+  const masked = text
+    .split(/(?<=\n)/)
+    .map((line, lineNo) => {
+      const body = line.replace(/\r?\n$/, "");
+      const ending = line.slice(body.length);
+      if (fence) {
+        if (closesFence(body, fence)) fence = null;
+        return " ".repeat(body.length) + ending;
+      }
+      const opener = comment ? null : body.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (opener && !(opener[1][0] === "`" && opener[2].includes("`"))) {
+        fence = opener[1];
+        return " ".repeat(body.length) + ending;
+      }
+      const chars = body.split("");
+      const hide = (from, to) => chars.fill(" ", from, to);
+      let i = 0;
+      while (i < body.length) {
+        if (comment) {
+          const end = body.indexOf("-->", i);
+          if (end < 0) {
+            hide(i, body.length);
+            break;
+          }
+          hide(i, end + 3);
+          comment = false;
+          i = end + 3;
+        } else if (body.startsWith("<!--", i) && !literal.has(`${lineNo}:${i}`)) {
+          hide(i, i + 4);
+          comment = true;
+          openAt = `${lineNo}:${i}`;
+          i += 4;
+        } else if (body[i] === "`") {
+          const len = body.slice(i).match(/^`+/)[0].length;
+          const close = body.slice(i + len).search(new RegExp("(?<!`)`{" + len + "}(?!`)"));
+          if (close < 0) {
+            i += len;
+          } else {
+            const end = i + len + close + len;
+            if (!keepCode) hide(i, end);
+            i = end;
+          }
+        } else {
+          i++;
+        }
+      }
+      return chars.join("") + ending;
+    })
+    .join("");
+  return { masked, open: comment ? openAt : null };
+}
+
+// A closing fence has 0-3 spaces, the opener's character, at least the opener's length, and nothing else but spaces or tabs.
+function closesFence(body, fence) {
+  const closer = body.match(/^ {0,3}(`+|~+)[ \t]*$/);
+  return closer !== null && closer[1][0] === fence[0] && closer[1].length >= fence.length;
 }
 
 function headingsFor(source) {

@@ -17,4 +17,4 @@
 
 **Progress: 0/10 leaf tasks completed.** Branch `ci/86-phase-02-pr-checks`. The PR changes CI, so the full gate sequence applies.
 
-Reopened: T02.01a and T02.01-D1 on `068e69c2df6f2013ba89ea8c960275cc3a7a1c45`. The review passed, but found that a literal `<!--` inside code hid later broken links from the checker (K2). The PO required the correction before the PR.
+Reopened: T02.01a and T02.01-D1 on `068e69c2df6f2013ba89ea8c960275cc3a7a1c45`. The review passed, but found that a literal `<!--` inside code hid later broken links from the checker (K2). The PO required the correction before the PR. Reopened again on `773f4c37633eb7eb4e6098ae8a38c575938a6bfe`: the review failed, because an empty fenced block and other fence edge cases still hid later broken links (K2).
