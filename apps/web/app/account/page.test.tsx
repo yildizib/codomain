@@ -54,6 +54,11 @@ const codePending = {
 function reply(request: Request) {
   const path = new URL(request.url).pathname.replace("/api/v1/account/", "");
   switch (path) {
+    case "privacy":
+      return Response.json({
+        deletionDueAt: null,
+        reauthentication: "password",
+      });
     case "notifications":
       return Response.json({ unread: 0, notifications: [] });
     case "activity":
@@ -300,6 +305,56 @@ it("shows owned site and job status in Turkish after verified sign-in", async ()
   );
   expect(window.localStorage.getItem("codomain-language")).toBe("tr");
 });
+it("schedules and cancels owner deletion through email verification and hides writes while pending", async () => {
+  loggedIn = { ...session, verified: true };
+  const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 300_000).toISOString();
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    if (!path.includes("/privacy/deletion/")) return reply(request);
+    expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+    const body = await request.json();
+    if (path.endsWith("/begin")) {
+      if (body.purpose === "schedule-deletion") {
+        expect(body).toEqual({
+          purpose: "schedule-deletion",
+          password: "Fixture123!",
+        });
+      } else expect(body).toEqual({ purpose: "cancel-deletion" });
+      return Response.json({ id, expiresAt });
+    }
+    expect(body).toMatchObject({ id, code: "123456" });
+    return Response.json({
+      deletionDueAt: body.purpose === "schedule-deletion" ? due : null,
+      reauthentication: "password",
+    });
+  });
+  await mount();
+  const privacy = element("section[aria-labelledby=owner-privacy]");
+  const submit = async (field?: "password" | "code", value?: string) => {
+    await act(async () => {
+      const form = privacy.querySelector("form")!;
+      if (field) {
+        form.querySelector<HTMLInputElement>(`input[name=${field}]`)!.value =
+          value!;
+      }
+      form.requestSubmit();
+    });
+  };
+  await submit("password", "Fixture123!");
+  expect(privacy.textContent).toContain("Check your email");
+  await submit("code", "123456");
+  expect(privacy.querySelector("time")?.dateTime).toBe(due);
+  expect(privacy.textContent).toContain("read-only");
+  expect(document.querySelector("#notification-preferences")).toBeNull();
+  await submit();
+  await submit("code", "123456");
+  expect(privacy.querySelector("time")).toBeNull();
+  expect(document.querySelector("#notification-preferences")).toBeTruthy();
+});
+
 it("uses the verified profile language and saves changes with CSRF", async () => {
   loggedIn = { ...session, verified: true };
   profileLanguage = "tr";

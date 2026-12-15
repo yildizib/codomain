@@ -77,6 +77,38 @@ async function mailLink(
   throw new Error("Expected localized account link was not delivered.");
 }
 
+async function privacyCode(action: "schedule" | "cancel") {
+  const instruction =
+    action === "schedule"
+      ? "hesap silme işlemini başlatmak"
+      : "hesap silme işlemini iptal etmek";
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const search = await fetch(
+      `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+      { signal: AbortSignal.timeout(3_000) },
+    );
+    assert.equal(search.status, 200);
+    const { messages } = (await search.json()) as {
+      messages: { ID: string; Subject: string }[];
+    };
+    for (const { ID, Subject } of messages ?? []) {
+      if (Subject !== "Codomain gizlilik işlemi kodu") continue;
+      const response = await fetch(
+        `${origin}/development/mail/api/v1/message/${encodeURIComponent(ID)}`,
+        { signal: AbortSignal.timeout(3_000) },
+      );
+      assert.equal(response.status, 200);
+      const { Text } = (await response.json()) as { Text: string };
+      if (!Text.includes(instruction)) continue;
+      const code = Text.match(/\b[0-9]{6}\b/)?.[0];
+      assert.ok(code);
+      return code;
+    }
+    await delay(200);
+  }
+  throw new Error("The localized privacy code was not delivered.");
+}
+
 async function login(credential: string, verified: boolean, address = email) {
   const response = await request("account/login", {
     email: address,
@@ -1727,6 +1759,93 @@ assert.equal(
 );
 assert.equal((await mcp("tools/list", authorization)).status, 200);
 const renewed = await login(newPassword, true);
+const independentRenewed = await login(newPassword, true);
+const ownerPublication = await request(
+  `sites/${siteId}/publication`,
+  firstPublish,
+  {
+    ...renewed,
+    "Idempotency-Key": randomUUID(),
+  },
+);
+assert.deepEqual(await ownerPublication.json(), {
+  status: "published",
+  versionId: savedForPublication.id,
+});
+assert.equal((await readDraftDelivery(liveHostname)).status, 200);
+const deletionRoute = "account/privacy/deletion";
+const schedule = { purpose: "schedule-deletion", password: newPassword };
+assert.equal(
+  (
+    await request(`${deletionRoute}/begin`, schedule, {
+      ...renewed,
+      "X-CSRF-Token": "wrong",
+    })
+  ).status,
+  403,
+);
+const deletionStart = await request(
+  `${deletionRoute}/begin`,
+  schedule,
+  renewed,
+);
+assert.equal(deletionStart.status, 200);
+const deletionChallenge = (await deletionStart.json()) as { id: string };
+const deletionProof = {
+  id: deletionChallenge.id,
+  purpose: schedule.purpose,
+  code: await privacyCode("schedule"),
+};
+assert.equal(
+  (await request(`${deletionRoute}/confirm`, deletionProof, independentRenewed))
+    .status,
+  401,
+);
+const scheduledDeletion = await request(
+  `${deletionRoute}/confirm`,
+  deletionProof,
+  renewed,
+);
+assert.equal(scheduledDeletion.status, 200);
+const { deletionDueAt } = (await scheduledDeletion.json()) as {
+  deletionDueAt: string;
+};
+assert.ok(
+  Math.abs(Date.parse(deletionDueAt) - Date.now() - 7 * 86_400_000) < 15_000,
+);
+assert.equal((await readDraftDelivery(liveHostname)).status, 404);
+assert.equal((await mcp("tools/list", authorization)).status, 401);
+assert.equal(
+  (await request("account/session", undefined, renewed)).status,
+  200,
+);
+assert.equal(
+  (await request("account/profile", { language: "en" }, renewed)).status,
+  403,
+);
+const cancel = { purpose: "cancel-deletion" };
+const cancelStart = await request(`${deletionRoute}/begin`, cancel, renewed);
+assert.equal(cancelStart.status, 200);
+const cancelChallenge = (await cancelStart.json()) as { id: string };
+const cancelledDeletion = await request(
+  `${deletionRoute}/confirm`,
+  {
+    ...cancel,
+    id: cancelChallenge.id,
+    code: await privacyCode("cancel"),
+  },
+  renewed,
+);
+assert.equal(cancelledDeletion.status, 200);
+assert.deepEqual(await cancelledDeletion.json(), {
+  deletionDueAt: null,
+  reauthentication: "password",
+});
+assert.equal((await readDraftDelivery(liveHostname)).status, 404);
+assert.equal((await mcp("tools/list", authorization)).status, 401);
+console.log(
+  "PASS: owner deletion and cancellation require session-bound email codes; cancellation keeps live and MCP access offline.",
+);
 const revoked = await request(
   mcpPath,
   { action: "revoke", id: issued.credential.id },

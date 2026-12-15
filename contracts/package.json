@@ -11,6 +11,7 @@
     "./mcp-credentials": "./dist/mcp-credentials.js",
     "./mcp-sites": "./dist/mcp-sites.js",
     "./notifications": "./dist/notifications.js",
+    "./privacy": "./dist/privacy.js",
     "./seo": "./dist/seo.js"
   },
   "scripts": {

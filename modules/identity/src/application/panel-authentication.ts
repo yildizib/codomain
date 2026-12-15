@@ -36,6 +36,8 @@ export interface PanelSessionRecord {
   browser?: string;
   ip?: string;
   lastActivityAt?: number;
+  authenticatedAt?: number;
+  authenticationMethod?: "password" | "google";
 }
 
 export interface PanelSessions {

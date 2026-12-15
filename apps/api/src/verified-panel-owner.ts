@@ -18,12 +18,13 @@ export async function requireVerifiedPanelOwner(
   if (requireOrigin && !isFromPanelOrigin(request, runtime.panelOrigin))
     throw new ForbiddenException();
   const token = readPanelSessionToken(request.headers.cookie);
-  const active = token && (await runtime.verifiedOwner(token));
+  if (!token) throw new UnauthorizedException();
+  const active = await runtime.verifiedOwner(token);
   if (!active) throw new UnauthorizedException();
-  return { runtime, ...active };
+  return { runtime, token, ...active };
 }
 
-export async function requireVerifiedPanelWrite(
+export async function requireVerifiedPanelCsrf(
   runtime: AccountRuntime | null,
   request: IncomingMessage,
 ) {
@@ -34,6 +35,15 @@ export async function requireVerifiedPanelWrite(
     !active.runtime.sessions.matchesCsrf(active.session, csrf)
   )
     throw new ForbiddenException();
+  return active;
+}
+
+export async function requireVerifiedPanelWrite(
+  runtime: AccountRuntime | null,
+  request: IncomingMessage,
+) {
+  const active = await requireVerifiedPanelCsrf(runtime, request);
+  if (active.owner.deletionDueAt) throw new ForbiddenException();
   return active;
 }
 

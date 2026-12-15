@@ -903,9 +903,10 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       createLoginOtpCipher(runtime.key),
       recordCriticalIntent,
     );
+    const otpSecurity = loginOtpSecurity(runtime.key);
     const challenges = new LoginChallenges(
       challengeStore,
-      loginOtpSecurity(runtime.key),
+      otpSecurity,
       Date.now,
     );
     const activity = new PostgresSignInActivity(database, recordCriticalIntent);
@@ -1079,12 +1080,38 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       notificationPreferences: (id: string) =>
         readNotificationPreferences(database.manager, id),
       customerActivity: (id: string) => readSiteActivity(database.manager, id),
-      changeOwnerDeletion: (
-        owner: Parameters<typeof applyOwnerDeletion>[1],
-        action: Parameters<typeof applyOwnerDeletion>[2],
+      beginOwnerDeletion: (
+        details: LoginDetails,
+        purpose: "schedule-deletion" | "cancel-deletion",
+        token: string,
       ) =>
-        database.transaction((manager) =>
-          applyOwnerDeletion(manager, owner, action),
+        challengeStore.beginOwnerAction(
+          details,
+          {
+            purpose,
+            sessionDigest: createHash("sha256").update(token).digest("hex"),
+          },
+          otpSecurity,
+        ),
+      confirmOwnerDeletion: (
+        input: Omit<
+          Parameters<typeof challengeStore.confirmOwnerAction>[0],
+          "sessionDigest"
+        >,
+        token: string,
+      ) =>
+        challengeStore.confirmOwnerAction(
+          {
+            ...input,
+            sessionDigest: createHash("sha256").update(token).digest("hex"),
+          },
+          otpSecurity,
+          (manager) =>
+            applyOwnerDeletion(
+              manager,
+              { id: input.accountId, sessionVersion: input.credentialVersion },
+              input.purpose === "schedule-deletion" ? "schedule" : "cancel",
+            ),
         ),
       notificationRetention: () => readNotificationRetention(database.manager),
       saveNotificationRetention: (actor: string, days: number) =>

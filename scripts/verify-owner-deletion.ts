@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyOwnerDeletion } from "../apps/api/src/owner-deletion.ts";
 import { createWorkerDatabase } from "../apps/worker/src/database.ts";
-import { purgeOwnerAccounts } from "../apps/worker/src/owner-deletion.ts";
+import { purgeOwnerAccounts } from "../apps/worker/src/site-deletion.ts";
 import {
   createEmptySiteDraft,
   PrivateUploadFiles,

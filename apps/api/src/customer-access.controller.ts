@@ -356,7 +356,8 @@ export class CustomerAccessController {
     const csrf = request.headers["x-csrf-token"];
     if (
       requireCsrf &&
-      (typeof csrf !== "string" ||
+      (active.owner.deletionDueAt ||
+        typeof csrf !== "string" ||
         !account.sessions.matchesCsrf(active.session, csrf))
     ) {
       throw new ForbiddenException();

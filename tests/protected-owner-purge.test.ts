@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { purgeOwnerAccounts } from "../apps/worker/src/owner-deletion";
+import { purgeOwnerAccounts } from "../apps/worker/src/site-deletion";
 import { PrivateUploadFiles } from "../modules/content/src/infrastructure/private-upload-files";
 import { OwnerDeletionPurge1765756806810 } from "../modules/operations/src/infrastructure/migrations/1765756806810-owner-deletion-purge";
 

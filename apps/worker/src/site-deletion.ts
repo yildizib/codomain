@@ -1,23 +1,29 @@
 import { readFile, realpath } from "node:fs/promises";
 import {
+  deleteOwnerBlobRecords,
   deleteSiteDraft,
+  readSiteDraft,
   releaseSnapshotFiles,
   type PrivateUploadFiles,
 } from "@codomain/content/composition";
 import {
   lockVerifiedSiteOwner,
+  purgeOwnerIdentity,
   startDueOwnerDeletions,
 } from "@codomain/identity/composition";
 import {
+  deleteOwnerActivity,
   listPendingSiteDeletions,
   markSiteDeletionProtected,
   protectPendingMcpChanges,
   protectPendingOwnerDeletionChanges,
+  purgeProtectedOwnerDeletions,
   protectSiteDeletion,
   recordPendingSiteDeletion,
   recordOwnerDeletionChange,
 } from "@codomain/operations/composition";
 import {
+  deleteOwnerSites,
   finalizeSiteDeletion,
   lockOwnedActiveSite,
   PostgresSitePurge,
@@ -25,11 +31,38 @@ import {
 } from "@codomain/sites/composition";
 import {
   changeVersionLifecycle,
+  deleteSiteDraftLinks,
   listExpiredVersions,
 } from "@codomain/publishing/composition";
-import { lockAccountCapacity } from "@codomain/usage/composition";
+import {
+  deleteOwnerUsage,
+  lockAccountCapacity,
+} from "@codomain/usage/composition";
 import type { createWorkerDatabase } from "./database.js";
-import { purgeOwnerAccounts } from "./owner-deletion.js";
+
+export function purgeOwnerAccounts(
+  manager: Parameters<typeof purgeProtectedOwnerDeletions>[0],
+  files: Pick<PrivateUploadFiles, "discardVerifiedAccount">,
+) {
+  return purgeProtectedOwnerDeletions(manager, (transaction, accountId) =>
+    purgeOwnerIdentity(transaction, accountId, async (tokenIds) => {
+      const ownedSites = await deleteOwnerSites(
+        transaction,
+        accountId,
+        async (owner, siteId) => {
+          const draft = await readSiteDraft(owner, siteId);
+          await deleteSiteDraftLinks(owner, siteId, draft?.id);
+          await deleteSiteDraft(owner, siteId);
+        },
+      );
+      const historicalSites = await deleteOwnerActivity(transaction, accountId);
+      const siteIds = [...new Set([...ownedSites, ...historicalSites])];
+      await deleteOwnerUsage(transaction, accountId, siteIds, tokenIds);
+      await deleteOwnerBlobRecords(transaction, accountId);
+      await files.discardVerifiedAccount(accountId);
+    }),
+  );
+}
 
 export async function verifyRecoveryLedgerMount(directory: string) {
   const target = await realpath(directory);
