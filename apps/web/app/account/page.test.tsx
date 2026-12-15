@@ -59,6 +59,11 @@ function reply(request: Request) {
       ]);
     case "mcp-operations":
       return Response.json([{ status: "running" }, { status: "failed" }]);
+    case "usage":
+      return Response.json({
+        totals: { confirmedBytes: "9007199254740993" },
+        trafficNotices: [{ threshold: 80 }],
+      });
     case "onboarding":
       return Response.json(onboarding);
     case "policies":
@@ -169,10 +174,34 @@ it("shows owned site and job status in Turkish after verified sign-in", async ()
   expect(overview.querySelector("h2")?.textContent).toBe("Genel bakış");
   expect(
     [...overview.querySelectorAll("dd")].map((item) => item.textContent),
-  ).toEqual(["1", "0", "1", "1"]);
+  ).toEqual(["1", "0", "1", "1", "9.007.199.254.740.993", "1"]);
   expect(overview.querySelector('a[href="/sites/manage"]')?.textContent).toBe(
     "Siteleri yönet",
   );
+  expect(window.localStorage.getItem("codomain-language")).toBe("tr");
+});
+it("applies and remembers explicit appearance choices", async () => {
+  window.localStorage.setItem("codomain-appearance", "dark");
+  await mount();
+  const appearance = element<HTMLSelectElement>(
+    'select:has(option[value="system"])',
+  );
+  expect(appearance.value).toBe("dark");
+  await act(async () => {
+    appearance.value = "light";
+    appearance.dispatchEvent(
+      new current.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  expect(document.documentElement.dataset.appearance).toBe("light");
+  expect(window.localStorage.getItem("codomain-appearance")).toBe("light");
+  await act(async () => {
+    appearance.value = "system";
+    appearance.dispatchEvent(
+      new current.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  expect(document.documentElement.dataset.appearance).toBeUndefined();
 });
 
 it("keeps site actions visible if the job report fails", async () => {

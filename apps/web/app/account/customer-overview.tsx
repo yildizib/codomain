@@ -3,14 +3,29 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { recentUsageWindow } from "../../src/recent-usage";
 
 const api = createPanelApi();
 const loadSites = (signal: AbortSignal) =>
   api.GET("/api/v1/sites/lifecycle", { signal });
 const loadJobs = (signal: AbortSignal) =>
   api.GET("/api/v1/account/mcp-operations", { signal });
+function loadUsage(signal: AbortSignal) {
+  const { from, until } = recentUsageWindow();
+  return api.GET("/api/v1/account/usage", {
+    params: {
+      query: {
+        period: "day",
+        from: `${from}T00:00:00Z`,
+        until: `${until}T00:00:00Z`,
+      },
+    },
+    signal,
+  });
+}
 type Sites = NonNullable<Awaited<ReturnType<typeof loadSites>>["data"]>;
 type Jobs = NonNullable<Awaited<ReturnType<typeof loadJobs>>["data"]>;
+type Usage = NonNullable<Awaited<ReturnType<typeof loadUsage>>["data"]>;
 
 const copy = {
   en: {
@@ -19,6 +34,11 @@ const copy = {
     manage: "Manage sites",
     jobs: "Assistant jobs",
     operations: "View assistant activity",
+    usage: "Usage over the last seven UTC days",
+    analytics: "View usage details",
+    traffic: "Confirmed bytes",
+    warnings: "Traffic quota notices this UTC month",
+    usageUnavailable: "Usage is temporarily unavailable.",
     loading: "Loading overview…",
     sitesUnavailable: "Site status is temporarily unavailable.",
     jobsUnavailable: "Job status is temporarily unavailable.",
@@ -33,6 +53,11 @@ const copy = {
     manage: "Siteleri yönet",
     jobs: "Asistan işleri",
     operations: "Asistan etkinliğini görüntüle",
+    usage: "Son yedi UTC günündeki kullanım",
+    analytics: "Kullanım ayrıntılarını görüntüle",
+    traffic: "Doğrulanmış bayt",
+    warnings: "Bu UTC ayındaki trafik kotası bildirimleri",
+    usageUnavailable: "Kullanım bilgisine şu anda ulaşılamıyor.",
     loading: "Genel bakış yükleniyor…",
     sitesUnavailable: "Site durumuna şu anda ulaşılamıyor.",
     jobsUnavailable: "İş durumuna şu anda ulaşılamıyor.",
@@ -51,6 +76,7 @@ export function CustomerOverview({
   const text = copy[language];
   const [sites, setSites] = useState<Sites | null>();
   const [jobs, setJobs] = useState<Jobs | null>();
+  const [usage, setUsage] = useState<Usage | null>();
 
   useEffect(() => {
     const request = new AbortController();
@@ -61,6 +87,7 @@ export function CustomerOverview({
     }
     const saveSites = ifActive(setSites);
     const saveJobs = ifActive(setJobs);
+    const saveUsage = ifActive(setUsage);
     void loadSites(request.signal).then(
       ({ data }) => saveSites(data ?? null),
       () => saveSites(null),
@@ -69,13 +96,17 @@ export function CustomerOverview({
       ({ data }) => saveJobs(data ?? null),
       () => saveJobs(null),
     );
+    void loadUsage(request.signal).then(
+      ({ data }) => saveUsage(data ?? null),
+      () => saveUsage(null),
+    );
     return () => request.abort();
   }, []);
 
   return (
-    <section aria-labelledby="customer-overview">
+    <section className="customer-overview" aria-labelledby="customer-overview">
       <h2 id="customer-overview">{text.title}</h2>
-      {(sites === undefined || jobs === undefined) && (
+      {(sites === undefined || jobs === undefined || usage === undefined) && (
         <p role="status">{text.loading}</p>
       )}
       <h3>{text.sites}</h3>
@@ -106,6 +137,21 @@ export function CustomerOverview({
         </dl>
       )}
       <Link href="/account/assistants">{text.operations}</Link>
+      <h3>{text.usage}</h3>
+      {usage === null && <p role="status">{text.usageUnavailable}</p>}
+      {usage && (
+        <dl>
+          <dt>{text.traffic}</dt>
+          <dd>
+            {new Intl.NumberFormat(language).format(
+              BigInt(usage.totals.confirmedBytes),
+            )}
+          </dd>
+          <dt>{text.warnings}</dt>
+          <dd>{usage.trafficNotices.length}</dd>
+        </dl>
+      )}
+      <Link href="/account/usage">{text.analytics}</Link>
     </section>
   );
 }

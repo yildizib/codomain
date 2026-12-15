@@ -150,7 +150,10 @@ export function CustomerOnboarding({
   const previous = steps[index - 1];
   const next = steps[index + 1];
   return (
-    <section aria-labelledby="customer-onboarding">
+    <section
+      className="customer-onboarding"
+      aria-labelledby="customer-onboarding"
+    >
       <h2 id="customer-onboarding">{text.title}</h2>
       {progress === undefined && <p role="status">{text.loading}</p>}
       {progress === null && (

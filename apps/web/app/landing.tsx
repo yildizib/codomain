@@ -38,7 +38,7 @@ const copy = {
 export function Landing({ locale }: { locale: keyof typeof copy }) {
   const text = copy[locale];
   return (
-    <main lang={locale}>
+    <main lang={locale} className="landing">
       <nav aria-label={text.language}>
         <Link
           href={text.otherHref}

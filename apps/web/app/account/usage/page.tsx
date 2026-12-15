@@ -7,6 +7,8 @@ import type {
   UsageReportQuery,
 } from "@codomain/contracts/sites";
 import { createPanelApi } from "../../../src/api-client";
+import { useCustomerLanguage } from "../../../src/customer-language";
+import { recentUsageWindow } from "../../../src/recent-usage";
 
 const api = createPanelApi();
 const copy = {
@@ -79,22 +81,16 @@ const copy = {
     start: "Dönem başlangıcı (UTC)",
   },
 } as const;
-type Language = keyof typeof copy;
 type Filters = Pick<UsageReportQuery, "period" | "from" | "until"> & {
   siteId: string;
   surface: NonNullable<UsageReportQuery["surface"]> | "";
 };
 function initialFilters(): Filters {
-  const until = new Date();
-  until.setUTCDate(until.getUTCDate() + 1);
-  const from = new Date(until);
-  from.setUTCDate(from.getUTCDate() - 7);
   return {
     siteId: "",
     period: "day",
     surface: "",
-    from: from.toISOString().slice(0, 10),
-    until: until.toISOString().slice(0, 10),
+    ...recentUsageWindow(),
   };
 }
 function reportQuery({ siteId, period, surface, from, until }: Filters) {
@@ -113,7 +109,7 @@ const loadReport = (
 type Report = NonNullable<Awaited<ReturnType<typeof loadReport>>["data"]>;
 
 export default function UsagePage() {
-  const [language, setLanguage] = useState<Language>("en");
+  const [language, setLanguage] = useCustomerLanguage();
   const [sites, setSites] = useState<SiteCatalogEntry[]>([]);
   const [sitesFailed, setSitesFailed] = useState(false);
   const [filters, setFilters] = useState(initialFilters);

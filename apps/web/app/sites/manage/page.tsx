@@ -8,6 +8,7 @@ import type {
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPanelApi } from "../../../src/api-client";
+import { useCustomerLanguage } from "../../../src/customer-language";
 import { DraftLeaseActions } from "./draft-lease-actions";
 import { VersionActions } from "./version-actions";
 
@@ -82,7 +83,7 @@ const copy = {
 type Language = keyof typeof copy;
 
 export default function ManageSitesPage() {
-  const [language, setLanguage] = useState<Language>("en");
+  const [language, setLanguage] = useCustomerLanguage();
   const [catalog, setCatalog] = useState<SiteCatalogEntry[]>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
