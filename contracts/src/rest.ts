@@ -35,6 +35,8 @@ import {
   createSiteResultSchema,
   createSiteRoute,
   createSiteSchema,
+  siteRequestKeySchema,
+  createSiteHeaders,
 } from "./sites.ts";
 
 export const restPrefix = "api/v1";
@@ -184,12 +186,22 @@ export const openApiDocument = {
       ),
     },
     [`/${restPrefix}/${createSiteRoute}`]: {
-      post: accountOperation(
-        "createSite",
-        "Allocate a platform hostname, site and empty draft",
-        createSiteResultSchema,
-        createSiteSchema,
-      ),
+      post: {
+        ...accountOperation(
+          "createSite",
+          "Allocate a platform hostname, site and empty draft",
+          createSiteResultSchema,
+          createSiteSchema,
+        ),
+        parameters: [
+          {
+            name: createSiteHeaders.requestKey,
+            in: "header",
+            required: true,
+            schema: z.toJSONSchema(siteRequestKeySchema),
+          },
+        ],
+      },
     },
     [`/${restPrefix}/${accountRoutes.policies}`]: {
       get: accountOperation(

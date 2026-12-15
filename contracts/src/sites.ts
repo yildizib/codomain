@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 export const createSiteRoute = "sites";
+export const siteRequestKeySchema = z.uuid();
+export const createSiteHeaders = { requestKey: "Idempotency-Key" } as const;
 export const createSiteSchema = z.strictObject({
   name: z.string().max(1024),
   label: z.string().max(128),

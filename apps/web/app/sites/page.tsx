@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
 
 const api = createPanelApi();
@@ -58,6 +58,7 @@ export default function CreateSitePage() {
   const [limit, setLimit] = useState("");
   const [error, setError] = useState<ErrorStatus>();
   const [busy, setBusy] = useState(false);
+  const pending = useRef<{ input: string; key: string } | undefined>(undefined);
   const text = copy[language];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -75,14 +76,20 @@ export default function CreateSitePage() {
         return;
       }
       const description = String(form.get("description") ?? "");
-      const { data } = await api.POST("/api/v1/sites", {
+      const body = {
+        name: String(form.get("name") ?? ""),
+        label: String(form.get("label") ?? ""),
+        ...(description ? { description } : {}),
+      };
+      const input = JSON.stringify(body);
+      if (pending.current?.input !== input)
+        pending.current = { input, key: crypto.randomUUID() };
+      const { data, response } = await api.POST("/api/v1/sites", {
+        params: { header: { "Idempotency-Key": pending.current.key } },
         headers: { "X-CSRF-Token": session.csrfToken },
-        body: {
-          name: String(form.get("name") ?? ""),
-          label,
-          ...(description ? { description } : {}),
-        },
+        body,
       });
+      if (data || response.status < 500) pending.current = undefined;
       if (!data) setError("failed");
       else if (data.status === "created") setHostname(data.hostname);
       else {

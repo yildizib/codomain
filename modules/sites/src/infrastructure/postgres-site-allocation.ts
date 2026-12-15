@@ -41,7 +41,10 @@ interface SiteAllocationPorts {
 
 export class PostgresSiteAllocation implements SiteAllocationStore {
   constructor(
-    private readonly database: DataSource,
+    private readonly database: Pick<
+      DataSource,
+      "transaction" | "getRepository"
+    >,
     private readonly ports: SiteAllocationPorts,
     private readonly mandatoryLabels: ReadonlySet<string>,
   ) {}

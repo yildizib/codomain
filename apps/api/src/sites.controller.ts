@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ConflictException,
   ForbiddenException,
   Header,
   HttpCode,
@@ -13,7 +14,11 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { restPrefix } from "@codomain/contracts/rest";
-import { createSiteRoute, createSiteSchema } from "@codomain/contracts/sites";
+import {
+  createSiteRoute,
+  createSiteSchema,
+  siteRequestKeySchema,
+} from "@codomain/contracts/sites";
 import { accountRuntimeToken } from "./account.controller.js";
 import type { AccountRuntime } from "./account-runtime.js";
 import { isFromPanelOrigin, readPanelSessionToken } from "./panel-request.js";
@@ -43,20 +48,18 @@ export class SitesController {
     )
       throw new ForbiddenException();
     const parsed = createSiteSchema.safeParse(body);
-    if (!parsed.success) throw new BadRequestException();
-    const result = await runtime.siteAllocation.create(
-      { accountId: active.owner.id, channel: "panel" },
-      {
-        name: parsed.data.name,
-        label: parsed.data.label,
-        ...(parsed.data.description === undefined
-          ? {}
-          : { description: parsed.data.description }),
-      },
+    const key = siteRequestKeySchema.safeParse(
+      request.headers["idempotency-key"],
     );
-    if (result.status === "owner-ineligible") throw new UnauthorizedException();
-    if (result.status !== "created") return result;
-    const { label, ...created } = result;
-    return { ...created, hostname: `${label}.${runtime.siteSuffix}` };
+    if (!parsed.success || !key.success) throw new BadRequestException();
+    const result = await runtime.createSite(active.owner.id, key.data, {
+      name: parsed.data.name,
+      label: parsed.data.label,
+      ...(parsed.data.description === undefined
+        ? {}
+        : { description: parsed.data.description }),
+    });
+    if (result.status === "conflict") throw new ConflictException();
+    return result.result;
   }
 }

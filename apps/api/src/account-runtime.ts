@@ -1,6 +1,8 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
+import { createSiteResultSchema } from "@codomain/contracts/sites";
+import { UnauthorizedException } from "@nestjs/common";
 import {
   activateSmtpForSetup,
   communicationsPersistence,
@@ -61,6 +63,7 @@ import {
   recordAdminAudit,
   recordCriticalIntent,
   recordSiteCreation,
+  runSiteMutation,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
 import { concat, filter, fromEvent, map, of } from "rxjs";
@@ -162,7 +165,23 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     .hostname()
     .refine((host) => host.includes(".") && !isIP(host))
     .parse((env.CODOMAIN_SITE_SUFFIX || "codomain.test").toLowerCase());
-  const mandatoryLabels = new Set(["panel"]);
+  const deploymentLabels = env.CODOMAIN_RESERVED_SITE_LABELS
+    ? env.CODOMAIN_RESERVED_SITE_LABELS.split(",").map((label) =>
+        label.trim().toLowerCase(),
+      )
+    : [];
+  const mandatoryLabels = new Set([
+    "panel",
+    ...z
+      .array(
+        z
+          .string()
+          .min(3)
+          .max(32)
+          .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+      )
+      .parse(deploymentLabels),
+  ]);
   const panelHostname = new URL(runtime.panelOrigin).hostname;
   if (panelHostname.endsWith(`.${siteSuffix}`)) {
     const label = panelHostname.slice(0, -(siteSuffix.length + 1));
@@ -188,18 +207,51 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     await database.destroy();
   };
   try {
-    const siteAllocation = new AllocateSite(
-      new PostgresSiteAllocation(
+    const sitePorts = {
+      lockCapacity: lockSiteCapacity,
+      lockEligibleOwner: lockVerifiedSiteOwner,
+      createDraft: createEmptySiteDraft,
+      recordActivity: recordSiteCreation,
+    };
+    const createSite = (
+      accountId: string,
+      key: string,
+      input: { name: string; label: string; description?: string },
+    ) =>
+      runSiteMutation(
         database,
-        {
-          lockCapacity: lockSiteCapacity,
-          lockEligibleOwner: lockVerifiedSiteOwner,
-          createDraft: createEmptySiteDraft,
-          recordActivity: recordSiteCreation,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(
+            JSON.stringify([
+              input.name,
+              input.label,
+              input.description ?? null,
+            ]),
+          )
+          .digest("hex"),
+        async (manager) => {
+          const sites = new AllocateSite(
+            new PostgresSiteAllocation(manager, sitePorts, mandatoryLabels),
+          );
+          const result = await sites.create(
+            { accountId, channel: "panel" },
+            input,
+          );
+          if (result.status === "owner-ineligible")
+            throw new UnauthorizedException();
+          if (result.status !== "created")
+            return createSiteResultSchema.parse(result);
+          return {
+            status: result.status,
+            siteId: result.siteId,
+            draftId: result.draftId,
+            hostname: `${result.label}.${siteSuffix}`,
+          };
         },
-        mandatoryLabels,
-      ),
-    );
+        createSiteResultSchema.parse,
+      );
     await subscriber.subscribe(panelRevocationsChannel, activityChannel);
     const sessions = new RedisPanelSessions(redis, runtime.key);
     const adminStore = new PostgresAdminBootstrap(
@@ -391,8 +443,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminAccess,
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
-      siteAllocation,
-      siteSuffix,
+      createSite,
       panelOrigin: runtime.panelOrigin,
       trustedProxy,
       policies,

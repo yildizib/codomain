@@ -27,6 +27,8 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
   --entrypoint node migrate apps/worker/test/reliable-jobs.integration.ts --after-restart
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/password-identity.integration.ts
+"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  --entrypoint node migrate apps/worker/test/site-allocation.integration.ts
 
 export CODOMAIN_HTTP_PORT=0
 export CODOMAIN_IDENTITY_KEY="$(openssl rand -hex 32)"
