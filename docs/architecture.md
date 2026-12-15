@@ -63,7 +63,7 @@ Expose only the intended Caddy routes publicly. PostgreSQL, Redis, ClamAV, local
 
 ## 2. Code boundaries
 
-Use strict TypeScript, pnpm workspaces and one lockfile. Each application has its own build and container entry point. The following is the target layout; introduce packages and subdirectories when they have a concrete owner.
+Use a modular monolith organized by business capability, with Clean Architecture inside each module. Keep strict TypeScript, pnpm workspaces and one lockfile. Each application has its own build and container entry point. See [ADR-0005](architecture/adr/0005-domain-first-modules.md) for the approved change from repository-wide layers.
 
 ```text
 apps/
@@ -71,17 +71,20 @@ apps/
   api/              NestJS HTTP controllers, guards and SSE
   mcp/              NestJS MCP transport and tool handlers
   worker/           NestJS job processors and schedules
-packages/
-  domain/           Business rules grouped by capability
-  application/      Use cases, authorization, ports and transaction boundaries
-  infrastructure/   TypeORM, filesystem, Redis, BullMQ, SMTP and scanner adapters
-  contracts/        Public schemas, shared wire types and generated API client
-  shared/           Small cross-cutting utilities with demonstrated reuse
+modules/
+  <capability>/     Shared server-side business capability
+    domain/         Business model and invariants
+    application/    Use cases, authorization, ports and transaction boundaries
+    infrastructure/ Adapters for persistence, queues and other external systems
+    index.ts        Explicit module entry point
+contracts/          Public schemas, wire types and generated API client
 locales/            Language JSON grouped by language and feature
 templates/          Localized mail and supported AI-client prompt templates
 deployment/         Compose, Caddy and operational configuration
 docs/               Product, architecture, planning and operating documentation
 ```
+
+For example, `identity/`, `sites/`, `publishing/` and `media/` illustrate how a module might be named. The [capability ownership](#capability-ownership) rules determine actual boundaries; the examples do not approve a separate Media module. Add modules and internal layers as concrete responsibilities arise. Application-specific code stays with its application. The existing `packages/` layout is the current implementation until a separate migration lands.
 
 ### Dependency rules
 
@@ -90,8 +93,10 @@ docs/               Product, architecture, planning and operating documentation
 3. **Infrastructure** implements those ports. Persistence entities, mappings and migrations stay here. Never return a TypeORM entity as an HTTP response or MCP result.
 4. **Presentation** translates HTTP, MCP and worker input into use cases and maps outcomes back to the calling protocol. Each process's NestJS composition root wires real adapters, configuration and lifecycle hooks.
 5. **Web** consumes contracts and the generated REST client. It must not import server internals. Keep application permissions authoritative on the server even when a button is hidden.
+6. **Application entry points** must not import one another. Server modules and public contracts must not import application entry points. API, MCP and Worker compose the same server use cases in their own processes.
+7. **Cross-module access** goes through an explicit public interface. A module cannot import another module's internal files, access its persistence adapters or operate directly on its tables. A consumer can define a port and have the composition root wire it to a provider's public interface. Keep the dependency graph acyclic.
 
-Organize each layer by feature rather than creating a class per table or an interface per function. Use an ordinary function for a pure rule. Add a repository operation when a use case needs a particular query, lock or aggregate. Avoid a generic repository framework, duplicate DTO hierarchies and separate services for code that can share one transaction.
+Keep a capability's code together rather than creating a class per table or an interface per function. Use an ordinary function for a pure rule. Add a repository operation when a use case needs a particular query, lock or aggregate. Avoid a generic repository framework, duplicate DTO hierarchies and separate services for code that can share one transaction.
 
 ### Capability ownership
 
@@ -105,7 +110,7 @@ Organize each layer by feature rather than creating a class per table or an inte
 | Communications | Preferences, delivery attempts, announcements, notification state and SMTP configuration | Required messages cannot be disabled by a preference. |
 | Operations | Administrative actions, job reconciliation, audit, customer activity, export requests and archives, recovery records and maintenance | Restoring a backup cannot reactivate permanently deleted data. |
 
-One business operation may use several capabilities. For example, creating a site checks account capacity, reserves its name and address and establishes the draft in a single database transaction. Do not split that operation into independent network calls.
+One business operation may use several capabilities. For example, creating a site checks account capacity, reserves its name and address and establishes the draft in a single database transaction. Coordinate through the owning capabilities' interfaces within that transaction. Do not split the operation into independent network calls.
 
 ### Shared ports
 
@@ -377,7 +382,7 @@ Use strict TypeScript, ESLint, Prettier, dependency direction checks, raw SQL pr
 
 | Risk | Required evidence |
 | --- | --- |
-| Boundary drift | Static checks reject infrastructure imports in domain code, server internals in web code and hand-written SQL, including migrations. |
+| Boundary drift | CI rejects prohibited layer imports, framework dependencies in domain code, server imports in Web or public contracts, application-to-application imports, module-to-application imports, cross-module internal imports and dependency cycles. Review table ownership separately. Static checks also reject hand-written SQL, including in migrations. See the [quality profile](quality-profile.md#engineering-gates) for enforcement status. |
 | Concurrent ownership | Real PostgreSQL with independent connections: race two creates for the same address or last site slot, and two uploads for the last free bytes. Only valid capacity may commit. |
 | Stale edits | Revoke or rotate a lease during processing, then let the old worker finish. Its write must fail; the clean draft and accounting remain correct. |
 | Publication failure | Interrupt before capture, after capture and at the live switch. Verify draft identity, retained versions, preview validity and previous publication at each boundary. |
