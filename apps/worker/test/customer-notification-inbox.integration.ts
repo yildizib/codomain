@@ -8,9 +8,15 @@ import {
   readQuotaMail,
   recordQuotaNotification,
   saveNotificationPreference,
+  saveNotificationRetention,
   updateNotificationInbox,
 } from "@codomain/communications/composition";
-import { recordCriticalIntent } from "@codomain/operations/composition";
+import {
+  pruneSiteActivity,
+  readSiteActivity,
+  recordCriticalIntent,
+  recordSiteActivity,
+} from "@codomain/operations/composition";
 import {
   claimMcpStorageNotices,
   claimMcpTrafficNotices,
@@ -353,7 +359,63 @@ try {
     (await readNotificationInbox(manager, accountId, now)).unread,
     7,
   );
+  await saveNotificationRetention(manager, 1);
+  await recordQuotaNotification(manager, {
+    ...entry,
+    accountId: otherAccountId,
+  });
+  await saveNotificationRetention(manager, 90);
+  assert.equal(
+    (await readNotificationInbox(manager, otherAccountId, now)).unread,
+    1,
+  );
+  assert.equal(
+    (await readNotificationInbox(manager, otherAccountId, nextDay)).unread,
+    0,
+  );
+  assert.equal(
+    (await readNotificationInbox(manager, accountId, nextDay)).unread,
+    7,
+  );
+  const activityOwner = { accountId, channel: "mcp" } as const;
+  const activitySite = randomUUID();
+  const cutoff = new Date(now);
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
+  await recordSiteActivity(
+    manager,
+    activityOwner,
+    activitySite,
+    cutoff,
+    "site.created",
+  );
+  await recordSiteActivity(
+    manager,
+    activityOwner,
+    activitySite,
+    new Date(cutoff.getTime() + 1),
+    "upload.infected",
+  );
+  const recentActivity = await readSiteActivity(manager, accountId, now);
+  assert.deepEqual(
+    recentActivity.map(({ siteId, action, outcome }) => ({
+      siteId,
+      action,
+      outcome,
+    })),
+    [{ siteId: activitySite, action: "upload.infected", outcome: "blocked" }],
+  );
+  assert.deepEqual(await readSiteActivity(manager, otherAccountId, now), []);
+  await pruneSiteActivity(manager, now);
+  assert.equal(
+    await manager.getRepository("SiteActivity").countBy({ accountId }),
+    1,
+  );
+  assert.deepEqual(
+    await readSiteActivity(manager, accountId, now),
+    recentActivity,
+  );
   await manager.transaction(async (transaction) => {
+    await transaction.getRepository("SiteActivity").delete({ accountId });
     for (const operationId of intents) {
       await transaction
         .getRepository("CriticalDispatch")
@@ -372,7 +434,7 @@ try {
       .delete([accountId, otherAccountId]);
   });
   console.log(
-    "PASS: traffic and storage preferences, dashboard and email delivery, retries, storage rearm, and daily MCP claims.",
+    "PASS: quota delivery, daily MCP claims, saved notification expiry, and private activity retention.",
   );
 } finally {
   await database.destroy();

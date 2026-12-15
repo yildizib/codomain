@@ -11,8 +11,9 @@ import {
   type EntityManager,
 } from "typeorm";
 
+import { readNotificationRetention } from "./notification-retention.js";
+
 export const notificationUpdatesChannel = "communications:notification-updates";
-const defaultNotificationLifetimeMs = 90 * 24 * 60 * 60 * 1000;
 
 export const customerNotifications = new EntitySchema<{
   id: string;
@@ -112,8 +113,11 @@ export async function recordQuotaNotification(
     quota: QuotaNotification;
     occurredAt: Date;
   },
-  lifetimeMs = defaultNotificationLifetimeMs,
+  lifetimeMs?: number,
 ) {
+  const retentionMs =
+    lifetimeMs ??
+    (await readNotificationRetention(manager)) * 24 * 60 * 60 * 1000;
   const outcome = await manager
     .getRepository(customerNotifications)
     .createQueryBuilder()
@@ -121,7 +125,7 @@ export async function recordQuotaNotification(
     .values({
       ...entry,
       id: randomUUID(),
-      expiresAt: new Date(entry.occurredAt.getTime() + lifetimeMs),
+      expiresAt: new Date(entry.occurredAt.getTime() + retentionMs),
     })
     .orIgnore()
     .returning(["id"])

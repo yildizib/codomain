@@ -8,6 +8,8 @@ import {
   notificationPreferenceChangeSchema,
   notificationPreferencesRoute,
   notificationPreferencesSchema,
+  notificationRetentionRoute,
+  notificationRetentionSchema,
 } from "./notifications.ts";
 import {
   draftRoutingResultSchema,
@@ -570,6 +572,19 @@ export const openApiDocument = {
         "Save the verified owner's onboarding progress",
         onboardingProgressSchema,
         onboardingProgressSchema,
+      ),
+    },
+    [`/${restPrefix}/${notificationRetentionRoute}`]: {
+      get: accountOperation(
+        "getNotificationRetention",
+        "Read the current notification retention for new entries",
+        notificationRetentionSchema,
+      ),
+      post: accountOperation(
+        "saveNotificationRetention",
+        "Set notification retention for new entries",
+        notificationRetentionSchema,
+        notificationRetentionSchema,
       ),
     },
     [`/${restPrefix}/${customerActivityRoute}`]: {

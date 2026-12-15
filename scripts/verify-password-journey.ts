@@ -1549,6 +1549,33 @@ if (process.env.CODOMAIN_VERIFY_USAGE_REPORTS === "1") {
   console.log(
     "PASS: Dashboard REST and TLS MCP return the same filtered usage reports, reject foreign and anonymous reads, and isolate account totals.",
   );
+  const activity = (await (
+    await request("account/activity", undefined, independent)
+  ).json()) as {
+    siteId: string;
+    action: string;
+    outcome: string;
+  }[];
+  assert.ok(
+    activity.some(
+      (event) =>
+        event.siteId === siteId &&
+        event.action === "site.published" &&
+        event.outcome === "completed",
+    ),
+  );
+  const mcpActivity = await callTool("activity_list", {});
+  assert.equal(mcpActivity.status, 200);
+  assert.deepEqual(
+    JSON.parse(mcpActivity.body).result.structuredContent.activity,
+    activity,
+  );
+  assert.deepEqual(
+    JSON.parse((await callTool("activity_list", {}, otherAuthorization)).body)
+      .result.structuredContent.activity,
+    [],
+  );
+  console.log("PASS: Dashboard and TLS MCP return the same private activity.");
   execFileSync(
     "docker",
     [

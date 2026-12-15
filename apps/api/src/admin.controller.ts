@@ -26,6 +26,10 @@ import {
   adminSessionCookie,
 } from "@codomain/contracts/admin";
 import { restPrefix } from "@codomain/contracts/rest";
+import {
+  notificationRetentionRoute,
+  notificationRetentionSchema,
+} from "@codomain/contracts/notifications";
 import { adminSessionLifetimeSeconds } from "@codomain/identity/composition";
 import type { AccountRuntime } from "./account-runtime.js";
 import { accountRuntimeToken } from "./account.controller.js";
@@ -101,6 +105,34 @@ export class AdminController {
     if (!token || !(await this.runtime?.adminAccess.active(token)))
       throw new UnauthorizedException();
     return { accepted: true };
+  }
+
+  @Get(notificationRetentionRoute)
+  @Header("Cache-Control", "no-store")
+  async readNotificationRetention(@Req() request: IncomingMessage) {
+    const token = readCookieToken(request.headers.cookie, adminSessionCookie);
+    const runtime = this.runtime;
+    if (!token || !runtime || !(await runtime.adminAccess.active(token)))
+      throw new UnauthorizedException();
+    return { days: await runtime.notificationRetention() };
+  }
+
+  @Post(notificationRetentionRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async setNotificationRetention(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const runtime = this.fromPanel(request);
+    const token = readCookieToken(request.headers.cookie, adminSessionCookie);
+    const actor =
+      token && (await runtime.adminAccess.authenticatedAdmin(token));
+    if (!actor) throw new UnauthorizedException();
+    const input = notificationRetentionSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    await runtime.saveNotificationRetention(actor, input.data.days);
+    return input.data;
   }
 
   @Post(adminAccessRoutes.resend)

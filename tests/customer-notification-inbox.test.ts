@@ -3,10 +3,15 @@ import {
   readNotificationInbox,
   updateNotificationInbox,
 } from "../modules/communications/src/infrastructure/customer-notification-inbox";
-import { readSiteActivity } from "../modules/operations/src/infrastructure/site-activity";
+import {
+  pruneSiteActivity,
+  readSiteActivity,
+} from "../modules/operations/src/infrastructure/site-activity";
 import { prepareTrafficNoticeDelivery } from "../modules/usage/src/infrastructure/traffic-notices";
 import { CustomerNotification1765756806720 } from "../modules/communications/src/infrastructure/1765756806720-customer-notification";
 import { NotificationPreferences1765756806710 } from "../modules/communications/src/infrastructure/1765756806710-notification-preferences";
+import { QuotaMail1765756806750 } from "../modules/communications/src/infrastructure/1765756806750-quota-mail";
+import { NotificationRetention1765756806770 } from "../modules/communications/src/infrastructure/1765756806770-notification-retention";
 import { TrafficNoticeDelivery1765756806730 } from "../modules/usage/src/infrastructure/1765756806730-traffic-notice-delivery";
 import { McpTrafficNotice1765756806740 } from "../modules/usage/src/infrastructure/1765756806740-mcp-traffic-notice";
 import {
@@ -147,6 +152,7 @@ it("applies dashboard preferences to traffic crossings before sending a refresh"
     ["TrafficNotice", traffic],
     ["CustomerNotification", inbox],
     ["QuotaNotificationMail", { insert: vi.fn() }],
+    ["NotificationRetention", { findOneBy: vi.fn().mockResolvedValue(null) }],
     [
       "PasswordAccount",
       { findOne: vi.fn().mockResolvedValue({ language: "en" }) },
@@ -264,21 +270,37 @@ it("reads recent owner activity without exposing the account identifier", async 
       occurredAt: now,
     },
   ]);
-  const manager = { getRepository: () => ({ find }) } as unknown as Parameters<
-    typeof readSiteActivity
-  >[0];
-  expect(await readSiteActivity(manager, "owner")).toEqual([
+  const remove = vi.fn();
+  const manager = {
+    getRepository: () => ({ find, delete: remove }),
+  } as unknown as Parameters<typeof readSiteActivity>[0];
+  expect(await readSiteActivity(manager, "owner", now)).toEqual([
     {
       id: "activity",
       siteId: "site",
       channel: "mcp",
       action: "site.created",
+      outcome: "completed",
       occurredAt: now.toISOString(),
     },
   ]);
   expect(find).toHaveBeenCalledWith(
-    expect.objectContaining({ where: { accountId: "owner" }, take: 100 }),
+    expect.objectContaining({
+      where: {
+        accountId: "owner",
+        occurredAt: expect.objectContaining({
+          value: new Date("2025-12-16T00:00:00Z"),
+        }),
+      },
+      take: 100,
+    }),
   );
+  await pruneSiteActivity(manager, now);
+  expect(remove).toHaveBeenCalledWith({
+    occurredAt: expect.objectContaining({
+      value: new Date("2025-12-16T00:00:00Z"),
+    }),
+  });
 });
 
 it("retries an unprepared traffic notice if preparation throws and does not mark it delivered", async () => {
@@ -317,6 +339,11 @@ it("retries an unprepared traffic notice if preparation throws and does not mark
 });
 
 it.each([
+  [new QuotaMail1765756806750(), "communications_quota_mail"],
+  [
+    new NotificationRetention1765756806770(),
+    "communications_notification_retention",
+  ],
   [new McpTrafficNotice1765756806740(), "usage_mcp_traffic_notice"],
   [
     new CustomerNotification1765756806720(),

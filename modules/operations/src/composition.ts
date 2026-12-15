@@ -16,6 +16,7 @@ export {
 export {
   recordSiteActivity,
   readSiteActivity,
+  pruneSiteActivity,
   recordSiteCreation,
 } from "./infrastructure/site-activity.js";
 export {

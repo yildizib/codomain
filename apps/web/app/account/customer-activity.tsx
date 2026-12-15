@@ -16,10 +16,14 @@ const copy = {
     loading: "Loading site activity…",
     panel: "Dashboard",
     mcp: "Assistant",
+    site: "Site",
     actions: new Map([
       ["site.created", "Site created"],
       ["site.trashed", "Site moved to trash"],
       ["site.restored", "Site restored"],
+      ["site.published", "Site published"],
+      ["site.unpublished", "Site taken offline"],
+      ["upload.committed", "Draft updated"],
       ["site.indexing-enabled", "Indexing enabled"],
       ["site.indexing-disabled", "Indexing disabled"],
       ["draft.lease-force-released", "Draft lease released"],
@@ -33,10 +37,14 @@ const copy = {
     loading: "Site etkinlikleri yükleniyor…",
     panel: "Kontrol paneli",
     mcp: "Asistan",
+    site: "Site",
     actions: new Map([
       ["site.created", "Site oluşturuldu"],
       ["site.trashed", "Site çöpe taşındı"],
       ["site.restored", "Site geri yüklendi"],
+      ["site.published", "Site yayınlandı"],
+      ["site.unpublished", "Site yayından kaldırıldı"],
+      ["upload.committed", "Taslak güncellendi"],
       ["site.indexing-enabled", "Dizinleme açıldı"],
       ["site.indexing-disabled", "Dizinleme kapatıldı"],
       ["draft.lease-force-released", "Taslak düzenleme kilidi kaldırıldı"],
@@ -73,12 +81,14 @@ export function CustomerActivity({
       {activity?.length === 0 && <p>{text.empty}</p>}
       {activity && (
         <ul>
-          {activity.map(({ id, action, channel, occurredAt }) => (
+          {activity.map(({ id, action, channel, occurredAt, siteId }) => (
             <li key={id}>
               {text.actions.get(action) ?? action} — {text[channel]} —{" "}
               <time dateTime={occurredAt}>
                 {new Date(occurredAt).toLocaleString(language)}
               </time>
+              {" — "}
+              {text.site}: {siteId}
             </li>
           ))}
         </ul>

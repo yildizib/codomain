@@ -49,6 +49,7 @@ import {
   pruneAdminAudit,
   pruneSiteMutationReceipts,
   pruneMcpOperations,
+  pruneSiteActivity,
   readUploadAlert,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
@@ -411,6 +412,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneAdminAudit(database, now);
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
+        await pruneSiteActivity(database.manager, now);
         await pruneNotifications(database.manager, now);
         await pruneQuotaMail(database.manager, now);
         await pruneStorageNotices(database.manager, now);

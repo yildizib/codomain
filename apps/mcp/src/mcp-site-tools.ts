@@ -34,6 +34,7 @@ import {
   createLocalDataSource,
   PostgresMcpOperations,
   recordSiteActivity,
+  readSiteActivity,
   recordSiteCreation,
   type McpOperationActor,
 } from "@codomain/operations/composition";
@@ -254,6 +255,20 @@ export function createMcpSiteTools(
         ? outcome.operation
         : { operationId, result };
     }
+    async function setPublicationOnline(
+      manager: Manager,
+      siteId: string,
+      online: boolean,
+    ) {
+      await setOwnedSiteOnline(manager, actor.accountId, siteId, online);
+      await recordSiteActivity(
+        manager,
+        { accountId: actor.accountId, channel: "mcp" },
+        siteId,
+        new Date(),
+        online ? "site.published" : "site.unpublished",
+      );
+    }
     function publishVersion(
       manager: Manager,
       siteId: string,
@@ -270,8 +285,7 @@ export function createMcpSiteTools(
               { accountId: actor.accountId, siteId, snapshotId: id },
               seoFiles,
             ),
-          setOnline: (online) =>
-            setOwnedSiteOnline(manager, actor.accountId, siteId, online),
+          setOnline: (online) => setPublicationOnline(manager, siteId, online),
         },
       );
     }
@@ -284,6 +298,15 @@ export function createMcpSiteTools(
         "pessimistic_write",
       ));
     switch (name) {
+      case "activity_list": {
+        if (!mcpSiteTools[name].input.safeParse(input).success)
+          return { status: "invalid-input" };
+        return database.transaction(async (manager) =>
+          (await lockActiveMcpCredential(manager, actor))
+            ? { activity: await readSiteActivity(manager, actor.accountId) }
+            : { status: "not-found" },
+        );
+      }
       case "usage_report": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
@@ -446,7 +469,7 @@ export function createMcpSiteTools(
             {
               verify: async () => false,
               setOnline: (online) =>
-                setOwnedSiteOnline(manager, actor.accountId, siteId, online),
+                setPublicationOnline(manager, siteId, online),
             },
           );
         });
@@ -493,12 +516,7 @@ export function createMcpSiteTools(
                       seoFiles,
                     ),
                   setOnline: (online) =>
-                    setOwnedSiteOnline(
-                      transaction,
-                      actor.accountId,
-                      siteId,
-                      online,
-                    ),
+                    setPublicationOnline(transaction, siteId, online),
                   replaceDraft: ({ id }) =>
                     resetDraftVersion(
                       transaction,

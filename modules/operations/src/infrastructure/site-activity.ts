@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { EntitySchema, type EntityManager } from "typeorm";
+import {
+  EntitySchema,
+  LessThanOrEqual,
+  MoreThan,
+  type EntityManager,
+} from "typeorm";
 
 export interface SiteActivityRow {
   id: string;
@@ -13,6 +18,9 @@ export interface SiteActivityRow {
     | "site.indexing-enabled"
     | "site.indexing-disabled"
     | "draft.lease-force-released"
+    | "site.published"
+    | "site.unpublished"
+    | "upload.committed"
     | "upload.infected";
   occurredAt: Date;
 }
@@ -38,9 +46,10 @@ export const siteActivity = new EntitySchema<SiteActivityRow>({
 export async function readSiteActivity(
   manager: EntityManager,
   accountId: string,
+  now = new Date(),
 ) {
   const rows = await manager.getRepository(siteActivity).find({
-    where: { accountId },
+    where: { accountId, occurredAt: MoreThan(activityCutoff(now)) },
     order: { occurredAt: "DESC", id: "DESC" },
     take: 100,
   });
@@ -49,8 +58,22 @@ export async function readSiteActivity(
     siteId,
     channel,
     action,
+    outcome:
+      action === "upload.infected"
+        ? ("blocked" as const)
+        : ("completed" as const),
     occurredAt: occurredAt.toISOString(),
   }));
+}
+function activityCutoff(now: Date) {
+  const cutoff = new Date(now);
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
+  return cutoff;
+}
+export async function pruneSiteActivity(manager: EntityManager, now: Date) {
+  await manager
+    .getRepository(siteActivity)
+    .delete({ occurredAt: LessThanOrEqual(activityCutoff(now)) });
 }
 
 export async function recordSiteCreation(

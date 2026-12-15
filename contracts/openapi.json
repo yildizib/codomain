@@ -3439,6 +3439,84 @@
         }
       }
     },
+    "/api/v1/admin/notification-retention": {
+      "get": {
+        "operationId": "getNotificationRetention",
+        "summary": "Read the current notification retention for new entries",
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "days": { "type": "integer", "minimum": 1, "maximum": 3650 }
+                  },
+                  "required": ["days"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveNotificationRetention",
+        "summary": "Set notification retention for new entries",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "days": { "type": "integer", "minimum": 1, "maximum": 3650 }
+                },
+                "required": ["days"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "days": { "type": "integer", "minimum": 1, "maximum": 3650 }
+                  },
+                  "required": ["days"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/activity": {
       "get": {
         "operationId": "getCustomerActivity",
@@ -3466,6 +3544,10 @@
                       },
                       "channel": { "type": "string", "enum": ["panel", "mcp"] },
                       "action": { "type": "string" },
+                      "outcome": {
+                        "type": "string",
+                        "enum": ["completed", "blocked"]
+                      },
                       "occurredAt": {
                         "type": "string",
                         "format": "date-time",
@@ -3477,6 +3559,7 @@
                       "siteId",
                       "channel",
                       "action",
+                      "outcome",
                       "occurredAt"
                     ],
                     "additionalProperties": false

@@ -30,6 +30,10 @@ export const notificationPreferencesSchema = z.array(
 );
 
 export const notificationInboxRoute = "account/notifications";
+export const notificationRetentionRoute = "admin/notification-retention";
+export const notificationRetentionSchema = z.strictObject({
+  days: z.int().min(1).max(3650),
+});
 export const customerActivityRoute = "account/activity";
 export const customerActivitySchema = z.array(
   z.strictObject({
@@ -37,6 +41,7 @@ export const customerActivitySchema = z.array(
     siteId: z.uuid(),
     channel: z.enum(["panel", "mcp"]),
     action: z.string(),
+    outcome: z.enum(["completed", "blocked"]),
     occurredAt: z.iso.datetime(),
   }),
 );

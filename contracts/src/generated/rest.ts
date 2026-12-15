@@ -533,6 +533,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/notification-retention": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the current notification retention for new entries */
+    get: operations["getNotificationRetention"];
+    put?: never;
+    /** Set notification retention for new entries */
+    post: operations["saveNotificationRetention"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/activity": {
     parameters: {
       query?: never;
@@ -2778,6 +2796,74 @@ export interface operations {
       };
     };
   };
+  getNotificationRetention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            days: number;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  saveNotificationRetention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          days: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            days: number;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
   getCustomerActivity: {
     parameters: {
       query?: never;
@@ -2801,6 +2887,8 @@ export interface operations {
             /** @enum {string} */
             channel: "panel" | "mcp";
             action: string;
+            /** @enum {string} */
+            outcome: "completed" | "blocked";
             /** Format: date-time */
             occurredAt: string;
           }[];

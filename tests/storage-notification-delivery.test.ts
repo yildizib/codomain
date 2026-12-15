@@ -35,6 +35,10 @@ it("uses committed storage bytes and delivers the required channels independentl
       },
     ],
     ["QuotaNotificationMail", { insert: mail }],
+    [
+      "NotificationRetention",
+      { findOneBy: vi.fn().mockResolvedValue({ days: 30 }) },
+    ],
   ]);
   const manager = {
     getRepository: ({ options }: { options: { name: string } }) =>

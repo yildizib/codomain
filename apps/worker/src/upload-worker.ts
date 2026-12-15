@@ -150,6 +150,13 @@ export function createUploadWorker(
               verification,
             );
             if (result.status === "committed") {
+              await recordSiteActivity(
+                manager,
+                { accountId: actor.accountId, channel: "mcp" },
+                request.siteId,
+                new Date(),
+                "upload.committed",
+              );
               const site = await lockDraftLinkSite(
                 manager,
                 actor.accountId,

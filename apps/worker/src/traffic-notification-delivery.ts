@@ -1,12 +1,11 @@
 import {
   readNotificationPreference,
+  readNotificationRetention,
   recordQuotaMail,
   recordQuotaNotification,
 } from "@codomain/communications/composition";
 import { readCustomerAlertRecipient } from "@codomain/identity/composition";
 import { prepareTrafficNoticeDelivery } from "@codomain/usage/composition";
-
-const noticeLifetimeMs = 90 * 24 * 60 * 60 * 1000;
 
 export async function deliverNextDashboardTrafficNotice(
   manager: Parameters<typeof prepareTrafficNoticeDelivery>[0],
@@ -28,7 +27,6 @@ export async function deliverNextDashboardTrafficNotice(
         usedBytes,
         limitBytes,
       } = notice;
-      if (occurredAt.getTime() + noticeLifetimeMs <= now.getTime()) return;
       if (!(await readCustomerAlertRecipient(transaction, accountId))) return;
       const type = threshold === 100 ? "quota-exhausted" : "quota-warning";
       const dashboard = await readNotificationPreference(
@@ -45,8 +43,11 @@ export async function deliverNextDashboardTrafficNotice(
         usedBytes,
         limitBytes,
       } as const;
+      const lifetimeMs =
+        (await readNotificationRetention(transaction)) * 24 * 60 * 60 * 1000;
       if (
         dashboard.enabled &&
+        occurredAt.getTime() + lifetimeMs > now.getTime() &&
         (await recordQuotaNotification(
           transaction,
           {
@@ -55,7 +56,7 @@ export async function deliverNextDashboardTrafficNotice(
             quota,
             occurredAt,
           },
-          noticeLifetimeMs,
+          lifetimeMs,
         ))
       ) {
         recipient = accountId;

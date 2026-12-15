@@ -2,6 +2,10 @@ import { expect, it, vi } from "vitest";
 import { createApiApplication } from "../apps/api/src/api.module";
 import { createAccountRuntime } from "../apps/api/src/account-runtime";
 import {
+  readNotificationRetention,
+  saveNotificationRetention,
+} from "../modules/communications/src/infrastructure/notification-retention";
+import {
   readNotificationPreferences,
   saveNotificationPreference,
 } from "../modules/communications/src/infrastructure/customer-notification-preferences";
@@ -31,6 +35,15 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     .mockResolvedValue({ unread: 0, notifications: [] });
   const updateNotificationInbox = vi.fn().mockResolvedValue(undefined);
   const customerActivity = vi.fn().mockResolvedValue([]);
+  const adminId = "admin";
+  const adminToken = "d".repeat(43);
+  const findRetention = vi.fn().mockResolvedValue(null);
+  const setRetention = vi.fn(async (row: object) => {
+    findRetention.mockResolvedValue(row);
+  });
+  const settings = {
+    getRepository: () => ({ findOneBy: findRetention, upsert: setRetention }),
+  } as unknown as Parameters<typeof readNotificationRetention>[0];
   const findBy = vi.fn().mockResolvedValue([]);
   const upsert = vi.fn(async (row: object) => {
     findBy.mockResolvedValue([row]);
@@ -49,6 +62,14 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     notificationInbox,
     updateNotificationInbox,
     customerActivity,
+    adminAccess: {
+      active: async (token: string) => token === adminToken,
+      authenticatedAdmin: async (token: string) =>
+        token === adminToken ? adminId : undefined,
+    },
+    notificationRetention: () => readNotificationRetention(settings),
+    saveNotificationRetention: (_: string, days: number) =>
+      saveNotificationRetention(settings, days),
     notificationPreferences: (id: string) =>
       readNotificationPreferences(manager, id),
     saveNotificationPreference: (
@@ -215,6 +236,35 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     expect(updateNotificationInbox).toHaveBeenCalledWith(owner.id, {
       action: "read-all",
     });
+    const retention = new URL("/api/v1/admin/notification-retention", url);
+    const adminCookie = `__Host-codomain-admin-session=${adminToken}`;
+    const postRetention = (
+      days: number,
+      origin = panelOrigin,
+      sessionCookie = adminCookie,
+    ) =>
+      fetch(retention, {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          Cookie: sessionCookie,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ days }),
+      });
+    expect(
+      (await fetch(retention, { headers: { Cookie: cookie } })).status,
+    ).toBe(401);
+    expect((await postRetention(180, panelOrigin, cookie)).status).toBe(401);
+    expect(
+      (await postRetention(180, "https://foreign.example.test")).status,
+    ).toBe(403);
+    expect((await postRetention(0)).status).toBe(400);
+    const retentionRead = () =>
+      fetch(retention, { headers: { Cookie: adminCookie } });
+    expect(await (await retentionRead()).json()).toEqual({ days: 90 });
+    expect(await (await postRetention(180)).json()).toEqual({ days: 180 });
+    expect(await (await retentionRead()).json()).toEqual({ days: 180 });
   } finally {
     await app.close();
   }
