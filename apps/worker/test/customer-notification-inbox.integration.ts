@@ -7,6 +7,10 @@ import {
   saveNotificationPreference,
   updateNotificationInbox,
 } from "@codomain/communications/composition";
+import {
+  claimMcpTrafficNotices,
+  pruneMcpTrafficNotices,
+} from "@codomain/usage/composition";
 import { createWorkerDatabase } from "../src/database.ts";
 import { deliverNextDashboardTrafficNotice } from "../src/traffic-notification-delivery.ts";
 
@@ -19,6 +23,7 @@ try {
   const accountId = randomUUID();
   const otherAccountId = randomUUID();
   const now = new Date();
+  now.setUTCDate(15);
   await database.getRepository("PasswordAccount").insert(
     [accountId, otherAccountId].map((id) => ({
       id,
@@ -172,8 +177,63 @@ try {
       .threshold,
     100,
   );
+  const tokenId = randomUUID();
+  const anotherTokenId = randomUUID();
+  const otherAccountTokenId = randomUUID();
+  await database.getRepository("McpCredential").insert(
+    [
+      { id: tokenId, accountId },
+      { id: anotherTokenId, accountId },
+      { id: otherAccountTokenId, accountId: otherAccountId },
+    ].map((credential) => ({
+      ...credential,
+      name: "Fixture",
+      digest: credential.id,
+      state: "active",
+      createdAt: now,
+    })),
+  );
+  const claims = await Promise.all(
+    Array.from({ length: 4 }, () =>
+      claimMcpTrafficNotices(manager, { accountId, tokenId }, now),
+    ),
+  );
+  assert.deepEqual(
+    claims
+      .flat()
+      .map(({ threshold }) => threshold)
+      .sort(),
+    [100, 80, 90],
+  );
+  assert.equal(
+    (
+      await claimMcpTrafficNotices(
+        manager,
+        { accountId, tokenId: anotherTokenId },
+        now,
+      )
+    ).length,
+    3,
+  );
+  assert.deepEqual(
+    await claimMcpTrafficNotices(
+      manager,
+      { accountId: otherAccountId, tokenId: otherAccountTokenId },
+      now,
+    ),
+    [],
+  );
+  const nextDay = new Date(now);
+  nextDay.setUTCDate(now.getUTCDate() + 1);
+  await pruneMcpTrafficNotices(manager, nextDay);
+  assert.equal(await database.getRepository("McpTrafficNotice").count(), 0);
+  assert.equal(
+    (await claimMcpTrafficNotices(manager, { accountId, tokenId }, nextDay))
+      .length,
+    3,
+  );
   console.log(
-    "PASS: notification inbox deduplication, ownership, read/delete, retained tombstones, expiry and mandatory dashboard delivery.",
+    "PASS: notification inbox, mandatory Dashboard delivery, and atomic daily MCP claims per credential.",
   );
 } finally {
   await database.destroy();

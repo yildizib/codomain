@@ -8,10 +8,71 @@ import { prepareTrafficNoticeDelivery } from "../modules/usage/src/infrastructur
 import { CustomerNotification1765756806720 } from "../modules/communications/src/infrastructure/1765756806720-customer-notification";
 import { NotificationPreferences1765756806710 } from "../modules/communications/src/infrastructure/1765756806710-notification-preferences";
 import { TrafficNoticeDelivery1765756806730 } from "../modules/usage/src/infrastructure/1765756806730-traffic-notice-delivery";
+import { McpTrafficNotice1765756806740 } from "../modules/usage/src/infrastructure/1765756806740-mcp-traffic-notice";
+import {
+  claimMcpTrafficNotices,
+  pruneMcpTrafficNotices,
+} from "../modules/usage/src/infrastructure/mcp-traffic-notice";
 import { deliverNextDashboardTrafficNotice } from "../apps/worker/src/traffic-notification-delivery";
 import { pruneNotifications } from "../modules/communications/src/infrastructure/customer-notification-inbox";
 
 const now = new Date("2026-12-16T00:00:00Z");
+
+it("returns only newly claimed MCP notices and selects the latest scope per threshold", async () => {
+  const traffic = {
+    find: vi.fn().mockResolvedValue([
+      {
+        scope: "account",
+        ownerId: "owner",
+        month: "2026-12",
+        occurredAt: now,
+        threshold: 80,
+      },
+      {
+        scope: "site",
+        ownerId: "site",
+        month: "2026-12",
+        occurredAt: now,
+        threshold: 80,
+      },
+      {
+        scope: "account",
+        ownerId: "owner",
+        month: "2026-12",
+        occurredAt: now,
+        threshold: 100,
+      },
+    ]),
+  };
+  const chain = {
+    insert: vi.fn().mockReturnThis(),
+    values: vi.fn().mockReturnThis(),
+    orIgnore: vi.fn().mockReturnThis(),
+    returning: vi.fn().mockReturnThis(),
+    execute: vi.fn().mockResolvedValue({ raw: [{ threshold: 80 }] }),
+  };
+  const claims = { createQueryBuilder: () => chain, delete: vi.fn() };
+  const manager = {
+    getRepository: ({ options }: { options: { name: string } }) =>
+      options.name === "TrafficNotice" ? traffic : claims,
+  } as unknown as Parameters<typeof claimMcpTrafficNotices>[0];
+  const actor = { accountId: "owner", tokenId: "credential" };
+  expect(await claimMcpTrafficNotices(manager, actor, now)).toMatchObject([
+    { threshold: 80, scope: "site", siteId: "site" },
+  ]);
+  expect(chain.values).toHaveBeenCalledWith(
+    [80, 100].map((threshold) => ({
+      tokenId: actor.tokenId,
+      day: "2026-12-16",
+      threshold,
+    })),
+  );
+  traffic.find.mockResolvedValueOnce([]);
+  expect(await claimMcpTrafficNotices(manager, actor, now)).toEqual([]);
+  expect(chain.execute).toHaveBeenCalledOnce();
+  await pruneMcpTrafficNotices(manager, now);
+  expect(claims.delete).toHaveBeenCalledOnce();
+});
 
 it("applies dashboard preferences to traffic crossings before sending a refresh", async () => {
   const entry = {
@@ -215,6 +276,7 @@ it("retries an unprepared traffic notice if preparation throws and does not mark
 });
 
 it.each([
+  [new McpTrafficNotice1765756806740(), "usage_mcp_traffic_notice"],
   [
     new CustomerNotification1765756806720(),
     "communications_customer_notification",

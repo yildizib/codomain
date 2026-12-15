@@ -31,6 +31,7 @@ import {
 import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
   pruneIdleTrafficTransfers,
+  pruneMcpTrafficNotices,
   refreshCustomerUsage,
 } from "@codomain/usage/composition";
 import {
@@ -373,6 +374,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneMcpOperations(database.manager, now);
         await pruneNotifications(database.manager, now);
         await pruneIdleTrafficTransfers(database.manager, now);
+        await pruneMcpTrafficNotices(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {

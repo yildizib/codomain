@@ -10,6 +10,12 @@ import { UsageReport1765756806680 } from "./infrastructure/1765756806680-usage-r
 import { TrafficNotice1765756806690 } from "./infrastructure/1765756806690-traffic-notice.js";
 import { trafficNotices } from "./infrastructure/traffic-notices.js";
 import { TrafficNoticeDelivery1765756806730 } from "./infrastructure/1765756806730-traffic-notice-delivery.js";
+import { McpTrafficNotice1765756806740 } from "./infrastructure/1765756806740-mcp-traffic-notice.js";
+import { mcpTrafficNotices } from "./infrastructure/mcp-traffic-notice.js";
+export {
+  claimMcpTrafficNotices,
+  pruneMcpTrafficNotices,
+} from "./infrastructure/mcp-traffic-notice.js";
 export { prepareTrafficNoticeDelivery } from "./infrastructure/traffic-notices.js";
 import { customerUsageHours } from "./infrastructure/customer-usage.js";
 import {
@@ -57,6 +63,7 @@ export const usagePersistence = {
     usageRefreshState,
     usageReportBuckets,
     trafficNotices,
+    mcpTrafficNotices,
   ],
   migrations: [
     SiteCapacity1765756806000,
@@ -67,5 +74,6 @@ export const usagePersistence = {
     UsageReport1765756806680,
     TrafficNotice1765756806690,
     TrafficNoticeDelivery1765756806730,
+    McpTrafficNotice1765756806740,
   ],
 };

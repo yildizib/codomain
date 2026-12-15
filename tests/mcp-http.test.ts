@@ -101,6 +101,13 @@ it("uses authenticated Streamable HTTP and rejects insecure, foreign-origin and 
     .fn()
     .mockResolvedValue({ allowed: true, remaining: 9, release });
   const call = vi.fn().mockResolvedValue({ sites: [] });
+  const trafficNotice = {
+    threshold: 100,
+    scope: "pool",
+    usedBytes: "100",
+    limitBytes: "100",
+  };
+  const notices = vi.fn().mockResolvedValueOnce([trafficNotice]);
   const server = createServer(async (request, response) => {
     const chunks: Uint8Array[] = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -110,6 +117,7 @@ it("uses authenticated Streamable HTTP and rejects insecure, foreign-origin and 
     await handleMcpRequest(request, response, body, authenticate, origin, {
       admission: { request: admit, operation },
       call,
+      notices,
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -184,7 +192,22 @@ it("uses authenticated Streamable HTTP and rejects insecure, foreign-origin and 
       params: { name: "sites_list", arguments: { name: "Atlas" } },
     };
     expect(await (await send(authorized, toolCall)).json()).toMatchObject({
-      result: { content: [{ type: "text", text: '{"sites":[]}' }] },
+      result: {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              sites: [],
+              trafficNotices: [trafficNotice],
+            }),
+          },
+        ],
+        structuredContent: { sites: [], trafficNotices: [trafficNotice] },
+      },
+    });
+    expect(notices).toHaveBeenCalledExactlyOnceWith({
+      accountId: "owner",
+      tokenId: "token",
     });
     expect(call).toHaveBeenCalledWith(
       { accountId: "owner", tokenId: "token" },
