@@ -145,6 +145,8 @@ The independent-storage adapter behind `RecoveryLedger` arrives in T12.02. Until
 
 Use one application error classification across transports. Return a stable English machine code, localized message and actionable context, such as the current revision, remaining quota, invalid paths or retry time. REST distinguishes invalid input, authentication failure, forbidden action, missing resource, state conflict, rate limit and temporary unavailability. MCP maps the same outcomes into structured tool results without leaking another account's data. Use `429` with `Retry-After` for request limits and `503` with `Retry-After` for maintenance.
 
+REST assigns a server-generated `X-Request-Id` to each request and repeats it in each error body as `requestId`. Error messages come from the English or Turkish catalog; messages from internal exceptions and incoming correlation headers are never echoed. Event subscriptions read the opaque `__Host-codomain-session` cookie. The session adapter supplies the recipient and a revocation signal; the event source receives only that recipient and the opaque `Last-Event-ID`, and resolves replay within the recipient's scope. The route rejects all subscriptions until an identity adapter is configured.
+
 Keep wire changes additive within an API version. Test the generated client and each supported AI-client prompt against its actual transport. Never put a real credential in a repository template, fixture, URL, telemetry field or error response.
 
 ### Account isolation

@@ -1,0 +1,10 @@
+{
+  "INVALID_INPUT": "İsteği kontrol edip tekrar deneyin.",
+  "AUTH_REQUIRED": "Devam etmek için giriş yapın.",
+  "FORBIDDEN": "Bu işlemi yapamazsınız.",
+  "NOT_FOUND": "İstenen kaynak bulunamadı.",
+  "CONFLICT": "Mevcut durum bu işlemle çakışıyor.",
+  "RATE_LIMITED": "Çok fazla istek gönderildi. Daha sonra tekrar deneyin.",
+  "UNAVAILABLE": "Hizmet geçici olarak kullanılamıyor.",
+  "INTERNAL_ERROR": "Beklenmeyen bir hata oluştu."
+}

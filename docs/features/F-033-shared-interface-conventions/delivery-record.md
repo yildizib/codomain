@@ -13,4 +13,13 @@ The first validated path is `GET /api/v1/status`. `GET /api/v1/openapi.json` ser
 - Build, format, lint, type checks, import boundaries, documentation links and all 52 tests passed. Changed executable production line coverage was **13/13 (100%)**. Generated type declarations are excluded; the changed-line gate scans both capability modules and public contracts.
 - The dependency audit reported zero advisories. The HTTP application started by the test was closed in teardown.
 
-Fixed-candidate CI is pending. T03.06b remains open.
+[PR #106](https://github.com/yildizib/codomain/pull/106) merged into `develop` as `0d12e4564e428eac9682e4786f45f592ea92704b`. Reviewed head `203c62af730e30bc86b1fee4494702e12917e4c1` passed all four [CI checks](https://github.com/yildizib/codomain/actions/runs/49533723091). The merge tree matched the candidate, both delivery branches were removed, and `codomain-n15.1` was closed. T03.06b starts from this verified base.
+
+## T03.06b
+
+REST responses carry a server-generated correlation ID. Public errors use the English and Turkish catalogs, and raw exceptions stay out of responses and logs. The subscription route reads the same-origin panel cookie, scopes stream and replay requests to the recipient returned by the session adapter, and closes on revocation. This delivery tests the interface over real HTTP with injected session and event adapters. Without an adapter the public route fails closed; Redis-backed panel identity and product event sources are delivered by their respective tasks.
+
+- Real HTTP tests verified localization and fallback, error and log redaction, foreign-origin and invalid-cursor rejection, scoped reconnection, two-account isolation and stream closure on revocation. A compiled API smoke check returned `200` for status and localized `401` for SSE without a configured adapter.
+- All 56 tests passed; changed executable production coverage was **75/77 (97.40%)**. Build, format, lint, types, boundaries, contract drift, documentation links and the dependency audit passed. Started HTTP servers and event streams were closed after testing.
+
+Fixed-candidate CI is pending.
