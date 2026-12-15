@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import type { SignInResponse } from "@codomain/contracts/account";
 import { createPanelApi } from "../../src/api-client";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
@@ -33,6 +34,7 @@ const copy = {
     reset: "Password changed. Sign in again.",
     pending: "Verify your email to access the dashboard.",
     dashboard: "Dashboard access is active.",
+    createSite: "Create a site",
     logout: "Sign out",
     unavailable: "The account service is temporarily unavailable.",
   },
@@ -60,6 +62,7 @@ const copy = {
     reset: "Parola değiştirildi. Tekrar giriş yapın.",
     pending: "Kontrol paneline erişmek için e-postanızı doğrulayın.",
     dashboard: "Kontrol paneli erişiminiz açık.",
+    createSite: "Site oluştur",
     logout: "Çıkış yap",
     unavailable: "Hesap hizmeti geçici olarak kullanılamıyor.",
   },
@@ -326,6 +329,7 @@ export default function AccountPage() {
       {session && (
         <>
           <p>{session.verified ? labels.dashboard : labels.pending}</p>
+          {session.verified && <Link href="/sites">{labels.createSite}</Link>}
           <button type="button" disabled={busy} onClick={() => void logout()}>
             {labels.logout}
           </button>

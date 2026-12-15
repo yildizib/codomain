@@ -4,6 +4,10 @@ import { criticalDispatch, criticalOperation } from "./critical-job-schema.js";
 import { CriticalJobs1765756800000 } from "./migrations/1765756800000-critical-jobs.js";
 import { adminAudit } from "./admin-audit.js";
 import { AdminAudit1765756805100 } from "./migrations/1765756805100-admin-audit.js";
+import { SiteActivity1765756806300 } from "./migrations/1765756806300-site-activity.js";
+import { siteActivity } from "./site-activity.js";
+import { siteMutationReceipt } from "./site-mutation-receipt.js";
+import { SiteMutationReceipts1765756806400 } from "./migrations/1765756806400-site-mutation-receipts.js";
 
 type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
 
@@ -38,11 +42,15 @@ export function createLocalDataSource(
       criticalOperation,
       criticalDispatch,
       adminAudit,
+      siteActivity,
+      siteMutationReceipt,
       ...modules.flatMap(({ entities }) => Object.values(entities ?? {})),
     ],
     migrations: [
       CriticalJobs1765756800000,
       AdminAudit1765756805100,
+      SiteActivity1765756806300,
+      SiteMutationReceipts1765756806400,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });

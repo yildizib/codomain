@@ -31,6 +31,13 @@ import {
   signInResponseSchema,
   signInActivitySchema,
 } from "./account.ts";
+import {
+  createSiteResultSchema,
+  createSiteRoute,
+  createSiteSchema,
+  siteRequestKeySchema,
+  createSiteHeaders,
+} from "./sites.ts";
 
 export const restPrefix = "api/v1";
 export const serviceStatusRoute = "status";
@@ -177,6 +184,24 @@ export const openApiDocument = {
         adminRecoveryResultSchema,
         adminFinishSchema,
       ),
+    },
+    [`/${restPrefix}/${createSiteRoute}`]: {
+      post: {
+        ...accountOperation(
+          "createSite",
+          "Allocate a platform hostname, site and empty draft",
+          createSiteResultSchema,
+          createSiteSchema,
+        ),
+        parameters: [
+          {
+            name: createSiteHeaders.requestKey,
+            in: "header",
+            required: true,
+            schema: z.toJSONSchema(siteRequestKeySchema),
+          },
+        ],
+      },
     },
     [`/${restPrefix}/${accountRoutes.policies}`]: {
       get: accountOperation(

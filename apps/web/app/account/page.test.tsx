@@ -155,6 +155,7 @@ beforeEach(() => {
   current = new Window({ url: "http://localhost/account" });
   current.document.body.innerHTML = "<div></div>";
   vi.stubGlobal("window", current);
+  vi.stubGlobal("self", current);
   vi.stubGlobal("document", current.document);
   vi.stubGlobal("FormData", current.FormData);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

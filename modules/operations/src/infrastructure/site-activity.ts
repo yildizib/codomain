@@ -1,0 +1,45 @@
+import { randomUUID } from "node:crypto";
+import { EntitySchema, type EntityManager } from "typeorm";
+
+export interface SiteActivityRow {
+  id: string;
+  accountId: string;
+  siteId: string;
+  channel: "panel" | "mcp";
+  action: "site.created";
+  occurredAt: Date;
+}
+
+export const siteActivity = new EntitySchema<SiteActivityRow>({
+  name: "SiteActivity",
+  tableName: "operations_site_activity",
+  columns: {
+    id: { type: "uuid", primary: true },
+    accountId: { name: "account_id", type: "uuid" },
+    siteId: { name: "site_id", type: "uuid" },
+    channel: { type: "varchar" },
+    action: { type: "varchar" },
+    occurredAt: { name: "occurred_at", type: "timestamptz" },
+  },
+  indices: [
+    {
+      name: "ix_operations_site_activity_owner_time",
+      columns: ["accountId", "occurredAt"],
+    },
+  ],
+});
+
+export async function recordSiteCreation(
+  manager: EntityManager,
+  owner: { accountId: string; channel: "panel" | "mcp" },
+  siteId: string,
+  occurredAt: Date,
+): Promise<void> {
+  await manager.getRepository(siteActivity).insert({
+    id: randomUUID(),
+    ...owner,
+    siteId,
+    action: "site.created",
+    occurredAt,
+  });
+}

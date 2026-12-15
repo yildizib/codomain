@@ -16,6 +16,7 @@ import {
 import { createAccountRuntime } from "./account-runtime.js";
 import { AdminController } from "./admin.controller.js";
 import { CustomerAccessController } from "./customer-access.controller.js";
+import { SitesController } from "./sites.controller.js";
 import {
   PanelEventsController,
   panelEventsDependencies,
@@ -42,6 +43,7 @@ class RestContractController {
     AccountController,
     CustomerAccessController,
     AdminController,
+    SitesController,
   ],
 })
 class ApiModule {}

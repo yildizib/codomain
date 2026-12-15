@@ -31,6 +31,7 @@ import {
   recordCriticalIntent,
   recordAdminAudit,
   pruneAdminAudit,
+  pruneSiteMutationReceipts,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
@@ -189,6 +190,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await activity.prune(now);
         await adminAccess.pruneExpired(now);
         await pruneAdminAudit(database, now);
+        await pruneSiteMutationReceipts(database, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {

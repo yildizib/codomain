@@ -136,6 +136,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sites": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Allocate a platform hostname, site and empty draft */
+    post: operations["createSite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/policies": {
     parameters: {
       query?: never;
@@ -832,6 +849,74 @@ export interface operations {
           "application/json": {
             recoveryCodes: string[];
           };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  createSite: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          name: string;
+          label: string;
+          description?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | {
+                /** @constant */
+                status: "created";
+                /** Format: uuid */
+                siteId: string;
+                /** Format: uuid */
+                draftId: string;
+                /** Format: hostname */
+                hostname: string;
+              }
+            | {
+                /** @constant */
+                status: "capacity";
+                limit: number;
+                inUse: number;
+              }
+            | {
+                /** @constant */
+                status: "address-unavailable";
+                suggestions: string[];
+              }
+            | {
+                /** @enum {string} */
+                status:
+                  | "name-unavailable"
+                  | "invalid-name"
+                  | "invalid-address"
+                  | "invalid-description";
+              };
         };
       };
       /** @description The account operation could not be completed */
