@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { SignInResponse } from "@codomain/contracts/account";
 import { createPanelApi } from "../../src/api-client";
+import { CustomerOverview } from "./customer-overview";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
 
@@ -350,12 +351,15 @@ export default function AccountPage() {
             {labels.logout}
           </button>
           {session.verified && (
-            <SecuritySettings
-              language={language}
-              csrfToken={session.csrfToken}
-              refresh={securityVersion}
-              onSignedOut={() => setSession(undefined)}
-            />
+            <>
+              <CustomerOverview language={language} />
+              <SecuritySettings
+                language={language}
+                csrfToken={session.csrfToken}
+                refresh={securityVersion}
+                onSignedOut={() => setSession(undefined)}
+              />
+            </>
           )}
         </>
       )}

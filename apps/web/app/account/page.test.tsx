@@ -50,6 +50,13 @@ const codePending = {
 function reply(request: Request) {
   const path = new URL(request.url).pathname.replace("/api/v1/account/", "");
   switch (path) {
+    case "/api/v1/sites/lifecycle":
+      return Response.json([
+        { id: "site", name: "Atlas", state: "online" },
+        { id: "trashed", name: "Old site", state: "trash" },
+      ]);
+    case "mcp-operations":
+      return Response.json([{ status: "running" }, { status: "failed" }]);
     case "policies":
       return Response.json(policies);
     case "sessions":
@@ -150,6 +157,37 @@ async function mount(hash = "") {
   root = createRoot(element("div"));
   await act(async () => root.render(<AccountPage />));
 }
+
+it("shows owned site and job status in Turkish after verified sign-in", async () => {
+  loggedIn = { ...session, verified: true };
+  await mount("?language=tr");
+  const overview = element("section[aria-labelledby=customer-overview]");
+  expect(overview.querySelector("h2")?.textContent).toBe("Genel bakış");
+  expect(
+    [...overview.querySelectorAll("dd")].map((item) => item.textContent),
+  ).toEqual(["1", "0", "1", "1"]);
+  expect(overview.querySelector('a[href="/sites/manage"]')?.textContent).toBe(
+    "Siteleri yönet",
+  );
+});
+
+it("keeps site actions visible if the job report fails", async () => {
+  loggedIn = { ...session, verified: true };
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/mcp-operations")) throw new Error("offline");
+    return reply(request);
+  });
+  await mount();
+  const overview = element("section[aria-labelledby=customer-overview]");
+  expect(overview.textContent).toContain(
+    "Job status is temporarily unavailable.",
+  );
+  expect(overview.querySelector('a[href="/sites/manage"]')?.textContent).toBe(
+    "Manage sites",
+  );
+  expect(overview.querySelector("dd")?.textContent).toBe("1");
+});
 
 beforeEach(() => {
   current = new Window({ url: "http://localhost/account" });
