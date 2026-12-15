@@ -226,6 +226,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sites/{siteId}/versions/{versionId}/seo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+        versionId: string;
+      };
+      cookie?: never;
+    };
+    /** Read technical SEO for an owned retained version */
+    get: operations["readSiteSeo"];
+    put?: never;
+    /** Queue technical SEO for an owned retained version */
+    post: operations["analyzeSiteSeo"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sites/{siteId}/draft-reset": {
     parameters: {
       query?: never;
@@ -1461,6 +1482,147 @@ export interface operations {
       };
     };
   };
+  readSiteSeo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+        versionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status:
+              "not-analyzed" | "pending" | "running" | "completed" | "failed";
+            analyzedAt: string | null;
+            report: {
+              /** @constant */
+              rubric: 1;
+              /** @enum {string} */
+              discoverySource: "sitemap" | "explicit" | "discovered";
+              earned: number;
+              available: number;
+              score: number | null;
+              unevaluatedRoutes: string[];
+              pages: {
+                path: string;
+                earned: number;
+                available: number;
+                score: number | null;
+                findings: {
+                  /** @enum {string} */
+                  criterion:
+                    | "metadata"
+                    | "headings"
+                    | "imageAlternatives"
+                    | "canonical"
+                    | "socialMetadata"
+                    | "structuredData"
+                    | "internalReferences"
+                    | "mobile"
+                    | "languageAndEncoding"
+                    | "discovery";
+                  /** @enum {string} */
+                  outcome:
+                    | "critical"
+                    | "high"
+                    | "medium"
+                    | "suggestion"
+                    | "pass"
+                    | "unevaluated";
+                  /** @enum {string} */
+                  code:
+                    | "title"
+                    | "description"
+                    | "main-heading"
+                    | "image-alternatives"
+                    | "canonical"
+                    | "social-metadata"
+                    | "structured-data"
+                    | "spa-route"
+                    | "broken-reference"
+                    | "static-references"
+                    | "viewport"
+                    | "document-language"
+                    | "encoding"
+                    | "robots-blocks-root"
+                    | "sitemap-valid"
+                    | "sitemap-missing"
+                    | "sitemap-invalid";
+                  reference?: string;
+                  line?: number;
+                  pointsAtStake: number;
+                }[];
+              }[];
+            } | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  analyzeSiteSeo: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        siteId: string;
+        versionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @constant */
+          action: "analyze";
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "queued";
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
   resetSiteDraft: {
     parameters: {
       query?: never;
@@ -1519,6 +1681,7 @@ export interface operations {
               | "target-not-found"
               | "decision-required"
               | "missing-index"
+              | "invalid-sitemap"
               | "version-limit"
               | "target-would-be-evicted"
               | "not-found";

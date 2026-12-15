@@ -17,6 +17,7 @@ export {
   lockOwnedActiveSite,
   readDraftDeliverySite,
   readSiteAccountId,
+  readActiveSiteAddress,
 } from "./infrastructure/site-schema.js";
 export {
   finalizeSiteDeletion,

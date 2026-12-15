@@ -60,6 +60,12 @@ import {
   draftResetSchema,
   draftResetResultSchema,
 } from "./sites.ts";
+import {
+  seoQueuedSchema,
+  seoRequestSchema,
+  seoStatusSchema,
+  siteSeoRoute,
+} from "./seo.ts";
 
 export const restPrefix = "api/v1";
 export const serviceStatusRoute = "status";
@@ -307,6 +313,32 @@ export const openApiDocument = {
         parameters: [mutationHeaderParameter],
       },
     },
+    [`/${restPrefix}/${siteSeoRoute.replace(":siteId", "{siteId}").replace(":versionId", "{versionId}")}`]:
+      {
+        parameters: [
+          sitePathParameter,
+          {
+            name: "versionId",
+            in: "path",
+            required: true,
+            schema: z.toJSONSchema(z.uuid()),
+          },
+        ],
+        get: accountOperation(
+          "readSiteSeo",
+          "Read technical SEO for an owned retained version",
+          seoStatusSchema,
+        ),
+        post: {
+          ...accountOperation(
+            "analyzeSiteSeo",
+            "Queue technical SEO for an owned retained version",
+            seoQueuedSchema,
+            seoRequestSchema,
+          ),
+          parameters: [mutationHeaderParameter],
+        },
+      },
     [`/${restPrefix}/${siteDraftResetRoute.replace(":siteId", "{siteId}")}`]: {
       parameters: [sitePathParameter],
       post: {

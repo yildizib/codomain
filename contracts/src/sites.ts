@@ -101,6 +101,7 @@ export const draftResetResultSchema = z.strictObject({
     "target-not-found",
     "decision-required",
     "missing-index",
+    "invalid-sitemap",
     "version-limit",
     "target-would-be-evicted",
     "not-found",

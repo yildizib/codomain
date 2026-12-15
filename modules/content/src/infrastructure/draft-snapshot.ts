@@ -1,11 +1,50 @@
 import { createHash } from "node:crypto";
 import { In, type EntityManager } from "typeorm";
 import { createEmptySiteDraft, deleteSiteDraft } from "./site-draft.js";
+import type { PrivateUploadFiles } from "./private-upload-files.js";
 import {
   fileReferences,
   uploadBlobPins,
   verifiedBlobs,
 } from "./upload-schema.js";
+
+async function readSnapshotManifest(
+  manager: EntityManager,
+  scope: {
+    accountId: string;
+    siteId: string;
+    snapshotId: string;
+  },
+) {
+  const references = await manager.getRepository(fileReferences).findBy(scope);
+  if (!references.length) return [];
+  const blobs = await manager.getRepository(verifiedBlobs).findBy({
+    accountId: scope.accountId,
+    id: In([...new Set(references.map(({ blobId }) => blobId))]),
+  });
+  const verified = new Map(blobs.map(({ id, sha256 }) => [id, sha256]));
+  return references.map(({ path, blobId }) => {
+    const sha256 = verified.get(blobId);
+    if (!sha256)
+      throw new Error("Referenced verified snapshot bytes are unavailable.");
+    return { path, sha256 };
+  });
+}
+
+export async function readStaticSnapshot(
+  manager: EntityManager,
+  scope: Parameters<typeof readSnapshotManifest>[1],
+  storage: Pick<PrivateUploadFiles, "readVerified">,
+  signal: AbortSignal,
+) {
+  return {
+    files: await readSnapshotManifest(manager, scope),
+    read: async (sha256: string) =>
+      (await storage.readVerified(scope.accountId, sha256, signal)).toString(
+        "utf8",
+      ),
+  };
+}
 
 export async function releaseSnapshotFiles(
   manager: EntityManager,

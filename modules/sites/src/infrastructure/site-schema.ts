@@ -71,6 +71,23 @@ export async function readSiteAccountId(
     ?.accountId;
 }
 
+export async function readActiveSiteAddress(
+  manager: EntityManager,
+  siteId: string,
+) {
+  const site = await manager.getRepository(sites).findOneBy({
+    id: siteId,
+    state: In(["online", "offline"]),
+  });
+  if (!site) return undefined;
+  const address = await manager
+    .getRepository(hostnameClaims)
+    .findOneBy({ siteId });
+  return address
+    ? { accountId: site.accountId, label: address.label }
+    : undefined;
+}
+
 export async function lockDraftLinkSite(
   manager: EntityManager,
   accountId: string,

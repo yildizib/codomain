@@ -139,6 +139,21 @@ export const mcpSiteTools = {
       "List retained versions of an owned site for review or draft reset.",
     input: z.strictObject({ siteId: z.uuid() }),
   },
+  seo_report: {
+    description:
+      "Read the static technical SEO report for an owned retained version.",
+    input: z.strictObject({
+      siteId: z.uuid(),
+      versionId: z.uuid(),
+      baselineVersionId: z.uuid().optional(),
+      language: z.enum(["en", "tr"]).default("en"),
+    }),
+  },
+  seo_analyze: {
+    description:
+      "Queue a new technical SEO analysis without changing the selected version.",
+    input: mutation.extend({ versionId: z.uuid() }),
+  },
   draft_reset: {
     description:
       "Reset a guarded draft to a retained version or empty content, with an explicit choice before replacing unversioned edits.",

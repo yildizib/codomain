@@ -2,6 +2,22 @@ import { DraftLinks1765756806600 } from "./infrastructure/1765756806600-draft-li
 import { draftLinks, rotateDraftLink } from "./infrastructure/draft-links.js";
 import { SiteVersions1765756806610 } from "./infrastructure/1765756806610-site-versions.js";
 import { VersionRetention1765756806630 } from "./infrastructure/1765756806630-version-retention.js";
+import { SeoReports1765756806640 } from "./infrastructure/1765756806640-seo-reports.js";
+import { seoReports } from "./infrastructure/seo-report.js";
+export {
+  claimSeoReport,
+  finishSeoReport,
+  readSeoReport,
+  scheduleSeoReport,
+} from "./infrastructure/seo-report.js";
+export { analyzeSeoPage } from "./infrastructure/analyze-html.js";
+export {
+  analyzeSeoSnapshot,
+  validateSnapshotSitemap,
+} from "./infrastructure/analyze-snapshot.js";
+export { readSitemap } from "./infrastructure/read-sitemap.js";
+export { publicPagePath, sitemapRoutesAreValid } from "./domain/seo-paths.js";
+export { readSeoVersion } from "./infrastructure/site-version.js";
 import { publishingSites } from "./infrastructure/publishing-site.js";
 import {
   siteVersions,
@@ -43,10 +59,11 @@ export {
 } from "./infrastructure/draft-links.js";
 
 export const publishingPersistence = {
-  entities: [draftLinks, siteVersions, publishingSites],
+  entities: [draftLinks, siteVersions, publishingSites, seoReports],
   migrations: [
     DraftLinks1765756806600,
     SiteVersions1765756806610,
     VersionRetention1765756806630,
+    SeoReports1765756806640,
   ],
 };

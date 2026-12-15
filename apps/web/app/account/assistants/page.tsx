@@ -63,6 +63,7 @@ const copy = {
     draft_share: "Share draft link",
     draft_link_revoke: "Revoke draft link",
     version_capture: "Capture version",
+    seo_analyze: "Queue technical SEO analysis",
     draft_reset: "Reset draft",
     preview_link_revoke: "Revoke preview link",
     site_rename: "Change site address",
@@ -114,6 +115,7 @@ const copy = {
     draft_share: "Taslak bağlantısını paylaşma",
     draft_link_revoke: "Taslak bağlantısını iptal etme",
     version_capture: "Sürüm oluşturma",
+    seo_analyze: "Teknik SEO analizini sıraya alma",
     draft_reset: "Taslağı sıfırlama",
     preview_link_revoke: "Önizleme bağlantısını iptal etme",
     upload_preflight: "Yükleme listesini doğrulama",
@@ -482,6 +484,7 @@ function McpOperationHistory({ language }: { language: keyof typeof copy }) {
             tool === "draft_share" ||
             tool === "draft_link_revoke" ||
             tool === "version_capture" ||
+            tool === "seo_analyze" ||
             tool === "draft_reset" ||
             tool === "preview_link_revoke"
               ? text[tool]

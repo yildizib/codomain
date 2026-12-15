@@ -9,7 +9,8 @@
     "./rest": "./dist/rest.js",
     "./sites": "./dist/sites.js",
     "./mcp-credentials": "./dist/mcp-credentials.js",
-    "./mcp-sites": "./dist/mcp-sites.js"
+    "./mcp-sites": "./dist/mcp-sites.js",
+    "./seo": "./dist/seo.js"
   },
   "scripts": {
     "build": "tsc",

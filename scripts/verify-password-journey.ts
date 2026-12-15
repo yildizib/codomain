@@ -861,7 +861,7 @@ async function acquireSnapshotGuard() {
 
 const capture = async (
   snapshotGuard: typeof guard,
-  settings?: { spa: boolean },
+  settings?: { spa: boolean; sitemapRoutes?: string[] },
 ) =>
   toolResult(
     await callTool("version_capture", {
@@ -873,6 +873,15 @@ const capture = async (
     }),
   ).result;
 const beforeCapture = await acquireSnapshotGuard();
+assert.equal(
+  (await capture(beforeCapture, { spa: false, sitemapRoutes: ["/Missing/"] }))
+    ?.status,
+  "invalid-sitemap",
+);
+assert.equal(
+  toolResult(await callTool("draft_read", { siteId })).draftId,
+  beforeCapture.draftId,
+);
 const version = await capture(beforeCapture);
 assert.equal(version?.status, "captured");
 assert.equal(version?.number, 1);
@@ -895,6 +904,103 @@ const settingsOnly = await capture(inherited, { spa: true });
 assert.equal(settingsOnly?.status, "captured");
 assert.equal(settingsOnly?.number, 2);
 assert.ok(settingsOnly?.previewUrl);
+assert.ok(settingsOnly.versionId);
+const seoPath = (id: string) => `sites/${siteId}/versions/${id}/seo`;
+interface FixtureSeoStatus {
+  status: string;
+  analyzedAt: string | null;
+  report: {
+    score: number | null;
+    pages: { path: string; findings: { code: string; outcome: string }[] }[];
+  } | null;
+}
+async function waitForSeo(id: string, after?: string) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const response = await request(seoPath(id), undefined, independent);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    const result = (await response.json()) as FixtureSeoStatus;
+    assert.notEqual(result.status, "failed");
+    if (result.status === "completed" && result.analyzedAt !== after)
+      return result;
+    await delay(750);
+  }
+  throw new Error("SEO analysis did not complete.");
+}
+const firstSeo = await waitForSeo(version.versionId);
+const secondSeo = await waitForSeo(settingsOnly.versionId);
+assert.equal(
+  firstSeo.report?.pages
+    .find(({ path }) => path === "/")
+    ?.findings.some(
+      ({ code, outcome }) => code === "title" && outcome === "high",
+    ),
+  true,
+);
+assert.equal(firstSeo.report?.score, secondSeo.report?.score);
+assert.equal(
+  (await request(seoPath(randomUUID()), undefined, independent)).status,
+  404,
+);
+const protectedSeo = await request(seoPath(version.versionId));
+assert.notEqual(protectedSeo.status, 200);
+assert.equal(
+  toolResult(
+    await callTool("seo_report", {
+      siteId,
+      versionId: version.versionId,
+      baselineVersionId: randomUUID(),
+    }),
+  ).status,
+  "not-found",
+);
+const localizedSeo = JSON.stringify(
+  toolResult(
+    await callTool("seo_report", {
+      siteId,
+      versionId: settingsOnly.versionId,
+      baselineVersionId: version.versionId,
+      language: "tr",
+    }),
+  ),
+);
+assert.match(localizedSeo, /Sayfa başlığı/);
+assert.match(localizedSeo, /"comparison":\{"overall":0/);
+const seoHeaders = { ...independent, "Idempotency-Key": randomUUID() };
+assert.deepEqual(
+  await (
+    await request(seoPath(version.versionId), { action: "analyze" }, seoHeaders)
+  ).json(),
+  { status: "queued" },
+);
+const rerunSeo = await waitForSeo(
+  version.versionId,
+  firstSeo.analyzedAt ?? undefined,
+);
+assert.deepEqual(rerunSeo.report, firstSeo.report);
+assert.deepEqual(
+  await (
+    await request(seoPath(version.versionId), { action: "analyze" }, seoHeaders)
+  ).json(),
+  { status: "queued" },
+);
+const replayedSeo = (await (
+  await request(seoPath(version.versionId), undefined, independent)
+).json()) as FixtureSeoStatus;
+assert.equal(replayedSeo.analyzedAt, rerunSeo.analyzedAt);
+assert.equal(
+  (
+    await request(
+      seoPath(settingsOnly.versionId),
+      { action: "analyze" },
+      seoHeaders,
+    )
+  ).status,
+  409,
+);
+console.log(
+  "PASS: TLS Dashboard and MCP read automatic immutable SEO reports, compare localized versions and replay analysis requests without rescheduling",
+);
 const afterSettings = await acquireSnapshotGuard();
 const updated = await committedUpload(
   afterSettings,

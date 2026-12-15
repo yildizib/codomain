@@ -21,6 +21,10 @@ const stubs = vi.hoisted(() => ({
   drafts: { read: vi.fn(), acquire: vi.fn(), touch: vi.fn(), write: vi.fn() },
   lockStorage: vi.fn(),
   snapshot: vi.fn(),
+  staticSnapshot: vi.fn(),
+  seoVersion: vi.fn(),
+  seoReport: vi.fn(),
+  scheduleSeo: vi.fn(),
   captureVersion: vi.fn(),
   revokePreview: vi.fn(),
   resetDraft: vi.fn(),
@@ -43,6 +47,7 @@ vi.mock("../modules/content/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/content/src/composition")>()),
   readSiteDraft: stubs.linkDraft,
   readDraftSnapshot: stubs.snapshot,
+  readStaticSnapshot: stubs.staticSnapshot,
   PostgresDraftLeases: class {
     read = stubs.drafts.read;
     acquire = stubs.drafts.acquire;
@@ -62,6 +67,9 @@ vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
   resetDraftVersion: stubs.resetDraft,
   listSiteVersions: stubs.listVersions,
   readPublishingSite: stubs.publishingSite,
+  readSeoVersion: stubs.seoVersion,
+  readSeoReport: stubs.seoReport,
+  scheduleSeoReport: stubs.scheduleSeo,
 }));
 vi.mock("../modules/usage/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/usage/src/composition")>()),
@@ -79,6 +87,103 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
   recordSiteActivity: vi.fn(),
   recordSiteCreation: vi.fn(),
 }));
+it("checks both retained versions before reporting or replaying SEO work", async () => {
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const siteId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const baselineVersionId = crypto.randomUUID();
+  const manager = {};
+  const call = createMcpSiteTools(
+    {
+      manager,
+      transaction: (execute: (value: object) => unknown) => execute(manager),
+    } as Parameters<typeof createMcpSiteTools>[0],
+    { creation: vi.fn() },
+    { suffix: "example.test", labels: new Set() },
+    vi.fn(),
+  );
+  stubs.authorize.mockResolvedValue(true);
+  stubs.lockSite.mockResolvedValue(true);
+  stubs.seoVersion.mockResolvedValue({ siteId });
+  const report = {
+    rubric: 1,
+    discoverySource: "discovered",
+    score: 60,
+    earned: 60,
+    available: 100,
+    unevaluatedRoutes: [],
+    pages: [
+      {
+        path: "/",
+        score: 60,
+        earned: 60,
+        available: 100,
+        findings: [
+          {
+            code: "title",
+            outcome: "high",
+            criterion: "metadata",
+            pointsAtStake: 20,
+          },
+        ],
+      },
+    ],
+  };
+  stubs.seoReport.mockResolvedValue({
+    status: "completed",
+    report,
+    analyzedAt: new Date(),
+  });
+  const input = { siteId, versionId, baselineVersionId, language: "tr" };
+  expect(await call(actor, "seo_report", {})).toEqual({
+    status: "invalid-input",
+  });
+  stubs.seoVersion.mockResolvedValueOnce(null);
+  expect(await call(actor, "seo_report", input)).toEqual({
+    status: "not-found",
+  });
+  stubs.seoVersion
+    .mockResolvedValueOnce({ siteId })
+    .mockResolvedValueOnce({ siteId: crypto.randomUUID() });
+  expect(await call(actor, "seo_report", input)).toEqual({
+    status: "not-found",
+  });
+  const result = await call(actor, "seo_report", input);
+  expect(result).toMatchObject({ comparison: { overall: 0 } });
+  expect(JSON.stringify(result)).toContain("Açıklayıcı bir başlık ekleyin");
+  const queue = { siteId, versionId, idempotencyKey: crypto.randomUUID() };
+  expect(await call(actor, "seo_analyze", {})).toEqual({
+    status: "invalid-input",
+  });
+  stubs.operation.mockImplementationOnce(
+    async (_actor, _key, _hash, _tool, execute) => ({
+      status: "result",
+      operation: { operationId: "receipt", result: await execute(manager) },
+    }),
+  );
+  expect(await call(actor, "seo_analyze", queue)).toMatchObject({
+    result: { status: "queued" },
+  });
+  expect(stubs.scheduleSeo).toHaveBeenCalledWith(
+    manager,
+    versionId,
+    expect.any(Date),
+    true,
+  );
+  stubs.operation.mockImplementationOnce(
+    async (_actor, _key, _hash, _tool, _execute, authorize) =>
+      (await authorize(manager))
+        ? { status: "unexpected" }
+        : { status: "not-found" },
+  );
+  stubs.seoVersion.mockResolvedValueOnce(null);
+  expect(await call(actor, "seo_analyze", queue)).toEqual({
+    status: "not-found",
+  });
+});
 
 it("binds draft and upload tools to the verified token and rechecks site ownership when replaying a receipt", async () => {
   const actor = {
@@ -369,6 +474,7 @@ it("captures a guarded clean draft atomically and reuses a revoked version witho
   stubs.snapshot
     .mockResolvedValueOnce(undefined)
     .mockResolvedValue({ fingerprint: "a".repeat(64), promote });
+  stubs.staticSnapshot.mockResolvedValue({ files: [], read: vi.fn() });
   stubs.captureVersion
     .mockImplementationOnce(async (_manager, _input, rotate) => {
       await rotate(versionId);

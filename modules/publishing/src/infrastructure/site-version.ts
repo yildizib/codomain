@@ -5,6 +5,7 @@ import {
   versionRetention,
 } from "../domain/version-retention.js";
 import { publishingSites } from "./publishing-site.js";
+import { scheduleSeoReport } from "./seo-report.js";
 
 export interface SiteVersionRow {
   id: string;
@@ -63,6 +64,12 @@ export function readPreview(
     previewRevoked: false,
     trashExpiresAt: IsNull(),
   });
+}
+
+export function readSeoVersion(manager: EntityManager, id: string) {
+  return manager
+    .getRepository(siteVersions)
+    .findOneBy({ id, trashExpiresAt: IsNull() });
 }
 
 export async function revokePreview(
@@ -181,6 +188,7 @@ export async function captureSiteVersion(
   );
   await versions.insert(version);
   await promote(version.id);
+  await scheduleSeoReport(manager, version.id, input.createdAt);
   return { status: "captured" as const, version };
 }
 

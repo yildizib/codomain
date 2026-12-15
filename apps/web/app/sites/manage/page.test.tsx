@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import ManageSitesPage from "./page";
 import { DraftLeaseActions } from "./draft-lease-actions";
 import { VersionActions } from "./version-actions";
+import { VersionSeo } from "./version-seo";
 
 const respond = vi.fn<typeof fetch>();
 vi.mock("../../../src/api-client", async (importOriginal) => {
@@ -17,6 +18,115 @@ vi.mock("../../../src/api-client", async (importOriginal) => {
       return api;
     },
   };
+});
+it("loads localized SEO reports, compares versions and retries a failed analysis request", async () => {
+  const browser = new Window({ url: "http://localhost/sites/manage" });
+  browser.document.body.innerHTML = "<div></div>";
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("self", browser);
+  vi.stubGlobal("document", browser.document);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.querySelector("div")!);
+  const siteId = crypto.randomUUID();
+  const versions = [3, 2, 1].map((number) => ({
+    id: crypto.randomUUID(),
+    number,
+    description: "",
+    live: false,
+    createdAt: new Date().toISOString(),
+    trashExpiresAt: number === 1 ? new Date().toISOString() : null,
+  }));
+  const requests: (string | null)[] = [];
+  let queued = false;
+  respond.mockImplementation(async (request) => {
+    if (!(request instanceof Request)) throw new Error("Expected request");
+    if (request.url.endsWith("/account/session"))
+      return Response.json({ verified: true, csrfToken: "proof" });
+    if (request.method === "POST") {
+      expect(request.headers.get("X-CSRF-Token")).toBe("proof");
+      expect(await request.json()).toEqual({ action: "analyze" });
+      requests.push(request.headers.get("Idempotency-Key"));
+      if (requests.length === 1) return new Response(null, { status: 503 });
+      queued = true;
+      return Response.json({ status: "queued" });
+    }
+    const score = request.url.includes(versions[0]!.id) ? 70 : 50;
+    return Response.json({
+      status: queued ? "pending" : "completed",
+      analyzedAt: new Date().toISOString(),
+      report: {
+        rubric: 1,
+        discoverySource: "explicit",
+        score,
+        earned: score,
+        available: 100,
+        unevaluatedRoutes: ["/client"],
+        pages: [
+          {
+            path: "/",
+            score,
+            earned: score,
+            available: 100,
+            findings: [
+              {
+                criterion: "internalReferences",
+                code: "broken-reference",
+                outcome: "high",
+                reference: "/missing",
+                pointsAtStake: 10,
+                line: 5,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  const click = (caption: string) =>
+    act(async () => {
+      [...document.querySelectorAll("button")]
+        .find((button) => button.textContent === caption)!
+        .click();
+    });
+  try {
+    await act(async () =>
+      root.render(
+        <VersionSeo siteId={siteId} versions={versions} language="tr" />,
+      ),
+    );
+    expect(
+      document.querySelectorAll("option[value='" + versions[2]!.id + "']"),
+    ).toHaveLength(0);
+    await act(async () => {
+      const [primary, select] = document.querySelectorAll("select");
+      primary!.value = versions[1]!.id;
+      primary!.dispatchEvent(
+        new browser.Event("change", { bubbles: true }) as unknown as Event,
+      );
+      primary!.value = versions[0]!.id;
+      primary!.dispatchEvent(
+        new browser.Event("change", { bubbles: true }) as unknown as Event,
+      );
+      select!.value = versions[1]!.id;
+      select!.dispatchEvent(
+        new browser.Event("change", { bubbles: true }) as unknown as Event,
+      );
+    });
+    await click("Raporları oku veya yenile");
+    expect(document.body.textContent).toContain("Puan farkı: +20");
+    expect(document.body.textContent).toContain("Dahili başvuru bulunamadı");
+    expect(document.body.textContent).toContain("Satır 5");
+    expect(document.body.textContent).toContain("/client");
+    await click("Analizi sıraya al");
+    expect(document.body.textContent).toContain("SEO raporu yüklenemedi");
+    await click("Analizi sıraya al");
+    expect(requests).toEqual([expect.any(String), requests[0]]);
+    expect(document.body.textContent).toContain("Analiz sırada");
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    await browser.close();
+  }
 });
 
 it("confirms Dashboard version deletion and requires a separate choice to replace edited drafts", async () => {

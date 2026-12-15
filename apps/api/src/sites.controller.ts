@@ -14,6 +14,7 @@ import {
   Req,
 } from "@nestjs/common";
 import { restPrefix } from "@codomain/contracts/rest";
+import { seoRequestSchema, siteSeoRoute } from "@codomain/contracts/seo";
 import {
   createSiteRoute,
   createSiteSchema,
@@ -40,6 +41,55 @@ export class SitesController {
     @Inject(accountRuntimeToken)
     private readonly runtime: AccountRuntime | null,
   ) {}
+  @Get(siteSeoRoute)
+  @Header("Cache-Control", "no-store")
+  async seoReport(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Param("versionId") versionId: string,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    if (
+      !z.uuid().safeParse(siteId).success ||
+      !z.uuid().safeParse(versionId).success
+    )
+      throw new BadRequestException();
+    const report = await runtime.siteSeoReport(owner.id, siteId, versionId);
+    if (!report) throw new NotFoundException();
+    return report;
+  }
+  @Post(siteSeoRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async analyzeSeo(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Param("versionId") versionId: string,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
+    if (
+      !seoRequestSchema.safeParse(body).success ||
+      !z.uuid().safeParse(siteId).success ||
+      !z.uuid().safeParse(versionId).success
+    )
+      throw new BadRequestException();
+    const result = await runtime.analyzeSiteSeo(
+      owner.id,
+      siteId,
+      versionId,
+      key,
+    );
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.result.status === "not-found") throw new NotFoundException();
+    return result.result;
+  }
   @Get(siteVersionsRoute)
   @Header("Cache-Control", "no-store")
   async versions(

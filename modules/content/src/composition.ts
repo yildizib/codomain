@@ -52,6 +52,7 @@ export {
   readDraftSnapshot,
   releaseSnapshotFiles,
   resetSiteDraft,
+  readStaticSnapshot,
 } from "./infrastructure/draft-snapshot.js";
 export { scanWithClamAv } from "./infrastructure/clamav.js";
 export { UploadTransfer } from "./infrastructure/upload-transfer.js";
