@@ -6,7 +6,7 @@ F-022–F-067 retain the original task sequence; F-001–F-021 are archived. Wor
 
 ## How to use this register
 
-Track status only on each visible parent row. Deferred leaf descriptions and stable IDs are preserved in the structured comment at the end of this file; they are not independent status rows. T00.01 was delivered in PR #81 and T00.02 in PR #83.
+Track status only on each visible parent row. Deferred leaf descriptions and stable IDs are preserved in the structured comment at the end of this file; they are not independent status rows. T00.01 was delivered in PR #81, T00.02 in PR #83, and T01.01 and T01.02 in PR #85.
 
 "Start after" replaces the phase prerequisite for starting a row; "Accept after" adds an acceptance condition. A row without "Start after" keeps its phase prerequisite and its "After" conditions. A phase closes only when its tasks are accepted and its prerequisite phases are closed.
 
@@ -25,15 +25,15 @@ Prerequisites: none. Source: [product decisions](product.md).
 
 Prerequisite: phase 00. Source: [architecture](architecture.md).
 
-- [ ] **F-024 · T01.01 — Validate ownership and public contracts.** **In progress** · Mandatory · [#84](https://github.com/yildizib/codomain/issues/84) · [Plan](features/F-024-ownership-and-contracts/plan.md) · [Checklist](features/F-024-ownership-and-contracts/tasks.md) · [Delivery record](features/F-024-ownership-and-contracts/delivery-record.md)
-- [ ] **F-025 · T01.02 — Trace failure and recovery paths.** **In progress** · After T01.01 · Mandatory · [#84](https://github.com/yildizib/codomain/issues/84) · [Plan](features/F-025-failure-and-recovery/plan.md) · [Checklist](features/F-025-failure-and-recovery/tasks.md) · [Delivery record](features/F-025-failure-and-recovery/delivery-record.md)
+- [x] **F-024 · T01.01 — Validate ownership and public contracts.** **Completed** · Mandatory · [#84](https://github.com/yildizib/codomain/issues/84) · [PR #85](https://github.com/yildizib/codomain/pull/85) · [Plan](features/F-024-ownership-and-contracts/plan.md) · [Checklist](features/F-024-ownership-and-contracts/tasks.md) · [Delivery record](features/F-024-ownership-and-contracts/delivery-record.md)
+- [x] **F-025 · T01.02 — Trace failure and recovery paths.** **Completed** · After T01.01 · Mandatory · [#84](https://github.com/yildizib/codomain/issues/84) · [PR #85](https://github.com/yildizib/codomain/pull/85) · [Plan](features/F-025-failure-and-recovery/plan.md) · [Checklist](features/F-025-failure-and-recovery/tasks.md) · [Delivery record](features/F-025-failure-and-recovery/delivery-record.md)
 
 ### Phase 02 — Engineering standards and quality
 
 Prerequisite: phase 01. Sources: [quality](quality-profile.md), Engineering Skills Lab workflow.
 
-- [ ] **F-026 · T02.01 — Establish the first PR checks with the owner (K19).**
-- [ ] **F-027 · T02.02 — Approve engineering and delivery gates.** After T02.01.
+- [ ] **F-026 · T02.01 — Establish the first PR checks with the owner (K19).** **In progress** · Mandatory · [#86](https://github.com/yildizib/codomain/issues/86) · [Plan](features/F-026-pr-checks/plan.md) · [Checklist](features/F-026-pr-checks/tasks.md) · [Delivery record](features/F-026-pr-checks/delivery-record.md)
+- [ ] **F-027 · T02.02 — Approve engineering and delivery gates.** **In progress** · Start after T01.02 · Accept after T02.01 · Mandatory · [#86](https://github.com/yildizib/codomain/issues/86) · [Plan](features/F-027-engineering-gates/plan.md) · [Checklist](features/F-027-engineering-gates/tasks.md) · [Delivery record](features/F-027-engineering-gates/delivery-record.md)
 
 ## M2 — Foundation
 
@@ -152,10 +152,6 @@ Prerequisites: phase 13 and explicit owner authorization. Source: [release proce
 - [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
 
 <!-- Deferred leaf details; descriptions preserved from the source register.
-F-026 · T02.01a: Configure GitHub Actions for PRs to `develop` with a documentation build, link and anchor checks, whitespace checks and secret scanning.
-F-026 · T02.01b: Demonstrate a failing check and a passing revision. Distinguish unavailable required checks from application checks with no inputs yet.
-F-027 · T02.02a: Define changed-line coverage, exclusions, dependency and SQL restrictions, cleanup evidence and review requirements.
-F-027 · T02.02b: Review M1 with the owner. Map approved tasks and subtasks to Beads with explicit blockers and links; verify the ready queue.
 F-028 · T03.01a: Create the pnpm workspace, one lockfile, strict TypeScript and web, API, MCP and Worker entry points.
 F-028 · T03.01b: Add applicable builds, lint, formatting, tests, coverage, dependency and security checks in the introducing PR. Prove prohibited imports and raw SQL fail, including in migrations.
 F-029 · T03.02a: Configure private Compose networking, PostgreSQL, Redis, Caddy, ClamAV, persistent file storage and isolated SMTP.

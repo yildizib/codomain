@@ -4,11 +4,11 @@
 
 ## Required checks
 
-Use the repository root unless a package specifies another directory. Use pinned repository commands and report missing tools; never invent commands or claim unverifiable checks passed. Application manifests and CI workflows are not yet present. The phase 02 CI owner and phase 03 foundation owner must record actual commands and evidence here as they introduce them. Failed required checks block merge and deployment; skipped or unavailable applicable checks are missing evidence and block acceptance.
+Use the repository root unless a package specifies another directory. Use pinned repository commands and report missing tools; never invent commands or claim unverifiable checks passed. Application manifests are not yet present; the only CI workflow is [`pr-checks.yml`](#phased-ci-k19). The phase 03 foundation owner must record actual commands and evidence here as it introduces them. Failed required checks block merge and deployment; skipped or unavailable applicable checks are missing evidence and block acceptance.
 
 | Check | Method and scope | Required evidence |
 | --- | --- | --- |
-| Documentation | Render GFM and check links, anchors, whitespace, decision references and task dependencies locally and in CI | Reviewed diff, broken-link and inventory results, including new files |
+| Documentation | Render GFM and check links, anchors and whitespace locally and in CI; check decision references and task dependencies locally only (moving them to CI is a separate candidate, [F-026 decisions](features/F-026-pr-checks/plan.md#decisions)) | Reviewed diff, broken-link and inventory results, including new files |
 | Build | Use pinned pnpm scripts for affected packages and full candidate; regenerate affected OpenAPI clients | Revision, environment, command, artifact identity and contract diff |
 | Static analysis | Strict TypeScript, ESLint including unused imports, Prettier and dependency boundaries | Reject server imports in web, infrastructure imports in domain and hand-written SQL even in TypeORM migrations; review migration data preservation, concurrency and prior-release compatibility |
 | Unit and integration | Jest/Vitest, Supertest, Testcontainers with real PostgreSQL and Redis where applicable | Critical paths, independent connections for races, clean install, upgrade, rollback and interruption |
@@ -22,6 +22,36 @@ Use the repository root unless a package specifies another directory. Use pinned
 
 Set up GitHub Actions with the owner. Require documentation build, link, anchor, whitespace and basic security checks on PRs to `develop` from the first phase 02 PR. Add application builds, tests and applicable gates in the same phase 03 PR that introduces their inputs. Record application-only gates as not applicable while no application exists. A skipped required gate never counts as a pass. Preserve the candidate SHA, Tester pre-approval time, CI run and criterion-level results.
 
+**Workflow.** `.github/workflows/pr-checks.yml` runs on every PR to `develop`, on GitHub-hosted runners with read-only permissions. It has two jobs:
+
+| Job | Runs |
+| --- | --- |
+| `Documentation checks` | The checker's own tests; the link and anchor check `scripts/check-doc-links.mjs`; a Pandoc GFM render of each Markdown file; `git diff --check` on the PR range |
+| `PR secret scan` | Gitleaks on the PR range |
+
+**Required now:** both jobs, that is the documentation build, link, anchor and whitespace checks and the secret scan. Pandoc shows that each file renders; it does not reject malformed Markdown. The checker's limits are listed in the [F-026 plan](features/F-026-pr-checks/plan.md#known-limits).
+
+**Not applicable yet.** These application checks have no inputs until the application exists. The task shown in the table ([Phase 03](tasks.md#phase-03--project-foundation)) introduces each in the PR that adds its inputs.
+
+| Check | Introduced by |
+| --- | --- |
+| Install and build | T03.01b |
+| Lint and formatting (ESLint, Prettier) | T03.01b |
+| Strict TypeScript | T03.01a |
+| Unit and integration tests | T03.01b |
+| Changed-line coverage | T03.01b |
+| Dependency boundaries and raw-SQL rejection | T03.01b |
+| Dependency vulnerability scan | T03.01b |
+| Generated web client drift | T03.06a |
+
+A missing or skipped required check is a failure, never a pass. A check is marked not applicable only in this table, with its reason and the task that introduces it.
+
+**Where results are recorded.** Each run and any skipped check appear on the PR, and the candidate SHA, run links and skipped checks are copied into the feature's `delivery-record.md`.
+
+**Branch protection.** As of 2026-12-15 the owner has not enabled branch protection on `develop`, so GitHub does not block a merge on a failed or missing check. The PO therefore verifies that both jobs passed on the accepted commit before acceptance.
+
+**Script exception.** The link checker is a dependency-free `.mjs` script, an owner-approved exception to the strict TypeScript rule for this script only, and changed-line coverage does not apply to it. Its own tests run in CI. See the [F-026 decisions](features/F-026-pr-checks/plan.md#decisions).
+
 Owner decision, 2026-12-15: GitHub-hosted GitHub Actions runners are acceptable for the K19 checks, and CI never runs on the production VPS. This settles the CI placement question deferred in #78.
 
 ## Documentation-only delivery gate
@@ -31,6 +61,28 @@ Owner-approved on 2026-12-15. A PR that changes no executable production code, b
 ## Changed-line coverage
 
 Compare the immutable candidate with its merge base against the intended target. For local estimates include pending changes and new files. Count each added or modified executable production line once, including unexecuted files missing from the report. Exclude tests, generated artifacts and non-executable text; justify other exclusions. A zero denominator is N/A, not 100%. Test critical behavior independently.
+
+## Engineering gates
+
+One approved set of gates, collected from rules that already exist; this section adds no number, threshold or policy. Failed required checks block merge and deployment ([verification and release gates](architecture.md#11-verification-and-release-gates)). The gate order and the Reviewer, Tester and QA responsibilities come from Engineering Skills Lab.
+
+| Gate | Rule and source | Who runs it | Evidence recorded | Blocks | CI now or later |
+| --- | --- | --- | --- | --- | --- |
+| Changed-line coverage | At least 80% of changed executable production lines, and direct tests of critical behavior regardless of the percentage ([AGENTS.md](../AGENTS.md), [changed-line coverage](#changed-line-coverage), [exit evidence](plan.md#phase-02--engineering-standards-and-quality)). Details below. | Developer locally; Reviewer and Tester repeat on the fixed candidate | Numerator, denominator, exclusions and unrounded result ([Required checks](#required-checks)) | Acceptance and merge | Not enforced. No application code yet; T03.01b adds the measurement |
+| Dependency boundaries | No server imports in web, no infrastructure imports in domain code, domain free of frameworks ([AGENTS.md](../AGENTS.md), [boundary drift](architecture.md#11-verification-and-release-gates)) | Developer locally; Reviewer checks the diff | Check output; T03.01b must show that a prohibited import fails | Merge | Not enforced. T03.01b |
+| Dependency vulnerabilities | Dependency vulnerability checks as dependencies appear ([Security row](#required-checks), [section 11](architecture.md#11-verification-and-release-gates)) | Developer locally; the CI job once it exists | Findings and their resolution for the candidate | Merge, at a severity still to be decided (see below) | Not applicable yet; no dependencies. T03.01b |
+| SQL restrictions | TypeORM only, including migrations; no hand-written SQL, raw predicates or SQL strings in migrations; no production schema synchronization ([AGENTS.md](../AGENTS.md), [D08](architecture.md#4-data-ownership), [TypeORM and concurrency](architecture.md#typeorm-and-concurrency)) | Developer locally; Reviewer checks migrations for data preservation, concurrency and prior-release compatibility ([Static analysis row](#required-checks)) | Check output; T03.01b must show that raw SQL fails, including in a migration | Merge | Not enforced. T03.01b |
+| Cleanup evidence | Clean only run-owned resources after preserving diagnostics, verify the result and report leftovers ([G05 in AGENTS.md](../AGENTS.md), [Environments and evidence](#environments-and-evidence)) | Developer after every test or build; Reviewer verifies before acceptance | In the feature's `delivery-record.md`: resources removed, leftovers, diagnostics kept | Acceptance and issue closure | Not enforced. T03.04a and T03.04b build and verify the harness |
+| Review requirements | Independent Reviewer PASS on the same SHA, green required checks, squash merge ([G02 in AGENTS.md](../AGENTS.md)); documentation-only or full sequence ([gate](#documentation-only-delivery-gate)); a Reviewer inspects every change to `.github/` and the checker, because a PR runs its own copy ([F-026 decisions](features/F-026-pr-checks/plan.md#decisions)) | Reviewer; PO accepts | Reviewed SHA, PASS, check results in the delivery record | Merge | Not enforced. `develop` has no branch protection, so the PO verifies the SHA and both jobs ([Phased CI](#phased-ci-k19)) |
+
+**Changed-line coverage details.**
+
+- **Baseline.** The merge base of the immutable candidate against the intended target. Local estimates include pending changes and new files.
+- **Executable lines.** Added or modified lines of TypeScript production code that the coverage report marks as executable in the original source, counted once. A file missing from the report counts all its executable lines as unexecuted. Which tool produces the numbers is chosen in T03.01b; until then no application code exists to measure.
+- **Exclusions.** Tests, generated artifacts and non-executable text are excluded by rule. Any other exclusion needs a written reason in the delivery record. The Reviewer assesses the reason and the PO accepts it. An unapproved exclusion counts as uncovered.
+- **Not applicable.** A zero denominator is N/A, not 100%. The `.mjs` link checker is N/A by owner decision ([Phased CI](#phased-ci-k19)).
+
+**Open owner decision.** The severity at which a dependency vulnerability blocks a merge is not stated in any approved document. The owner decides before T03.01b is accepted ([F-027 plan](features/F-027-engineering-gates/plan.md#decisions)).
 
 ## Tools
 
