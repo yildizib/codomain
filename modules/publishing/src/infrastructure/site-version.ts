@@ -1,5 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { EntitySchema, type EntityManager } from "typeorm";
+import { EntitySchema, IsNull, type EntityManager } from "typeorm";
+import {
+  planVersionRetention,
+  versionRetention,
+} from "../domain/version-retention.js";
+import { publishingSites } from "./publishing-site.js";
 
 export interface SiteVersionRow {
   id: string;
@@ -12,6 +17,7 @@ export interface SiteVersionRow {
   previewToken: string;
   previewGeneration: number;
   previewRevoked: boolean;
+  trashExpiresAt: Date | null;
 }
 
 export const siteVersions = new EntitySchema<SiteVersionRow>({
@@ -28,6 +34,11 @@ export const siteVersions = new EntitySchema<SiteVersionRow>({
     previewToken: { name: "preview_token", type: "varchar", length: 48 },
     previewGeneration: { name: "preview_generation", type: "integer" },
     previewRevoked: { name: "preview_revoked", type: "boolean" },
+    trashExpiresAt: {
+      name: "trash_expires_at",
+      type: "timestamptz",
+      nullable: true,
+    },
   },
   uniques: [
     {
@@ -50,6 +61,7 @@ export function readPreview(
     previewToken,
     previewGeneration,
     previewRevoked: false,
+    trashExpiresAt: IsNull(),
   });
 }
 
@@ -74,6 +86,7 @@ export async function rotateVersionPreviews(
     siteId,
     previewGeneration: generation - 1,
     previewRevoked: false,
+    trashExpiresAt: IsNull(),
   });
   for (const { id } of active) {
     await versions.update(
@@ -84,6 +97,29 @@ export async function rotateVersionPreviews(
       },
     );
   }
+}
+
+// Legacy sites acquire a sequence row before allocating or purging any version.
+export async function readPublishingSite(
+  manager: EntityManager,
+  siteId: string,
+) {
+  const existing = await manager
+    .getRepository(publishingSites)
+    .findOneBy({ siteId });
+  if (existing) return existing;
+  const latest = await manager.getRepository(siteVersions).findOne({
+    where: { siteId },
+    select: { number: true },
+    order: { number: "DESC" },
+  });
+  return {
+    siteId,
+    lastVersionNumber: latest?.number ?? 0,
+    versionLimit: versionRetention.defaultLimit,
+    appliedVersionLimit: versionRetention.defaultLimit,
+    liveVersionId: null,
+  };
 }
 
 // The caller holds the site write lock and commits the draft rotation in this transaction.
@@ -99,27 +135,68 @@ export async function captureSiteVersion(
     | "previewGeneration"
   >,
   promote: (versionId: string) => Promise<void>,
+  protectedResetTarget?: string,
 ) {
   const versions = manager.getRepository(siteVersions);
   const existing = await versions.findOne({
-    where: { siteId: input.siteId, fingerprint: input.fingerprint },
+    where: {
+      siteId: input.siteId,
+      fingerprint: input.fingerprint,
+      trashExpiresAt: IsNull(),
+    },
     order: { number: "DESC" },
   });
   if (existing) return { status: "reused" as const, version: existing };
 
-  const latest = await versions.findOne({
-    where: { siteId: input.siteId },
-    select: { number: true },
-    order: { number: "DESC" },
+  const state = await readPublishingSite(manager, input.siteId);
+  const retained = await versions.findBy({
+    siteId: input.siteId,
+    trashExpiresAt: IsNull(),
   });
+  const retention = planVersionRetention(
+    retained,
+    state.versionLimit,
+    state.liveVersionId,
+    protectedResetTarget,
+    state.appliedVersionLimit,
+  );
+  if (retention.status !== "available") return retention;
   const version = {
     ...input,
     id: randomUUID(),
-    number: (latest?.number ?? 0) + 1,
+    number: state.lastVersionNumber + 1,
     previewToken: randomBytes(24).toString("hex"),
     previewRevoked: false,
+    trashExpiresAt: null,
   };
+  if ("evict" in retention)
+    await trashVersion(manager, input.siteId, retention.evict, input.createdAt);
+  await manager.getRepository(publishingSites).upsert(
+    {
+      ...state,
+      lastVersionNumber: version.number,
+      appliedVersionLimit: state.versionLimit,
+    },
+    ["siteId"],
+  );
   await versions.insert(version);
   await promote(version.id);
   return { status: "captured" as const, version };
+}
+
+export function trashVersion(
+  manager: EntityManager,
+  siteId: string,
+  id: string,
+  now: Date,
+) {
+  return manager.getRepository(siteVersions).update(
+    { siteId, id, trashExpiresAt: IsNull() },
+    {
+      trashExpiresAt: new Date(
+        now.getTime() + versionRetention.trashMilliseconds,
+      ),
+      previewRevoked: true,
+    },
+  );
 }

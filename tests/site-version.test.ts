@@ -1,6 +1,12 @@
 import { expect, it, vi } from "vitest";
+import { IsNull } from "../modules/publishing/node_modules/typeorm";
 import { versionSettingsSchema } from "../contracts/src/mcp-sites";
-import { readDraftSnapshot } from "../modules/content/src/infrastructure/draft-snapshot";
+import {
+  readDraftSnapshot,
+  releaseSnapshotFiles,
+  resetSiteDraft,
+} from "../modules/content/src/infrastructure/draft-snapshot";
+import { VersionRetention1765756806630 } from "../modules/publishing/src/infrastructure/1765756806630-version-retention";
 import { DraftSettings1765756806620 } from "../modules/content/src/infrastructure/1765756806620-draft-settings";
 import { SiteVersions1765756806610 } from "../modules/publishing/src/infrastructure/1765756806610-site-versions";
 import {
@@ -43,6 +49,7 @@ it("replaces only previews from the previous active generation", async () => {
     siteId,
     previewGeneration: 3,
     previewRevoked: false,
+    trashExpiresAt: IsNull(),
   });
   expect(update).toHaveBeenCalledExactlyOnceWith(
     { id, siteId },
@@ -94,6 +101,116 @@ it("prevents migration rollback from discarding stored versions or draft setting
   expect(dropTable).toHaveBeenCalledWith("publishing_site_version");
 });
 
+it("fences publication, trash and version sequence state across migration rollback", async () => {
+  const migration = new VersionRetention1765756806630();
+  const operations = {
+    addColumn: vi.fn(),
+    createTable: vi.fn(),
+    dropTable: vi.fn(),
+    dropColumn: vi.fn(),
+  };
+  const exists = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+  const existsBy = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+  const runner = {
+    ...operations,
+    manager: { getRepository: () => ({ exists, existsBy }) },
+  } as unknown as Parameters<typeof migration.up>[0];
+  await migration.up(runner);
+  expect(operations.addColumn).toHaveBeenCalledWith(
+    "publishing_site_version",
+    expect.objectContaining({ name: "trash_expires_at" }),
+  );
+  await expect(migration.down(runner)).rejects.toThrow("Refusing to discard");
+  await expect(migration.down(runner)).rejects.toThrow("Refusing to discard");
+  expect(operations.dropTable).not.toHaveBeenCalled();
+  await migration.down(runner);
+  expect(operations.dropTable).toHaveBeenCalledWith("publishing_site");
+  expect(operations.dropColumn).toHaveBeenCalledWith(
+    "publishing_site_version",
+    "trash_expires_at",
+  );
+});
+
+it("keeps shared and pinned bytes when replacing or purging references", async () => {
+  const draft = {
+    siteId: crypto.randomUUID(),
+    accountId: crypto.randomUUID(),
+    snapshotId: crypto.randomUUID(),
+  };
+  const target = { id: crypto.randomUUID(), settings: { spa: true } };
+  const now = new Date();
+  const entry = {
+    ...draft,
+    snapshotId: target.id,
+    path: "index.html",
+    blobId: "shared",
+  };
+  const files = {
+    find: vi.fn().mockResolvedValue([{ blobId: "orphan" }]),
+    findBy: vi
+      .fn()
+      .mockResolvedValueOnce([entry])
+      .mockResolvedValueOnce([
+        { blobId: "shared" },
+        { blobId: "pinned" },
+        { blobId: "orphan" },
+      ])
+      .mockResolvedValueOnce([{ blobId: "shared" }])
+      .mockResolvedValue([]),
+    delete: vi.fn(),
+    insert: vi.fn(),
+    update: vi.fn(),
+  };
+  const drafts = { delete: vi.fn(), insert: vi.fn() };
+  const blobs = { delete: vi.fn() };
+  const pins = { findBy: vi.fn().mockResolvedValue([{ blobId: "pinned" }]) };
+  const repositories = {
+    FileReference: files,
+    SiteDraft: drafts,
+    VerifiedBlob: blobs,
+    UploadBlobPin: pins,
+  };
+  const manager = {
+    getRepository: ({
+      options,
+    }: {
+      options: { name: keyof typeof repositories };
+    }) => repositories[options.name],
+  } as unknown as Parameters<typeof resetSiteDraft>[0];
+  const newDraft = await resetSiteDraft(manager, draft, target, now);
+  expect(files.insert).toHaveBeenCalledExactlyOnceWith([
+    { ...entry, snapshotId: newDraft },
+  ]);
+  expect(drafts.insert).toHaveBeenLastCalledWith({
+    id: newDraft,
+    siteId: draft.siteId,
+    settings: target.settings,
+    revision: 0,
+    createdAt: now,
+  });
+  expect(blobs.delete).toHaveBeenCalledExactlyOnceWith({
+    accountId: draft.accountId,
+    id: expect.objectContaining({ value: ["orphan"] }),
+  });
+  await resetSiteDraft(
+    manager,
+    { ...draft, snapshotId: newDraft },
+    undefined,
+    now,
+  );
+  await releaseSnapshotFiles(manager, draft, []);
+  expect(files.insert).toHaveBeenCalledTimes(1);
+  expect(blobs.delete).toHaveBeenCalledTimes(1);
+  files.find.mockResolvedValueOnce([
+    { ...draft, path: "index.html", blobId: "orphan" },
+  ]);
+  const snapshot = await readDraftSnapshot(manager, draft, {});
+  await snapshot?.freeze(target.id);
+  expect(files.update).toHaveBeenLastCalledWith(draft, {
+    snapshotId: target.id,
+  });
+});
+
 it("allocates a new local number only for new content and never replaces a revoked preview on reuse", async () => {
   const siteId = crypto.randomUUID();
   const input = {
@@ -110,6 +227,8 @@ it("allocates a new local number only for new content and never replaces a revok
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ number: 7 }),
     findOneBy: vi.fn(),
+    findBy: vi.fn().mockResolvedValue([]),
+    upsert: vi.fn(),
     insert: vi.fn(),
     update: vi
       .fn()
@@ -121,6 +240,7 @@ it("allocates a new local number only for new content and never replaces a revok
   >[0];
   const promote = vi.fn();
   const first = await captureSiteVersion(manager, input, promote);
+  if (first.status !== "captured") throw new Error("Expected a new version.");
   expect(first).toMatchObject({
     status: "captured",
     version: { number: 8, previewRevoked: false },
@@ -147,6 +267,7 @@ it("allocates a new local number only for new content and never replaces a revok
     previewToken: first.version.previewToken,
     previewGeneration: 2,
     previewRevoked: false,
+    trashExpiresAt: IsNull(),
   });
 });
 

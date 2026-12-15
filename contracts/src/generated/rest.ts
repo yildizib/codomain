@@ -206,6 +206,45 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sites/{siteId}/versions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    /** List retained versions and version trash for an owned site */
+    get: operations["listSiteVersions"];
+    put?: never;
+    /** Trash, restore or purge an owned version */
+    post: operations["changeVersionLifecycle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sites/{siteId}/draft-reset": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reset an owned draft after the required confirmation */
+    post: operations["resetSiteDraft"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sites/{siteId}/draft-lease": {
     parameters: {
       query?: never;
@@ -1301,6 +1340,191 @@ export interface operations {
                   | "confirmation-mismatch"
                   | "deletion-pending";
               };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listSiteVersions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            description: string;
+            /** Format: date-time */
+            createdAt: string;
+            live: boolean;
+            trashExpiresAt: string | null;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeVersionLifecycle: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** @constant */
+              action: "trash";
+              /** Format: uuid */
+              versionId: string;
+              /** @constant */
+              confirmed: true;
+            }
+          | {
+              /** @constant */
+              action: "restore";
+              /** Format: uuid */
+              versionId: string;
+            }
+          | {
+              /** @constant */
+              action: "purge";
+              versionIds: string[];
+              /** @constant */
+              confirmed: true;
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status:
+              | "trashed"
+              | "restored"
+              | "purged"
+              | "not-found"
+              | "not-in-trash"
+              | "live-version"
+              | "version-limit";
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  resetSiteDraft: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          draftId: string;
+          revision: number;
+          target:
+            | {
+                /** @enum {string} */
+                kind: "latest" | "live" | "empty";
+              }
+            | {
+                /** @constant */
+                kind: "version";
+                /** Format: uuid */
+                versionId: string;
+              };
+          decision?:
+            | {
+                /** @enum {string} */
+                action: "discard" | "cancel";
+              }
+            | {
+                /** @constant */
+                action: "save";
+                description: string;
+              };
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status:
+              | "reset"
+              | "stale"
+              | "busy"
+              | "cancelled"
+              | "target-not-found"
+              | "decision-required"
+              | "missing-index"
+              | "version-limit"
+              | "target-would-be-evicted"
+              | "not-found";
+            /** Format: uuid */
+            draftId?: string;
+          };
         };
       };
       /** @description The account operation could not be completed */

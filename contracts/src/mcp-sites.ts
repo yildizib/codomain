@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { createSiteSchema, siteRequestKeySchema } from "./sites.ts";
+import {
+  createSiteSchema,
+  draftResetSchema,
+  siteRequestKeySchema,
+} from "./sites.ts";
 
 const operationId = z.strictObject({ operationId: z.uuid() });
 export const mcpOperationsRoute = "account/mcp-operations";
@@ -129,6 +133,16 @@ export const mcpSiteTools = {
       description: z.string().trim().min(1).max(500),
       settings: versionSettingsSchema.optional(),
     }),
+  },
+  versions_list: {
+    description:
+      "List retained versions of an owned site for review or draft reset.",
+    input: z.strictObject({ siteId: z.uuid() }),
+  },
+  draft_reset: {
+    description:
+      "Reset a guarded draft to a retained version or empty content, with an explicit choice before replacing unversioned edits.",
+    input: draftLeaseToolInput.extend(draftResetSchema.shape),
   },
   preview_link_revoke: {
     description: "Permanently revoke the preview link for an owned version.",

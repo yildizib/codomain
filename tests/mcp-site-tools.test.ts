@@ -23,6 +23,9 @@ const stubs = vi.hoisted(() => ({
   snapshot: vi.fn(),
   captureVersion: vi.fn(),
   revokePreview: vi.fn(),
+  resetDraft: vi.fn(),
+  listVersions: vi.fn(),
+  publishingSite: vi.fn(),
   admit: vi.fn(),
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
@@ -56,6 +59,9 @@ vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
   revokeDraftLink: stubs.revokeLink,
   captureSiteVersion: stubs.captureVersion,
   revokePreview: stubs.revokePreview,
+  resetDraftVersion: stubs.resetDraft,
+  listSiteVersions: stubs.listVersions,
+  readPublishingSite: stubs.publishingSite,
 }));
 vi.mock("../modules/usage/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/usage/src/composition")>()),
@@ -285,7 +291,10 @@ it("captures a guarded clean draft atomically and reuses a revoked version witho
   const versionId = crypto.randomUUID();
   const manager = {};
   const call = createMcpSiteTools(
-    { manager } as Parameters<typeof createMcpSiteTools>[0],
+    {
+      manager,
+      transaction: (execute: (value: object) => unknown) => execute(manager),
+    } as Parameters<typeof createMcpSiteTools>[0],
     { creation: vi.fn() },
     { suffix: "example.test", labels: new Set() },
     vi.fn(),
@@ -304,6 +313,41 @@ it("captures a guarded clean draft atomically and reuses a revoked version witho
   const token = "c".repeat(48);
   stubs.authorize.mockResolvedValue(true);
   stubs.lockSite.mockResolvedValue(true);
+  stubs.listVersions.mockResolvedValue([
+    {
+      id: versionId,
+      number: 1,
+      description: "Retained",
+      createdAt: now,
+      trashExpiresAt: null,
+    },
+    {
+      id: crypto.randomUUID(),
+      number: 2,
+      description: "Trashed",
+      createdAt: now,
+      trashExpiresAt: now,
+    },
+  ]);
+  stubs.publishingSite.mockResolvedValue({ liveVersionId: versionId });
+  expect(await call(actor, "versions_list", {})).toEqual({
+    status: "invalid-input",
+  });
+  stubs.lockSite.mockResolvedValueOnce(false);
+  expect(await call(actor, "versions_list", { siteId })).toEqual({
+    status: "not-found",
+  });
+  expect(await call(actor, "versions_list", { siteId })).toEqual({
+    versions: [
+      {
+        versionId,
+        number: 1,
+        description: "Retained",
+        createdAt: now.toISOString(),
+        live: true,
+      },
+    ],
+  });
   stubs.lockLinkSite.mockResolvedValue({ label: "portfolio", generation: 1 });
   stubs.linkDraft.mockResolvedValue({
     id: draftId,
@@ -390,6 +434,52 @@ it("captures a guarded clean draft atomically and reuses a revoked version witho
     manager,
     siteId,
     versionId,
+  );
+  const resetRequest = {
+    siteId,
+    draftId,
+    revision: command.revision,
+    leaseId: command.leaseId,
+    workSessionId: command.workSessionId,
+    idempotencyKey: crypto.randomUUID(),
+    target: { kind: "version", versionId },
+  };
+  stubs.resetDraft
+    .mockResolvedValueOnce({ status: "decision-required" })
+    .mockResolvedValueOnce({ status: "reset", draftId: newDraftId });
+  expect(
+    await call(actor, "draft_reset", {
+      ...resetRequest,
+      target: { kind: "version" },
+    }),
+  ).toEqual({ status: "invalid-input" });
+  stubs.authorize.mockResolvedValueOnce(false);
+  expect(await call(actor, "draft_reset", resetRequest)).toMatchObject({
+    result: { status: "not-found" },
+  });
+  expect(await call(actor, "draft_reset", resetRequest)).toMatchObject({
+    result: { status: "decision-required" },
+  });
+  expect(
+    await call(actor, "draft_reset", {
+      ...resetRequest,
+      decision: { action: "discard" },
+    }),
+  ).toMatchObject({
+    result: { status: "reset", draftId: newDraftId },
+  });
+  expect(stubs.resetDraft).toHaveBeenLastCalledWith(
+    manager,
+    expect.objectContaining({
+      accountId: actor.accountId,
+      siteId,
+      snapshotId: draftId,
+      revision: 2,
+    }),
+    expect.objectContaining({ decision: { action: "discard" } }),
+    1,
+    now,
+    expect.any(Object),
   );
 });
 

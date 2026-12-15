@@ -48,7 +48,11 @@ export const contentPersistence = {
 
 export { PrivateUploadFiles } from "./infrastructure/private-upload-files.js";
 export { readDraftFile } from "./infrastructure/upload-schema.js";
-export { readDraftSnapshot } from "./infrastructure/draft-snapshot.js";
+export {
+  readDraftSnapshot,
+  releaseSnapshotFiles,
+  resetSiteDraft,
+} from "./infrastructure/draft-snapshot.js";
 export { scanWithClamAv } from "./infrastructure/clamav.js";
 export { UploadTransfer } from "./infrastructure/upload-transfer.js";
 export { verifyUploadFile } from "./infrastructure/verify-upload-file.js";

@@ -17,10 +17,14 @@ import { restPrefix } from "@codomain/contracts/rest";
 import {
   createSiteRoute,
   createSiteSchema,
+  draftResetSchema,
   releaseDraftLeaseSchema,
   siteDraftLeaseRoute,
+  siteDraftResetRoute,
   siteLifecycleRoute,
   siteLifecycleSchema,
+  siteVersionsRoute,
+  versionLifecycleSchema,
 } from "@codomain/contracts/sites";
 import { z } from "zod";
 import { accountRuntimeToken } from "./account.controller.js";
@@ -36,6 +40,69 @@ export class SitesController {
     @Inject(accountRuntimeToken)
     private readonly runtime: AccountRuntime | null,
   ) {}
+  @Get(siteVersionsRoute)
+  @Header("Cache-Control", "no-store")
+  async versions(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    if (!z.uuid().safeParse(siteId).success) throw new BadRequestException();
+    const versions = await runtime.siteVersions(owner.id, siteId);
+    if (!versions) throw new NotFoundException();
+    return versions;
+  }
+
+  @Post(siteVersionsRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeVersion(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
+    const parsed = versionLifecycleSchema.safeParse(body);
+    if (!parsed.success || !z.uuid().safeParse(siteId).success)
+      throw new BadRequestException();
+    const result = await runtime.versionLifecycle(
+      owner.id,
+      siteId,
+      key,
+      parsed.data,
+    );
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.result.status === "not-found") throw new NotFoundException();
+    return result.result;
+  }
+
+  @Post(siteDraftResetRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async resetDraft(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
+    const parsed = draftResetSchema.safeParse(body);
+    if (!parsed.success || !z.uuid().safeParse(siteId).success)
+      throw new BadRequestException();
+    const result = await runtime.resetDraft(owner.id, siteId, key, parsed.data);
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.result.status === "not-found") throw new NotFoundException();
+    return result.result;
+  }
+
   @Get(siteDraftLeaseRoute)
   @Header("Cache-Control", "no-store")
   async draftLease(

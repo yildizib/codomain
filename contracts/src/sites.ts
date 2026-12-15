@@ -35,6 +35,81 @@ export const createSiteResultSchema = z.discriminatedUnion("status", [
   }),
 ]);
 export const siteLifecycleRoute = "sites/lifecycle";
+export const siteVersionsRoute = "sites/:siteId/versions";
+export const siteDraftResetRoute = "sites/:siteId/draft-reset";
+export const versionLifecycleSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("trash"),
+    versionId: z.uuid(),
+    confirmed: z.literal(true),
+  }),
+  z.strictObject({ action: z.literal("restore"), versionId: z.uuid() }),
+  z.strictObject({
+    action: z.literal("purge"),
+    versionIds: z
+      .array(z.uuid())
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length),
+    confirmed: z.literal(true),
+  }),
+]);
+export const versionLifecycleResultSchema = z.strictObject({
+  status: z.enum([
+    "trashed",
+    "restored",
+    "purged",
+    "not-found",
+    "not-in-trash",
+    "live-version",
+    "version-limit",
+  ]),
+});
+export const siteVersionsSchema = z.array(
+  z.strictObject({
+    id: z.uuid(),
+    number: z.int().positive(),
+    description: z.string(),
+    createdAt: z.iso.datetime(),
+    live: z.boolean(),
+    trashExpiresAt: z.iso.datetime().nullable(),
+  }),
+);
+export const draftResetSchema = z.strictObject({
+  draftId: z.uuid(),
+  revision: z.int().nonnegative(),
+  target: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.enum(["latest", "live", "empty"]) }),
+    z.strictObject({ kind: z.literal("version"), versionId: z.uuid() }),
+  ]),
+  decision: z
+    .discriminatedUnion("action", [
+      z.strictObject({ action: z.enum(["discard", "cancel"]) }),
+      z.strictObject({
+        action: z.literal("save"),
+        description: z.string().trim().min(1).max(500),
+      }),
+    ])
+    .optional(),
+});
+export const draftResetResultSchema = z.strictObject({
+  status: z.enum([
+    "reset",
+    "stale",
+    "busy",
+    "cancelled",
+    "target-not-found",
+    "decision-required",
+    "missing-index",
+    "version-limit",
+    "target-would-be-evicted",
+    "not-found",
+  ]),
+  draftId: z.uuid().optional(),
+});
+export type VersionLifecycle = z.infer<typeof versionLifecycleSchema>;
+export type DraftReset = z.infer<typeof draftResetSchema>;
+export type SiteVersionList = z.infer<typeof siteVersionsSchema>;
 export const siteLifecycleSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("rename"),
