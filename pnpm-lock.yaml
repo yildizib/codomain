@@ -231,6 +231,8 @@ importers:
         specifier: 1.1.4
         version: 1.1.4(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(supports-color@10.2.2)
 
+  modules/sites: {}
+
   packages/bootstrap: {}
 
 packages:

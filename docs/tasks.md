@@ -64,7 +64,7 @@ Prerequisite: phase 03. Source: [account access](product.md#3-account-access-and
 
 Prerequisite: phase 04. Source: [site lifecycle](product.md#4-sites-names-and-addresses).
 
-- [ ] **F-037 · T05.01 — Allocate sites and addresses atomically.** Start after T04.01.
+- [ ] **F-037 · T05.01 — Allocate sites and addresses atomically.** **In progress** · After T04.01 · [#117](https://github.com/yildizib/codomain/issues/117) · `codomain-9xq` · [Plan](features/F-037-atomic-site-allocation/plan.md) · [Checklist](features/F-037-atomic-site-allocation/tasks.md) · [Delivery record](features/F-037-atomic-site-allocation/delivery-record.md)
 - [ ] **F-038 · T05.02 — Implement rename, trash and restoration.** Start after T05.01.
 
 ### Phase 06 — AI integration and MCP
