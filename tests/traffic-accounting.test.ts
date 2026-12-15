@@ -115,6 +115,7 @@ function ledger() {
   const hours = {
     createQueryBuilder: () => insertMonth,
     increment: vi.fn(),
+    update: vi.fn(),
   };
   const repos = new Map<string, object>([
     ["TrafficMonth", months],

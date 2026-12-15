@@ -1,5 +1,6 @@
 import { EntitySchema, type EntityManager } from "typeorm";
 import type { TrafficSurface } from "../domain/traffic.js";
+import { usagePeriodStart, type UsageTotals } from "../domain/usage-report.js";
 
 export interface CustomerUsageScope {
   accountId: string;
@@ -11,10 +12,9 @@ interface CustomerUsageBucket extends CustomerUsageScope {
   hour: Date;
 }
 
-export interface CustomerUsageHourRow extends CustomerUsageBucket {
-  requests: string;
-  pageViews: string;
-  confirmedBytes: string;
+export interface CustomerUsageHourRow extends CustomerUsageBucket, UsageTotals {
+  reportPending: boolean;
+  published: UsageTotals | null;
 }
 
 export const customerUsageHours = new EntitySchema<CustomerUsageHourRow>({
@@ -28,8 +28,13 @@ export const customerUsageHours = new EntitySchema<CustomerUsageHourRow>({
     requests: { type: "bigint", default: 0 },
     pageViews: { name: "page_views", type: "bigint", default: 0 },
     confirmedBytes: { name: "confirmed_bytes", type: "bigint", default: 0 },
+    reportPending: { name: "report_pending", type: "boolean", default: true },
+    published: { type: "jsonb", nullable: true },
   },
-  indices: [{ name: "ix_usage_customer_hour_hour", columns: ["hour"] }],
+  indices: [
+    { name: "ix_usage_customer_hour_hour", columns: ["hour"] },
+    { name: "ix_usage_customer_hour_pending", columns: ["reportPending"] },
+  ],
 });
 
 export async function recordCustomerRequest(
@@ -37,12 +42,15 @@ export async function recordCustomerRequest(
   scope: CustomerUsageScope,
   now: Date,
 ): Promise<Date> {
-  const hour = new Date(now);
-  hour.setUTCMinutes(0, 0, 0);
+  const hour = usagePeriodStart(now, "hour");
   const bucket = { ...scope, hour };
   const hours = manager.getRepository(customerUsageHours);
   await hours.createQueryBuilder().insert().values(bucket).orIgnore().execute();
   await hours.increment(bucket, "requests", 1);
+  await hours.update(
+    { ...bucket, reportPending: false },
+    { reportPending: true },
+  );
   return hour;
 }
 
@@ -55,7 +63,11 @@ export async function incrementCustomerUsage(
   // In-flight receipts created before the migration have no hourly attribution.
   const { accountId, siteId, surface, usageHour: hour } = receipt;
   if (hour === null) return;
-  await manager
-    .getRepository(customerUsageHours)
-    .increment({ accountId, siteId, surface, hour }, field, amount);
+  const hours = manager.getRepository(customerUsageHours);
+  const bucket = { accountId, siteId, surface, hour };
+  await hours.increment(bucket, field, amount);
+  await hours.update(
+    { ...bucket, reportPending: false },
+    { reportPending: true },
+  );
 }

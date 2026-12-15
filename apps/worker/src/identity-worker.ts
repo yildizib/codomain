@@ -26,7 +26,10 @@ import {
   sendWithAdminSmtp,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
-import { pruneIdleTrafficTransfers } from "@codomain/usage/composition";
+import {
+  pruneIdleTrafficTransfers,
+  refreshCustomerUsage,
+} from "@codomain/usage/composition";
 import {
   BullMqCriticalQueue,
   criticalQueueName,
@@ -46,6 +49,7 @@ import { deliverSignInAlert } from "./sign-in-alert-mail.js";
 import { sweepRecoveryRecords } from "./site-deletion.js";
 import { createUploadWorker } from "./upload-worker.js";
 import { createSeoWorker } from "./seo-worker.js";
+import { UsageReportSweep } from "./usage-report-sweep.js";
 import { PrivateUploadFiles } from "@codomain/content/composition";
 import { readPlatformAddresses } from "@codomain/sites/composition";
 
@@ -374,6 +378,14 @@ export function identityWorkerModule(
       RecoveryProtectionSweep,
       UploadCommitSweep,
       SeoSweep,
+      {
+        provide: UsageReportSweep,
+        inject: [workerContext],
+        useFactory: ({ database }: WorkerContext) =>
+          new UsageReportSweep((now) =>
+            refreshCustomerUsage(database.manager, now),
+          ),
+      },
     ],
   };
 }

@@ -74,6 +74,8 @@ try {
     requests: "1",
     pageViews: "0",
     confirmedBytes: "5",
+    published: null,
+    reportPending: true,
   });
   assert.equal(await total("site", siteId), "5");
   assert.equal(await total("account", accountId), "5");

@@ -4,6 +4,7 @@ import { setTimeout } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import {
   grantTrafficTopUp,
+  readCustomerUsageReport,
   scheduleTrafficPolicy,
 } from "@codomain/usage/composition";
 import { recordAdminAudit } from "@codomain/operations/composition";
@@ -192,11 +193,24 @@ try {
         row.accountId === site.accountId && row.hour.getUTCMinutes() === 0,
     ),
   );
+  const scheduledReport = await readCustomerUsageReport(database.manager, {
+    accountId: site.accountId,
+    period: "hour",
+    from: new Date(now.getTime() - 30 * 24 * 60 * 60_000),
+    until: new Date(),
+  });
+  assert.ok(
+    scheduledReport.refreshedAt,
+    "The normal worker must publish an initial report.",
+  );
   console.log(
     "PASS: Caddy gzip and Range match durable encoded-byte counts; HEAD, 304 and quota errors cost zero; audited top-up restores service until confirmed overage.",
   );
   console.log(
     "PASS: PostgreSQL records UTC-hour requests, completed HTML views and confirmed bytes for live, draft and preview; bots, ranges and bodyless/error responses do not add page views.",
+  );
+  console.log(
+    "PASS: The normal Worker publishes its initial customer usage report.",
   );
 } finally {
   await database.destroy();

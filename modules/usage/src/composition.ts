@@ -6,7 +6,12 @@ import { StorageLimits1765756806580 } from "./infrastructure/1765756806580-stora
 import { storageLimits } from "./infrastructure/storage-capacity.js";
 import { TrafficAccounting1765756806660 } from "./infrastructure/1765756806660-traffic-accounting.js";
 import { CustomerUsage1765756806670 } from "./infrastructure/1765756806670-customer-usage.js";
+import { UsageReport1765756806680 } from "./infrastructure/1765756806680-usage-report.js";
 import { customerUsageHours } from "./infrastructure/customer-usage.js";
+import {
+  usageRefreshState,
+  usageReportBuckets,
+} from "./infrastructure/customer-usage-report.js";
 import {
   trafficMonths,
   trafficPolicies,
@@ -28,6 +33,11 @@ export {
 export { readSiteAddressChangeLimit } from "./infrastructure/site-address-limit.js";
 export { RedisMcpAdmission } from "./infrastructure/mcp-admission.js";
 export { lockStorageCapacity } from "./infrastructure/storage-capacity.js";
+export { usageRefreshIntervalMs } from "./domain/usage-report.js";
+export {
+  readCustomerUsageReport,
+  refreshCustomerUsage,
+} from "./infrastructure/customer-usage-report.js";
 
 export const usagePersistence = {
   entities: [
@@ -39,6 +49,8 @@ export const usagePersistence = {
     trafficPolicies,
     trafficTransfers,
     customerUsageHours,
+    usageRefreshState,
+    usageReportBuckets,
   ],
   migrations: [
     SiteCapacity1765756806000,
@@ -46,5 +58,6 @@ export const usagePersistence = {
     StorageLimits1765756806580,
     TrafficAccounting1765756806660,
     CustomerUsage1765756806670,
+    UsageReport1765756806680,
   ],
 };
