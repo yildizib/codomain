@@ -183,6 +183,13 @@ export class PrivateUploadFiles {
     });
   }
 
+  discardVerifiedAccount(accountId: string): Promise<void> {
+    return rm(this.directory("verified", accountId), {
+      force: true,
+      recursive: true,
+    });
+  }
+
   private async uploadDirectories(
     kind: "verified" | "staging",
   ): Promise<string[]> {

@@ -48,6 +48,7 @@ export const contentPersistence = {
 };
 
 export { PrivateUploadFiles } from "./infrastructure/private-upload-files.js";
+export { deleteOwnerBlobRecords } from "./infrastructure/upload-schema.js";
 export {
   listSnapshotPaths,
   readDraftFile,

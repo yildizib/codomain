@@ -2,6 +2,7 @@ import { readFile, realpath } from "node:fs/promises";
 import {
   deleteSiteDraft,
   releaseSnapshotFiles,
+  type PrivateUploadFiles,
 } from "@codomain/content/composition";
 import {
   lockVerifiedSiteOwner,
@@ -28,6 +29,7 @@ import {
 } from "@codomain/publishing/composition";
 import { lockAccountCapacity } from "@codomain/usage/composition";
 import type { createWorkerDatabase } from "./database.js";
+import { purgeOwnerAccounts } from "./owner-deletion.js";
 
 export async function verifyRecoveryLedgerMount(directory: string) {
   const target = await realpath(directory);
@@ -50,6 +52,7 @@ export async function verifyRecoveryLedgerMount(directory: string) {
 export async function sweepRecoveryRecords(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string | undefined,
+  files: Pick<PrivateUploadFiles, "discardVerifiedAccount">,
 ) {
   await sweepSiteDeletions(
     database,
@@ -101,6 +104,7 @@ export async function sweepRecoveryRecords(
       ledgerDirectory,
       verifyRecoveryLedgerMount,
     );
+    await purgeOwnerAccounts(database.manager, files);
     await protectPendingMcpChanges(
       database.manager,
       ledgerDirectory,

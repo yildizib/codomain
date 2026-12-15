@@ -42,6 +42,7 @@ export { readIdentityRuntime } from "./infrastructure/deployment.js";
 export { lockVerifiedSiteOwner } from "./infrastructure/site-owner.js";
 export {
   changeOwnerDeletion,
+  purgeOwnerIdentity,
   startDueOwnerDeletions,
 } from "./infrastructure/owner-deletion.js";
 export { GoogleOpenId } from "./infrastructure/google-openid.js";

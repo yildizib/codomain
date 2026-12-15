@@ -1,5 +1,6 @@
 import { LessThanOrEqual, Not, IsNull, type EntityManager } from "typeorm";
 import { passwordAccount } from "./account-schema.js";
+import { mcpCredentialLimits, mcpCredentials } from "./mcp-credential.js";
 
 const ownerDeletionDelayMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -83,4 +84,32 @@ export async function startDueOwnerDeletions(
       await accounts.update(id, { deletionStartedAt: at });
     });
   }
+}
+
+export async function purgeOwnerIdentity(
+  transaction: EntityManager,
+  accountId: string,
+  purgeAccountData: (tokenIds: string[]) => Promise<void>,
+) {
+  const accounts = transaction.getRepository(passwordAccount);
+  const account = await accounts.findOne({
+    where: { id: accountId },
+    select: { id: true, deletionStartedAt: true },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (!account) return;
+  if (!account.deletionStartedAt) {
+    throw new Error(
+      "Protected account does not have an irreversible deletion claim.",
+    );
+  }
+  const credentials = await transaction.getRepository(mcpCredentials).find({
+    where: { accountId },
+    select: { id: true },
+  });
+  await purgeAccountData(credentials.map(({ id }) => id));
+  await transaction
+    .getRepository(mcpCredentialLimits)
+    .delete({ scope: accountId });
+  await accounts.delete(accountId);
 }

@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { applyOwnerDeletion } from "../apps/api/src/owner-deletion.ts";
 import { createWorkerDatabase } from "../apps/worker/src/database.ts";
-import { createEmptySiteDraft } from "../modules/content/dist/composition.js";
+import { purgeOwnerAccounts } from "../apps/worker/src/owner-deletion.ts";
+import {
+  createEmptySiteDraft,
+  PrivateUploadFiles,
+} from "../modules/content/dist/composition.js";
 import {
   PostgresMcpCredentials,
   startDueOwnerDeletions,
 } from "../modules/identity/dist/composition.js";
-import { recordOwnerDeletionChange } from "../modules/operations/dist/composition.js";
+import {
+  protectPendingOwnerDeletionChanges,
+  recordOwnerDeletionChange,
+} from "../modules/operations/dist/composition.js";
 import { ensureDraftLink } from "../modules/publishing/dist/composition.js";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
@@ -19,6 +29,7 @@ await database.initialize();
 const owner = { id: randomUUID(), sessionVersion: 0 };
 const siteId = randomUUID();
 const label = `privacy-${siteId.slice(0, 8)}`;
+const root = await mkdtemp(join(tmpdir(), "owner-deletion-fixture-"));
 try {
   const now = new Date();
   const manager = database.manager;
@@ -153,22 +164,97 @@ try {
     ),
     { status: "deadline-passed" },
   );
-  await database.transaction(async (transaction) => {
-    await transaction
-      .getRepository("OwnerDeletionLedger")
-      .delete({ accountId: owner.id });
-    await transaction
-      .getRepository("McpSecurityLedger")
-      .delete({ accountId: owner.id });
-    await transaction.getRepository("DraftLink").delete({ draftId });
-    await transaction.getRepository("SiteDraft").delete({ id: draftId });
-    await transaction.getRepository("HostnameClaim").delete({ label, siteId });
-    await transaction.getRepository("Site").delete({ id: siteId });
-    await transaction.getRepository("PasswordAccount").delete({ id: owner.id });
+  const uploadRoot = join(root, "uploads");
+  const ledgerRoot = join(root, "ledger");
+  const otherId = randomUUID();
+  const hash = "a".repeat(64);
+  const ownerBytes = join(uploadRoot, "verified", owner.id, hash);
+  const otherBytes = join(uploadRoot, "verified", otherId, hash);
+  await mkdir(ledgerRoot);
+  await mkdir(join(uploadRoot, "verified", owner.id), { recursive: true });
+  await mkdir(join(uploadRoot, "verified", otherId), { recursive: true });
+  await writeFile(ownerBytes, "owner");
+  await writeFile(otherBytes, "other");
+  await manager.getRepository("VerifiedBlob").insert({
+    id: randomUUID(),
+    accountId: owner.id,
+    sha256: hash,
+    size: 5,
   });
+  const files = new PrivateUploadFiles(uploadRoot);
+  await purgeOwnerAccounts(manager, files);
+  assert.ok(await sites.existsBy({ id: siteId }));
+  assert.equal(await readFile(ownerBytes, "utf8"), "owner");
+  await protectPendingOwnerDeletionChanges(
+    manager,
+    ledgerRoot,
+    async (directory) => {
+      assert.equal(directory, ledgerRoot);
+    },
+  );
+  const storageFailure = new Error("Disposable storage unavailable.");
+  await assert.rejects(
+    purgeOwnerAccounts(manager, {
+      discardVerifiedAccount: async () => {
+        throw storageFailure;
+      },
+    }),
+    (error) => error === storageFailure,
+  );
+  assert.ok(await sites.existsBy({ id: siteId }));
+  assert.equal(
+    (
+      await deletionRecords.findOneByOrFail({
+        accountId: owner.id,
+        state: "permanent",
+      })
+    ).purgedAt,
+    null,
+  );
+  await purgeOwnerAccounts(manager, files);
+  await purgeOwnerAccounts(manager, files);
+  assert.equal(
+    await manager.getRepository("PasswordAccount").existsBy({ id: owner.id }),
+    false,
+  );
+  assert.equal(await sites.existsBy({ id: siteId }), false);
+  assert.equal(
+    await manager.getRepository("HostnameClaim").existsBy({ label }),
+    false,
+  );
+  assert.equal(
+    await manager.getRepository("DraftLink").existsBy({ draftId }),
+    false,
+  );
+  assert.equal(
+    await manager
+      .getRepository("VerifiedBlob")
+      .existsBy({ accountId: owner.id }),
+    false,
+  );
+  await assert.rejects(readFile(ownerBytes), { code: "ENOENT" });
+  assert.equal(await readFile(otherBytes, "utf8"), "other");
+  const purgeRecord = await deletionRecords.findOneByOrFail({
+    accountId: owner.id,
+    state: "permanent",
+  });
+  assert.ok(purgeRecord.purgedAt instanceof Date);
+  const recovery = JSON.parse(
+    await readFile(
+      join(ledgerRoot, `owner-deletion-${purgeRecord.id}.json`),
+      "utf8",
+    ),
+  );
+  assert.equal(recovery.accountId, owner.id);
+  assert.equal(recovery.state, "permanent");
+  await deletionRecords.delete({ accountId: owner.id });
+  await manager
+    .getRepository("McpSecurityLedger")
+    .delete({ accountId: owner.id });
   console.log(
-    "PASS: owner deletion rolls back atomically; cancellation preserves addresses and drafts while delivery and MCP stay offline.",
+    "PASS: pending deletion, cancellation, protected account purge, storage failure/retry and neighbor isolation.",
   );
 } finally {
   await database.destroy();
+  await rm(root, { recursive: true });
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { EntitySchema, IsNull, type EntityManager } from "typeorm";
+import { EntitySchema, IsNull, Not, type EntityManager } from "typeorm";
 import { appendRecoveryFile } from "./site-deletion-ledger.js";
 
 type OwnerDeletionChange = {
@@ -14,6 +14,7 @@ type OwnerDeletionEntry = OwnerDeletionChange & {
   id: string;
   sequence: string;
   protectedAt: Date | null;
+  purgedAt: Date | null;
 };
 
 export const ownerDeletionLedger = new EntitySchema<OwnerDeletionEntry>({
@@ -27,6 +28,7 @@ export const ownerDeletionLedger = new EntitySchema<OwnerDeletionEntry>({
     dueAt: { name: "due_at", type: "timestamptz", nullable: true },
     occurredAt: { name: "occurred_at", type: "timestamptz" },
     protectedAt: { name: "protected_at", type: "timestamptz", nullable: true },
+    purgedAt: { name: "purged_at", type: "timestamptz", nullable: true },
   },
 });
 
@@ -38,6 +40,35 @@ export async function recordOwnerDeletionChange(
     id: randomUUID(),
     ...change,
   });
+}
+
+export async function purgeProtectedOwnerDeletions(
+  manager: EntityManager,
+  purge: (transaction: EntityManager, accountId: string) => Promise<void>,
+) {
+  const pending = {
+    state: "permanent" as const,
+    protectedAt: Not(IsNull()),
+    purgedAt: IsNull(),
+  };
+  const candidates = await manager.getRepository(ownerDeletionLedger).find({
+    where: pending,
+    select: { id: true },
+    order: { sequence: "ASC" },
+    take: 20,
+  });
+  for (const { id } of candidates) {
+    await manager.transaction(async (transaction) => {
+      const ledger = transaction.getRepository(ownerDeletionLedger);
+      const entry = await ledger.findOne({
+        where: { ...pending, id },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!entry) return;
+      await purge(transaction, entry.accountId);
+      await ledger.update(id, { purgedAt: new Date() });
+    });
+  }
 }
 
 export async function protectPendingOwnerDeletionChanges(

@@ -100,6 +100,9 @@ async function createWorkerContext(
     lazyConnect: true,
     maxRetriesPerRequest: 1,
   });
+  const uploadFiles = new PrivateUploadFiles(
+    env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
+  );
   return {
     database,
     recoveryLedgerDirectory: env.CODOMAIN_RECOVERY_LEDGER_DIRECTORY,
@@ -108,12 +111,11 @@ async function createWorkerContext(
     smtpCipher,
     queue,
     notificationPublisher,
+    uploadFiles,
     uploads: createUploadWorker(database, env, runtime.redisHost),
     seo: createSeoWorker(
       database,
-      new PrivateUploadFiles(
-        env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
-      ),
+      uploadFiles,
       readPlatformAddresses(env, runtime.panelOrigin).suffix,
     ),
     mail,
@@ -265,8 +267,12 @@ class RecoveryProtectionSweep implements OnModuleInit, OnModuleDestroy {
   private schedule() {
     if (this.stopped) return;
     this.timer = setTimeout(() => {
-      const { database, recoveryLedgerDirectory } = this.context;
-      this.pending = sweepRecoveryRecords(database, recoveryLedgerDirectory)
+      const { database, recoveryLedgerDirectory, uploadFiles } = this.context;
+      this.pending = sweepRecoveryRecords(
+        database,
+        recoveryLedgerDirectory,
+        uploadFiles,
+      )
         .catch(() =>
           console.error(
             "Recovery record protection failed. Pending records will be retried.",

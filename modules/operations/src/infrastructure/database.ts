@@ -18,6 +18,7 @@ import { UploadAlerts1765756806590 } from "./migrations/1765756806590-upload-ale
 import { uploadAlerts } from "./upload-alert.js";
 import { ownerDeletionLedger } from "./owner-deletion-ledger.js";
 import { OwnerDeletionLedger1765756806790 } from "./migrations/1765756806790-owner-deletion-ledger.js";
+import { OwnerDeletionPurge1765756806810 } from "./migrations/1765756806810-owner-deletion-purge.js";
 
 type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
 
@@ -71,6 +72,7 @@ export function createLocalDataSource(
       McpOperations1765756806550,
       UploadAlerts1765756806590,
       OwnerDeletionLedger1765756806790,
+      OwnerDeletionPurge1765756806810,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });

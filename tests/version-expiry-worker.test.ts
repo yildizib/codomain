@@ -58,7 +58,9 @@ it("rechecks expiry under account and site locks before reclaiming references", 
       await release(command.versionIds);
     },
   );
-  await sweepRecoveryRecords(database, undefined);
+  await sweepRecoveryRecords(database, undefined, {
+    discardVerifiedAccount: vi.fn(),
+  });
   expect(transaction).toHaveBeenCalledTimes(3);
   expect(stubs.lockSite).toHaveBeenCalledTimes(2);
   expect(stubs.lockAccount).toHaveBeenLastCalledWith(manager, accountId);

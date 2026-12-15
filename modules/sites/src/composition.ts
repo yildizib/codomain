@@ -24,6 +24,7 @@ export {
   setSiteLiveIndexing,
 } from "./infrastructure/site-schema.js";
 export {
+  deleteOwnerSites,
   finalizeSiteDeletion,
   PostgresSitePurge,
 } from "./infrastructure/postgres-site-purge.js";

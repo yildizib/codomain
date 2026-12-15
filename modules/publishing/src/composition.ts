@@ -63,6 +63,7 @@ export {
   ensureDraftLink,
   readActiveDraftLink,
   revokeDraftLink,
+  deleteSiteDraftLinks,
   rotateDraftLink,
 } from "./infrastructure/draft-links.js";
 

@@ -25,6 +25,7 @@ export {
   pruneMcpTrafficNotices,
 } from "./infrastructure/mcp-traffic-notice.js";
 export { prepareTrafficNoticeDelivery } from "./infrastructure/traffic-notices.js";
+export { deleteOwnerUsage } from "./infrastructure/delete-owner-usage.js";
 import { customerUsageHours } from "./infrastructure/customer-usage.js";
 import {
   usageRefreshState,

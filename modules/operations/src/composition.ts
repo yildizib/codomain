@@ -36,8 +36,10 @@ export {
 } from "./infrastructure/mcp-security-ledger.js";
 export {
   protectPendingOwnerDeletionChanges,
+  purgeProtectedOwnerDeletions,
   recordOwnerDeletionChange,
 } from "./infrastructure/owner-deletion-ledger.js";
+export { deleteOwnerActivity } from "./infrastructure/delete-owner-activity.js";
 export {
   mcpOperationUpdatesChannel,
   PostgresMcpOperations,

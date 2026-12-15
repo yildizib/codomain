@@ -20,6 +20,13 @@ export const verifiedBlobs = new EntitySchema<VerifiedBlobRow>({
   uniques: [{ columns: ["accountId", "sha256"] }],
 });
 
+export async function deleteOwnerBlobRecords(
+  manager: EntityManager,
+  accountId: string,
+) {
+  await manager.getRepository(verifiedBlobs).delete({ accountId });
+}
+
 export interface FileReferenceRow {
   snapshotId: string;
   path: string;
