@@ -285,7 +285,7 @@ Classify results as critical, high, medium, suggestion or pass. Mark unverifiabl
 
 *Decisions: 00.018–023, 00.103, 00.135, 00.170–173, 00.235–242, K10.*
 
-The responsive Dashboard supports light and dark themes. Keep the Dashboard simple and AI/MCP-first, revealing advanced tools progressively. A skippable onboarding guide can be resumed or restarted. It begins with a short product introduction, then walks through the first site and address, token creation, connection verification, an example prompt and the draft-to-publication workflow.
+The responsive Dashboard supports light and dark themes. Keep the Dashboard simple and AI/MCP-first, with common tasks accessible to nontechnical customers and advanced tools revealed progressively. A skippable onboarding guide can be resumed or restarted. It begins with a short product introduction, then walks through the first site and address, token creation, connection verification, an example prompt and the draft-to-publication workflow.
 
 | Area | Customer controls |
 | --- | --- |
