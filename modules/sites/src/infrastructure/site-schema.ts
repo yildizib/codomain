@@ -10,6 +10,7 @@ export interface SiteRow {
   state: "offline" | "online" | "trash" | "purging";
   trashExpiresAt: Date | null;
   linkGeneration: number;
+  liveIndexing: boolean;
 }
 
 export interface HostnameClaimRow {
@@ -45,6 +46,7 @@ export const sites = new EntitySchema<SiteRow>({
       nullable: true,
     },
     linkGeneration: { name: "link_generation", type: "integer", default: 0 },
+    liveIndexing: { name: "live_indexing", type: "boolean", default: true },
   },
   uniques: [{ name: "uq_sites_owner_name", columns: ["accountId", "nameKey"] }],
 });
@@ -111,7 +113,7 @@ export async function lockDraftLinkSite(
 ) {
   const site = await manager.getRepository(sites).findOne({
     where: { id: siteId, accountId, state: In(["online", "offline"]) },
-    select: { id: true, linkGeneration: true, state: true },
+    select: { id: true, linkGeneration: true, state: true, liveIndexing: true },
     lock: { mode },
   });
   if (!site) return undefined;
@@ -122,7 +124,23 @@ export async function lockDraftLinkSite(
     label: address.label,
     generation: site.linkGeneration,
     state: site.state,
+    liveIndexing: site.liveIndexing,
   };
+}
+export async function setSiteLiveIndexing(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+  enabled: boolean,
+) {
+  const result = await manager
+    .getRepository(sites)
+    .update(
+      { id: siteId, accountId, state: In(["online", "offline"]) },
+      { liveIndexing: enabled },
+    );
+  if (result.affected !== 1)
+    throw new Error("Owned site indexing state is unavailable.");
 }
 
 export async function readDraftDeliverySite(

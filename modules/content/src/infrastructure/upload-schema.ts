@@ -60,6 +60,16 @@ export async function readDraftFile(
   });
   return blob ? { path: reference.path, sha256: blob.sha256 } : undefined;
 }
+export async function listSnapshotPaths(
+  manager: EntityManager,
+  snapshot: { accountId: string; siteId: string; snapshotId: string },
+) {
+  const references = await manager.getRepository(fileReferences).find({
+    where: snapshot,
+    select: { path: true },
+  });
+  return new Set(references.map(({ path }) => path));
+}
 
 export interface UploadSessionRow {
   id: string;

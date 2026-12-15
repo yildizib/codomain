@@ -36,6 +36,12 @@ export const createSiteResultSchema = z.discriminatedUnion("status", [
 ]);
 export const siteLifecycleRoute = "sites/lifecycle";
 export const siteVersionsRoute = "sites/:siteId/versions";
+export const siteIndexingRoute = "sites/:siteId/indexing";
+export const siteIndexingSchema = z.strictObject({ enabled: z.boolean() });
+export const siteIndexingResultSchema = z.union([
+  siteIndexingSchema,
+  z.strictObject({ status: z.literal("not-found") }),
+]);
 export const siteDraftResetRoute = "sites/:siteId/draft-reset";
 export const versionLifecycleSchema = z.discriminatedUnion("action", [
   z.strictObject({

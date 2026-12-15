@@ -28,6 +28,8 @@ const stubs = vi.hoisted(() => ({
   publish: vi.fn(),
   preview: vi.fn(),
   online: vi.fn(),
+  indexing: vi.fn(),
+  activity: vi.fn(),
   verifySnapshot: vi.fn(),
   captureVersion: vi.fn(),
   revokePreview: vi.fn(),
@@ -47,6 +49,7 @@ vi.mock("../modules/sites/dist/composition.js", () => ({
   lockOwnedActiveSite: stubs.lockSite,
   lockDraftLinkSite: stubs.lockLinkSite,
   setOwnedSiteOnline: stubs.online,
+  setSiteLiveIndexing: stubs.indexing,
 }));
 vi.mock("../modules/content/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/content/src/composition")>()),
@@ -92,9 +95,87 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
     cancel = stubs.cancel;
     read = stubs.read;
   },
-  recordSiteActivity: vi.fn(),
+  recordSiteActivity: stubs.activity,
   recordSiteCreation: vi.fn(),
 }));
+it("reads and changes live indexing without selecting a different version", async () => {
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const siteId = crypto.randomUUID();
+  const manager = {};
+  const call = createMcpSiteTools(
+    {
+      manager,
+      transaction: (run: (manager: object) => unknown) => run(manager),
+    } as Parameters<typeof createMcpSiteTools>[0],
+    { creation: vi.fn() },
+    { suffix: "example.test", labels: new Set() },
+    vi.fn(),
+  );
+  stubs.authorize.mockResolvedValue(true);
+  stubs.lockLinkSite.mockResolvedValue({ liveIndexing: true });
+  stubs.operation.mockImplementation(
+    async (_actor, _key, _hash, _tool, execute) => ({
+      status: "result",
+      operation: { operationId: "fixture", result: await execute(manager) },
+    }),
+  );
+  expect(await call(actor, "site_indexing", {})).toEqual({
+    status: "invalid-input",
+  });
+  stubs.authorize.mockResolvedValueOnce(false);
+  expect(await call(actor, "site_indexing", { siteId })).toEqual({
+    status: "not-found",
+  });
+  expect(await call(actor, "site_indexing", { siteId })).toEqual({
+    enabled: true,
+  });
+  expect(stubs.lockLinkSite).toHaveBeenLastCalledWith(
+    manager,
+    actor.accountId,
+    siteId,
+    "pessimistic_read",
+  );
+  expect(await call(actor, "site_indexing_set", {})).toEqual({
+    status: "invalid-input",
+  });
+  const command = {
+    siteId,
+    enabled: false,
+    idempotencyKey: crypto.randomUUID(),
+  };
+  stubs.authorize.mockResolvedValueOnce(false);
+  expect(await call(actor, "site_indexing_set", command)).toMatchObject({
+    result: { status: "not-found" },
+  });
+  stubs.lockLinkSite.mockResolvedValueOnce(undefined);
+  expect(await call(actor, "site_indexing_set", command)).toMatchObject({
+    result: { status: "not-found" },
+  });
+  expect(
+    await call(actor, "site_indexing_set", { ...command, enabled: true }),
+  ).toMatchObject({ result: { enabled: true } });
+  expect(stubs.indexing).not.toHaveBeenCalled();
+  expect(await call(actor, "site_indexing_set", command)).toMatchObject({
+    result: { enabled: false },
+  });
+  expect(stubs.indexing).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    actor.accountId,
+    siteId,
+    false,
+  );
+  expect(stubs.activity).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    { accountId: actor.accountId, channel: "mcp" },
+    siteId,
+    expect.any(Date),
+    "site.indexing-disabled",
+  );
+  vi.clearAllMocks();
+});
 it("commits direct capture before publication, checks the actor again and guards explicit rollback replacement", async () => {
   const actor = {
     accountId: crypto.randomUUID(),

@@ -1,7 +1,11 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
-import { versionSettingsSchema } from "@codomain/contracts/mcp-sites";
+import {
+  draftRoutingResultSchema,
+  versionSettingsSchema,
+  type DraftRouting,
+} from "@codomain/contracts/mcp-sites";
 import { seoQueueResultSchema, seoStatusView } from "@codomain/contracts/seo";
 import {
   createSiteResultSchema,
@@ -16,6 +20,7 @@ import {
   siteLifecycleResultSchema,
   type siteLifecycleSchema,
   siteVersionsSchema,
+  siteIndexingResultSchema,
   versionLifecycleResultSchema,
   type VersionLifecycle,
 } from "@codomain/contracts/sites";
@@ -31,6 +36,7 @@ import {
   contentPersistence,
   createEmptySiteDraft,
   discardSiteDraftLease,
+  listSnapshotPaths,
   PostgresDraftLeases,
   PrivateUploadFiles,
   readDraftLeaseSeconds,
@@ -39,6 +45,7 @@ import {
   readStaticSnapshot,
   releaseSnapshotFiles,
   resetSiteDraft,
+  saveDraftRouting,
   verifySnapshotAvailability,
 } from "@codomain/content/composition";
 import {
@@ -47,6 +54,7 @@ import {
   changePublication,
   clearLiveSelection,
   issueVersionPreview,
+  ensureDraftLink,
   listSiteVersions,
   readPublishingSite,
   readSeoReport,
@@ -67,6 +75,7 @@ import {
   lockDraftLinkSite,
   sitesPersistence,
   setOwnedSiteOnline,
+  setSiteLiveIndexing,
 } from "@codomain/sites/composition";
 import {
   lockSiteCapacity,
@@ -328,6 +337,128 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       async (manager: typeof database.manager, siteId: string) =>
         (await lockVerifiedSiteOwner(manager, accountId)) &&
         (await lockOwnedActiveSite(manager, accountId, siteId));
+    const readDraftRouting = (accountId: string, siteId: string) =>
+      database.transaction(async (manager) => {
+        if (!(await authorizeDraft(accountId)(manager, siteId)))
+          return undefined;
+        const draft = await readSiteDraft(manager, siteId);
+        return (
+          draft && {
+            draftId: draft.id,
+            revision: draft.revision,
+            settings: versionSettingsSchema.parse(draft.settings ?? {}),
+          }
+        );
+      });
+    const updateDraftRouting = (
+      accountId: string,
+      siteId: string,
+      key: string,
+      input: DraftRouting,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(JSON.stringify(["draft-routing", siteId, input]))
+          .digest("hex"),
+        async (manager) => {
+          if (!(await lockVerifiedSiteOwner(manager, accountId)))
+            return { status: "not-found" } as const;
+          const site = await lockDraftLinkSite(manager, accountId, siteId);
+          if (!site) return { status: "not-found" } as const;
+          const lease = await new PostgresDraftLeases(
+            manager,
+            readDraftLeaseSeconds(undefined),
+          ).read(siteId, async () => true);
+          if (lease.status !== "read") return lease;
+          if (lease.lease) return { status: "busy" } as const;
+          if (
+            lease.draftId !== input.draftId ||
+            lease.revision !== input.revision
+          )
+            return { status: "stale" } as const;
+          const draft = await readSiteDraft(manager, siteId);
+          const result = await saveDraftRouting(
+            manager,
+            siteId,
+            input,
+            input.settings,
+            versionSettingsSchema.parse(draft?.settings ?? {}),
+          );
+          if (
+            result.status === "saved" &&
+            (
+              await listSnapshotPaths(manager, {
+                accountId,
+                siteId,
+                snapshotId: input.draftId,
+              })
+            ).size
+          )
+            await ensureDraftLink(
+              manager,
+              siteId,
+              input.draftId,
+              site.generation,
+            );
+          return result;
+        },
+        draftRoutingResultSchema.parse,
+        {
+          authorize: (manager) => authorizeDraft(accountId)(manager, siteId),
+          denied: { status: "not-found" },
+        },
+      );
+    const readSiteIndexing = (accountId: string, siteId: string) =>
+      database.transaction(async (manager) => {
+        if (!(await lockVerifiedSiteOwner(manager, accountId)))
+          return undefined;
+        const site = await lockDraftLinkSite(
+          manager,
+          accountId,
+          siteId,
+          "pessimistic_read",
+        );
+        return site && { enabled: site.liveIndexing };
+      });
+    const updateSiteIndexing = (
+      accountId: string,
+      siteId: string,
+      key: string,
+      enabled: boolean,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(JSON.stringify(["indexing", siteId, enabled]))
+          .digest("hex"),
+        async (manager) => {
+          if (!(await lockVerifiedSiteOwner(manager, accountId)))
+            return { status: "not-found" } as const;
+          const site = await lockDraftLinkSite(manager, accountId, siteId);
+          if (!site) return { status: "not-found" } as const;
+          if (site.liveIndexing !== enabled) {
+            await setSiteLiveIndexing(manager, accountId, siteId, enabled);
+            await recordSiteActivity(
+              manager,
+              { accountId, channel: "panel" },
+              siteId,
+              new Date(),
+              enabled ? "site.indexing-enabled" : "site.indexing-disabled",
+            );
+          }
+          return { enabled };
+        },
+        siteIndexingResultSchema.parse,
+        {
+          authorize: (manager) => authorizeDraft(accountId)(manager, siteId),
+          denied: { status: "not-found" },
+        },
+      );
     const readDraftLease = async (accountId: string, siteId: string) =>
       siteDraftLeaseSchema.parse(
         await draftCommands.read(siteId, authorizeDraft(accountId)),
@@ -876,6 +1007,10 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,
       siteVersions,
+      readDraftRouting,
+      updateDraftRouting,
+      readSiteIndexing,
+      updateSiteIndexing,
       siteSeoReport,
       analyzeSiteSeo,
       versionLifecycle,

@@ -15,6 +15,7 @@ import {
   createEmptySiteDraft,
   cancelUploadSession,
   discardSiteDraftLease,
+  listSnapshotPaths,
   PostgresDraftLeases,
   PostgresUploadAdmission,
   type UploadTransfer,
@@ -24,6 +25,7 @@ import {
   readStaticSnapshot,
   PrivateUploadFiles,
   resetSiteDraft,
+  saveDraftRouting,
   verifySnapshotAvailability,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
@@ -59,6 +61,7 @@ import {
   lockOwnedActiveSite,
   readPlatformAddresses,
   setOwnedSiteOnline,
+  setSiteLiveIndexing,
 } from "@codomain/sites/composition";
 import {
   lockSiteCapacity,
@@ -279,6 +282,110 @@ export function createMcpSiteTools(
         "pessimistic_write",
       ));
     switch (name) {
+      case "draft_routing_set": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) {
+          if (parsed.error.issues.some(({ path }) => path[0] === "settings"))
+            return {
+              status: "invalid-redirects",
+              message:
+                "Redirect paths must be local and must not be duplicated, chained or looped.",
+            };
+          return { status: "invalid-input" };
+        }
+        const { siteId, settings, draftId } = parsed.data;
+        return draftMutation(parsed.data, (manager) =>
+          new PostgresDraftLeases(manager, inactivitySeconds).withDraftWrite(
+            siteId,
+            actor.tokenId,
+            parsed.data,
+            (transaction) => authorizePublication(transaction, siteId),
+            async (transaction, _now, renew) => {
+              const site = await lockDraftLinkSite(
+                transaction,
+                actor.accountId,
+                siteId,
+              );
+              if (!site) return { status: "not-found" };
+              const draft = await readSiteDraft(transaction, siteId);
+              const result = await saveDraftRouting(
+                transaction,
+                siteId,
+                parsed.data,
+                settings,
+                versionSettingsSchema.parse(draft?.settings ?? {}),
+              );
+              if (
+                result.status === "saved" &&
+                (
+                  await listSnapshotPaths(transaction, {
+                    accountId: actor.accountId,
+                    siteId,
+                    snapshotId: draftId,
+                  })
+                ).size
+              )
+                await ensureDraftLink(
+                  transaction,
+                  siteId,
+                  draftId,
+                  site.generation,
+                );
+              if (result.status !== "stale") await renew();
+              return result;
+            },
+          ),
+        );
+      }
+      case "site_indexing": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId } = parsed.data;
+        return database.transaction(async (manager) => {
+          if (!(await lockActiveMcpCredential(manager, actor)))
+            return { status: "not-found" };
+          const site = await lockDraftLinkSite(
+            manager,
+            actor.accountId,
+            siteId,
+            "pessimistic_read",
+          );
+          return site
+            ? { enabled: site.liveIndexing }
+            : { status: "not-found" };
+        });
+      }
+      case "site_indexing_set": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, enabled } = parsed.data;
+        return draftMutation(parsed.data, async (manager) => {
+          if (!(await lockActiveMcpCredential(manager, actor)))
+            return { status: "not-found" };
+          const site = await lockDraftLinkSite(
+            manager,
+            actor.accountId,
+            siteId,
+          );
+          if (!site) return { status: "not-found" };
+          if (site.liveIndexing !== enabled) {
+            await setSiteLiveIndexing(
+              manager,
+              actor.accountId,
+              siteId,
+              enabled,
+            );
+            await recordSiteActivity(
+              manager,
+              { accountId: actor.accountId, channel: "mcp" },
+              siteId,
+              new Date(),
+              enabled ? "site.indexing-enabled" : "site.indexing-disabled",
+            );
+          }
+          return { enabled };
+        });
+      }
       case "preview_link_issue": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };

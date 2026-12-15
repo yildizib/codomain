@@ -141,6 +141,8 @@ it("publishes the selected version, asks before replacing an edited draft and ta
   const versionId = crypto.randomUUID();
   const draftId = crypto.randomUUID();
   let live = false;
+  let enabled = true;
+  let revision = 2;
   const requests: unknown[] = [];
   respond.mockImplementation(async (request) => {
     if (!(request instanceof Request)) throw new Error("Expected HTTP request");
@@ -148,6 +150,35 @@ it("publishes the selected version, asks before replacing an edited draft and ta
       return Response.json({ verified: true, csrfToken: "proof" });
     if (request.url.endsWith("/draft-lease"))
       return Response.json({ status: "read", draftId, revision: 2 });
+    if (request.url.endsWith("/indexing")) {
+      if (request.method === "POST") {
+        expect(request.headers.get("X-CSRF-Token")).toBe("proof");
+        enabled = ((await request.json()) as { enabled: boolean }).enabled;
+      }
+      return Response.json({ enabled });
+    }
+    if (request.url.endsWith("/draft-routing")) {
+      if (request.method === "POST") {
+        expect(request.headers.get("Idempotency-Key")).toBeTruthy();
+        const body = (await request.json()) as {
+          revision: number;
+          settings: { redirects: unknown[] };
+        };
+        expect(body.revision).toBe(revision);
+        if (body.settings.redirects.length)
+          return Response.json({ status: "invalid-redirects" });
+        return Response.json({
+          status: "saved",
+          draftId,
+          revision: ++revision,
+        });
+      }
+      return Response.json({
+        draftId,
+        revision,
+        settings: { spa: false, redirects: [], sitemapRoutes: [] },
+      });
+    }
     if (request.method === "GET")
       return Response.json([
         {
@@ -186,6 +217,17 @@ it("publishes the selected version, asks before replacing an edited draft and ta
       root.render(<VersionActions siteId={siteId} language="en" />),
     );
     await click("Manage versions");
+    await click("Manage live indexing");
+    expect(document.body.textContent).toContain("Live indexing is allowed.");
+    await click("Disable live indexing");
+    expect(document.body.textContent).toContain("Live indexing is disabled.");
+    await click("Manage draft routing");
+    await click("Add redirect");
+    await click("Save draft routing");
+    expect(document.body.textContent).toContain("avoid duplicate redirects");
+    await click("Remove redirect");
+    await click("Save draft routing");
+    expect(document.body.textContent).toContain("Draft routing saved.");
     await click("Publish version");
     expect(requests).toHaveLength(0);
     await click("Publish and replace the draft");

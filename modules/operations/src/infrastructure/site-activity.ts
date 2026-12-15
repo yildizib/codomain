@@ -10,6 +10,8 @@ export interface SiteActivityRow {
     | "site.created"
     | "site.trashed"
     | "site.restored"
+    | "site.indexing-enabled"
+    | "site.indexing-disabled"
     | "draft.lease-force-released"
     | "upload.infected";
   occurredAt: Date;

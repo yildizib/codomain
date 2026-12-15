@@ -5,6 +5,7 @@ import type {
   SiteVersionList,
 } from "@codomain/contracts/sites";
 import { useRef, useState } from "react";
+import type { DraftRouting } from "@codomain/contracts/mcp-sites";
 import { createPanelApi } from "../../../src/api-client";
 import { VersionSeo } from "./version-seo";
 
@@ -12,6 +13,24 @@ const api = createPanelApi();
 const copy = {
   en: {
     load: "Manage versions",
+    loadIndexing: "Manage live indexing",
+    loadRouting: "Manage draft routing",
+    spa: "Enable SPA navigation fallback",
+    redirectFrom: "From path",
+    redirectTo: "To path",
+    permanentRedirect: "Permanent redirect",
+    preserveQuery: "Preserve query string",
+    addRedirect: "Add redirect",
+    removeRedirect: "Remove redirect",
+    saveRouting: "Save draft routing",
+    routingSaved: "Draft routing saved.",
+    routingUnchanged: "Draft routing is unchanged.",
+    invalidRedirects:
+      "Use local paths and avoid duplicate redirects, chains or loops.",
+    indexingOn: "Live indexing is allowed.",
+    indexingOff: "Live indexing is disabled.",
+    enableIndexing: "Allow live indexing",
+    disableIndexing: "Disable live indexing",
     publish: "Publish version",
     preview: "Get preview link",
     unpublish: "Take site offline",
@@ -65,6 +84,24 @@ const copy = {
   },
   tr: {
     load: "Sürümleri yönet",
+    loadIndexing: "Canlı dizine eklemeyi yönet",
+    loadRouting: "Taslak yönlendirmelerini yönet",
+    spa: "SPA gezinme geri dönüşünü etkinleştir",
+    redirectFrom: "Kaynak yol",
+    redirectTo: "Hedef yol",
+    permanentRedirect: "Kalıcı yönlendirme",
+    preserveQuery: "Sorgu dizesini koru",
+    addRedirect: "Yönlendirme ekle",
+    removeRedirect: "Yönlendirmeyi kaldır",
+    saveRouting: "Taslak yönlendirmelerini kaydet",
+    routingSaved: "Taslak yönlendirmeleri kaydedildi.",
+    routingUnchanged: "Taslak yönlendirmeleri değişmedi.",
+    invalidRedirects:
+      "Yerel yollar kullanın; yinelenen, zincirlenen veya döngü oluşturan yönlendirmelerden kaçının.",
+    indexingOn: "Canlı içeriğin dizine eklenmesine izin veriliyor.",
+    indexingOff: "Canlı içeriğin dizine eklenmesi kapalı.",
+    enableIndexing: "Dizine eklemeye izin ver",
+    disableIndexing: "Dizine eklemeyi kapat",
     publish: "Sürümü yayınla",
     preview: "Önizleme bağlantısı al",
     unpublish: "Siteyi çevrimdışı al",
@@ -136,6 +173,8 @@ export function VersionActions({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [preview, setPreview] = useState<string>();
+  const [indexing, setIndexing] = useState<boolean>();
+  const [routing, setRouting] = useState<DraftRouting>();
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmation, setConfirmation] = useState<VersionLifecycle>();
   const [target, setTarget] = useState("latest");
@@ -174,6 +213,71 @@ export function VersionActions({
       params: { path, header: { "Idempotency-Key": retry.current.key } },
       headers: { "X-CSRF-Token": session.csrfToken },
     };
+  }
+  const indexingRoute = "/api/v1/sites/{siteId}/indexing";
+  async function readIndexing() {
+    const { data } = await api.GET(indexingRoute, { params: { path } });
+    if (!data) throw new Error("Indexing settings unavailable.");
+    setIndexing(data.enabled);
+  }
+  async function changeIndexing(enabled: boolean) {
+    const body = { enabled };
+    const { data, response } = await api.POST(indexingRoute, {
+      ...(await credentials(indexingRoute, body)),
+      body,
+    });
+    if (response.status < 500) retry.current = undefined;
+    if (!data) throw new Error("Could not change indexing.");
+    setIndexing(data.enabled);
+  }
+  const routingRoute = "/api/v1/sites/{siteId}/draft-routing";
+  async function readRouting() {
+    const { data } = await api.GET(routingRoute, { params: { path } });
+    if (!data) throw new Error("Draft routing unavailable.");
+    setRouting(data);
+  }
+  async function saveRouting(body: DraftRouting) {
+    const { data, response } = await api.POST(routingRoute, {
+      ...(await credentials(routingRoute, body)),
+      body,
+    });
+    if (response.status < 500) retry.current = undefined;
+    if (!data) throw new Error("Could not save routing.");
+    switch (data.status) {
+      case "saved":
+      case "unchanged":
+        setRouting({ ...body, draftId: data.draftId, revision: data.revision });
+        setMessage(
+          data.status === "saved" ? text.routingSaved : text.routingUnchanged,
+        );
+        break;
+      case "invalid-redirects":
+        setMessage(text.invalidRedirects);
+        break;
+      default:
+        setMessage(text.statuses[data.status]);
+    }
+  }
+  function updateRedirect(
+    index: number,
+    change?: Partial<DraftRouting["settings"]["redirects"][number]>,
+  ) {
+    setRouting(
+      (current) =>
+        current && {
+          ...current,
+          settings: {
+            ...current.settings,
+            redirects: current.settings.redirects.flatMap((rule, position) =>
+              position !== index
+                ? [rule]
+                : change
+                  ? [{ ...rule, ...change }]
+                  : [],
+            ),
+          },
+        },
+    );
   }
   const change = (body: VersionLifecycle) =>
     run(async () => {
@@ -288,6 +392,117 @@ export function VersionActions({
       <button type="button" onClick={() => void run(load)}>
         {text.load}
       </button>
+      <button type="button" onClick={() => void run(readIndexing)}>
+        {text.loadIndexing}
+      </button>
+      {indexing !== undefined && (
+        <>
+          <p role="status">{indexing ? text.indexingOn : text.indexingOff}</p>
+          <button
+            type="button"
+            onClick={() => void run(() => changeIndexing(!indexing))}
+          >
+            {indexing ? text.disableIndexing : text.enableIndexing}
+          </button>
+        </>
+      )}
+      <button type="button" onClick={() => void run(readRouting)}>
+        {text.loadRouting}
+      </button>
+      {routing && (
+        <fieldset>
+          <legend>{text.loadRouting}</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={routing.settings.spa}
+              onChange={(event) =>
+                setRouting({
+                  ...routing,
+                  settings: {
+                    ...routing.settings,
+                    spa: event.currentTarget.checked,
+                  },
+                })
+              }
+            />
+            {text.spa}
+          </label>
+          {routing.settings.redirects.map((rule, index) => (
+            <div key={index}>
+              <label>
+                {text.redirectFrom}
+                <input
+                  value={rule.from}
+                  onChange={(event) =>
+                    updateRedirect(index, { from: event.currentTarget.value })
+                  }
+                />
+              </label>
+              <label>
+                {text.redirectTo}
+                <input
+                  value={rule.to}
+                  onChange={(event) =>
+                    updateRedirect(index, { to: event.currentTarget.value })
+                  }
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={rule.status === 301}
+                  onChange={(event) =>
+                    updateRedirect(index, {
+                      status: event.currentTarget.checked ? 301 : 302,
+                    })
+                  }
+                />
+                {text.permanentRedirect}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={rule.preserveQuery}
+                  onChange={(event) =>
+                    updateRedirect(index, {
+                      preserveQuery: event.currentTarget.checked,
+                    })
+                  }
+                />
+                {text.preserveQuery}
+              </label>
+              <button type="button" onClick={() => updateRedirect(index)}>
+                {text.removeRedirect}
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            disabled={routing.settings.redirects.length >= 100}
+            onClick={() =>
+              setRouting({
+                ...routing,
+                settings: {
+                  ...routing.settings,
+                  redirects: [
+                    ...routing.settings.redirects,
+                    { from: "", to: "", status: 302, preserveQuery: false },
+                  ],
+                },
+              })
+            }
+          >
+            {text.addRedirect}
+          </button>
+          <button
+            type="button"
+            onClick={() => void run(() => saveRouting(routing))}
+          >
+            {text.saveRouting}
+          </button>
+        </fieldset>
+      )}
       {versions && (
         <>
           {!versions.length && <p>{text.empty}</p>}

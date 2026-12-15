@@ -1,5 +1,6 @@
 import { Sites1765756806100 } from "./infrastructure/1765756806100-sites.js";
 import { SiteLifecycle1765756806500 } from "./infrastructure/1765756806500-site-lifecycle.js";
+import { SiteIndexing1765756806650 } from "./infrastructure/1765756806650-site-indexing.js";
 import {
   hostnameClaims,
   siteAddressChanges,
@@ -19,6 +20,7 @@ export {
   readSiteAccountId,
   readActiveSiteAddress,
   setOwnedSiteOnline,
+  setSiteLiveIndexing,
 } from "./infrastructure/site-schema.js";
 export {
   finalizeSiteDeletion,
@@ -31,5 +33,9 @@ export {
 
 export const sitesPersistence = {
   entities: [sites, hostnameClaims, siteAddressChanges],
-  migrations: [Sites1765756806100, SiteLifecycle1765756806500],
+  migrations: [
+    Sites1765756806100,
+    SiteLifecycle1765756806500,
+    SiteIndexing1765756806650,
+  ],
 };
