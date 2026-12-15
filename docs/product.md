@@ -76,13 +76,15 @@ Email is the only one-time password (OTP) channel. Customers can enable login OT
 
 Panel sessions are server-side in Redis. Use a `Secure`, `HttpOnly`, host-only cookie with `SameSite` and CSRF protection. A session lasts 24 hours, or 30 days with **Remember me**, unchecked by default. Both sign-in methods follow the same policy.
 
-Customers can inspect devices, browsers and last activity and terminate sessions. The default is five active panel sessions and, independently, five active MCP tokens per account. At the session limit, let the authenticated owner choose an existing session to end before admitting a new one. At the token limit, reject creation or reactivation until a slot is available. Lowering either limit does not evict existing sessions or tokens.
+Customers can inspect devices, browsers and last activity and terminate sessions. The default is five active panel sessions and, independently, five active MCP tokens per account. At the session limit, let the authenticated owner choose an existing session to end before admitting a new one. At the token limit, reject creation or reactivation until a slot is available. Lowering either limit does not evict existing sessions or tokens. Block new issuance until the number of active sessions or tokens is below the corresponding new limit (00.089).
 
 ## 4. Sites, names and addresses
 
 *Decisions: 00.024–051, 00.135.*
 
 Create the site, its single platform subdomain and an empty draft atomically, including under concurrent Dashboard and MCP requests. The default allowance is five sites per account. Count offline and never-published sites, but exclude sites in trash. When a limit drops below usage, show the overage (for example, `5/3`) and allow existing sites to be edited and published. Block creation until there is capacity.
+
+Site and address-change limits follow the [global default, account override and audit rules](#9-storage-traffic-and-usage-limits).
 
 | Field | Rules |
 | --- | --- |
@@ -170,7 +172,7 @@ A ten-file batch becomes visible as ten changes or none. Larger projects use mul
 
 Display PDFs inline. Serve DOC, DOCX and ZIP as downloads only. Scan archives but never extract them for publication. Reject unsupported types, including native executables. Administrators may enable or disable supported types globally or per user, with the user setting taking precedence. New types require engineering validation. Disabling a type prevents new uploads and replacements, not deletion, existing content, publication or rollback.
 
-Paths are case-sensitive. A wrong-case reference returns 404 and should be flagged by SEO analysis when detectable. Allow ASCII letters, digits, `-`, `_` and `.` within a segment. Reject spaces, Unicode filenames and hidden paths except `/.well-known/security.txt`. File contents can contain Unicode. Allow at most 20 directory levels excluding the filename, 255 bytes per segment and 1,024 UTF-8 bytes per relative path.
+Paths are case-sensitive. A wrong-case reference returns 404 and should be flagged by SEO analysis when detectable. Allow ASCII letters, digits, `-`, `_` and `.` within a segment. Reject spaces, Unicode filenames and hidden paths except `/.well-known/security.txt`. Only that hidden path is in V1 scope; HTTP serving alone is not HTTPS standards compliance. File contents can contain Unicode. Allow at most 20 directory levels excluding the filename, 255 bytes per segment and 1,024 UTF-8 bytes per relative path.
 
 ## 9. Storage, traffic and usage limits
 
@@ -209,7 +211,7 @@ Block affected live, draft and preview requests with a standard temporary-unavai
 
 ### Overrides and alerts
 
-Super Admins can change global defaults and override individual account settings independently: sessions, tokens, sites, subdomain changes, lease and processing times, upload limits, file counts, storage, versions, redirects, traffic, MCP limits and export frequency. Removing an override restores the current default. Audit changes. Ordinary changes apply to new operations without another login; in-flight operations keep their starting limits.
+Super Admins can change global defaults and override individual account settings independently. Decision 00.086 covers panel sessions, active tokens, sites, subdomain changes, versions per site, lease duration, processing timeout, per-file bytes, per-batch bytes, files per batch and total storage. The other configurable settings include redirects, traffic, MCP limits and export frequency. Removing an override restores the current default. Audit changes. Ordinary changes apply to new operations without another login; in-flight operations keep their starting limits.
 
 Traffic is the exception. Site-specific traffic overrides take precedence over user and global limits in independent and hybrid modes. Permanent changes to traffic limits or models take effect next UTC month. Show current and pending values. Administrators can grant immediate, audited site or account top-ups for the current month only. No unused allowance rolls over.
 
@@ -233,7 +235,7 @@ Check access and quotas before resolving content. Unknown hosts, offline sites a
 3. If a file or directory matches only by ignoring case, return the 404 response below, even in single-page application (SPA) mode. Otherwise SPA mode serves `index.html` for unknown page navigations only. Missing assets remain 404s.
 4. Root `404.html` if present, otherwise the standard error page. Return status 404 on all three surfaces.
 
-Allow same-site 301 and 302 redirects. Match exact paths before the most specific trailing `*` wildcard. Reject regex, chains and loops when saving, with an explanation. Drop query strings by default; allow preservation per rule.
+Allow same-site 301 and 302 redirects. Match exact paths before the most specific trailing `*` wildcard. Reject regex, chains and loops when saving, with an explanation shown in the Dashboard and MCP. Drop query strings by default; allow preservation per rule.
 
 SPA mode defaults off. SPA settings, redirects (including query handling) and sitemap routes belong to the draft and snapshot. Settings-only changes can create a version without duplicating file storage. New drafts inherit these settings; preview, publication and rollback use the selected snapshot. Live indexing is a separate site-wide, audited setting, effective immediately and unaffected by rollback.
 
@@ -252,9 +254,9 @@ Draft and preview policies override asset policies.
 
 ### Analytics
 
-Show site and account totals in the Dashboard and MCP, with live, draft and preview breakdowns, date filters and last refresh time. Refresh reports every 15 minutes. Retain hourly data for 30 days and daily and monthly data for 12 months. A limit change must not rewrite historical consumption.
+Show site and account totals in the Dashboard and MCP, with live, draft and preview breakdowns, date filters and last refresh time. Traffic reports filter by period and channel. Refresh reports every 15 minutes. Retain hourly data for 30 days and daily and monthly data for 12 months. A limit change must not rewrite historical consumption.
 
-Count HTTP requests and successful server-served HTML page views. Bots count toward requests and traffic; exclude identifiable bots from page views. Exclude downloads, assets and client-only SPA transitions from page views. Do not inject tracking scripts. Unique visitors, geography, device and browser analytics are deferred beyond V1.
+Count HTTP requests and successful server-served HTML page views, with source, period, site and account breakdowns in the Dashboard and MCP. Bots count toward requests and traffic; exclude identifiable bots from page views. Exclude downloads, assets and client-only SPA transitions from page views. Do not inject tracking scripts. Unique visitors, geography, device, browser and advanced analytics are deferred to V2.
 
 ### SEO and indexing
 
@@ -262,7 +264,7 @@ Drafts and previews always send `X-Robots-Tag: noindex, nofollow`. Live indexing
 
 Prefer a supplied `sitemap.xml`, then explicit AI-provided paths, then automatic HTML discovery. SPA routes must be actual paths, not dynamic templates. Use the current address and indexable live content for generated sitemaps. Prefer a supplied `robots.txt`; otherwise generate one referencing the sitemap. On rename, regenerate managed files and flag stale canonical, Open Graph, robots and sitemap references. Never silently rewrite customer HTML or snapshots.
 
-Analyze each new version and allow on-demand analysis in the Dashboard and MCP. Validate sitemaps at version creation. Findings do not block publication. Preserve comparable per-version reports with per-page and overall scores, severity, explanation, remedy, affected path, line where available and score impact.
+Analyze each new version and allow on-demand analysis in the Dashboard and MCP. Validate sitemaps at version creation. Findings do not block publication. Preserve comparable per-version reports with per-page and overall scores, severity, explanation, remedy, affected path, line where available and score impact. Technical SEO scores are out of 100 per HTML page and overall.
 
 | Technical SEO criterion | Points |
 | --- | ---: |

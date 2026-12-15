@@ -1,8 +1,25 @@
 # F-023 · T00.02 — Baseline reconciliation
 
-[Main register](../../tasks.md) · [Quality profile, V1](../../quality-profile.md) · [Task checklist](tasks.md) · [Delivery record](delivery-record.md) · [Issue #78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs`
+[Main register](../../tasks.md) · [Quality profile, V1](../../quality-profile.md) · [Task checklist](tasks.md) · [Delivery record](delivery-record.md) · [Decision trace](decision-trace.md) · [Issue #82](https://github.com/yildizib/codomain/issues/82) · `codomain-jqs`
 
-The owner needs a locally usable V1 roadmap and work register that adopt Engineering Skills Lab while preserving the approved product and delivery baseline. Implementation remains blocked on owner review of the register (T00.01). The owner separately approved this documentation migration before that review.
+## Remaining baseline reconciliation — issue #82
+
+The owner needs the approved V1 decisions and task dependencies to agree across the product, architecture, roadmap and project memory before Phase 01 starts. T00.01 was delivered in [PR #81](https://github.com/yildizib/codomain/pull/81). This continuation covers the two original leaves; the #78 documentation migration below is historical.
+
+| Criterion | Required outcome | Evidence owner, environment and stage |
+| --- | --- | --- |
+| K1 — T00.02a | Reconcile decisions 00.001–00.261 and amendments K01–K20 against current documents. Where an amendment supersedes a decision, preserve its provenance and record any unresolved conflict for the owner. | Developer source-to-document inventory in the isolated worktree; Reviewer and independent Tester verify the fixed candidate. |
+| K2 — T00.02b | Keep approved amendments and the handoff aligned in the project memory. Verify decision links, anchors, whitespace and the task graph, including the Phase 12 overlap and separate production authorization. | PO verifies the memory record; Developer produces local checks and Tester verifies the candidate's trace and dependencies. |
+
+Do not infer a product change from missing or conflicting evidence. Preserve the source and ask the owner to resolve conflicts that would change behavior. Keep implementation, CI configuration and release out of scope. The [quality profile](../../quality-profile.md) governs checks; the #78 exception does not transfer. A candidate must retain the ordered review, build, Tester, applicable CI, QA and acceptance gates.
+
+**Architect opinion and PO decision:** Create one trace inventory with the source ID, destination section, applicable amendment and disposition for every decision. An explicit amendment takes precedence over the older decision it changes; retain the old rationale and the link to the amendment. Escalate unresolved behavior conflicts. The existing [architecture](../../architecture.md) is a reconciliation source. Review the architecture index and ADR layout in F-024; this documentation reconciliation adopts no new architectural decision.
+
+Compare the task graph against the approved source, reporting missing nodes, edges and cycles. Verify the Phase 12 preparation exception, its recovery prerequisites and the separate production authorization. Complete the memory reconciliation after the source-to-document mapping. Record exact-case links and anchors, GFM rendering, whitespace, scoped security checks, and any unavailable required evidence on the fixed candidate.
+
+## Historical documentation migration — issue #78
+
+The owner needed a locally usable V1 roadmap and work register that adopted Engineering Skills Lab while preserving the approved product and delivery baseline. The owner separately approved this documentation migration before the T00.01 register review.
 
 | Criterion | Required result | Evidence owner and stage |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ F-022–F-067 retain the original task sequence; F-001–F-021 are archived. Wor
 
 ## How to use this register
 
-Track status only on each visible parent row. Deferred leaf descriptions and stable IDs are preserved in the structured comment at the end of this file; they are not independent status rows. T00.02 remains blocked on T00.01 and linked to issue #78 / `codomain-jqs`.
+Track status only on each visible parent row. Deferred leaf descriptions and stable IDs are preserved in the structured comment at the end of this file; they are not independent status rows. T00.01 was delivered in PR #81; T00.02 has resumed under issue #82.
 
 ## Task records
 
@@ -16,8 +16,8 @@ Track status only on each visible parent row. Deferred leaf descriptions and sta
 
 Prerequisites: none. Source: [product decisions](product.md).
 
-- [ ] **F-022 · T00.01 — Review the task register with the owner.** **In progress (delivery)** · First priority · Mandatory · [#80](https://github.com/yildizib/codomain/issues/80) · [Plan](features/F-022-review-task-register/plan.md) · [Checklist](features/F-022-review-task-register/tasks.md) · [Delivery record](features/F-022-review-task-register/delivery-record.md)
-- [ ] **F-023 · T00.02 — Reconcile the approved baseline.** After T00.01. [#78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs` · **Paused**. [Plan](features/F-023-reconcile-baseline/plan.md) · [Checklist](features/F-023-reconcile-baseline/tasks.md)
+- [x] **F-022 · T00.01 — Review the task register with the owner.** **Completed** · First priority · Mandatory · [#80](https://github.com/yildizib/codomain/issues/80) · [PR #81](https://github.com/yildizib/codomain/pull/81) · [Plan](features/F-022-review-task-register/plan.md) · [Checklist](features/F-022-review-task-register/tasks.md) · [Delivery record](features/F-022-review-task-register/delivery-record.md)
+- [ ] **F-023 · T00.02 — Reconcile the approved baseline.** **In progress** · Next after T00.01 · Mandatory · [#82](https://github.com/yildizib/codomain/issues/82) · `codomain-jqs` · [Plan](features/F-023-reconcile-baseline/plan.md) · [Checklist](features/F-023-reconcile-baseline/tasks.md)
 
 ### Phase 01 — System architecture and technical design
 

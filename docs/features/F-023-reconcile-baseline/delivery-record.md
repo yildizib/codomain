@@ -1,8 +1,12 @@
 # F-023 · T00.02 — Baseline reconciliation
 
-[Main register](../../tasks.md) · [Quality profile](../../quality-profile.md) · [Issue #78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs`
+[Main register](../../tasks.md) · [Quality profile](../../quality-profile.md) · [Current issue #82](https://github.com/yildizib/codomain/issues/82) · [Historical issue #78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs`
 
 ## Current handoff note
+
+2026-12-15 · F-023 resumed after [F-022 PR #81](https://github.com/yildizib/codomain/pull/81). The Developer verified the isolated `codomain-82-reconcile-approved-baseline` worktree, branch `docs/82-reconcile-approved-baseline`, based on `7a673cc2c903746ff47eaafea919073ebe0cd709`. The PO verified 261 distinct decisions and 20 amendment mappings from read-only evidence. K11–K20 predecessor IDs are not explicit in the amendment note; record supported relationships as related rather than superseded. **0/2 original leaves completed**: consolidate the trace and produce fixed-candidate evidence. No current PR or accepted revision exists. The older #78 handoff below is historical.
+
+## Historical documentation migration handoff
 
 2026-12-15 · Documentation migration in progress; product implementation blocked on T00.01 owner register review · 0/2 original subtasks accepted. OpenCode session metadata verified `openai/gpt-6.2-sol` with `medium` effort and the incoming Execution PO explicitly took sole ownership. The approved profile matches the project memory note. Tool preparation, architecture opinion, case-hop and register migration are complete. Next: review the scoped local commit in `docs/78-reconcile-v1-decisions`. No PR recorded.
 

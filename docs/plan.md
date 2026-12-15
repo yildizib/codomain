@@ -180,6 +180,8 @@ Each phase links to its original task-register section. Phase dependencies are a
 ### Phase 12 — Platform operations and infrastructure
 [Phase 12 tasks](tasks.md#phase-12--platform-operations-and-infrastructure)
 
+**Depends on:** Phase 03 for deployment and backup groundwork. Full recovery waits for Phase 09 and the deployment and backup tasks; scoped administrator recovery also requires the Phase 11 controls, as listed in the task register.
+
 **Exit evidence**
 - Rehearse deployment and rollback in isolation. Test an unhealthy release and an incompatible schema separately. A previous image is not a database rollback.
 - Simulate an unavailable NFS mount. Confirm the operation fails with an alert rather than silently writing to local storage. Verify full and incremental chains, retention and checksum failures.
