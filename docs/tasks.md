@@ -117,7 +117,7 @@ Prerequisite: phase 09. Source: [customer controls](product.md#11-customer-dashb
 
 - [x] **F-053 · T10.01 — Complete customer navigation and onboarding.** **Complete** · [#167](https://github.com/yildizib/codomain/issues/167) · [PR #168](https://github.com/yildizib/codomain/pull/168) · `codomain-icy` · [Plan](features/F-053-customer-dashboard/plan.md) · [Checklist](features/F-053-customer-dashboard/tasks.md) · [Delivery record](features/F-053-customer-dashboard/delivery-record.md)
 - [x] **F-054 · T10.02 — Deliver notifications and activity.** **Complete** · [#169](https://github.com/yildizib/codomain/issues/169) · [PR #170](https://github.com/yildizib/codomain/pull/170) · `codomain-zgo` · [Plan](features/F-054-customer-notifications/plan.md) · [Checklist](features/F-054-customer-notifications/tasks.md) · [Delivery record](features/F-054-customer-notifications/delivery-record.md)
-- [ ] **F-055 · T10.03 — Deliver privacy and export controls (K18).** [#171](https://github.com/yildizib/codomain/issues/171) · `codomain-1aq`.
+- [ ] **F-055 · T10.03 — Deliver privacy and export controls (K18).** **In progress** · [#171](https://github.com/yildizib/codomain/issues/171) · `codomain-1aq` · [Plan](features/F-055-privacy-export-controls/plan.md) · [Checklist](features/F-055-privacy-export-controls/tasks.md) · [Delivery record](features/F-055-privacy-export-controls/delivery-record.md)
 
 ### Phase 11 — Super Admin and platform management
 

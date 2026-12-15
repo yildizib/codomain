@@ -1,0 +1,40 @@
+import { Not, IsNull, type EntityManager } from "typeorm";
+import { passwordAccount } from "./account-schema.js";
+
+const ownerDeletionDelayMs = 7 * 24 * 60 * 60 * 1000;
+
+export async function changeOwnerDeletion(
+  transaction: EntityManager,
+  owner: { id: string; sessionVersion: number },
+  action: "schedule" | "cancel",
+  clock: () => Date = () => new Date(),
+) {
+  const accounts = transaction.getRepository(passwordAccount);
+  const account = await accounts.findOne({
+    where: {
+      id: owner.id,
+      sessionVersion: owner.sessionVersion,
+      verifiedAt: Not(IsNull()),
+    },
+    select: { id: true, deletionDueAt: true },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (!account) return { status: "not-found" } as const;
+  const at = clock();
+  if (account.deletionDueAt && account.deletionDueAt <= at) {
+    return { status: "deadline-passed" } as const;
+  }
+  if (action === "schedule") {
+    if (account.deletionDueAt)
+      return {
+        status: "already-pending",
+        dueAt: account.deletionDueAt,
+      } as const;
+    const dueAt = new Date(at.getTime() + ownerDeletionDelayMs);
+    await accounts.update(account.id, { deletionDueAt: dueAt });
+    return { status: "scheduled", dueAt, at } as const;
+  }
+  if (!account.deletionDueAt) return { status: "not-pending" } as const;
+  await accounts.update(account.id, { deletionDueAt: null });
+  return { status: "cancelled", at } as const;
+}

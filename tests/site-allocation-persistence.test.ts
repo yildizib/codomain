@@ -18,7 +18,11 @@ it("locks capacity and owner eligibility before allocating an offline site with 
     upsert: vi.fn(),
     findOneOrFail: vi.fn().mockResolvedValue({ allocated: 0, override: null }),
     findOneByOrFail: vi.fn().mockResolvedValue({ defaultLimit: 5 }),
-    findOne: vi.fn().mockResolvedValue({ id: accountId, verifiedAt: at }),
+    findOne: vi.fn().mockResolvedValue({
+      id: accountId,
+      verifiedAt: at,
+      deletionDueAt: null,
+    }),
     findBy: vi.fn().mockResolvedValue([{ label: "taken" }]),
     insert: vi.fn(),
     update: vi.fn().mockResolvedValue({ affected: 0 }),
@@ -78,6 +82,12 @@ it("locks capacity and owner eligibility before allocating an offline site with 
     inUse: 3,
   });
   repo.findOne.mockResolvedValueOnce({ id: accountId, verifiedAt: null });
+  expect(await store.create(input)).toEqual({ status: "owner-ineligible" });
+  repo.findOne.mockResolvedValueOnce({
+    id: accountId,
+    verifiedAt: at,
+    deletionDueAt: new Date("2026-12-22T12:00:00Z"),
+  });
   expect(await store.create(input)).toEqual({ status: "owner-ineligible" });
   repo.increment.mockResolvedValueOnce({ affected: 0 });
   await expect(store.create(input)).rejects.toThrow(

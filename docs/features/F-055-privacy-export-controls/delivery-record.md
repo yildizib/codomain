@@ -1,0 +1,7 @@
+# F-055 · T10.03 — Delivery record
+
+[Plan](plan.md) · [Checklist](tasks.md)
+
+- Started [#171](https://github.com/yildizib/codomain/issues/171) / `codomain-1aq` from verified `develop` at `9f41fe8aa39247376b000a8a4fbd18fd066c2680` after F-054. Owner deletion is the first implementation slice.
+- F-054 passed all four checks on the final PR head `0a613b89f4bb2a8edbcef5a7f303cfe9f4a50b95` ([CI](https://github.com/yildizib/codomain/actions/runs/49671905220)); the merged tree matched that candidate. The issue and Beads records were closed; the feature refs and worktree were removed and local `develop` was fast-forwarded. The additional workstation replay stopped when its source worktree was removed; the verification runner confirmed cleanup. F-054 infrastructure acceptance uses the complete disposable stack run in CI.
+- The first slice adds the nullable owner deletion deadline and its locked scheduling and cancellation transitions, plus guards at site ownership and MCP credential checks. Disposable PostgreSQL container `ca848917177e` ran the full migration chain and verified stale session rejection, deadline preservation, the cancellation boundary and credential denial across connections. Local build, typecheck, lint, formatting, boundaries, document links and 277 tests passed with 24/25 changed executable production lines covered (96%). No customer-facing deletion action is enabled yet.

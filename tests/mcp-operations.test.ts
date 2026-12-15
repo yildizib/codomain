@@ -224,11 +224,11 @@ it("defends tool admission, checks a credential again inside mutations, and keep
   findOne.mockResolvedValueOnce({ verifiedAt: null });
   expect(await lockActiveMcpCredential(manager, actor)).toBe(false);
   findOne
-    .mockResolvedValueOnce({ verifiedAt: new Date() })
+    .mockResolvedValueOnce({ verifiedAt: new Date(), deletionDueAt: null })
     .mockResolvedValueOnce({ expiresAt: new Date(0) });
   expect(await lockActiveMcpCredential(manager, actor)).toBe(false);
   findOne
-    .mockResolvedValueOnce({ verifiedAt: new Date() })
+    .mockResolvedValueOnce({ verifiedAt: new Date(), deletionDueAt: null })
     .mockResolvedValueOnce({ expiresAt: null });
   expect(await lockActiveMcpCredential(manager, actor)).toBe(true);
   expect(findOne).toHaveBeenLastCalledWith({

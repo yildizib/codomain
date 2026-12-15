@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { EntitySchema, IsNull, MoreThan, type EntityManager } from "typeorm";
 import { passwordAccount } from "./account-schema.js";
+import { lockVerifiedSiteOwner } from "./site-owner.js";
 
 export interface McpCredentialRow {
   id: string;
@@ -98,9 +99,9 @@ export class PostgresMcpCredentials {
       .getRepository(passwordAccount)
       .findOne({
         where: { id: row.accountId },
-        select: { id: true, verifiedAt: true },
+        select: { id: true, verifiedAt: true, deletionDueAt: true },
       });
-    if (verified?.verifiedAt)
+    if (verified?.verifiedAt && verified.deletionDueAt === null)
       return { accountId: row.accountId, tokenId: row.id };
   }
 
@@ -178,12 +179,7 @@ export class PostgresMcpCredentials {
   }
 
   private async lockOwner(manager: EntityManager, accountId: string) {
-    const owner = await manager.getRepository(passwordAccount).findOne({
-      where: { id: accountId },
-      select: { id: true, verifiedAt: true },
-      lock: { mode: "pessimistic_write" },
-    });
-    return owner?.verifiedAt != null;
+    return lockVerifiedSiteOwner(manager, accountId, "pessimistic_write");
   }
 
   private async unavailableSlot(
@@ -210,12 +206,7 @@ export async function lockActiveMcpCredential(
   actor: { accountId: string; tokenId: string },
 ) {
   const { accountId, tokenId } = actor;
-  const owner = await manager.getRepository(passwordAccount).findOne({
-    where: { id: accountId },
-    select: { id: true, verifiedAt: true },
-    lock: { mode: "pessimistic_read" },
-  });
-  if (!owner?.verifiedAt) return false;
+  if (!(await lockVerifiedSiteOwner(manager, accountId))) return false;
   const token = await manager.getRepository(mcpCredentials).findOne({
     where: { id: tokenId, accountId, state: "active" },
     lock: { mode: "pessimistic_read" },

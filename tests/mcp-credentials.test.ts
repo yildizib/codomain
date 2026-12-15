@@ -4,7 +4,11 @@ import { McpCredentials1765756806530 } from "../modules/identity/src/infrastruct
 
 it("never returns persisted hashes and enforces eligibility, lifecycle and effective limits", async () => {
   const accountId = crypto.randomUUID();
-  const account = { id: accountId, verifiedAt: new Date() };
+  const account = {
+    id: accountId,
+    verifiedAt: new Date(),
+    deletionDueAt: null,
+  };
   const owners = { findOne: vi.fn().mockResolvedValue(account) };
   const settings = { findOneBy: vi.fn().mockResolvedValue(null) };
   const repository = {

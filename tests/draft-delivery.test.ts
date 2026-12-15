@@ -86,7 +86,9 @@ it("resolves a verified file only after confirming the capability, current draft
       findOneByOrFail: vi.fn().mockResolvedValue(address),
     },
     PasswordAccount: {
-      findOne: vi.fn().mockResolvedValue({ verifiedAt: new Date() }),
+      findOne: vi
+        .fn()
+        .mockResolvedValue({ verifiedAt: new Date(), deletionDueAt: null }),
     },
     SiteDraft: { findOneBy: vi.fn().mockResolvedValue(draft) },
     DraftLink: { findOneBy: vi.fn().mockResolvedValue({ token }) },
