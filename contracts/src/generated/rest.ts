@@ -267,6 +267,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/account/usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read customer usage for your account or an owned site */
+    get: operations["readUsageReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sites/{siteId}/indexing": {
     parameters: {
       query?: never;
@@ -1797,6 +1814,69 @@ export interface operations {
                 /** @enum {string} */
                 status: "stale" | "busy" | "not-found" | "invalid-redirects";
               };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readUsageReport: {
+    parameters: {
+      query: {
+        siteId?: string;
+        period: "hour" | "day" | "month";
+        from: string;
+        until: string;
+        surface?: "live" | "draft" | "preview";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            refreshedAt: string | null;
+            totals: {
+              requests: string;
+              pageViews: string;
+              confirmedBytes: string;
+            };
+            buckets: {
+              requests: string;
+              pageViews: string;
+              confirmedBytes: string;
+              /** Format: date-time */
+              start: string;
+              /** @enum {string} */
+              surface: "live" | "draft" | "preview";
+            }[];
+            trafficNotices: {
+              /** @enum {string} */
+              scope: "site" | "pool";
+              siteId: string | null;
+              /** @enum {number} */
+              threshold: 80 | 90 | 100;
+              month: string;
+              usedBytes: string;
+              limitBytes: string;
+              /** Format: date-time */
+              occurredAt: string;
+            }[];
+          };
         };
       };
       /** @description The account operation could not be completed */

@@ -23,6 +23,7 @@ import {
   siteIndexingResultSchema,
   versionLifecycleResultSchema,
   type VersionLifecycle,
+  type UsageReportQuery,
 } from "@codomain/contracts/sites";
 import { UnauthorizedException } from "@nestjs/common";
 import {
@@ -82,6 +83,7 @@ import {
   confirmTraffic,
   lockSiteCapacity,
   lockStorageCapacity,
+  readAuthorizedCustomerUsage,
   readSiteAddressChangeLimit,
   usagePersistence,
 } from "@codomain/usage/composition";
@@ -1003,7 +1005,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       trafficDelivery: {
         confirm: (id: string, bytes: bigint) =>
           confirmTraffic(database.manager, id, bytes),
-        close: (id: string) => closeTraffic(database.manager, id),
+        close: (id: string, pageView: boolean) =>
+          closeTraffic(database.manager, id, pageView),
       },
       createSite,
       mcpCredentialManagement: createMcpCredentialManagement(
@@ -1013,6 +1016,16 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       mcpOperations: (accountId: string) =>
         new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,
+      usageReport: (accountId: string, query: UsageReportQuery) =>
+        readAuthorizedCustomerUsage(
+          database.manager,
+          accountId,
+          query,
+          (manager) =>
+            query.siteId
+              ? authorizeDraft(accountId)(manager, query.siteId)
+              : lockVerifiedSiteOwner(manager, accountId),
+        ),
       siteVersions,
       readDraftRouting,
       updateDraftRouting,

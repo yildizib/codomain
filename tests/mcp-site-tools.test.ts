@@ -37,6 +37,7 @@ const stubs = vi.hoisted(() => ({
   listVersions: vi.fn(),
   publishingSite: vi.fn(),
   admit: vi.fn(),
+  readUsage: vi.fn(),
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
   createSiteCommands: () => ({
@@ -85,6 +86,7 @@ vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
 vi.mock("../modules/usage/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/usage/src/composition")>()),
   lockStorageCapacity: stubs.lockStorage,
+  readAuthorizedCustomerUsage: stubs.readUsage,
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockActiveMcpCredential: stubs.authorize,
@@ -98,6 +100,58 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
   recordSiteActivity: stubs.activity,
   recordSiteCreation: vi.fn(),
 }));
+it("requires a still-active credential on every usage read and an owned site when selected", async () => {
+  const actor = {
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+  };
+  const siteId = crypto.randomUUID();
+  const manager = {};
+  const report = {
+    refreshedAt: null,
+    totals: { requests: "0", pageViews: "0", confirmedBytes: "0" },
+    buckets: [],
+    trafficNotices: [],
+  };
+  const call = createMcpSiteTools(
+    { manager } as Parameters<typeof createMcpSiteTools>[0],
+    { creation: vi.fn() },
+    { suffix: "example.test", labels: new Set() },
+    vi.fn(),
+  );
+  const filters = {
+    period: "hour",
+    from: "2027-03-01T00:00:00Z",
+    until: "2027-03-02T00:00:00Z",
+  };
+  stubs.readUsage.mockImplementation(
+    async (_manager, _accountId, _query, authorize) =>
+      (await authorize(manager)) ? report : undefined,
+  );
+  stubs.authorize.mockResolvedValueOnce(false).mockResolvedValue(true);
+  stubs.lockSite.mockResolvedValueOnce(false);
+  expect(
+    await call(actor, "usage_report", {
+      ...filters,
+      accountId: crypto.randomUUID(),
+    }),
+  ).toEqual({ status: "invalid-input" });
+  expect(await call(actor, "usage_report", filters)).toEqual({
+    status: "not-found",
+  });
+  expect(await call(actor, "usage_report", { ...filters, siteId })).toEqual({
+    status: "not-found",
+  });
+  expect(await call(actor, "usage_report", filters)).toEqual(report);
+  expect(stubs.lockSite).toHaveBeenCalledWith(manager, actor.accountId, siteId);
+  expect(stubs.authorize).toHaveBeenCalledWith(manager, actor);
+  expect(stubs.readUsage.mock.calls.map(([, accountId]) => accountId)).toEqual([
+    actor.accountId,
+    actor.accountId,
+    actor.accountId,
+  ]);
+  vi.clearAllMocks();
+});
 it("reads and changes live indexing without selecting a different version", async () => {
   const actor = {
     accountId: crypto.randomUUID(),

@@ -71,6 +71,7 @@ it("confirms the encoded body, preserving public content headers and stripping i
     expect(request.headers.authorization).toBeUndefined();
     response.writeHead(200, {
       "content-encoding": "gzip",
+      "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=31536000, immutable",
       "x-codomain-traffic-transfer": "transfer",
     });
@@ -99,13 +100,16 @@ it("confirms the encoded body, preserving public content headers and stripping i
   expect(traffic.confirm.mock.calls).toEqual([
     ["transfer", BigInt(encoded.length)],
   ]);
-  expect(traffic.close).toHaveBeenCalledWith("transfer");
+  expect(traffic.close).toHaveBeenCalledWith("transfer", true);
 });
 
 it("cancels the origin when the downstream closes and keeps confirmed progress", async () => {
   const originClosed = completion();
   const origin = await listen((_request, response) => {
-    response.writeHead(206, { "x-codomain-traffic-transfer": "partial" });
+    response.writeHead(200, {
+      "content-type": "text/html",
+      "x-codomain-traffic-transfer": "partial",
+    });
     response.write(Buffer.from("abcdefgh"));
     response.once("close", () => originClosed.resolve());
   });
@@ -127,7 +131,7 @@ it("cancels the origin when the downstream closes and keeps confirmed progress",
   response.destroy();
   await Promise.all([originClosed.promise, closed.promise]);
   expect(traffic.confirm.mock.calls).toEqual([["partial", 8n]]);
-  expect(traffic.close).toHaveBeenCalledWith("partial");
+  expect(traffic.close).toHaveBeenCalledWith("partial", false);
 });
 
 it("relays unmetered responses and fails closed if the origin becomes unavailable", async () => {

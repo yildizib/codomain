@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { TrafficAccounting1765756806660 } from "../modules/usage/src/infrastructure/1765756806660-traffic-accounting";
+import { CustomerUsage1765756806670 } from "../modules/usage/src/infrastructure/1765756806670-customer-usage";
 import {
   admitTraffic,
   closeTraffic,
@@ -10,6 +11,41 @@ import {
 } from "../modules/usage/src/infrastructure/traffic-accounting";
 
 type EntityManager = Parameters<typeof admitTraffic>[0];
+
+it("adds the hourly attribution without assigning old transfers to an invented hour", async () => {
+  const migration = new CustomerUsage1765756806670();
+  const createTable = vi.fn();
+  const addColumn = vi.fn();
+  const dropTable = vi.fn();
+  const dropColumn = vi.fn();
+  const exists = vi.fn().mockResolvedValue(false);
+  const runner = {
+    createTable,
+    addColumn,
+    dropTable,
+    dropColumn,
+    manager: { getRepository: () => ({ exists }) },
+  } as unknown as Parameters<typeof migration.up>[0];
+  await migration.up(runner);
+  expect(createTable).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: "usage_customer_hour",
+    }),
+  );
+  expect(addColumn).toHaveBeenCalledWith(
+    "usage_traffic_transfer",
+    expect.objectContaining({ name: "usage_hour", isNullable: true }),
+  );
+  exists.mockResolvedValueOnce(true);
+  await expect(migration.down(runner)).rejects.toThrow("Refusing to discard");
+  expect(dropColumn).not.toHaveBeenCalled();
+  await migration.down(runner);
+  expect(dropColumn).toHaveBeenCalledWith(
+    "usage_traffic_transfer",
+    "usage_hour",
+  );
+  expect(dropTable).toHaveBeenCalledWith("usage_customer_hour");
+});
 
 it("creates indexed confirmation receipts and guards migration reversal against data loss", async () => {
   const migration = new TrafficAccounting1765756806660();
@@ -59,11 +95,18 @@ function ledger() {
   };
   const months = {
     createQueryBuilder: () => insertMonth,
-    findOneOrFail: vi.fn(async ({ where }: { where: object }) => ({
-      ...where,
-      confirmedBytes: "0",
-      topUpBytes: "0",
-    })),
+    findOneOrFail: vi.fn(
+      async ({
+        where,
+      }: {
+        where: { scope: string; ownerId: string; month: string };
+      }) => ({
+        ...where,
+        confirmedBytes: "0",
+        topUpBytes: "0",
+        notifiedThrough: 0,
+      }),
+    ),
     update: vi.fn().mockResolvedValue(undefined),
   };
   const policies = {
@@ -76,10 +119,18 @@ function ledger() {
     update: vi.fn(),
     delete: vi.fn(),
   };
+  const hours = {
+    createQueryBuilder: () => insertMonth,
+    increment: vi.fn(),
+    update: vi.fn(),
+  };
+  const notices = { insert: vi.fn() };
   const repos = new Map<string, object>([
     ["TrafficMonth", months],
     ["TrafficPolicy", policies],
     ["TrafficTransfer", transfers],
+    ["CustomerUsageHour", hours],
+    ["TrafficNotice", notices],
   ]);
   const manager = {
     getRepository: ({ options }: { options: { name: string } }) => {
@@ -91,11 +142,12 @@ function ledger() {
       action(entityManager),
   };
   const entityManager = manager as unknown as EntityManager;
-  return { entityManager, months, policies, transfers };
+  return { entityManager, months, policies, transfers, hours, notices };
 }
 
 it("applies effective model and site limits before creating a receipt for a response body", async () => {
-  const { entityManager, months, policies, transfers } = ledger();
+  const { entityManager, months, policies, transfers, hours, notices } =
+    ledger();
   policies.findOne
     .mockResolvedValueOnce({
       model: "hybrid",
@@ -108,10 +160,18 @@ it("applies effective model and site limits before creating a receipt for a resp
     .mockResolvedValueOnce({
       confirmedBytes: "99",
       topUpBytes: "0",
+      scope: "account",
+      ownerId: scope.accountId,
+      month: "2026-12",
+      notifiedThrough: 0,
     })
     .mockResolvedValueOnce({
       confirmedBytes: "1",
       topUpBytes: "0",
+      scope: "site",
+      ownerId: scope.siteId,
+      month: "2026-12",
+      notifiedThrough: 0,
     });
   expect(await admitTraffic(entityManager, scope, now)).toEqual({
     status: "exhausted",
@@ -129,17 +189,36 @@ it("applies effective model and site limits before creating a receipt for a resp
     id: admission.transferId,
     ...scope,
     month: "2026-12",
+    usageHour: new Date("2026-12-31T23:00:00Z"),
+    noticeSiteLimit: "10000000000",
+    noticePoolLimit: null,
   });
+  expect(
+    notices.insert.mock.calls.map(([batch]) =>
+      batch.map(({ threshold }: { threshold: number }) => threshold),
+    ),
+  ).toEqual([
+    [80, 90],
+    [80, 90, 100],
+  ]);
+  expect(hours.increment).toHaveBeenCalledTimes(3);
+  expect(hours.increment).toHaveBeenLastCalledWith(
+    { ...scope, hour: new Date("2026-12-31T23:00:00Z") },
+    "requests",
+    1,
+  );
 });
 
 it("updates both period totals with only the cumulative delta and retires receipts", async () => {
-  const { entityManager, months, transfers } = ledger();
+  const { entityManager, months, transfers, hours } = ledger();
   const receipt = {
     id: "receipt",
-    accountId: scope.accountId,
-    siteId: scope.siteId,
+    ...scope,
     month: "2026-11",
     confirmedBytes: "2",
+    usageHour: new Date("2026-11-30T23:00:00Z"),
+    noticeSiteLimit: "10000000000",
+    noticePoolLimit: null,
   };
   transfers.findOne
     .mockResolvedValueOnce(receipt)
@@ -162,6 +241,9 @@ it("updates both period totals with only the cumulative delta and retires receip
   expect(await confirmTraffic(entityManager, receipt.id, 2n)).toBe(true);
   expect(transfers.update).toHaveBeenCalledTimes(1);
   expect(await confirmTraffic(entityManager, "gone", 9n)).toBe(false);
+  expect(hours.increment.mock.calls).toEqual([
+    [{ ...scope, hour: receipt.usageHour }, "confirmedBytes", "7"],
+  ]);
   expect(() => confirmTraffic(entityManager, receipt.id, -1n)).toThrow(
     RangeError,
   );
@@ -173,6 +255,22 @@ it("updates both period totals with only the cumulative delta and retires receip
       value: new Date("2026-12-30T23:59:59Z"),
     }),
   });
+});
+
+it("records a completed page once and preserves legacy receipt behavior", async () => {
+  const { entityManager, transfers, hours } = ledger();
+  const usageHour = new Date("2026-12-31T23:00:00Z");
+  transfers.findOne
+    .mockResolvedValueOnce({ ...scope, usageHour })
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ ...scope, usageHour: null });
+  await closeTraffic(entityManager, "page", true);
+  await closeTraffic(entityManager, "page", true);
+  await closeTraffic(entityManager, "legacy", true);
+  expect(hours.increment.mock.calls).toEqual([
+    [{ ...scope, hour: usageHour }, "pageViews", "1"],
+  ]);
+  expect(transfers.delete.mock.calls).toEqual([["page"], ["legacy"]]);
 });
 
 it("audits policy changes for next UTC month and top-ups for the current month", async () => {

@@ -5,13 +5,17 @@ import {
   type OutgoingHttpHeaders,
   type ServerResponse,
 } from "node:http";
+import { finished } from "node:stream/promises";
 import { streamConfirmedTraffic } from "./confirmed-traffic-stream.js";
 import { requestLanguage } from "./http-errors.js";
 
 interface TrafficDelivery {
   confirm(id: string, bytes: bigint): Promise<boolean>;
-  close(id: string): Promise<void>;
+  close(id: string, pageView: boolean): Promise<void>;
 }
+
+const botAgent =
+  /(?:bot\b|crawler\b|spider\b|headlesschrome\b|facebookexternalhit\b|slurp\b|preview\b)/i;
 
 const requestHeaders = [
   "accept",
@@ -121,6 +125,7 @@ export async function relayCustomerDelivery(
   const idleTimeout = () => response.destroy();
   response.setTimeout(60_000, idleTimeout);
   let transferId: string | undefined;
+  let pageView = false;
   try {
     const origin = await readOrigin(
       address,
@@ -157,7 +162,20 @@ export async function relayCustomerDelivery(
       for await (const chunk of origin as AsyncIterable<Uint8Array>)
         await write(chunk);
     }
+    const isHtmlPage =
+      transferId !== undefined &&
+      method === "GET" &&
+      response.statusCode === 200 &&
+      /^text\/html(?:\s*;|$)/i.test(origin.headers["content-type"] ?? "") &&
+      !/^\s*attachment(?:\s*;|$)/i.test(
+        origin.headers["content-disposition"] ?? "",
+      ) &&
+      !botAgent.test(incoming.headers["user-agent"] ?? "");
     response.end();
+    if (isHtmlPage) {
+      await finished(response, { cleanup: true });
+      pageView = true;
+    }
   } catch {
     if (!lifecycle.signal.aborted) {
       console.error("Customer delivery interrupted.");
@@ -177,7 +195,7 @@ export async function relayCustomerDelivery(
     lifecycle.abort();
     if (transferId) {
       try {
-        await traffic.close(transferId);
+        await traffic.close(transferId, pageView);
       } catch {
         console.error("Could not close customer traffic admission.");
       }

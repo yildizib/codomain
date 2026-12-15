@@ -6,6 +6,7 @@ import {
   seoStatusView,
 } from "@codomain/contracts/seo";
 import { z } from "zod";
+import { usageReportSchema } from "@codomain/contracts/sites";
 import {
   mcpSiteTools,
   queuedUploadSchema,
@@ -66,6 +67,7 @@ import {
 import {
   lockSiteCapacity,
   lockStorageCapacity,
+  readAuthorizedCustomerUsage,
   readSiteAddressChangeLimit,
   type RedisMcpAdmission,
 } from "@codomain/usage/composition";
@@ -282,6 +284,23 @@ export function createMcpSiteTools(
         "pessimistic_write",
       ));
     switch (name) {
+      case "usage_report": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const query = parsed.data;
+        const report = await readAuthorizedCustomerUsage(
+          database.manager,
+          actor.accountId,
+          query,
+          (manager) =>
+            query.siteId
+              ? authorizeDraft(manager, query.siteId)
+              : lockActiveMcpCredential(manager, actor),
+        );
+        return report
+          ? usageReportSchema.parse(report)
+          : { status: "not-found" };
+      }
       case "draft_routing_set": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) {

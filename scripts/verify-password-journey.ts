@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -34,10 +35,14 @@ function request(
   });
 }
 
-async function mailLink(purpose: string, previous?: string): Promise<string> {
+async function mailLink(
+  purpose: string,
+  previous?: string,
+  recipient = email,
+): Promise<string> {
   for (let attempt = 0; attempt < 50; attempt++) {
     const search = await fetch(
-      `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+      `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}`,
       { signal: AbortSignal.timeout(3_000) },
     );
     assert.equal(search.status, 200);
@@ -72,9 +77,9 @@ async function mailLink(purpose: string, previous?: string): Promise<string> {
   throw new Error("Expected localized account link was not delivered.");
 }
 
-async function login(credential: string, verified: boolean) {
+async function login(credential: string, verified: boolean, address = email) {
   const response = await request("account/login", {
-    email,
+    email: address,
     password: credential,
   });
   assert.equal(response.status, 200);
@@ -286,6 +291,7 @@ assert.match(initialized.body, /"name":"Codomain"/);
 const tools = await mcp("tools/list", authorization);
 assert.equal(tools.status, 200);
 assert.match(tools.body, /"name":"site_create"/);
+assert.match(tools.body, /"name":"usage_report"/);
 assert.doesNotMatch(tools.body, /site_(?:restore|purge)/);
 const callTool = (name: string, args: object, credential = authorization) =>
   mcp("tools/call", credential, undefined, { name, arguments: args });
@@ -1391,6 +1397,159 @@ assert.notEqual(
 console.log(
   "PASS: direct and retained publication, rollback, idempotent replay and unpublishing select the expected Caddy live bytes",
 );
+if (process.env.CODOMAIN_VERIFY_USAGE_REPORTS === "1") {
+  const run = process.env.CODOMAIN_VERIFICATION_RUN;
+  assert.match(run ?? "", /^codomain-check-[a-f0-9]{32}$/);
+  const containers = execFileSync(
+    "docker",
+    [
+      "ps",
+      "--quiet",
+      "--filter",
+      `label=com.docker.compose.project=${run}`,
+      "--filter",
+      "label=com.docker.compose.service=worker",
+    ],
+    { encoding: "utf8", timeout: 5000 },
+  )
+    .trim()
+    .split("\n");
+  assert.equal(containers.length, 1);
+  assert.match(containers[0] ?? "", /^[a-f0-9]{12}$/);
+  execFileSync(
+    "docker",
+    [
+      "exec",
+      "-e",
+      "CODOMAIN_INTEGRATION_FIXTURE=disposable",
+      containers[0]!,
+      "node",
+      "apps/worker/test/publish-usage-fixture.ts",
+    ],
+    { timeout: 15_000 },
+  );
+  const otherEmail = `usage-${randomUUID()}@example.test`;
+  assert.equal(
+    (await request("account/register", { ...registration, email: otherEmail }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (
+      await request("account/verification/consume", {
+        token: await mailLink("verify-email", undefined, otherEmail),
+      })
+    ).status,
+    200,
+  );
+  const other = await login(password, true, otherEmail);
+  const otherCredential = await request(mcpPath, issuance, {
+    ...other,
+    "Idempotency-Key": randomUUID(),
+  });
+  assert.equal(otherCredential.status, 200);
+  const { secret } = (await otherCredential.json()) as { secret?: string };
+  assert.ok(secret);
+  const otherAuthorization = `Bearer ${secret}`;
+  const from = new Date();
+  from.setUTCDate(from.getUTCDate() - 1);
+  from.setUTCHours(0, 0, 0, 0);
+  const until = new Date(from);
+  until.setUTCDate(until.getUTCDate() + 3);
+  const dates = { from: from.toISOString(), until: until.toISOString() };
+  const selected = { ...dates, siteId, period: "hour", surface: "live" };
+  const account = { ...dates, period: "day" };
+  const endpoint = (query: Record<string, string>) =>
+    `account/usage?${new URLSearchParams(query)}`;
+  const usage = async (
+    query: Record<string, string>,
+    headers = independent,
+  ) => {
+    const result = await request(endpoint(query), undefined, headers);
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "no-store");
+    return (await result.json()) as {
+      refreshedAt: string | null;
+      totals: { requests: string; pageViews: string; confirmedBytes: string };
+      buckets: { start: string; surface: string }[];
+    };
+  };
+  const live = await usage(selected);
+  assert.ok(live.refreshedAt && BigInt(live.totals.confirmedBytes) > 0n);
+  assert.ok(
+    live.buckets.length &&
+      live.buckets.every(
+        (row) =>
+          row.surface === "live" &&
+          row.start >= dates.from &&
+          row.start < dates.until,
+      ),
+  );
+  assert.deepEqual(toolResult(await callTool("usage_report", selected)), live);
+  const totals = await usage(account);
+  assert.deepEqual(
+    new Set(totals.buckets.map((row) => row.surface)),
+    new Set(["live", "draft", "preview"]),
+  );
+  assert.deepEqual(toolResult(await callTool("usage_report", account)), totals);
+  assert.deepEqual(
+    (
+      await usage({
+        ...account,
+        from: dates.until,
+        until: "2999-01-01T00:00:00.000Z",
+      })
+    ).buckets,
+    [],
+  );
+  assert.equal(
+    (await request(endpoint(selected), undefined, other)).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(
+        endpoint({ ...selected, siteId: randomUUID() }),
+        undefined,
+        independent,
+      )
+    ).status,
+    404,
+  );
+  assert.equal((await request(endpoint(selected))).status, 401);
+  assert.equal(
+    toolResult(await callTool("usage_report", selected, otherAuthorization))
+      .status,
+    "not-found",
+  );
+  const otherReport = await usage(account, other);
+  assert.deepEqual(otherReport.buckets, []);
+  assert.deepEqual(
+    toolResult(await callTool("usage_report", account, otherAuthorization)),
+    otherReport,
+  );
+  const injected = { ...account, accountId: randomUUID() };
+  assert.equal(
+    (await request(endpoint(injected), undefined, independent)).status,
+    400,
+  );
+  assert.equal(
+    toolResult(await callTool("usage_report", injected)).status,
+    "invalid-input",
+  );
+  const reversed = { ...account, until: dates.from };
+  assert.equal(
+    (await request(endpoint(reversed), undefined, independent)).status,
+    400,
+  );
+  assert.equal(
+    toolResult(await callTool("usage_report", reversed)).status,
+    "invalid-input",
+  );
+  console.log(
+    "PASS: Dashboard REST and TLS MCP return the same filtered usage reports, reject foreign and anonymous reads, and isolate account totals.",
+  );
+}
 const allowed = await Promise.all(
   Array.from({ length: 9 }, (_, index) =>
     callTool("site_create", {

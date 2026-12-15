@@ -4,6 +4,7 @@ import {
   draftResetSchema,
   siteRequestKeySchema,
   siteIndexingSchema,
+  usageReportQuerySchema,
 } from "./sites.ts";
 
 const operationId = z.strictObject({ operationId: z.uuid() });
@@ -95,6 +96,11 @@ export const draftRoutingResultSchema = z.union([
 export type DraftRouting = z.infer<typeof draftRoutingSchema>;
 
 export const mcpSiteTools = {
+  usage_report: {
+    description:
+      "Read account usage or choose an owned site. Filter by UTC bucket start (from inclusive, until exclusive), period and optional live, draft or preview surface.",
+    input: usageReportQuerySchema,
+  },
   sites_list: {
     description:
       "List your sites, optionally finding a site by its exact name.",

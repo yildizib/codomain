@@ -11,6 +11,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
   Req,
 } from "@nestjs/common";
 import { restPrefix } from "@codomain/contracts/rest";
@@ -33,6 +34,9 @@ import {
   siteIndexingRoute,
   siteIndexingSchema,
   siteVersionsRoute,
+  usageReportQuerySchema,
+  usageReportRoute,
+  usageReportSchema,
   versionLifecycleSchema,
 } from "@codomain/contracts/sites";
 import { z } from "zod";
@@ -49,6 +53,20 @@ export class SitesController {
     @Inject(accountRuntimeToken)
     private readonly runtime: AccountRuntime | null,
   ) {}
+  @Get(usageReportRoute)
+  @Header("Cache-Control", "no-store")
+  async usageReport(@Query() query: unknown, @Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    const selection = usageReportQuerySchema.safeParse(query);
+    if (!selection.success) throw new BadRequestException();
+    const report = await runtime.usageReport(owner.id, selection.data);
+    if (!report) throw new NotFoundException();
+    return usageReportSchema.parse(report);
+  }
+
   @Get(draftRoutingRoute)
   @Header("Cache-Control", "no-store")
   async draftRouting(

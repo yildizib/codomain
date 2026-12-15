@@ -36,6 +36,7 @@ const copy = {
     dashboard: "Dashboard access is active.",
     createSite: "Create a site",
     assistants: "Assistant credentials",
+    usage: "Usage",
     logout: "Sign out",
     unavailable: "The account service is temporarily unavailable.",
   },
@@ -65,6 +66,7 @@ const copy = {
     dashboard: "Kontrol paneli erişiminiz açık.",
     createSite: "Site oluştur",
     assistants: "Asistan erişim anahtarları",
+    usage: "Kullanım",
     logout: "Çıkış yap",
     unavailable: "Hesap hizmeti geçici olarak kullanılamıyor.",
   },
@@ -334,7 +336,8 @@ export default function AccountPage() {
           {session.verified && (
             <nav>
               <Link href="/sites">{labels.createSite}</Link>{" "}
-              <Link href="/account/assistants">{labels.assistants}</Link>
+              <Link href="/account/assistants">{labels.assistants}</Link>{" "}
+              <Link href="/account/usage">{labels.usage}</Link>
             </nav>
           )}
           <button type="button" disabled={busy} onClick={() => void logout()}>

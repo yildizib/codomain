@@ -6,6 +6,49 @@ vi.mock("../apps/api/src/verified-panel-owner.js", () => ({
   requireVerifiedPanelOwner: panel.owner,
   requireVerifiedPanelMutation: panel.mutation,
 }));
+it("uses the verified panel owner for account and site usage and rejects injected scope", async () => {
+  const owner = { id: crypto.randomUUID() };
+  const siteId = crypto.randomUUID();
+  const report = {
+    refreshedAt: null,
+    totals: { requests: "0", pageViews: "0", confirmedBytes: "0" },
+    buckets: [],
+    trafficNotices: [],
+  };
+  const runtime = {
+    usageReport: vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue(report),
+  };
+  panel.owner.mockResolvedValue({ runtime, owner });
+  const controller = new SitesController(
+    runtime as unknown as ConstructorParameters<typeof SitesController>[0],
+  );
+  const request = {} as Parameters<SitesController["usageReport"]>[1];
+  const filters = {
+    period: "day",
+    from: "2027-03-01T00:00:00Z",
+    until: "2027-03-02T00:00:00Z",
+  };
+  await expect(
+    controller.usageReport(
+      { ...filters, accountId: crypto.randomUUID() },
+      request,
+    ),
+  ).rejects.toMatchObject({ status: 400 });
+  expect(runtime.usageReport).not.toHaveBeenCalled();
+  await expect(
+    controller.usageReport({ ...filters, siteId, surface: "preview" }, request),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(controller.usageReport(filters, request)).resolves.toEqual(
+    report,
+  );
+  expect(runtime.usageReport.mock.calls).toEqual([
+    [owner.id, { ...filters, siteId, surface: "preview" }],
+    [owner.id, filters],
+  ]);
+});
 it("exposes no-store indexing only through verified owner reads and mutations", async () => {
   const owner = { id: crypto.randomUUID() };
   const siteId = crypto.randomUUID();
