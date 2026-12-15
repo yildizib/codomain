@@ -1003,7 +1003,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       trafficDelivery: {
         confirm: (id: string, bytes: bigint) =>
           confirmTraffic(database.manager, id, bytes),
-        close: (id: string) => closeTraffic(database.manager, id),
+        close: (id: string, pageView: boolean) =>
+          closeTraffic(database.manager, id, pageView),
       },
       createSite,
       mcpCredentialManagement: createMcpCredentialManagement(

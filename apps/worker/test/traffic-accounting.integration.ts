@@ -18,6 +18,7 @@ try {
   const siblingId = randomUUID();
   const policies = database.getRepository("TrafficPolicy");
   const months = database.getRepository("TrafficMonth");
+  const usage = database.getRepository("CustomerUsageHour");
   await policies.insert([
     {
       scope: "account",
@@ -62,6 +63,18 @@ try {
     confirmTraffic(peer.manager, draft.transferId, 5n),
     confirmTraffic(peer.manager, draft.transferId, 4n),
   ]);
+  const januaryDraft = {
+    accountId,
+    siteId,
+    surface: "draft",
+    hour: new Date("2027-01-31T23:00:00.000Z"),
+  };
+  assert.deepEqual(await usage.findOneByOrFail(januaryDraft), {
+    ...januaryDraft,
+    requests: "1",
+    pageViews: "0",
+    confirmedBytes: "5",
+  });
   assert.equal(await total("site", siteId), "5");
   assert.equal(await total("account", accountId), "5");
   assert.deepEqual(await admit(siteId, january), { status: "exhausted" });
@@ -90,6 +103,7 @@ try {
   assert.equal(newMonth.status, "admitted");
   assert.equal(await total("account", accountId, "2027-02"), "0");
   await confirmTraffic(database.manager, draft.transferId, 6n);
+  assert.equal((await usage.findOneByOrFail(januaryDraft)).confirmedBytes, "6");
   assert.equal(await total("account", accountId), "14");
   assert.equal(await total("account", accountId, "2027-02"), "0");
   assert.deepEqual(await admit(siblingId, january), { status: "exhausted" });

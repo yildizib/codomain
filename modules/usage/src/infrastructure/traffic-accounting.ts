@@ -13,6 +13,11 @@ import {
   type TrafficModel,
   type TrafficSurface,
 } from "../domain/traffic.js";
+import {
+  incrementCustomerUsage,
+  recordCustomerRequest,
+  type CustomerUsageScope,
+} from "./customer-usage.js";
 
 type TrafficScope = "account" | "site";
 const globalTrafficOwner = "00000000-0000-0000-0000-000000000000";
@@ -40,6 +45,7 @@ export interface TrafficTransferRow {
   surface: TrafficSurface;
   confirmedBytes: string;
   updatedAt: Date;
+  usageHour: Date | null;
 }
 export const trafficMonths = new EntitySchema<TrafficMonthRow>({
   name: "TrafficMonth",
@@ -75,6 +81,7 @@ export const trafficTransfers = new EntitySchema<TrafficTransferRow>({
     surface: { type: "varchar" },
     confirmedBytes: { name: "confirmed_bytes", type: "bigint", default: 0 },
     updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
+    usageHour: { name: "usage_hour", type: "timestamptz", nullable: true },
   },
   indices: [
     { name: "usage_traffic_transfer_updated_at", columns: ["updatedAt"] },
@@ -96,11 +103,6 @@ async function lockTrafficMonth(
   });
 }
 
-type TrafficAdmissionScope = {
-  accountId: string;
-  siteId: string;
-  surface: TrafficSurface;
-};
 type TrafficAdmission<T> =
   { status: "admitted"; transferId: T } | { status: "exhausted" };
 
@@ -237,18 +239,18 @@ export function grantTrafficTopUp(
 // The resolver authorizes the surface before admission. Use the same transaction.
 export function admitTraffic(
   manager: EntityManager,
-  scope: TrafficAdmissionScope,
+  scope: CustomerUsageScope,
   now: Date,
 ): Promise<TrafficAdmission<string>>;
 export function admitTraffic(
   manager: EntityManager,
-  scope: TrafficAdmissionScope,
+  scope: CustomerUsageScope,
   now: Date,
   meterBody: boolean,
 ): Promise<TrafficAdmission<string | null>>;
 export async function admitTraffic(
   manager: EntityManager,
-  scope: TrafficAdmissionScope,
+  scope: CustomerUsageScope,
   now: Date,
   meterBody = true,
 ): Promise<TrafficAdmission<string | null>> {
@@ -261,6 +263,7 @@ export async function admitTraffic(
   );
   const site = await lockTrafficMonth(manager, "site", scope.siteId, month);
   const policy = await readTrafficPolicy(manager, scope, month);
+  const usageHour = await recordCustomerRequest(manager, scope, now);
   if (
     trafficIsExhausted(policy, {
       siteBytes: BigInt(site.confirmedBytes),
@@ -274,12 +277,29 @@ export async function admitTraffic(
   const transferId = randomUUID();
   await manager
     .getRepository(trafficTransfers)
-    .insert({ id: transferId, ...scope, month });
+    .insert({ id: transferId, ...scope, month, usageHour });
   return { status: "admitted", transferId } as const;
 }
 
-export async function closeTraffic(manager: EntityManager, transferId: string) {
-  await manager.getRepository(trafficTransfers).delete(transferId);
+export async function closeTraffic(
+  manager: EntityManager,
+  transferId: string,
+  pageView = false,
+) {
+  if (!pageView) {
+    await manager.getRepository(trafficTransfers).delete(transferId);
+    return;
+  }
+  await manager.transaction(async (transaction) => {
+    const transfers = transaction.getRepository(trafficTransfers);
+    const transfer = await transfers.findOne({
+      where: { id: transferId },
+      lock: { mode: "pessimistic_write" },
+    });
+    if (!transfer) return;
+    await incrementCustomerUsage(transaction, transfer, "pageViews", "1");
+    await transfers.delete(transferId);
+  });
 }
 
 export async function pruneIdleTrafficTransfers(
@@ -330,6 +350,12 @@ export function confirmTraffic(
     await transfers.update(
       { id: transferId },
       { confirmedBytes: cumulativeBytes.toString() },
+    );
+    await incrementCustomerUsage(
+      transaction,
+      transfer,
+      "confirmedBytes",
+      increase.toString(),
     );
     return true;
   });
