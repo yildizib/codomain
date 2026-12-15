@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { QuotaNotification } from "@codomain/contracts/notifications";
-import { EntitySchema, LessThanOrEqual, type EntityManager } from "typeorm";
+import { EntitySchema, In, LessThanOrEqual, type EntityManager } from "typeorm";
 
 export interface QuotaMail {
   id: string;
@@ -121,4 +121,17 @@ export async function completeQuotaMail(
     );
   if (result.affected !== 1)
     throw new Error("Quota email attempt was no longer current.");
+}
+
+export async function pruneQuotaMail(manager: EntityManager, now: Date) {
+  const cutoff = new Date(now);
+  cutoff.setUTCDate(1);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
+  const endOfMonth = new Date(cutoff);
+  endOfMonth.setUTCMonth(cutoff.getUTCMonth() + 1, 0);
+  cutoff.setUTCDate(Math.min(now.getUTCDate(), endOfMonth.getUTCDate()));
+  await manager.getRepository(quotaNotificationMail).delete({
+    state: In(["sent", "failed", "skipped"]),
+    updatedAt: LessThanOrEqual(cutoff),
+  });
 }

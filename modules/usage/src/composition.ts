@@ -12,7 +12,15 @@ import { trafficNotices } from "./infrastructure/traffic-notices.js";
 import { TrafficNoticeDelivery1765756806730 } from "./infrastructure/1765756806730-traffic-notice-delivery.js";
 import { McpTrafficNotice1765756806740 } from "./infrastructure/1765756806740-mcp-traffic-notice.js";
 import { mcpTrafficNotices } from "./infrastructure/mcp-traffic-notice.js";
+import { StorageNotice1765756806760 } from "./infrastructure/1765756806760-storage-notice.js";
+import { storageNotices } from "./infrastructure/storage-notice.js";
 export {
+  recordStorageCrossings,
+  readRecentStorageNotices,
+  pruneStorageNotices,
+} from "./infrastructure/storage-notice.js";
+export {
+  claimMcpStorageNotices,
   claimMcpTrafficNotices,
   pruneMcpTrafficNotices,
 } from "./infrastructure/mcp-traffic-notice.js";
@@ -64,6 +72,7 @@ export const usagePersistence = {
     usageReportBuckets,
     trafficNotices,
     mcpTrafficNotices,
+    storageNotices,
   ],
   migrations: [
     SiteCapacity1765756806000,
@@ -75,5 +84,6 @@ export const usagePersistence = {
     TrafficNotice1765756806690,
     TrafficNoticeDelivery1765756806730,
     McpTrafficNotice1765756806740,
+    StorageNotice1765756806760,
   ],
 };

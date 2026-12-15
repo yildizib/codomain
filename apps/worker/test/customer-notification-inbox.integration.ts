@@ -12,12 +12,14 @@ import {
 } from "@codomain/communications/composition";
 import { recordCriticalIntent } from "@codomain/operations/composition";
 import {
+  claimMcpStorageNotices,
   claimMcpTrafficNotices,
   pruneMcpTrafficNotices,
 } from "@codomain/usage/composition";
 import { createWorkerDatabase } from "../src/database.ts";
 import { deliverNextDashboardTrafficNotice } from "../src/traffic-notification-delivery.ts";
 import { submitTrafficQuotaMail } from "../src/traffic-quota-mail.ts";
+import { recordCommittedStorageNotices } from "../src/storage-notification-delivery.ts";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
   throw new Error("Run only against a disposable database.");
@@ -298,6 +300,59 @@ try {
       .length,
     3,
   );
+  await saveNotificationPreference(manager, accountId, {
+    type: "quota-warning",
+    channel: "dashboard",
+    enabled: true,
+  });
+  const scope = { accountId, siteId: randomUUID() };
+  const storage = (before: number, after: number) =>
+    manager.transaction((transaction) =>
+      recordCommittedStorageNotices(
+        transaction,
+        scope,
+        {
+          accountUsed: before,
+          siteUsed: before,
+          growth: { account: after - before, site: after - before },
+        },
+        { accountBytes: 100, siteBytes: 100 },
+        now,
+      ),
+    );
+  await storage(79, 90);
+  await storage(90, 91);
+  await storage(91, 79);
+  await storage(79, 80);
+  assert.equal(
+    await database
+      .getRepository("StorageNotice")
+      .countBy({ accountId, threshold: 80 }),
+    4,
+  );
+  assert.equal(
+    await database
+      .getRepository("StorageNotice")
+      .countBy({ accountId, threshold: 90 }),
+    2,
+  );
+  const storageClaims = await claimMcpStorageNotices(
+    manager,
+    { accountId, tokenId },
+    now,
+  );
+  assert.deepEqual(
+    storageClaims.map(({ threshold }) => threshold),
+    [80, 90],
+  );
+  assert.deepEqual(
+    await claimMcpStorageNotices(manager, { accountId, tokenId }, now),
+    [],
+  );
+  assert.equal(
+    (await readNotificationInbox(manager, accountId, now)).unread,
+    7,
+  );
   await manager.transaction(async (transaction) => {
     for (const operationId of intents) {
       await transaction
@@ -317,7 +372,7 @@ try {
       .delete([accountId, otherAccountId]);
   });
   console.log(
-    "PASS: notification inbox, mandatory Dashboard and email delivery, email retry, and daily MCP claims per credential.",
+    "PASS: traffic and storage preferences, dashboard and email delivery, retries, storage rearm, and daily MCP claims.",
   );
 } finally {
   await database.destroy();

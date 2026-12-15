@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
   completeQuotaMail,
+  pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
   type QuotaMail,
@@ -32,6 +33,7 @@ it("claims due mail in the same transaction as durable dispatch and schedules on
     findOne: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(mail),
     findOneBy: vi.fn().mockResolvedValue(mail),
     update: vi.fn().mockResolvedValue({ affected: 1 }),
+    delete: vi.fn(),
   };
   const transaction = { getRepository: () => repository };
   const manager = {
@@ -74,6 +76,13 @@ it("claims due mail in the same transaction as durable dispatch and schedules on
   await expect(completeQuotaMail(manager, mail, "sent", now)).rejects.toThrow(
     "no longer current",
   );
+  await pruneQuotaMail(manager, new Date("2026-08-31T00:00:00Z"));
+  expect(repository.delete).toHaveBeenCalledWith({
+    state: expect.objectContaining({ value: ["sent", "failed", "skipped"] }),
+    updatedAt: expect.objectContaining({
+      value: new Date("2026-02-28T00:00:00Z"),
+    }),
+  });
 });
 
 it("rechecks email preferences and localizes mandatory mail with a stable message ID", async () => {

@@ -10,6 +10,7 @@ export class McpTrafficNotice1765756806740 implements MigrationInterface {
         columns: [
           { name: "token_id", type: "uuid", isPrimary: true },
           { name: "day", type: "date", isPrimary: true },
+          { name: "resource", type: "varchar", isPrimary: true },
           { name: "threshold", type: "smallint", isPrimary: true },
         ],
         foreignKeys: [

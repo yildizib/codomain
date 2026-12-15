@@ -250,6 +250,15 @@ it("shows unread notifications, reads and deletes them, and renders private acti
   expect(
     document.querySelector("#customer-notifications")?.textContent,
   ).toContain("No notifications.");
+  entry.id = crypto.randomUUID();
+  entry.readAt = null;
+  deleted = false;
+  await act(async () =>
+    events?.dispatchEvent(new Event("notifications.changed")),
+  );
+  expect(document.body.textContent).toContain("New notification");
+  await act(async () => button("Dismiss").click());
+  expect(document.body.textContent).not.toContain("New notification");
 });
 
 function button(name: string) {
@@ -414,6 +423,9 @@ beforeEach(() => {
         );
         events.addEventListener("jobs.changed", () =>
           this.dispatchEvent(new Event("jobs.changed")),
+        );
+        events.addEventListener("notifications.changed", () =>
+          this.dispatchEvent(new Event("notifications.changed")),
         );
       }
       close() {}

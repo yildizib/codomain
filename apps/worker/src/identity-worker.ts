@@ -27,6 +27,7 @@ import {
   notificationUpdatesChannel,
   PostgresSmtpSettings,
   pruneNotifications,
+  pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
   sendWithAdminSmtp,
@@ -36,6 +37,7 @@ import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
   pruneIdleTrafficTransfers,
   pruneMcpTrafficNotices,
+  pruneStorageNotices,
   refreshCustomerUsage,
 } from "@codomain/usage/composition";
 import {
@@ -410,6 +412,8 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
         await pruneNotifications(database.manager, now);
+        await pruneQuotaMail(database.manager, now);
+        await pruneStorageNotices(database.manager, now);
         await pruneIdleTrafficTransfers(database.manager, now);
         await pruneMcpTrafficNotices(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;

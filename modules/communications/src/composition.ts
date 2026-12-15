@@ -7,6 +7,7 @@ import { QuotaMail1765756806750 } from "./infrastructure/1765756806750-quota-mai
 import { quotaNotificationMail } from "./infrastructure/quota-notification-mail.js";
 export {
   completeQuotaMail,
+  pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
   recordQuotaMail,

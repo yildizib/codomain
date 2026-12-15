@@ -2,7 +2,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { UploadTransfer } from "@codomain/content/composition";
 import { mcpSiteTools } from "@codomain/contracts/mcp-sites";
 import type { RedisMcpAdmission } from "@codomain/usage/composition";
-import type { claimMcpTrafficNotices } from "@codomain/usage/composition";
+import type {
+  claimMcpStorageNotices,
+  claimMcpTrafficNotices,
+} from "@codomain/usage/composition";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
@@ -23,6 +26,10 @@ interface McpHttpTools {
     tokenId: string;
     accountId: string;
   }) => ReturnType<typeof claimMcpTrafficNotices>;
+  storageNotices?: (actor: {
+    tokenId: string;
+    accountId: string;
+  }) => ReturnType<typeof claimMcpStorageNotices>;
 }
 
 function rateLimited(
@@ -219,9 +226,18 @@ export async function handleMcpRequest(
               console.error("Unable to attach MCP traffic quota notices.");
               return [];
             });
-      const output = trafficNotices?.length
-        ? { ...result, trafficNotices }
-        : result;
+      const storageNotices =
+        params.name === "usage_report"
+          ? undefined
+          : await tools.storageNotices?.(actor).catch(() => {
+              console.error("Unable to attach MCP storage quota notices.");
+              return [];
+            });
+      const output = {
+        ...result,
+        ...(trafficNotices?.length && { trafficNotices }),
+        ...(storageNotices?.length && { storageNotices }),
+      };
       return {
         content: [{ type: "text", text: JSON.stringify(output) }],
         structuredContent: output,

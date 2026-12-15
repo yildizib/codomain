@@ -4,6 +4,17 @@ import {
 } from "@codomain/communications/composition";
 import { readCustomerAlertRecipient } from "@codomain/identity/composition";
 
+const quotaNames = {
+  en: {
+    traffic: { site: "Site traffic quota", pool: "Account traffic pool" },
+    storage: { site: "Site storage quota", pool: "Account storage pool" },
+  },
+  tr: {
+    traffic: { site: "Site trafik kotası", pool: "Hesap trafik havuzu" },
+    storage: { site: "Site depolama kotası", pool: "Hesap depolama havuzu" },
+  },
+} as const;
+
 export async function submitTrafficQuotaMail(
   manager: Parameters<typeof readQuotaMail>[0],
   mail: NonNullable<Awaited<ReturnType<typeof readQuotaMail>>>,
@@ -31,22 +42,15 @@ export async function submitTrafficQuotaMail(
     style: "percent",
   }).format(quota.threshold / 100);
   const bytes = `${format.format(BigInt(quota.usedBytes))} / ${format.format(BigInt(quota.limitBytes))}`;
-  const scope =
-    recipient.language === "tr"
-      ? quota.scope === "site"
-        ? "Site trafik kotası"
-        : "Hesap trafik havuzu"
-      : quota.scope === "site"
-        ? "Site traffic quota"
-        : "Account traffic pool";
+  const scope = quotaNames[recipient.language][quota.resource][quota.scope];
   const subject =
     recipient.language === "tr"
       ? `Codomain: ${scope} ${percent} eşiğine ulaştı`
       : `Codomain: ${scope} reached ${percent}`;
   const text =
     recipient.language === "tr"
-      ? `Doğrulanmış trafik (bayt): ${bytes}.\nKullanım ayrıntıları için Codomain kontrol panelini açın.`
-      : `Confirmed traffic (bytes): ${bytes}.\nOpen the Codomain Dashboard for usage details.`;
+      ? `Kullanım (bayt): ${bytes}.\nKullanım ayrıntıları için Codomain kontrol panelini açın.`
+      : `Usage (bytes): ${bytes}.\nOpen the Codomain Dashboard for usage details.`;
   return send({
     to: recipient.email,
     subject,
