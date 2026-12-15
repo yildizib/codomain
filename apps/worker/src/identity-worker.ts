@@ -12,6 +12,9 @@ import nodemailer from "nodemailer";
 import {
   AccountLinkDeliveries,
   createAccountLinkCipher,
+  createLoginOtpCipher,
+  PostgresLoginChallenges,
+  PostgresSignInActivity,
   readIdentityRuntime,
 } from "@codomain/identity/composition";
 import { dispatchPending } from "@codomain/operations";
@@ -19,10 +22,13 @@ import {
   BullMqCriticalQueue,
   criticalQueueName,
   PostgresCriticalJobs,
+  recordCriticalIntent,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
 import { createWorkerDatabase } from "./database.js";
+import { deliverLoginCode } from "./login-code-mail.js";
+import { deliverSignInAlert } from "./sign-in-alert-mail.js";
 
 const workerContext = Symbol("Identity worker context");
 
@@ -58,6 +64,12 @@ async function createWorkerContext(
     panelOrigin: runtime.panelOrigin,
     operations: new PostgresCriticalJobs(database),
     deliveries: new AccountLinkDeliveries(database, cipher.open),
+    loginCodes: new PostgresLoginChallenges(
+      database,
+      createLoginOtpCipher(runtime.key),
+      recordCriticalIntent,
+    ),
+    activity: new PostgresSignInActivity(database, recordCriticalIntent),
   };
 }
 
@@ -70,23 +82,55 @@ class IdentityDeliveryProcessor extends WorkerHost {
   }
 
   async process(job: Job<CriticalJobPayload>) {
-    const { operations, deliveries, mail, sender, panelOrigin } = this.context;
+    const {
+      operations,
+      deliveries,
+      loginCodes,
+      activity,
+      mail,
+      sender,
+      panelOrigin,
+    } = this.context;
     try {
+      async function send(message: {
+        to: string;
+        subject: string;
+        text: string;
+      }) {
+        const result = await mail.sendMail({ from: sender, ...message });
+        if (result.accepted.length !== 1)
+          throw new Error("Identity mail was not accepted.");
+      }
+      const id = job.data.operationId;
+      if (await loginCodes.owns(id)) {
+        return await deliverLoginCode(
+          id,
+          operations,
+          loginCodes,
+          send,
+          () => new Date(),
+        );
+      }
+      if (await activity.owns(id)) {
+        return await deliverSignInAlert(
+          id,
+          operations,
+          activity,
+          send,
+          panelOrigin,
+        );
+      }
       return await deliverAccountLink(
-        job.data.operationId,
+        id,
         operations,
         deliveries,
-        async (message) => {
-          const result = await mail.sendMail({ from: sender, ...message });
-          if (result.accepted.length !== 1)
-            throw new Error("Account link mail was not accepted.");
-        },
+        send,
         panelOrigin,
         () => new Date(),
       );
     } catch {
       // BullMQ stores the failure message. SMTP responses can contain the destination address.
-      throw new Error("Account link delivery failed.");
+      throw new Error("Identity mail delivery failed.");
     }
   }
 }
@@ -96,6 +140,8 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   private timer: NodeJS.Timeout | undefined;
   private dispatch: Promise<void> | undefined;
   private stopping = false;
+  private nextPruneAt = 0;
+  private nextActivityPruneAt = 0;
 
   constructor(@Inject(workerContext) private readonly context: WorkerContext) {}
 
@@ -111,9 +157,18 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async runDispatch(): Promise<void> {
-    const { operations, queue } = this.context;
+    const { operations, queue, loginCodes, activity } = this.context;
     try {
       await dispatchPending(operations, queue, 20);
+      const now = new Date();
+      if (now.getTime() >= this.nextPruneAt) {
+        await loginCodes.discardExpired(now);
+        this.nextPruneAt = now.getTime() + 60_000;
+      }
+      if (now.getTime() >= this.nextActivityPruneAt) {
+        await activity.prune(now);
+        this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
+      }
     } catch {
       console.error("Durable operation dispatch failed.");
     } finally {

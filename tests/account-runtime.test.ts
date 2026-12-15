@@ -21,6 +21,7 @@ vi.mock("../apps/api/node_modules/ioredis", () => ({
     }
     subscribe = dependencies.subscribed;
     disconnect = dependencies.disconnect;
+    scan = vi.fn().mockResolvedValue(["0", []]);
   },
 }));
 

@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { QueryFailedError, type DataSource, type EntityManager } from "typeorm";
 import type {
+  GoogleAccountStore,
+  GoogleIdentity,
+  GoogleRegistration,
+} from "../application/google-accounts.js";
+import type {
   NewPasswordAccount,
   PasswordAccountStore,
   PendingAccountLink,
@@ -8,23 +13,26 @@ import type {
 import {
   accountLink,
   accountLinkDelivery,
+  googleCredential,
   passwordAccount,
 } from "./account-schema.js";
 
-function duplicateAddress(error: unknown): boolean {
-  if (!(error instanceof QueryFailedError)) return false;
+function duplicateConstraint(error: unknown): string | undefined {
+  if (!(error instanceof QueryFailedError)) return undefined;
   const driver: unknown = error.driverError;
-  return (
-    !!driver &&
+  return !!driver &&
     typeof driver === "object" &&
     "code" in driver &&
     driver.code === "23505" &&
     "constraint" in driver &&
-    driver.constraint === "uq_identity_account_email"
-  );
+    typeof driver.constraint === "string"
+    ? driver.constraint
+    : undefined;
 }
 
-export class PostgresPasswordAccounts implements PasswordAccountStore {
+export class PostgresPasswordAccounts
+  implements PasswordAccountStore, GoogleAccountStore
+{
   constructor(
     private readonly database: DataSource,
     private readonly sealToken: (secret: string, digest: string) => string,
@@ -53,7 +61,8 @@ export class PostgresPasswordAccounts implements PasswordAccountStore {
       });
       return true;
     } catch (error) {
-      if (duplicateAddress(error)) return false;
+      if (duplicateConstraint(error) === "uq_identity_account_email")
+        return false;
       throw error;
     }
   }
@@ -108,6 +117,95 @@ export class PostgresPasswordAccounts implements PasswordAccountStore {
 
   async findById(id: string) {
     return this.database.getRepository(passwordAccount).findOneBy({ id });
+  }
+
+  async configureLoginOtp(
+    id: string,
+    expectedVersion: number,
+    enabled: boolean,
+  ) {
+    const result = await this.database
+      .getRepository(passwordAccount)
+      .update(
+        { id, sessionVersion: expectedVersion },
+        { loginOtpEnabled: enabled, sessionVersion: expectedVersion + 1 },
+      );
+    return result.affected === 1;
+  }
+
+  async findByGoogleSubject(subject: string) {
+    const credential = await this.database
+      .getRepository(googleCredential)
+      .findOneBy({ subject });
+    return credential ? this.findById(credential.accountId) : null;
+  }
+
+  async createGoogleAccount(
+    identity: GoogleIdentity,
+    registration: GoogleRegistration,
+    acceptedAt: Date,
+  ) {
+    const account = {
+      id: randomUUID(),
+      email: identity.email,
+      passwordHash: null,
+      language: registration.language,
+      termsVersion: registration.policies.terms,
+      privacyVersion: registration.policies.privacy,
+      acceptedAt,
+      verifiedAt: acceptedAt,
+      sessionVersion: 0,
+      loginOtpEnabled: false,
+    };
+    try {
+      await this.database.transaction(async (manager) => {
+        await manager.getRepository(passwordAccount).insert(account);
+        await manager.getRepository(googleCredential).insert({
+          accountId: account.id,
+          subject: identity.subject,
+        });
+      });
+      return account;
+    } catch (error) {
+      const constraint = duplicateConstraint(error);
+      if (
+        constraint === "uq_identity_google_subject" ||
+        constraint === "uq_identity_account_email"
+      ) {
+        return this.findByGoogleSubject(identity.subject);
+      }
+      throw error;
+    }
+  }
+
+  async linkGoogleAccount(
+    identity: GoogleIdentity,
+    accountId: string,
+    expectedVersion: number,
+  ): Promise<boolean> {
+    try {
+      return await this.database.transaction(async (manager) => {
+        const account = await manager.getRepository(passwordAccount).findOne({
+          where: { id: accountId },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (
+          !account?.verifiedAt ||
+          account.email !== identity.email ||
+          account.sessionVersion !== expectedVersion
+        )
+          return false;
+        const credentials = manager.getRepository(googleCredential);
+        const current = await credentials.findOneBy({ accountId });
+        if (current) return current.subject === identity.subject;
+        await credentials.insert({ accountId, subject: identity.subject });
+        return true;
+      });
+    } catch (error) {
+      if (duplicateConstraint(error) === "uq_identity_google_subject")
+        return false;
+      throw error;
+    }
   }
 
   private async writeLink(

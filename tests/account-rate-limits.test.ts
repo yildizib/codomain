@@ -76,8 +76,11 @@ it("clears only the account failure counter after successful authentication", as
   const { mocks, redis } = fixture();
   expect(() => new RedisPasswordAttempts(redis, Buffer.alloc(1))).toThrow();
   const attempts = new RedisPasswordAttempts(redis, key);
-  mocks.eval.mockResolvedValueOnce(300);
-  expect(await attempts.failed(ip, email)).toBe(300);
+  mocks.eval.mockResolvedValueOnce([300, 6]);
+  expect(await attempts.failed(ip, email, true)).toEqual({
+    retryAfter: 300,
+    accountFailures: 6,
+  });
   const call = mocks.eval.mock.calls[0];
   expect(call?.slice(1)).toEqual([
     2,
@@ -87,6 +90,7 @@ it("clears only the account failure counter after successful authentication", as
     300,
     900,
     1800,
+    "known",
   ]);
   expect(JSON.stringify(call)).not.toContain(email);
   expect(await attempts.retryAfter(ip, undefined)).toBe(0);

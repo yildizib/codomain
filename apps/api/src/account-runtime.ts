@@ -1,15 +1,30 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
-import { PanelAuthentication, PasswordIdentity } from "@codomain/identity";
+import {
+  CustomerLogin,
+  GoogleAccounts,
+  GoogleSignIn,
+  LoginChallenges,
+  type LoginDetails,
+  PanelAuthentication,
+  PasswordIdentity,
+} from "@codomain/identity";
 import {
   createAccountLinkCipher,
+  createLoginOtpCipher,
+  GoogleOpenId,
   identityPersistence,
   panelRevocationsChannel,
+  loginOtpSecurity,
+  PostgresLoginChallenges,
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
+  PostgresSignInActivity,
   readIdentityRuntime,
   RedisAccountLinkLimiter,
+  RedisGoogleRedirects,
+  RedisLoginAdmissions,
   RedisPanelSessions,
   RedisPasswordAttempts,
   verifyPassword,
@@ -19,7 +34,7 @@ import {
   recordCriticalIntent,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
-import { concat, NEVER, of } from "rxjs";
+import { concat, filter, fromEvent, map, of } from "rxjs";
 import { z } from "zod";
 import type {
   PanelEventsDependencies,
@@ -46,10 +61,12 @@ const defaultLimits = {
   "verify-email": defaultLinkLimits,
   "reset-password": defaultLinkLimits,
 };
+const activityChannel = "identity:sign-in-activity";
 
 function revocationWatcher(subscriber: Redis) {
   const active = new Map<string, Set<AbortController>>();
-  subscriber.on("message", (_channel, key) => {
+  subscriber.on("message", (channel, key) => {
+    if (channel !== panelRevocationsChannel) return;
     for (const controller of active.get(key) ?? []) controller.abort();
   });
   function closeAll() {
@@ -100,6 +117,17 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
   const trustedProxy = env.CODOMAIN_TRUSTED_PROXY_IP;
   if (trustedProxy && !isIP(trustedProxy))
     throw new Error("Invalid trusted Identity proxy.");
+  const sessionLimit = z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.int().positive())
+    .parse(env.CODOMAIN_PANEL_SESSION_LIMIT || "5");
+  const googleClientId = env.CODOMAIN_GOOGLE_CLIENT_ID;
+  const googleClientSecret = env.CODOMAIN_GOOGLE_CLIENT_SECRET;
+  if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
+    throw new Error("Google sign-in requires client ID and client secret.");
+  }
 
   const database = createLocalDataSource(env, [identityPersistence]);
   await database.initialize();
@@ -115,27 +143,110 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     await database.destroy();
   };
   try {
-    await subscriber.subscribe(panelRevocationsChannel);
+    await subscriber.subscribe(panelRevocationsChannel, activityChannel);
     const sessions = new RedisPanelSessions(redis, runtime.key);
+    await sessions.indexExistingSessions();
     const cipher = createAccountLinkCipher(runtime.key);
     const accounts = new PostgresPasswordAccounts(
       database,
       cipher.seal,
       recordCriticalIntent,
     );
+    const accountLinks = new RedisAccountLinkLimiter(
+      redis,
+      limits,
+      runtime.key,
+    );
     const identity = new PasswordIdentity(
       accounts,
       passwordIdentitySecurity,
-      new RedisAccountLinkLimiter(redis, limits, runtime.key),
+      accountLinks,
       policies,
       () => new Date(),
     );
+    const attempts = new RedisPasswordAttempts(redis, runtime.key);
     const authentication = new PanelAuthentication(
       accounts,
-      new RedisPasswordAttempts(redis, runtime.key),
+      attempts,
       sessions,
       verifyPassword,
     );
+    const challengeStore = new PostgresLoginChallenges(
+      database,
+      createLoginOtpCipher(runtime.key),
+      recordCriticalIntent,
+    );
+    const challenges = new LoginChallenges(
+      challengeStore,
+      loginOtpSecurity(runtime.key),
+      Date.now,
+    );
+    const activity = new PostgresSignInActivity(database, recordCriticalIntent);
+    async function recordActivity(
+      entry: Parameters<typeof activity.record>[0],
+    ) {
+      await activity.record(entry);
+      if (entry.accountId) {
+        await redis.publish(activityChannel, entry.accountId).catch(() => {
+          console.error("Unable to signal sign-in activity update.");
+        });
+      }
+    }
+    const login = new CustomerLogin(
+      accounts,
+      challenges,
+      new RedisLoginAdmissions(redis),
+      async (details, replacement) => {
+        const admitted = await sessions.issueManaged(
+          details.accountId,
+          details.credentialVersion,
+          details,
+          sessionLimit,
+          replacement,
+        );
+        if (admitted.status !== "issued") return admitted;
+        try {
+          const account = await accounts.findById(details.accountId);
+          if (
+            !account ||
+            account.sessionVersion !== details.credentialVersion
+          ) {
+            throw new Error("Panel admission lost its eligibility.");
+          }
+          await attempts.succeeded(account.email);
+          await recordActivity({ ...details, outcome: "success" });
+        } catch (error) {
+          await sessions.revoke(admitted.token);
+          throw error;
+        }
+        return admitted;
+      },
+      (details) => recordActivity({ ...details, outcome: "incorrect-otp" }),
+    );
+    const google =
+      googleClientId && googleClientSecret
+        ? new GoogleSignIn(
+            new GoogleOpenId({
+              clientId: googleClientId,
+              clientSecret: googleClientSecret,
+              redirectUri: `${runtime.panelOrigin}/api/v1/account/google/callback`,
+            }),
+            new RedisGoogleRedirects(redis),
+            new GoogleAccounts(accounts, policies, () => new Date()),
+            () => randomBytes(32).toString("base64url"),
+          )
+        : undefined;
+    async function verifiedOwner(token: string) {
+      const active = await authentication.read(token);
+      if (!active?.verified) return undefined;
+      const owner = await accounts.findById(active.session.accountId);
+      if (
+        owner?.verifiedAt &&
+        owner.sessionVersion === active.session.sessionVersion
+      ) {
+        return { owner, session: active.session };
+      }
+    }
     const events: PanelEventsDependencies = {
       panelOrigin: runtime.panelOrigin,
       async authenticate(token): Promise<PanelEventsSession | undefined> {
@@ -160,7 +271,17 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           throw error;
         }
       },
-      eventsFor: () => concat(of({ id: randomUUID(), kind: "refresh" }), NEVER),
+      eventsFor: (recipient) =>
+        concat(
+          of({ id: randomUUID(), kind: "refresh" }),
+          fromEvent<[string, string]>(subscriber, "message").pipe(
+            filter(
+              ([channel, id]) =>
+                channel === activityChannel && id === recipient,
+            ),
+            map(() => ({ id: randomUUID(), kind: "notifications.changed" })),
+          ),
+        ),
     };
     return {
       panelOrigin: runtime.panelOrigin,
@@ -168,7 +289,25 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       policies,
       sessions,
       identity,
+      admitRegistration: (ip: string) =>
+        accountLinks.admit({ action: "register", ip }),
       authentication,
+      login,
+      challenges,
+      google,
+      verifiedOwner,
+      activity,
+      recordPasswordFailure: (
+        details: Omit<LoginDetails, "accountId" | "credentialVersion">,
+        failure: { accountId: string | null; accountFailures: number },
+      ) =>
+        recordActivity({
+          ...details,
+          ...failure,
+          outcome: "incorrect-password",
+        }),
+      configureLoginOtp: (id: string, version: number, enabled: boolean) =>
+        accounts.configureLoginOtp(id, version, enabled),
       events,
       beforeApplicationShutdown,
       onApplicationShutdown,

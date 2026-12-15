@@ -112,6 +112,8 @@ Each phase links to its original task-register section. Phase dependencies are a
 [Phase 04 tasks](tasks.md#phase-04--identity-and-authentication)
 
 **Depends on:** 03. **Outcome:** The first complete feature across the browser, API, domain, database, email and Worker.
+
+**Current client scope:** Android only. iOS, iPadOS and macOS client implementation and acceptance are deferred. Continue the server-side roadmap and run client acceptance scenarios on Android.
 **Exit evidence**
 - Demonstrate the reference flow through the browser, including an expired link, resend, password reset and immediate session invalidation. A password change must not revoke independent MCP credentials.
 - Show that an unverified customer cannot enter the Dashboard or MCP, that Google linking cannot bypass ownership checks and that account data is isolated.

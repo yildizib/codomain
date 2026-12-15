@@ -46,7 +46,7 @@ export const passwordIdentitySecurity: PasswordIdentitySecurity = {
 
 export async function verifyPassword(
   password: string,
-  stored: string | undefined,
+  stored: string | null | undefined,
 ): Promise<boolean> {
   const match = /^scrypt-v1\$([A-Za-z0-9_-]{22})\$([A-Za-z0-9_-]{43})$/.exec(
     stored ?? "",
@@ -62,8 +62,16 @@ export async function verifyPassword(
 }
 
 export function createAccountLinkCipher(key: Buffer) {
+  return createMailSecretCipher(key, 43, "account link");
+}
+
+export function createLoginOtpCipher(key: Buffer) {
+  return createMailSecretCipher(key, 6, "login code");
+}
+
+function createMailSecretCipher(key: Buffer, length: number, purpose: string) {
   if (key.length !== 32)
-    throw new Error("Account link encryption requires a 256-bit key.");
+    throw new Error(`Encryption for ${purpose} requires a 256-bit key.`);
   return {
     seal(secret: string, linkDigest: string): string {
       const nonce = randomBytes(12);
@@ -79,8 +87,8 @@ export function createAccountLinkCipher(key: Buffer) {
     },
     open(sealed: string, linkDigest: string): string {
       const packed = Buffer.from(sealed, "base64url");
-      if (packed.length !== 71)
-        throw new Error("Invalid encrypted account link.");
+      if (packed.length !== 28 + length)
+        throw new Error(`Invalid encrypted ${purpose}.`);
       const decipher = createDecipheriv(
         "aes-256-gcm",
         key,

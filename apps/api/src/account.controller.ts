@@ -1,4 +1,3 @@
-import { isIP } from "node:net";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   BadRequestException,
@@ -25,9 +24,14 @@ import {
   resetSchema,
 } from "@codomain/contracts/account";
 import { panelSessionCookie, restPrefix } from "@codomain/contracts/rest";
-import { panelSessionLifetimeSeconds } from "@codomain/identity/composition";
 import type { ZodType } from "zod";
 import type { AccountRuntime } from "./account-runtime.js";
+import {
+  clientIP,
+  cookie,
+  loginDetails,
+  writeLoginResult,
+} from "./customer-login-http.js";
 import { PublicHttpException } from "./http-errors.js";
 import { isFromPanelOrigin, readPanelSessionToken } from "./panel-request.js";
 
@@ -40,31 +44,13 @@ function parse<Payload>(schema: ZodType<Payload>, value: unknown): Payload {
   return result.data;
 }
 
-function ipAddress(
-  request: IncomingMessage,
-  trustedProxy: string | undefined,
-): string {
-  const address = request.socket.remoteAddress;
-  const forwarded = request.headers["x-codomain-client-ip"];
-  if (
-    trustedProxy &&
-    address === trustedProxy &&
-    typeof forwarded === "string" &&
-    isIP(forwarded)
-  ) {
-    return forwarded;
-  }
-  if (!address) throw new BadRequestException();
-  return address;
-}
-
 function rateLimited(response: ServerResponse, retryAfter: number): never {
   response.setHeader("Retry-After", String(retryAfter));
   throw new PublicHttpException("RATE_LIMITED", 429);
 }
 
 function panelCookie(token: string, maxAge: number): string {
-  return `${panelSessionCookie}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+  return cookie(panelSessionCookie, token, maxAge);
 }
 
 @Controller(restPrefix)
@@ -90,7 +76,7 @@ export class AccountController {
     const account = this.fromPanel(request);
     const result = await account.identity.register(
       parse(registrationSchema, body),
-      ipAddress(request, account.trustedProxy),
+      clientIP(request, account.trustedProxy),
     );
     switch (result.status) {
       case "rate-limited":
@@ -167,25 +153,30 @@ export class AccountController {
     @Body() body: unknown,
   ) {
     const account = this.fromPanel(request);
-    const { email, password } = parse(loginSchema, body);
-    const result = await account.authentication.signIn(
+    const { email, password, remember = false } = parse(loginSchema, body);
+    const details = loginDetails(
+      request,
+      response,
+      account.trustedProxy,
+      "password",
+      remember,
+    );
+    const result = await account.authentication.verifyCredentials(
       email,
       password,
-      ipAddress(request, account.trustedProxy),
+      details.ip,
     );
+    if ("failure" in result) {
+      await account.recordPasswordFailure(details, result.failure);
+    }
     if (result.status === "rate-limited")
       return rateLimited(response, result.retryAfter);
     if (result.status === "invalid-credentials")
       throw new UnauthorizedException();
-    response.setHeader(
-      "Set-Cookie",
-      panelCookie(result.token, panelSessionLifetimeSeconds),
+    return writeLoginResult(
+      await account.login.begin(result.account, details),
+      response,
     );
-    response.setHeader("Cache-Control", "no-store");
-    return panelAccountSessionSchema.parse({
-      verified: result.verified,
-      csrfToken: result.csrfToken,
-    });
   }
 
   @Post(accountRoutes.logout)
@@ -217,6 +208,7 @@ export class AccountController {
     if (!token) throw new UnauthorizedException();
     const authenticated = await account.authentication.read(token);
     if (!authenticated) throw new UnauthorizedException();
+    await account.sessions.touch(token, authenticated.session);
     response.setHeader("Cache-Control", "no-store");
     return panelAccountSessionSchema.parse({
       verified: authenticated.verified,
@@ -234,7 +226,7 @@ export class AccountController {
     const result = await account.identity.requestLink(
       purpose,
       parse(addressSchema, body).email,
-      ipAddress(request, account.trustedProxy),
+      clientIP(request, account.trustedProxy),
     );
     if (result.status === "rate-limited")
       return rateLimited(response, result.retryAfter);

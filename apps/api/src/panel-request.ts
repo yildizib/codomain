@@ -4,7 +4,14 @@ import { panelSessionCookie } from "@codomain/contracts/rest";
 export function readPanelSessionToken(
   cookie: string | undefined,
 ): string | undefined {
-  const prefix = `${panelSessionCookie}=`;
+  return readCookieToken(cookie, panelSessionCookie);
+}
+
+export function readCookieToken(
+  cookie: string | undefined,
+  name: string,
+): string | undefined {
+  const prefix = `${name}=`;
   const matches = (cookie ?? "")
     .split(";")
     .map((part) => part.trim())

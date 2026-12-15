@@ -4,11 +4,21 @@ import {
   accountRoutes,
   addressSchema,
   consumeLinkSchema,
+  googleRedirectSchema,
+  googleStartSchema,
   loginSchema,
+  otpCodeSchema,
+  otpPendingSchema,
+  otpSettingsSchema,
   panelAccountSessionSchema,
   policyVersionsSchema,
   registrationSchema,
   resetSchema,
+  sessionLimitSchema,
+  sessionManagementSchema,
+  sessionSelectionSchema,
+  signInResponseSchema,
+  signInActivitySchema,
 } from "./account.ts";
 
 export const restPrefix = "api/v1";
@@ -147,7 +157,7 @@ export const openApiDocument = {
       post: accountOperation(
         "loginPasswordAccount",
         "Sign in to the panel",
-        panelAccountSessionSchema,
+        signInResponseSchema,
         loginSchema,
       ),
     },
@@ -178,6 +188,83 @@ export const openApiDocument = {
         ),
         security: [{ panelSession: [] }],
       },
+    },
+    [`/${restPrefix}/${accountRoutes.googleStart}`]: {
+      post: accountOperation(
+        "startGoogleSignIn",
+        "Start Google sign-in or linking",
+        googleRedirectSchema,
+        googleStartSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.googleCallback}`]: {
+      get: {
+        operationId: "completeGoogleSignIn",
+        summary: "Complete the browser Google redirect",
+        responses: {
+          "303": { description: "Return the browser to the account screen" },
+        },
+      },
+    },
+    [`/${restPrefix}/${accountRoutes.otpVerify}`]: {
+      post: accountOperation(
+        "verifyLoginCode",
+        "Verify the emailed login code",
+        signInResponseSchema,
+        otpCodeSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.otpResend}`]: {
+      post: accountOperation(
+        "resendLoginCode",
+        "Replace the emailed login code",
+        otpPendingSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.otpSettings}`]: {
+      post: accountOperation(
+        "changeLoginOtpSettings",
+        "Change the login OTP requirement",
+        acceptedSchema,
+        otpSettingsSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.sessions}`]: {
+      get: accountOperation(
+        "listPanelSessions",
+        "List the current customer's panel sessions",
+        sessionManagementSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.sessionRevoke}`]: {
+      post: accountOperation(
+        "revokePanelSession",
+        "End an owned panel session",
+        acceptedSchema,
+        sessionSelectionSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.pendingSessions}`]: {
+      get: accountOperation(
+        "listPanelSessionsAtLimit",
+        "List sessions eligible for replacement",
+        sessionLimitSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.sessionReplace}`]: {
+      post: accountOperation(
+        "replacePanelSession",
+        "Admit a new session by replacing a selected session",
+        signInResponseSchema,
+        sessionSelectionSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.activity}`]: {
+      get: accountOperation(
+        "listSignInActivity",
+        "List owner-only sign-in history and security alerts",
+        signInActivitySchema,
+      ),
     },
     [`/${restPrefix}/${serviceStatusRoute}`]: {
       get: {

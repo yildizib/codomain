@@ -30,19 +30,84 @@ let loggedIn: typeof session | undefined;
 let current: Window;
 let root: Root;
 let events: EventTarget | undefined;
+let requireOtp: boolean;
+let atLimit: boolean;
+let showSettings: boolean;
+const ownedSession = {
+  id: "a".repeat(64),
+  expiresAt: 1_234_000,
+  lastActivityAt: 1_000,
+  device: "Fixture desktop",
+  browser: "Fixture browser",
+  ip: "192.0.2.1",
+};
+const codePending = {
+  status: "otp-required",
+  expiresAt: Date.now() + 300_000,
+  resendAt: Date.now() - 10,
+};
 
 function reply(request: Request) {
   const path = new URL(request.url).pathname.replace("/api/v1/account/", "");
   switch (path) {
     case "policies":
       return Response.json(policies);
+    case "sessions":
+      return Response.json({
+        sessions: showSettings ? [ownedSession] : [],
+        loginOtpEnabled: false,
+        currentId: "fixture",
+      });
+    case "sign-in-activity":
+      return Response.json(
+        showSettings
+          ? {
+              activity: [
+                {
+                  id: "activity",
+                  method: "google",
+                  outcome: "success",
+                  recordedAt: new Date().toISOString(),
+                  ip: "192.0.2.1",
+                  device: "Desktop",
+                  browser: "Fixture",
+                },
+              ],
+              alerts: [
+                {
+                  id: "alert",
+                  kind: "new-device",
+                  recordedAt: new Date().toISOString(),
+                  ip: "192.0.2.1",
+                  device: "Desktop",
+                  browser: "Fixture",
+                },
+              ],
+            }
+          : { activity: [], alerts: [] },
+      );
     case "session":
       return loggedIn
         ? Response.json(loggedIn)
         : Response.json({}, { status: 401 });
     case "login":
+      if (requireOtp) return Response.json(codePending);
+      if (atLimit)
+        return Response.json({
+          status: "session-limit",
+          sessions: [ownedSession],
+        });
       loggedIn = session;
       return Response.json(loggedIn);
+    case "login/otp/resend":
+      return Response.json(codePending);
+    case "login/otp/verify":
+    case "login/sessions/replace":
+      loggedIn = { ...session, verified: true };
+      return Response.json(loggedIn);
+    case "otp/settings":
+      loggedIn = undefined;
+      return Response.json(accepted);
     case "verification/consume":
       loggedIn = { ...session, verified: true };
       return Response.json(accepted);
@@ -108,6 +173,9 @@ beforeEach(() => {
   );
   events = undefined;
   loggedIn = undefined;
+  requireOtp = false;
+  atLimit = false;
+  showSettings = false;
   fetchReply.mockReset().mockImplementation(async (input) => {
     if (!(input instanceof Request)) throw new Error("Expected a request.");
     return reply(input);
@@ -188,5 +256,47 @@ it("submits a reset link once and requires sign-in after the password changes", 
   expect(logout.headers.get("x-csrf-token")).toBe(session.csrfToken);
   expect(document.body.textContent).not.toContain(
     "Verify your email to access the dashboard.",
+  );
+});
+
+it("continues through a required code before opening the dashboard", async () => {
+  requireOtp = true;
+  await mount();
+  await fillAndSubmit({ email: address, password, remember: true });
+  expect(document.body.textContent).not.toContain(
+    "Dashboard access is active.",
+  );
+  expect(document.body.textContent).toContain("Email sign-in code");
+  await act(async () => button("Resend code").click());
+  await fillAndSubmit({ code: "123456" });
+  expect(document.body.textContent).toContain("Dashboard access is active.");
+  const login = fetchReply.mock.calls
+    .map(([request]) => request)
+    .find((value) => value instanceof Request && value.url.endsWith("/login"));
+  if (!(login instanceof Request))
+    throw new Error("Expected password sign-in.");
+  expect(await login.json()).toEqual({
+    email: address,
+    password,
+    remember: true,
+  });
+});
+
+it("only replaces a session selected by the customer and exposes owner-only settings after sign-in", async () => {
+  atLimit = true;
+  showSettings = true;
+  await mount();
+  await fillAndSubmit({ email: address, password });
+  expect(document.body.textContent).toContain(
+    "Choose a session to end before signing in",
+  );
+  expect(document.body.textContent).toContain("Fixture desktop");
+  await act(async () => button("End session and sign in").click());
+  expect(document.body.textContent).toContain("Dashboard access is active.");
+  expect(document.body.textContent).toContain("New device signed in");
+  await act(async () => button("End session").click());
+  await act(async () => button("Require an email code at sign-in").click());
+  expect(document.body.textContent).not.toContain(
+    "Dashboard access is active.",
   );
 });
