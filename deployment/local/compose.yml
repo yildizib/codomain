@@ -1,0 +1,97 @@
+x-workspace: &workspace
+  image: ${COMPOSE_PROJECT_NAME:-codomain-local}-workspace:local
+  build:
+    context: ../..
+    dockerfile: deployment/local/Dockerfile
+  networks: [backend]
+
+services:
+  web:
+    <<: *workspace
+    command: ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"]
+    working_dir: /workspace/apps/web
+
+  api:
+    <<: *workspace
+    command: ["node", "apps/api/dist/main.js"]
+
+  mcp:
+    <<: *workspace
+    command: ["node", "apps/mcp/dist/main.js"]
+
+  migrate:
+    <<: *workspace
+    profiles: [tools]
+    command: ["node", "packages/infrastructure/dist/migrate.js"]
+    environment:
+      CODOMAIN_DB_HOST: postgres
+      CODOMAIN_DB_PASSWORD: ${CODOMAIN_DB_PASSWORD:?Set a local PostgreSQL password}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    <<: *workspace
+    profiles: [tools]
+    command: ["node", "apps/worker/dist/main.js"]
+    volumes:
+      - file-data:/var/lib/codomain
+  postgres:
+    image: postgres:17.5-alpine@sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa
+    environment:
+      POSTGRES_DB: codomain
+      POSTGRES_USER: codomain
+      POSTGRES_PASSWORD: ${CODOMAIN_DB_PASSWORD:?Set a local PostgreSQL password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8.2-alpine@sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  clamav:
+    image: clamav/clamav:1.4.3@sha256:75fb5fd95fcbe1d7e6d240c369c1572b686ee2c95949d1042b5148de8eddebb4
+    volumes:
+      - clamav-data:/var/lib/clamav
+    networks: [backend, signatures]
+
+  smtp:
+    image: axllent/mailpit:v1.27.10@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:25
+      MP_WEBROOT: /development/mail/
+    networks: [backend]
+
+  caddy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    ports:
+      - "127.0.0.1:${CODOMAIN_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks: [edge, backend]
+
+networks:
+  edge:
+  backend:
+    internal: true
+  signatures:
+
+volumes:
+  postgres-data:
+  redis-data:
+  clamav-data:
+  file-data:
