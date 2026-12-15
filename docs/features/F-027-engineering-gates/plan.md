@@ -9,7 +9,7 @@ Developers need one approved set of gates before application code exists. This w
 | K1 — T02.02a | The quality profile defines changed-line coverage, justified exclusions, dependency and SQL restrictions, cleanup evidence and review requirements. Each gate links to its source. | Architect drafts; Reviewer verifies the fixed candidate. |
 | K2 — T02.02a | Each gate names who runs it, the recorded evidence and what it blocks, and whether CI enforces it now or a named later task introduces it. | Architect drafts; Reviewer and Tester verify the fixed candidate. |
 | K3 — T02.02b | The owner reviews the product, architecture and standards together and records an approval or a list of changes. | PO with the owner, after the Phase 02 PR merges. |
-| K4 — T02.02b | Approved M1 and M2 tasks and subtasks are in Beads with explicit blockers and links, and the ready queue matches the register. | PO writes after K3; Tester verifies read-only. |
+| K4 — T02.02b | Approved M1 and M2 tasks and subtasks are in Beads with explicit blockers and links, and the ready queue matches the register. | PO writes after K3; a separate read-only pass verifies the mirror under the approved single-agent workflow. |
 
 Out of scope: new numeric thresholds, application tooling (F-028) and Beads records for phases after M2.
 
