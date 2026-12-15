@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { NotificationInboxCommand } from "@codomain/contracts/notifications";
 import { createPanelApi } from "../../src/api-client";
 
@@ -22,6 +22,8 @@ const copy = {
     storage: "Storage quota",
     pool: "Account pool",
     site: "Site",
+    new: "New notification",
+    dismiss: "Dismiss",
   },
   tr: {
     title: "Bildirimler",
@@ -36,6 +38,8 @@ const copy = {
     storage: "Depolama kotası",
     pool: "Hesap havuzu",
     site: "Site",
+    new: "Yeni bildirim",
+    dismiss: "Kapat",
   },
 } as const;
 
@@ -53,11 +57,24 @@ export function CustomerNotifications({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [toast, setToast] = useState(false);
+  const known = useRef<Set<string> | undefined>(undefined);
   useEffect(() => {
     if (busy) return;
     const request = new AbortController();
     const receive = (value: Inbox | null) => {
-      if (!request.signal.aborted) setInbox(value);
+      if (request.signal.aborted) return;
+      if (value) {
+        const seen = known.current;
+        if (
+          seen &&
+          value.notifications.some(({ id, readAt }) => !readAt && !seen.has(id))
+        ) {
+          setToast(true);
+        }
+        known.current = new Set(value.notifications.map(({ id }) => id));
+      }
+      setInbox(value);
     };
     void loadInbox(request.signal).then(
       ({ data }) => receive(data ?? null),
@@ -97,6 +114,14 @@ export function CustomerNotifications({
         {text.title}
         {inbox && ` (${text.unread}: ${inbox.unread})`}
       </button>
+      {toast && (
+        <div>
+          <p role="status">{text.new}</p>
+          <button type="button" onClick={() => setToast(false)}>
+            {text.dismiss}
+          </button>
+        </div>
+      )}
       <div id="customer-notifications" hidden={!open}>
         {inbox === null && <p role="status">{text.failed}</p>}
         {failed && <p role="alert">{text.actionFailed}</p>}

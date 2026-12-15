@@ -23,10 +23,14 @@ import {
 } from "@codomain/identity/composition";
 import {
   createAdminSmtpSettingsCipher,
+  completeQuotaMail,
   notificationUpdatesChannel,
   PostgresSmtpSettings,
   pruneNotifications,
+  queueDueQuotaMail,
+  readQuotaMail,
   sendWithAdminSmtp,
+  submitConfiguredMail,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
@@ -55,6 +59,7 @@ import { createUploadWorker } from "./upload-worker.js";
 import { createSeoWorker } from "./seo-worker.js";
 import { UsageReportSweep } from "./usage-report-sweep.js";
 import { deliverNextDashboardTrafficNotice } from "./traffic-notification-delivery.js";
+import { submitTrafficQuotaMail } from "./traffic-quota-mail.js";
 import { PrivateUploadFiles } from "@codomain/content/composition";
 import { readPlatformAddresses } from "@codomain/sites/composition";
 
@@ -156,6 +161,28 @@ class IdentityDeliveryProcessor extends WorkerHost {
         if (!accepted) throw new Error("Identity mail was not accepted.");
       }
       const id = job.data.operationId;
+      const manager = this.context.database.manager;
+      const quotaMail = await readQuotaMail(manager, id);
+      if (quotaMail) {
+        return await executeClaimed(
+          operations,
+          id,
+          async () => {
+            const outcome = await submitTrafficQuotaMail(
+              manager,
+              quotaMail,
+              async (message) => {
+                const settings = await smtpSettings.active();
+                return settings
+                  ? submitConfiguredMail(smtpCipher.open(settings), message)
+                  : "transient";
+              },
+            );
+            await completeQuotaMail(manager, quotaMail, outcome, new Date());
+          },
+          new Date(),
+        );
+      }
       const uploadAlert = await readUploadAlert(
         this.context.database.manager,
         id,
@@ -358,6 +385,16 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
                     "Unable to signal a committed customer notification.",
                   );
                 }),
+          ))
+        )
+          break;
+      }
+      for (let i = 0; i < 20; i++) {
+        if (
+          !(await queueDueQuotaMail(
+            database.manager,
+            now,
+            recordCriticalIntent,
           ))
         )
           break;

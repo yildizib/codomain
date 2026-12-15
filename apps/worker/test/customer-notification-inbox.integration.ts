@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
+  completeQuotaMail,
   pruneNotifications,
+  queueDueQuotaMail,
   readNotificationInbox,
+  readQuotaMail,
   recordQuotaNotification,
   saveNotificationPreference,
   updateNotificationInbox,
 } from "@codomain/communications/composition";
+import { recordCriticalIntent } from "@codomain/operations/composition";
 import {
   claimMcpTrafficNotices,
   pruneMcpTrafficNotices,
 } from "@codomain/usage/composition";
 import { createWorkerDatabase } from "../src/database.ts";
 import { deliverNextDashboardTrafficNotice } from "../src/traffic-notification-delivery.ts";
+import { submitTrafficQuotaMail } from "../src/traffic-quota-mail.ts";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
   throw new Error("Run only against a disposable database.");
@@ -143,6 +148,11 @@ try {
     channel: "dashboard",
     enabled: false,
   });
+  await saveNotificationPreference(manager, accountId, {
+    type: "quota-warning",
+    channel: "email",
+    enabled: false,
+  });
   const month = now.toISOString().slice(0, 7);
   await database.getRepository("TrafficNotice").insert(
     [80, 90, 100].map((threshold) => ({
@@ -178,6 +188,62 @@ try {
     100,
   );
   const tokenId = randomUUID();
+  const intents: string[] = [];
+  const recordIntent: typeof recordCriticalIntent = async (
+    transaction,
+    id,
+    at,
+  ) => {
+    await recordCriticalIntent(transaction, id, at);
+    intents.push(id);
+  };
+  const queued = await Promise.all(
+    Array.from({ length: 3 }, () =>
+      queueDueQuotaMail(manager, now, recordIntent),
+    ),
+  );
+  assert.equal(queued.filter(Boolean).length, 1);
+  const firstOperation = intents[0];
+  assert.ok(firstOperation);
+  const firstAttempt = await readQuotaMail(manager, firstOperation);
+  assert.ok(firstAttempt);
+  assert.equal(firstAttempt.quota.threshold, 100);
+  let messageId: string | undefined;
+  const transient = await submitTrafficQuotaMail(
+    manager,
+    firstAttempt,
+    async (message) => {
+      assert.equal(message.to, `${accountId}@example.test`);
+      assert.match(message.subject, /100%/);
+      messageId = message.messageId;
+      return "transient";
+    },
+  );
+  await completeQuotaMail(manager, firstAttempt, transient, now);
+  assert.equal(
+    await queueDueQuotaMail(
+      manager,
+      new Date(now.getTime() + 59_999),
+      recordIntent,
+    ),
+    false,
+  );
+  const retryAt = new Date(now.getTime() + 60_000);
+  assert.equal(await queueDueQuotaMail(manager, retryAt, recordIntent), true);
+  const secondOperation = intents[1];
+  assert.ok(secondOperation);
+  const secondAttempt = await readQuotaMail(manager, secondOperation);
+  assert.ok(secondAttempt);
+  const sent = await submitTrafficQuotaMail(
+    manager,
+    secondAttempt,
+    async (message) => {
+      assert.equal(message.messageId, messageId);
+      return "sent";
+    },
+  );
+  await completeQuotaMail(manager, secondAttempt, sent, retryAt);
+  assert.equal(await queueDueQuotaMail(manager, retryAt, recordIntent), false);
   const anotherTokenId = randomUUID();
   const otherAccountTokenId = randomUUID();
   await database.getRepository("McpCredential").insert(
@@ -232,8 +298,26 @@ try {
       .length,
     3,
   );
+  await manager.transaction(async (transaction) => {
+    for (const operationId of intents) {
+      await transaction
+        .getRepository("CriticalDispatch")
+        .delete({ operationId });
+      await transaction
+        .getRepository("CriticalOperation")
+        .delete({ id: operationId });
+    }
+    await transaction.getRepository("McpCredential").delete({ accountId });
+    await transaction
+      .getRepository("McpCredential")
+      .delete({ accountId: otherAccountId });
+    await transaction.getRepository("TrafficNotice").delete({ accountId });
+    await transaction
+      .getRepository("PasswordAccount")
+      .delete([accountId, otherAccountId]);
+  });
   console.log(
-    "PASS: notification inbox, mandatory Dashboard delivery, and atomic daily MCP claims per credential.",
+    "PASS: notification inbox, mandatory Dashboard and email delivery, email retry, and daily MCP claims per credential.",
   );
 } finally {
   await database.destroy();

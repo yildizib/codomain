@@ -1,5 +1,6 @@
 import {
   readNotificationPreference,
+  recordQuotaMail,
   recordQuotaNotification,
 } from "@codomain/communications/composition";
 import { readCustomerAlertRecipient } from "@codomain/identity/composition";
@@ -30,31 +31,45 @@ export async function deliverNextDashboardTrafficNotice(
       if (occurredAt.getTime() + noticeLifetimeMs <= now.getTime()) return;
       if (!(await readCustomerAlertRecipient(transaction, accountId))) return;
       const type = threshold === 100 ? "quota-exhausted" : "quota-warning";
-      const preference = await readNotificationPreference(
+      const dashboard = await readNotificationPreference(
         transaction,
         accountId,
         type,
         "dashboard",
       );
-      if (!preference.enabled) return;
-      const created = await recordQuotaNotification(
-        transaction,
-        {
-          accountId,
-          sourceKey: `traffic:${scope}:${ownerId}:${month}:${threshold}`,
-          quota: {
-            resource: "traffic",
-            scope: scope === "account" ? "pool" : "site",
-            siteId: scope === "site" ? ownerId : null,
-            threshold,
-            usedBytes,
-            limitBytes,
+      const quota = {
+        resource: "traffic",
+        scope: scope === "account" ? "pool" : "site",
+        siteId: scope === "site" ? ownerId : null,
+        threshold,
+        usedBytes,
+        limitBytes,
+      } as const;
+      if (
+        dashboard.enabled &&
+        (await recordQuotaNotification(
+          transaction,
+          {
+            accountId,
+            sourceKey: `traffic:${scope}:${ownerId}:${month}:${threshold}`,
+            quota,
+            occurredAt,
           },
-          occurredAt,
-        },
-        noticeLifetimeMs,
-      );
-      if (created) recipient = accountId;
+          noticeLifetimeMs,
+        ))
+      ) {
+        recipient = accountId;
+      }
+      if (month === now.toISOString().slice(0, 7)) {
+        const email = await readNotificationPreference(
+          transaction,
+          accountId,
+          type,
+          "email",
+        );
+        if (email.enabled)
+          await recordQuotaMail(transaction, accountId, quota, now);
+      }
     },
   );
   if (recipient) await notify(recipient);

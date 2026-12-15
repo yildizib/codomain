@@ -106,6 +106,7 @@ it("applies dashboard preferences to traffic crossings before sending a refresh"
   const repositories = new Map<string, object>([
     ["TrafficNotice", traffic],
     ["CustomerNotification", inbox],
+    ["QuotaNotificationMail", { insert: vi.fn() }],
     [
       "PasswordAccount",
       { findOne: vi.fn().mockResolvedValue({ language: "en" }) },

@@ -3,6 +3,14 @@ import { smtpSettings } from "./infrastructure/smtp-settings-store.js";
 import { NotificationPreferences1765756806710 } from "./infrastructure/1765756806710-notification-preferences.js";
 import { CustomerNotification1765756806720 } from "./infrastructure/1765756806720-customer-notification.js";
 import { customerNotifications } from "./infrastructure/customer-notification-inbox.js";
+import { QuotaMail1765756806750 } from "./infrastructure/1765756806750-quota-mail.js";
+import { quotaNotificationMail } from "./infrastructure/quota-notification-mail.js";
+export {
+  completeQuotaMail,
+  queueDueQuotaMail,
+  readQuotaMail,
+  recordQuotaMail,
+} from "./infrastructure/quota-notification-mail.js";
 export {
   notificationUpdatesChannel,
   pruneNotifications,
@@ -21,6 +29,7 @@ export { createAdminSmtpSettingsCipher } from "./infrastructure/admin-smtp-setti
 export {
   createAdminSmtpMail,
   sendWithAdminSmtp,
+  submitConfiguredMail,
 } from "./infrastructure/admin-smtp-mail.js";
 export {
   activateSmtpForSetup,
@@ -32,10 +41,12 @@ export const communicationsPersistence = {
     smtpSettings,
     customerNotificationPreferences,
     customerNotifications,
+    quotaNotificationMail,
   ],
   migrations: [
     SmtpSettings1765756805200,
     NotificationPreferences1765756806710,
     CustomerNotification1765756806720,
+    QuotaMail1765756806750,
   ],
 };
