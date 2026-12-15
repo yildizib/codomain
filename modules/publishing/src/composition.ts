@@ -1,10 +1,19 @@
 import { DraftLinks1765756806600 } from "./infrastructure/1765756806600-draft-links.js";
 import { draftLinks, rotateDraftLink } from "./infrastructure/draft-links.js";
 import { SiteVersions1765756806610 } from "./infrastructure/1765756806610-site-versions.js";
+import { VersionRetention1765756806630 } from "./infrastructure/1765756806630-version-retention.js";
+import { publishingSites } from "./infrastructure/publishing-site.js";
 import {
   siteVersions,
   rotateVersionPreviews,
 } from "./infrastructure/site-version.js";
+export {
+  changeVersionLifecycle,
+  listExpiredVersions,
+  listSiteVersions,
+} from "./infrastructure/version-lifecycle.js";
+export { resetDraftVersion } from "./infrastructure/reset-draft.js";
+export { readPublishingSite } from "./infrastructure/site-version.js";
 
 export const rotatePrivateLinks: typeof rotateDraftLink = async (
   manager,
@@ -34,6 +43,10 @@ export {
 } from "./infrastructure/draft-links.js";
 
 export const publishingPersistence = {
-  entities: [draftLinks, siteVersions],
-  migrations: [DraftLinks1765756806600, SiteVersions1765756806610],
+  entities: [draftLinks, siteVersions, publishingSites],
+  migrations: [
+    DraftLinks1765756806600,
+    SiteVersions1765756806610,
+    VersionRetention1765756806630,
+  ],
 };

@@ -1,0 +1,344 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {
+  createEmptySiteDraft,
+  readDraftSnapshot,
+  releaseSnapshotFiles,
+  resetSiteDraft,
+} from "@codomain/content/composition";
+import {
+  captureSiteVersion,
+  changeVersionLifecycle,
+  listSiteVersions,
+  readPreview,
+  resetDraftVersion,
+} from "@codomain/publishing/composition";
+import { lockOwnedActiveSite } from "@codomain/sites/composition";
+import { lockAccountCapacity } from "@codomain/usage/composition";
+import { createWorkerDatabase } from "../src/database.ts";
+
+if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable")
+  throw new Error("Run only against disposable integration services.");
+
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const accountId = randomUUID();
+  const now = new Date();
+  await database.getRepository("PasswordAccount").insert({
+    id: accountId,
+    email: `${accountId}@example.test`,
+    language: "en",
+    termsVersion: "fixture",
+    privacyVersion: "fixture",
+    acceptedAt: now,
+    verifiedAt: now,
+    sessionVersion: 0,
+    loginOtpEnabled: false,
+  });
+
+  for (const limit of [2, 50]) {
+    const siteId = randomUUID();
+    await database.getRepository("Site").insert({
+      id: siteId,
+      accountId,
+      name: siteId,
+      nameKey: siteId,
+      state: "offline",
+      createdAt: now,
+    });
+    const versions = Array.from({ length: limit }, (_, index) => ({
+      id: randomUUID(),
+      siteId,
+      number: index + 1,
+      description: "Retained fixture",
+      fingerprint: String(index).padStart(64, "0"),
+      settings: {},
+      createdAt: now,
+      previewToken:
+        `${index}`.padStart(48, "0").slice(0, 44) +
+        limit.toString().padStart(2, "0") +
+        `${index}`.padStart(2, "0"),
+      previewGeneration: 0,
+      previewRevoked: false,
+      trashExpiresAt: null,
+    }));
+    const live = versions[0];
+    const evictionTarget = versions[1];
+    assert.ok(live && evictionTarget);
+    await database.getRepository("SiteVersion").insert(versions);
+    await database.getRepository("PublishingSite").insert({
+      siteId,
+      lastVersionNumber: limit,
+      versionLimit: limit,
+      appliedVersionLimit: limit,
+      liveVersionId: live.id,
+    });
+    const draftId = await createEmptySiteDraft(database.manager, siteId, now);
+    const draftBlob = randomUUID();
+    const targetBlob = randomUUID();
+    await database.getRepository("VerifiedBlob").insert([
+      {
+        id: draftBlob,
+        accountId,
+        sha256: randomUUID().replaceAll("-", "").repeat(2),
+        size: 12,
+      },
+      {
+        id: targetBlob,
+        accountId,
+        sha256: randomUUID().replaceAll("-", "").repeat(2),
+        size: 13,
+      },
+    ]);
+    await database.getRepository("FileReference").insert([
+      {
+        siteId,
+        accountId,
+        snapshotId: draftId,
+        path: "index.html",
+        blobId: draftBlob,
+      },
+      {
+        siteId,
+        accountId,
+        snapshotId: live.id,
+        path: "index.html",
+        blobId: targetBlob,
+      },
+      {
+        siteId,
+        accountId,
+        snapshotId: evictionTarget.id,
+        path: "index.html",
+        blobId: targetBlob,
+      },
+    ]);
+    const run = <Result>(
+      execute: (manager: typeof database.manager) => Promise<Result>,
+    ) =>
+      database.transaction(async (manager) => {
+        await lockAccountCapacity(manager, accountId);
+        assert.equal(
+          await lockOwnedActiveSite(
+            manager,
+            accountId,
+            siteId,
+            "pessimistic_write",
+          ),
+          true,
+        );
+        return execute(manager);
+      });
+    const draft = {
+      accountId,
+      siteId,
+      snapshotId: draftId,
+      revision: 1,
+      settings: {},
+    };
+    const reset = (
+      target: string,
+      decision?: { action: "save"; description: string },
+    ) =>
+      run((manager) =>
+        resetDraftVersion(
+          manager,
+          draft,
+          {
+            target: { kind: "version", versionId: target },
+            decision,
+          },
+          0,
+          now,
+          { snapshot: readDraftSnapshot, reset: resetSiteDraft },
+        ),
+      );
+    assert.deepEqual(await reset(evictionTarget.id), {
+      status: "decision-required",
+    });
+    assert.deepEqual(
+      await reset(evictionTarget.id, {
+        action: "save",
+        description: "Rejected",
+      }),
+      { status: "target-would-be-evicted" },
+    );
+    assert.ok(
+      await readPreview(
+        database.manager,
+        siteId,
+        evictionTarget.previewToken,
+        0,
+      ),
+    );
+    assert.equal(
+      await database.getRepository("SiteDraft").existsBy({ id: draftId }),
+      true,
+    );
+    await assert.rejects(
+      run((manager) =>
+        captureSiteVersion(
+          manager,
+          {
+            siteId,
+            description: "Rejected transaction",
+            fingerprint: "f".repeat(64),
+            settings: {},
+            createdAt: now,
+            previewGeneration: 0,
+          },
+          async () => {
+            throw new Error("fixture interruption");
+          },
+        ),
+      ),
+      /fixture interruption/,
+    );
+    assert.ok(
+      await readPreview(
+        database.manager,
+        siteId,
+        evictionTarget.previewToken,
+        0,
+      ),
+    );
+    assert.equal(
+      (await listSiteVersions(database.manager, siteId)).length,
+      limit,
+    );
+
+    const result = await reset(live.id, {
+      action: "save",
+      description: "Preserved draft",
+    });
+    assert.equal(result.status, "reset");
+    assert.notEqual(result.draftId, draftId);
+    const retained = await listSiteVersions(database.manager, siteId);
+    assert.equal(retained[0]?.number, limit + 1);
+    assert.equal(
+      retained
+        .find(({ id }) => id === evictionTarget.id)
+        ?.trashExpiresAt?.getTime(),
+      now.getTime() + 604_800_000,
+    );
+    assert.equal(
+      await readPreview(
+        database.manager,
+        siteId,
+        evictionTarget.previewToken,
+        0,
+      ),
+      null,
+    );
+    assert.equal(
+      (
+        await database
+          .getRepository("PublishingSite")
+          .findOneByOrFail({ siteId })
+      ).liveVersionId,
+      live.id,
+    );
+    const lifecycle = (command: Parameters<typeof changeVersionLifecycle>[2]) =>
+      run((manager) =>
+        changeVersionLifecycle(manager, siteId, command, now, (ids) =>
+          releaseSnapshotFiles(manager, { accountId, siteId }, ids),
+        ),
+      );
+    assert.deepEqual(
+      await lifecycle({ action: "restore", versionId: evictionTarget.id }),
+      { status: "version-limit" },
+    );
+    assert.deepEqual(await lifecycle({ action: "trash", versionId: live.id }), {
+      status: "live-version",
+    });
+    assert.deepEqual(
+      await lifecycle({ action: "trash", versionId: retained[0].id }),
+      { status: "trashed" },
+    );
+    assert.deepEqual(
+      await lifecycle({ action: "restore", versionId: evictionTarget.id }),
+      { status: "restored" },
+    );
+    assert.equal(
+      await readPreview(
+        database.manager,
+        siteId,
+        evictionTarget.previewToken,
+        0,
+      ),
+      null,
+    );
+    assert.deepEqual(
+      await lifecycle({ action: "purge", versionIds: [retained[0].id] }),
+      { status: "purged" },
+    );
+    assert.equal(
+      await database.getRepository("VerifiedBlob").existsBy({ id: targetBlob }),
+      true,
+    );
+    assert.equal(
+      await database.getRepository("VerifiedBlob").existsBy({ id: draftBlob }),
+      false,
+    );
+    const next = await run((manager) =>
+      captureSiteVersion(
+        manager,
+        {
+          siteId,
+          description: "After purge",
+          fingerprint: "e".repeat(64),
+          settings: {},
+          createdAt: now,
+          previewGeneration: 0,
+        },
+        async () => {},
+      ),
+    );
+    assert.equal(next.status, "captured");
+    assert.equal(next.version.number, limit + 2);
+    if (limit === 2) {
+      await database
+        .getRepository("PublishingSite")
+        .update({ siteId }, { appliedVersionLimit: 50 });
+      const afterLimitReduction = () =>
+        run((manager) =>
+          captureSiteVersion(
+            manager,
+            {
+              siteId,
+              description: "After limit reduction",
+              fingerprint: "d".repeat(64),
+              settings: {},
+              createdAt: now,
+              previewGeneration: 0,
+            },
+            async () => {},
+          ),
+        );
+      assert.deepEqual(await afterLimitReduction(), {
+        status: "version-limit",
+      });
+      assert.deepEqual(
+        await lifecycle({ action: "trash", versionId: next.version.id }),
+        { status: "trashed" },
+      );
+      const resumed = await afterLimitReduction();
+      assert.equal(resumed.status, "captured");
+      assert.equal(resumed.version.number, limit + 3);
+      assert.equal(
+        (
+          await database
+            .getRepository("PublishingSite")
+            .findOneByOrFail({ siteId })
+        ).appliedVersionLimit,
+        2,
+      );
+    }
+  }
+  console.log(
+    "PASS: PostgreSQL version limits 2 and 50 protect live and reset targets, roll back failed capture, retain shared blobs, preserve preview revocation and never reuse purged version numbers",
+  );
+} finally {
+  await database.destroy();
+}

@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPanelApi } from "../../../src/api-client";
 import { DraftLeaseActions } from "./draft-lease-actions";
+import { VersionActions } from "./version-actions";
 
 const api = createPanelApi();
 const copy = {
@@ -215,7 +216,10 @@ function SiteActions({
         </p>
       )}
       {(site.state === "online" || site.state === "offline") && (
-        <DraftLeaseActions siteId={site.id} language={language} />
+        <>
+          <DraftLeaseActions siteId={site.id} language={language} />
+          <VersionActions siteId={site.id} language={language} />
+        </>
       )}
       {site.state !== "purging" && (
         <fieldset disabled={busy}>

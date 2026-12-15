@@ -63,6 +63,14 @@ export async function lockOwnedActiveSite(
   return site !== null;
 }
 
+export async function readSiteAccountId(
+  manager: EntityManager,
+  siteId: string,
+) {
+  return (await manager.getRepository(sites).findOneBy({ id: siteId }))
+    ?.accountId;
+}
+
 export async function lockDraftLinkSite(
   manager: EntityManager,
   accountId: string,

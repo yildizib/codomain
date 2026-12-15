@@ -15,6 +15,7 @@ import {
   readDraftLeaseSeconds,
   readSiteDraft,
   readDraftSnapshot,
+  resetSiteDraft,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
 import {
@@ -27,9 +28,12 @@ import {
 import {
   draftUrl,
   captureSiteVersion,
+  listSiteVersions,
+  readPublishingSite,
   ensureDraftLink,
   revokeDraftLink,
   revokePreview,
+  resetDraftVersion,
   rotatePrivateLinks,
 } from "@codomain/publishing/composition";
 import {
@@ -199,6 +203,77 @@ export function createMcpSiteTools(
         : { operationId, result };
     }
     switch (name) {
+      case "versions_list": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId } = parsed.data;
+        return database.transaction(async (manager) => {
+          if (!(await authorizeDraft(manager, siteId)))
+            return { status: "not-found" };
+          const state = await readPublishingSite(manager, siteId);
+          const retained = (await listSiteVersions(manager, siteId)).filter(
+            ({ trashExpiresAt }) => !trashExpiresAt,
+          );
+          return {
+            versions: retained.map(
+              ({ id, number, description, createdAt }) => ({
+                versionId: id,
+                number,
+                description,
+                createdAt: createdAt.toISOString(),
+                live: id === state.liveVersionId,
+              }),
+            ),
+          };
+        });
+      }
+      case "draft_reset": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const command = parsed.data;
+        return draftMutation(command, async (manager) => {
+          await lockStorageCapacity(manager, actor.accountId, command.siteId);
+          return new PostgresDraftLeases(
+            manager,
+            inactivitySeconds,
+          ).withDraftWrite(
+            command.siteId,
+            actor.tokenId,
+            command,
+            async (transaction) =>
+              (await lockActiveMcpCredential(transaction, actor)) &&
+              (await lockOwnedActiveSite(
+                transaction,
+                actor.accountId,
+                command.siteId,
+                "pessimistic_write",
+              )),
+            async (transaction, now) => {
+              const site = await lockDraftLinkSite(
+                transaction,
+                actor.accountId,
+                command.siteId,
+              );
+              if (!site) return { status: "not-found" };
+              const draft = await readSiteDraft(transaction, command.siteId);
+              return resetDraftVersion(
+                transaction,
+                {
+                  siteId: command.siteId,
+                  accountId: actor.accountId,
+                  snapshotId: command.draftId,
+                  revision: command.revision,
+                  settings: versionSettingsSchema.parse(draft?.settings ?? {}),
+                },
+                command,
+                site.generation,
+                now,
+                { snapshot: readDraftSnapshot, reset: resetSiteDraft },
+              );
+            },
+          );
+        });
+      }
       case "version_capture": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
@@ -242,7 +317,7 @@ export function createMcpSiteTools(
               );
               if (!snapshot) return { status: "missing-index" };
               let draftId = parsed.data.draftId;
-              const { status, version } = await captureSiteVersion(
+              const captured = await captureSiteVersion(
                 transaction,
                 {
                   siteId,
@@ -257,6 +332,8 @@ export function createMcpSiteTools(
                   await revokeDraftLink(transaction, siteId);
                 },
               );
+              if (!("version" in captured)) return captured;
+              const { status, version } = captured;
               const previewUrl =
                 version.previewRevoked ||
                 version.previewGeneration !== site.generation

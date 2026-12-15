@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import ManageSitesPage from "./page";
 import { DraftLeaseActions } from "./draft-lease-actions";
+import { VersionActions } from "./version-actions";
 
 const respond = vi.fn<typeof fetch>();
 vi.mock("../../../src/api-client", async (importOriginal) => {
@@ -16,6 +17,98 @@ vi.mock("../../../src/api-client", async (importOriginal) => {
       return api;
     },
   };
+});
+
+it("confirms Dashboard version deletion and requires a separate choice to replace edited drafts", async () => {
+  const browser = new Window({ url: "http://localhost/sites/manage" });
+  browser.document.body.innerHTML = "<div></div>";
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("self", browser);
+  vi.stubGlobal("document", browser.document);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.querySelector("div")!);
+  const siteId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const version = {
+    id: versionId,
+    number: 2,
+    description: "Second",
+    createdAt: new Date().toISOString(),
+    live: false,
+    trashExpiresAt: null,
+  };
+  const actions: unknown[] = [];
+  let inTrash = false;
+  respond.mockImplementation(async (request) => {
+    if (!(request instanceof Request)) throw new Error("Expected HTTP request");
+    if (request.url.endsWith("/account/session"))
+      return Response.json({ verified: true, csrfToken: "proof" });
+    if (request.url.endsWith("/draft-lease"))
+      return Response.json({
+        status: "read",
+        draftId,
+        revision: 2,
+        lease: null,
+      });
+    if (request.method === "GET")
+      return Response.json([
+        {
+          ...version,
+          trashExpiresAt: inTrash ? new Date().toISOString() : null,
+        },
+      ]);
+    expect(request.headers.get("X-CSRF-Token")).toBe("proof");
+    expect(request.headers.get("Idempotency-Key")).toBeTruthy();
+    const body = (await request.json()) as {
+      action?: string;
+      decision?: { action: string };
+    };
+    actions.push(body);
+    if (request.url.endsWith("/draft-reset"))
+      return Response.json({
+        status:
+          body.decision?.action === "discard" ? "reset" : "decision-required",
+      });
+    inTrash = body.action === "trash";
+    return Response.json({ status: inTrash ? "trashed" : "restored" });
+  });
+  const click = (caption: string) =>
+    act(async () => {
+      const button = [...document.querySelectorAll("button")].find(
+        (item) => item.textContent === caption,
+      );
+      expect(button).toBeDefined();
+      button!.click();
+    });
+  try {
+    await act(async () =>
+      root.render(<VersionActions siteId={siteId} language="en" />),
+    );
+    await click("Manage versions");
+    await click("Move to version trash");
+    expect(actions).toHaveLength(0);
+    await click("Confirm move to version trash");
+    expect(actions[0]).toEqual({ action: "trash", versionId, confirmed: true });
+    await click("Restore version");
+    expect(actions[1]).toEqual({ action: "restore", versionId });
+    await click("Reset draft");
+    expect(document.body.textContent).toContain(
+      "Choose whether to save or discard",
+    );
+    await click("Discard edits and continue");
+    expect(actions[3]).toEqual({
+      draftId,
+      revision: 2,
+      target: { kind: "latest" },
+      decision: { action: "discard" },
+    });
+    expect(document.body.textContent).toContain("Draft reset.");
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    await browser.close();
+  }
 });
 
 it("requires confirmation before releasing a lease and preserves the retry key", async () => {

@@ -1,14 +1,20 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { policyVersionsSchema } from "@codomain/contracts/account";
+import { versionSettingsSchema } from "@codomain/contracts/mcp-sites";
 import {
   createSiteResultSchema,
+  draftResetResultSchema,
+  type DraftReset,
   releaseDraftLeaseResultSchema,
   type releaseDraftLeaseSchema,
   siteCatalogSchema,
   siteDraftLeaseSchema,
   siteLifecycleResultSchema,
   type siteLifecycleSchema,
+  siteVersionsSchema,
+  versionLifecycleResultSchema,
+  type VersionLifecycle,
 } from "@codomain/contracts/sites";
 import { UnauthorizedException } from "@nestjs/common";
 import {
@@ -24,9 +30,17 @@ import {
   discardSiteDraftLease,
   PostgresDraftLeases,
   readDraftLeaseSeconds,
+  readDraftSnapshot,
+  readSiteDraft,
+  releaseSnapshotFiles,
+  resetSiteDraft,
 } from "@codomain/content/composition";
 import {
   publishingPersistence,
+  changeVersionLifecycle,
+  listSiteVersions,
+  readPublishingSite,
+  resetDraftVersion,
   revokeDraftLink,
   rotatePrivateLinks,
 } from "@codomain/publishing/composition";
@@ -37,10 +51,12 @@ import {
   PostgresSitePurge,
   listOwnedSites,
   lockOwnedActiveSite,
+  lockDraftLinkSite,
   sitesPersistence,
 } from "@codomain/sites/composition";
 import {
   lockSiteCapacity,
+  lockStorageCapacity,
   readSiteAddressChangeLimit,
   usagePersistence,
 } from "@codomain/usage/composition";
@@ -379,6 +395,116 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         },
         siteLifecycleResultSchema.parse,
       );
+    const siteVersions = (accountId: string, siteId: string) =>
+      database.transaction(async (manager) => {
+        if (!(await authorizeDraft(accountId)(manager, siteId)))
+          return undefined;
+        const state = await readPublishingSite(manager, siteId);
+        const versions = await listSiteVersions(manager, siteId);
+        return siteVersionsSchema.parse(
+          versions.map((version) => ({
+            id: version.id,
+            number: version.number,
+            description: version.description,
+            createdAt: version.createdAt.toISOString(),
+            live: version.id === state.liveVersionId,
+            trashExpiresAt: version.trashExpiresAt?.toISOString() ?? null,
+          })),
+        );
+      });
+    const versionLifecycle = (
+      accountId: string,
+      siteId: string,
+      key: string,
+      input: VersionLifecycle,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(JSON.stringify(["version-lifecycle", siteId, input]))
+          .digest("hex"),
+        async (manager) => {
+          await lockStorageCapacity(manager, accountId, siteId);
+          if (
+            !(await lockVerifiedSiteOwner(manager, accountId)) ||
+            !(await lockOwnedActiveSite(
+              manager,
+              accountId,
+              siteId,
+              "pessimistic_write",
+            ))
+          )
+            return { status: "not-found" } as const;
+          return changeVersionLifecycle(
+            manager,
+            siteId,
+            input,
+            new Date(),
+            (ids) => releaseSnapshotFiles(manager, { accountId, siteId }, ids),
+          );
+        },
+        versionLifecycleResultSchema.parse,
+        {
+          authorize: (manager) => authorizeDraft(accountId)(manager, siteId),
+          denied: { status: "not-found" },
+        },
+      );
+    const resetDraft = (
+      accountId: string,
+      siteId: string,
+      key: string,
+      input: DraftReset,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(JSON.stringify(["reset-draft", siteId, input]))
+          .digest("hex"),
+        async (manager) => {
+          await lockStorageCapacity(manager, accountId, siteId);
+          if (!(await lockVerifiedSiteOwner(manager, accountId)))
+            return { status: "not-found" } as const;
+          const site = await lockDraftLinkSite(manager, accountId, siteId);
+          if (!site) return { status: "not-found" } as const;
+          const drafts = new PostgresDraftLeases(
+            manager,
+            readDraftLeaseSeconds(undefined),
+          );
+          const current = await drafts.read(siteId, async () => true);
+          if (current.status !== "read") return current;
+          if (
+            current.draftId !== input.draftId ||
+            current.revision !== input.revision
+          )
+            return { status: "stale" } as const;
+          if (current.lease && input.decision?.action !== "cancel")
+            return { status: "busy" } as const;
+          const draft = await readSiteDraft(manager, siteId);
+          return resetDraftVersion(
+            manager,
+            {
+              siteId,
+              accountId,
+              snapshotId: current.draftId,
+              revision: current.revision,
+              settings: versionSettingsSchema.parse(draft?.settings ?? {}),
+            },
+            input,
+            site.generation,
+            new Date(),
+            { snapshot: readDraftSnapshot, reset: resetSiteDraft },
+          );
+        },
+        draftResetResultSchema.parse,
+        {
+          authorize: (manager) => authorizeDraft(accountId)(manager, siteId),
+          denied: { status: "not-found" },
+        },
+      );
     await subscriber.subscribe(
       panelRevocationsChannel,
       activityChannel,
@@ -591,6 +717,9 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       mcpOperations: (accountId: string) =>
         new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,
+      siteVersions,
+      versionLifecycle,
+      resetDraft,
       readDraftLease,
       releaseDraftLease,
       changeSiteLifecycle,

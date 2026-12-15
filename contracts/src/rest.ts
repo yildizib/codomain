@@ -52,6 +52,13 @@ import {
   siteDraftLeaseSchema,
   releaseDraftLeaseSchema,
   releaseDraftLeaseResultSchema,
+  siteVersionsRoute,
+  siteVersionsSchema,
+  versionLifecycleSchema,
+  versionLifecycleResultSchema,
+  siteDraftResetRoute,
+  draftResetSchema,
+  draftResetResultSchema,
 } from "./sites.ts";
 
 export const restPrefix = "api/v1";
@@ -59,6 +66,18 @@ export const serviceStatusRoute = "status";
 export const openApiRoute = "openapi.json";
 export const panelEventsRoute = "events";
 export const panelSessionCookie = "__Host-codomain-session";
+const sitePathParameter = {
+  name: "siteId",
+  in: "path",
+  required: true,
+  schema: z.toJSONSchema(z.uuid()),
+} as const;
+const mutationHeaderParameter = {
+  name: createSiteHeaders.requestKey,
+  in: "header",
+  required: true,
+  schema: z.toJSONSchema(siteRequestKeySchema),
+} as const;
 
 export const restErrorCodeSchema = z.enum([
   "INVALID_INPUT",
@@ -269,6 +288,35 @@ export const openApiDocument = {
             schema: z.toJSONSchema(siteRequestKeySchema),
           },
         ],
+      },
+    },
+    [`/${restPrefix}/${siteVersionsRoute.replace(":siteId", "{siteId}")}`]: {
+      parameters: [sitePathParameter],
+      get: accountOperation(
+        "listSiteVersions",
+        "List retained versions and version trash for an owned site",
+        siteVersionsSchema,
+      ),
+      post: {
+        ...accountOperation(
+          "changeVersionLifecycle",
+          "Trash, restore or purge an owned version",
+          versionLifecycleResultSchema,
+          versionLifecycleSchema,
+        ),
+        parameters: [mutationHeaderParameter],
+      },
+    },
+    [`/${restPrefix}/${siteDraftResetRoute.replace(":siteId", "{siteId}")}`]: {
+      parameters: [sitePathParameter],
+      post: {
+        ...accountOperation(
+          "resetSiteDraft",
+          "Reset an owned draft after the required confirmation",
+          draftResetResultSchema,
+          draftResetSchema,
+        ),
+        parameters: [mutationHeaderParameter],
       },
     },
     [`/${restPrefix}/${siteDraftLeaseRoute.replace(":siteId", "{siteId}")}`]: {

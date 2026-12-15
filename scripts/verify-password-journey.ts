@@ -941,6 +941,117 @@ assert.equal(
 console.log(
   "PASS: MCP captures immutable previews, reuses unchanged snapshots, rotates draft identity on settings-only changes and preserves preview bytes through later draft edits and revocation",
 );
+assert.ok(settingsOnly.versionId);
+const mcpReset = async (decision?: { action: "cancel" }) =>
+  toolResult(
+    await callTool("draft_reset", {
+      siteId,
+      ...afterSettings,
+      revision: afterSettings.revision + 1,
+      target: { kind: "version", versionId: settingsOnly.versionId },
+      decision,
+      idempotencyKey: randomUUID(),
+    }),
+  ).result;
+assert.equal((await mcpReset())?.status, "decision-required");
+assert.equal((await mcpReset({ action: "cancel" }))?.status, "cancelled");
+const panelVersion = (input: object) =>
+  request(`sites/${siteId}/versions`, input, {
+    ...independent,
+    "Idempotency-Key": randomUUID(),
+  });
+assert.equal(
+  (await panelVersion({ action: "trash", versionId: settingsOnly.versionId }))
+    .status,
+  400,
+);
+assert.deepEqual(
+  await (
+    await panelVersion({
+      action: "trash",
+      versionId: settingsOnly.versionId,
+      confirmed: true,
+    })
+  ).json(),
+  { status: "trashed" },
+);
+assert.equal(
+  (await readDraftDelivery(new URL(settingsOnly.previewUrl).hostname)).status,
+  404,
+);
+assert.deepEqual(
+  await (
+    await panelVersion({ action: "restore", versionId: settingsOnly.versionId })
+  ).json(),
+  { status: "restored" },
+);
+assert.equal(
+  (await readDraftDelivery(new URL(settingsOnly.previewUrl).hostname)).status,
+  404,
+);
+const resetRelease = await request(
+  draftLeasePath,
+  {
+    leaseId: afterSettings.leaseId,
+    processing: "cancel",
+  },
+  { ...independent, "Idempotency-Key": randomUUID() },
+);
+assert.deepEqual(await resetRelease.json(), { status: "released" });
+const panelReset = await request(
+  `sites/${siteId}/draft-reset`,
+  {
+    draftId: afterSettings.draftId,
+    revision: afterSettings.revision + 1,
+    target: { kind: "version", versionId: settingsOnly.versionId },
+    decision: { action: "save", description: "Preserve the current edit" },
+  },
+  { ...independent, "Idempotency-Key": randomUUID() },
+);
+assert.equal(panelReset.status, 200);
+const resetOutcome = (await panelReset.json()) as {
+  status: string;
+  draftId: string;
+};
+assert.equal(resetOutcome.status, "reset");
+assert.notEqual(resetOutcome.draftId, afterSettings.draftId);
+assert.equal(
+  (await readDraftDelivery(new URL(updated.draftUrl).hostname)).status,
+  404,
+);
+assert.deepEqual(
+  await (
+    await panelVersion({
+      action: "purge",
+      versionIds: [settingsOnly.versionId],
+      confirmed: true,
+    })
+  ).json(),
+  { status: "not-in-trash" },
+);
+assert.deepEqual(
+  await (
+    await panelVersion({
+      action: "trash",
+      versionId: settingsOnly.versionId,
+      confirmed: true,
+    })
+  ).json(),
+  { status: "trashed" },
+);
+assert.deepEqual(
+  await (
+    await panelVersion({
+      action: "purge",
+      versionIds: [settingsOnly.versionId],
+      confirmed: true,
+    })
+  ).json(),
+  { status: "purged" },
+);
+console.log(
+  "PASS: guarded MCP reset asks for an explicit decision, Dashboard save-and-reset rotates the draft, and Dashboard-only version trash, restore and confirmed purge preserve revocation",
+);
 const allowed = await Promise.all(
   Array.from({ length: 9 }, (_, index) =>
     callTool("site_create", {

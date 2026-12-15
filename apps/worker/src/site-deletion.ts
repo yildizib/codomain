@@ -1,5 +1,8 @@
 import { readFile, realpath } from "node:fs/promises";
-import { deleteSiteDraft } from "@codomain/content/composition";
+import {
+  deleteSiteDraft,
+  releaseSnapshotFiles,
+} from "@codomain/content/composition";
 import { lockVerifiedSiteOwner } from "@codomain/identity/composition";
 import {
   listPendingSiteDeletions,
@@ -10,8 +13,15 @@ import {
 } from "@codomain/operations/composition";
 import {
   finalizeSiteDeletion,
+  lockOwnedActiveSite,
   PostgresSitePurge,
+  readSiteAccountId,
 } from "@codomain/sites/composition";
+import {
+  changeVersionLifecycle,
+  listExpiredVersions,
+} from "@codomain/publishing/composition";
+import { lockAccountCapacity } from "@codomain/usage/composition";
 import type { createWorkerDatabase } from "./database.js";
 
 export async function verifyRecoveryLedgerMount(directory: string) {
@@ -41,6 +51,39 @@ export async function sweepRecoveryRecords(
     ledgerDirectory,
     verifyRecoveryLedgerMount,
   );
+  const now = new Date();
+  for (const version of await listExpiredVersions(database.manager, now)) {
+    const accountId = await readSiteAccountId(database.manager, version.siteId);
+    if (!accountId) continue;
+    await database.transaction(async (manager) => {
+      await lockAccountCapacity(manager, accountId);
+      if (
+        !(await lockOwnedActiveSite(
+          manager,
+          accountId,
+          version.siteId,
+          "pessimistic_write",
+        ))
+      )
+        return;
+      await changeVersionLifecycle(
+        manager,
+        version.siteId,
+        {
+          action: "purge",
+          versionIds: [version.id],
+          expiredOnly: true,
+        },
+        now,
+        (ids) =>
+          releaseSnapshotFiles(
+            manager,
+            { accountId, siteId: version.siteId },
+            ids,
+          ),
+      );
+    });
+  }
   if (ledgerDirectory) {
     await protectPendingMcpChanges(
       database.manager,
