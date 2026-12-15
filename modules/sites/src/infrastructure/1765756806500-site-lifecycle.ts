@@ -1,4 +1,5 @@
 import {
+  MoreThan,
   Table,
   TableColumn,
   type MigrationInterface,
@@ -57,7 +58,11 @@ export class SiteLifecycle1765756806500 implements MigrationInterface {
       changes > 0 ||
       (await runner.manager
         .getRepository("Site")
-        .countBy([{ state: "trash" }, { state: "purging" }]))
+        .countBy([
+          { state: "trash" },
+          { state: "purging" },
+          { linkGeneration: MoreThan(0) },
+        ]))
     ) {
       throw new Error("Refusing to discard site lifecycle state.");
     }
