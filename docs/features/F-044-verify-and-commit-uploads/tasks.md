@@ -4,5 +4,5 @@
 
 | Task | Beads | Status |
 | --- | --- | --- |
-| T07.03a — Resume and verify staged files | `codomain-9dw.1` | Implemented; fixed-head acceptance pending |
-| T07.03b — Commit atomically and reclaim temporary resources | `codomain-9dw.2` | In progress |
+| T07.03a — Resume and verify staged files | `codomain-9dw.1` | Accepted |
+| T07.03b — Commit atomically and reclaim temporary resources | `codomain-9dw.2` | Accepted |
