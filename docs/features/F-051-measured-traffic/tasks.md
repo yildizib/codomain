@@ -4,5 +4,5 @@
 
 | Task | Beads | Status |
 | --- | --- | --- |
-| T09.03a — Measure encoded bytes and enforce site and account caps | `codomain-voy.1` | Crash-boundary probe verified; recovery policy pending |
-| T09.03b — Verify rollover, overage and durable interrupted-transfer recovery | `codomain-voy.2` | Waiting |
+| T09.03a — Measure encoded bytes and enforce site and account caps | `codomain-voy.1` | Implementation candidate; verification in progress |
+| T09.03b — Verify rollover, overage and durable interrupted-transfer recovery | `codomain-voy.2` | In progress; ledger and initial Caddy/TLS journey passed |

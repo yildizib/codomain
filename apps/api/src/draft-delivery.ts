@@ -21,6 +21,7 @@ import {
   lockDraftLinkSite,
   readDraftDeliverySite,
 } from "@codomain/sites/composition";
+import { admitTraffic } from "@codomain/usage/composition";
 
 const contentTypes = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -64,6 +65,9 @@ const downloads = new Set([".doc", ".docx", ".zip"]);
 export function createDraftDelivery(
   database: ReturnType<typeof createLocalDataSource>,
   suffix: string,
+  admit: (
+    ...args: Parameters<typeof admitTraffic>
+  ) => ReturnType<typeof admitTraffic> = admitTraffic,
 ) {
   return (hostname: string, uri: string, navigation = false) => {
     const normalized = hostname.toLowerCase();
@@ -125,20 +129,40 @@ export function createDraftDelivery(
       }
       const settings = versionSettingsSchema.parse(capturedSettings ?? {});
       const scope = { accountId: site.accountId, siteId: site.id, snapshotId };
+      const deliver = async <T extends object | undefined>(
+        result: T,
+        meterBody = true,
+      ) => {
+        const admission = await admit(
+          manager,
+          {
+            accountId: site.accountId,
+            siteId: site.id,
+            surface: !host ? "live" : preview ? "preview" : "draft",
+          },
+          new Date(),
+          meterBody,
+        );
+        if (admission.status === "exhausted")
+          return { kind: "exhausted" as const };
+        if (result && admission.transferId)
+          return { ...result, transferId: admission.transferId };
+        return result;
+      };
       const noIndex = Boolean(host) || current.liveIndexing === false;
       const indexingHeaders = noIndex ? { noIndex: true as const } : {};
       const directPath = !uri.split("?", 1)[0]?.endsWith("/")
         ? paths[0]
         : undefined;
       if (!host && noIndex && directPath === "robots.txt")
-        return {
+        return deliver({
           kind: "managed" as const,
           type: "text/plain; charset=utf-8",
           body: "User-agent: *\nDisallow: /\n",
           ...indexingHeaders,
-        };
+        });
       if (!host && noIndex && directPath === "sitemap.xml")
-        return { kind: "indexing-disabled" as const };
+        return deliver({ kind: "indexing-disabled" as const }, false);
       const exact = await readDraftFile(manager, scope, paths);
       const manifest = exact
         ? new Set([exact.path])
@@ -150,42 +174,47 @@ export function createDraftDelivery(
         ...settings,
       });
       if (route.kind === "redirect" || route.kind === "missing")
-        return route.kind === "redirect"
-          ? {
-              ...route,
-              ...indexingHeaders,
-              cache: host && !preview ? "no-store" : "no-cache",
-            }
-          : undefined;
+        return deliver(
+          route.kind === "redirect"
+            ? {
+                ...route,
+                ...indexingHeaders,
+                cache: host && !preview ? "no-store" : "no-cache",
+              }
+            : undefined,
+          false,
+        );
       if (route.kind === "discovery") {
-        if (host) return undefined;
+        if (host) return deliver(undefined, false);
         const origin = `http://${normalized}`;
         if (route.path === "/robots.txt")
-          return {
+          return deliver({
             kind: "managed" as const,
             type: "text/plain; charset=utf-8",
             body: `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
-          };
+          });
         const routes = settings.sitemapRoutes.length
           ? settings.sitemapRoutes
           : [...manifest]
               .filter((path) => /\.html?$/i.test(path) && path !== "404.html")
               .map(publicPagePath)
               .sort();
-        return {
+        return deliver({
           kind: "managed" as const,
           type: "application/xml; charset=utf-8",
           body: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${routes.map((path) => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>\n`,
-        };
+        });
       }
       const file =
         exact?.path === route.path
           ? exact
           : await readDraftFile(manager, scope, [route.path]);
-      if (!file || !/^[a-f0-9]{64}$/.test(file.sha256)) return undefined;
+      if (!file || !/^[a-f0-9]{64}$/.test(file.sha256))
+        return deliver(undefined, false);
       const extension = extname(file.path).toLowerCase();
       const filename = basename(file.path);
-      return {
+      return deliver({
+        kind: undefined,
         ...(!host && indexingHeaders),
         ...(!host && { live: true as const }),
         ...((preview || !host) && {
@@ -207,7 +236,7 @@ export function createDraftDelivery(
           downloads.has(extension) && /^[\w.-]+$/.test(filename)
             ? `attachment; filename="${filename}"`
             : "inline",
-      };
+      });
     });
   };
 }

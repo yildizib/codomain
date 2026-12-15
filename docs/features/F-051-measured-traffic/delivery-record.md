@@ -2,7 +2,7 @@
 
 [Plan](plan.md) · [Checklist](tasks.md) · [Issue #159](https://github.com/yildizib/codomain/issues/159)
 
-Beads `codomain-voy`. Production delivery is unchanged.
+Beads `codomain-voy` · [Implementation PR #161](https://github.com/yildizib/codomain/pull/161).
 
 ## Crash-boundary probe
 
@@ -10,6 +10,17 @@ Disposable run `codomain-check-c014ad98e35142eaa34304468a93b423` confirmed 290 g
 
 The probe isolates the response writer and durable store; it does not measure Caddy's kernel buffers or claim physical client delivery can be committed atomically with PostgreSQL. It complements the F-032 Caddy observations, which showed normal encoded and Range totals but no recoverable completion record for a forced stop.
 
-## Decision needed
+## Approved recovery policy
 
-No recovery rule based solely on the journal can determine whether those 291 bytes were served. Counting them as used can overcharge; dropping them can undercount and temporarily allow requests that would have exceeded the limit. The proposed policy is to report confirmed usage separately and hold one bounded unresolved chunk per interrupted transfer against admission until the UTC month ends. Do not label pending bytes as transferred or change the serving policy before this treatment is approved.
+Only durably confirmed encoded body bytes count toward usage and admission. An unconfirmed final write after a forced stop may undercount usage; it does not reserve capacity. Matching cumulative confirmations must be safe to retry. This decision supersedes the proposed recovery hold.
+
+## Delivery candidate
+
+- The authorized resolver admits live, draft and preview against the same UTC-month site and account counters. Caddy's internal origin applies Range, conditional requests and compression before the API relays the encoded body. The relay strips internal transfer metadata and awaits durable confirmation after each response write of at most 16 KiB.
+- The write boundary is the relay's handoff to public Caddy. Proxy and socket buffers can separate that handoff from client receipt. The confirmation proves the encoded bytes accepted by the response writer and committed to PostgreSQL; it is not a client delivery receipt.
+- Cumulative confirmations atomically update both counters in the admission month. Successful and disconnected transfers retire their receipts; the worker removes receipts idle for 24 hours without decrementing totals. Policy and top-up mutations use the existing transactional audit hook. The usage reporting and administrator interfaces are tracked by F-052 and F-057.
+
+## Verification in progress
+
+- `codomain-check-8265cca88412423799d2594073e7ec6b`: PostgreSQL migrations, concurrent confirmation deduplication, atomic rollback, overage, hybrid top-ups, pooled admission and UTC rollover passed; cleanup verified.
+- `codomain-check-0ef05917dbdd4a69b0875e876a083813`: initial relay candidate passed PostgreSQL/Caddy/TLS, including draft and preview revocation, live indexing, conditional requests, Range and rollback; cleanup verified. This predates the final quota fixture.

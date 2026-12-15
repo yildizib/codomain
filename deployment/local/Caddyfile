@@ -33,9 +33,65 @@
 	}
 }
 
-:8080 {
+(customer_hosts) {
 	@draft expression `{host}.lowerAscii().startsWith("draft-") || {host}.lowerAscii().startsWith("pr-")`
 	@customer expression `{host}.lowerAscii().startsWith("draft-") || {host}.lowerAscii().startsWith("pr-") || ({host}.lowerAscii().endsWith(".{$CODOMAIN_SITE_SUFFIX:codomain.test}") && {host}.lowerAscii() != "panel.{$CODOMAIN_SITE_SUFFIX:codomain.test}")`
+}
+:8080 {
+	import customer_hosts
+	handle @customer {
+		route {
+			header {
+				?Cache-Control "no-store"
+				Referrer-Policy "no-referrer"
+				X-Content-Type-Options "nosniff"
+				-X-Codomain-Traffic-Transfer
+			}
+			header @draft ?X-Robots-Tag "noindex, nofollow"
+			@read method GET HEAD
+			reverse_proxy @read api:3001 {
+				rewrite /_delivery/customer
+				header_up Host api
+				header_up X-Codomain-Draft-Host {host}
+				header_up X-Codomain-Draft-Uri {http.request.orig_uri}
+				header_up -Cookie
+				header_up -Authorization
+				flush_interval 1ms
+				transport http {
+					compression off
+				}
+			}
+			respond "Not found\n" 404
+		}
+	}
+	handle /_delivery/* {
+		respond "Not found\n" 404
+	}
+	handle_errors {
+		handle @customer {
+			header {
+				Cache-Control "no-store"
+				X-Robots-Tag "noindex, nofollow"
+			}
+			respond "Not found\n" 404
+		}
+	}
+	@panel expression `{host}.lowerAscii() in ["localhost", "127.0.0.1", "panel.{$CODOMAIN_SITE_SUFFIX:codomain.test}"]`
+	handle @panel {
+		@mcp path /mcp/* /mcp
+		handle @mcp {
+			respond 403
+		}
+		import local_routes
+	}
+	handle {
+		respond "Not found\n" 404
+	}
+}
+# Internal origin. This port is not published; every request still resolves a
+# customer hostname and snapshot before accessing the read-only file mount.
+:8081 {
+	import customer_hosts
 	handle @customer {
 		route {
 			header {
@@ -60,7 +116,7 @@
 						header_up Host api
 						header_up X-Codomain-Draft-Host {host}
 						header_up X-Codomain-Draft-Uri {http.request.orig_uri}
-						@resolverFailure status 5xx
+						@resolverFailure status 500 502 504
 						handle_response @resolverFailure {
 							respond "Not found\n" 404
 						}
@@ -71,6 +127,7 @@
 								header Content-Type {rp.header.X-Codomain-Draft-Type}
 								header Content-Disposition {rp.header.X-Codomain-Draft-Disposition}
 								header ETag {rp.header.X-Codomain-Draft-Etag}
+								header X-Codomain-Traffic-Transfer {rp.header.X-Codomain-Traffic-Transfer}
 								@noIndex expression `{rp.header.X-Codomain-Draft-Robots} == "noindex, nofollow"`
 								header @noIndex X-Robots-Tag "noindex, nofollow"
 								# Blob timestamps do not track live selection, especially after rollback.
@@ -108,17 +165,10 @@
 			header {
 				Cache-Control "no-store"
 				X-Robots-Tag "noindex, nofollow"
+				-X-Codomain-Traffic-Transfer
 			}
 			respond "Not found\n" 404
 		}
-	}
-	@panel expression `{host}.lowerAscii() in ["localhost", "127.0.0.1", "panel.{$CODOMAIN_SITE_SUFFIX:codomain.test}"]`
-	handle @panel {
-		@mcp path /mcp/* /mcp
-		handle @mcp {
-			respond 403
-		}
-		import local_routes
 	}
 	handle {
 		respond "Not found\n" 404

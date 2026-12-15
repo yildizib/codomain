@@ -78,6 +78,8 @@ import {
   setSiteLiveIndexing,
 } from "@codomain/sites/composition";
 import {
+  closeTraffic,
+  confirmTraffic,
   lockSiteCapacity,
   lockStorageCapacity,
   readSiteAddressChangeLimit,
@@ -998,6 +1000,11 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       draftDelivery: createDraftDelivery(database, platformAddresses.suffix),
+      trafficDelivery: {
+        confirm: (id: string, bytes: bigint) =>
+          confirmTraffic(database.manager, id, bytes),
+        close: (id: string) => closeTraffic(database.manager, id),
+      },
       createSite,
       mcpCredentialManagement: createMcpCredentialManagement(
         database,
