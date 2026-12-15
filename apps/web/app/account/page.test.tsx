@@ -54,6 +54,25 @@ const codePending = {
 function reply(request: Request) {
   const path = new URL(request.url).pathname.replace("/api/v1/account/", "");
   switch (path) {
+    case "notifications":
+      return Response.json({ unread: 0, notifications: [] });
+    case "activity":
+      return Response.json([]);
+    case "notification-preferences":
+      return Response.json([
+        {
+          type: "quota-warning",
+          channel: "email",
+          enabled: true,
+          required: false,
+        },
+        {
+          type: "quota-exhausted",
+          channel: "dashboard",
+          enabled: true,
+          required: true,
+        },
+      ]);
     case "/api/v1/sites/lifecycle":
       return Response.json([
         { id: "site", name: "Atlas", state: "online" },
@@ -145,6 +164,93 @@ function element<T extends Element>(selector: string): T {
   if (!found) throw new Error(`No element matches ${selector}.`);
   return found;
 }
+
+it("locks required notification channels and saves optional channels", async () => {
+  loggedIn = { ...session, verified: true };
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (
+      request.url.endsWith("/notification-preferences") &&
+      request.method === "POST"
+    ) {
+      expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+      const change = await request.json();
+      expect(change).toEqual({
+        type: "quota-warning",
+        channel: "email",
+        enabled: false,
+      });
+      return Response.json([{ ...change, required: false }]);
+    }
+    return reply(request);
+  });
+  await mount();
+  const section = element("section[aria-labelledby=notification-preferences]");
+  const [optional, required] = section.querySelectorAll("input");
+  expect(required?.disabled).toBe(true);
+  expect(required?.checked).toBe(true);
+  expect(optional?.checked).toBe(true);
+  await act(async () => optional?.click());
+  expect(optional?.checked).toBe(false);
+});
+
+it("shows unread notifications, reads and deletes them, and renders private activity", async () => {
+  loggedIn = { ...session, verified: true };
+  const occurredAt = "2026-12-16T00:00:00.000Z";
+  const id = crypto.randomUUID();
+  const entry = {
+    id,
+    quota: {
+      resource: "traffic",
+      scope: "pool",
+      siteId: null,
+      threshold: 100,
+      usedBytes: "100",
+      limitBytes: "100",
+    },
+    occurredAt,
+    readAt: null as string | null,
+  };
+  let deleted = false;
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/account/activity"))
+      return Response.json([
+        { id, siteId: id, channel: "mcp", action: "site.created", occurredAt },
+      ]);
+    if (!request.url.endsWith("/account/notifications")) return reply(request);
+    if (request.method === "POST") {
+      const command = await request.json();
+      expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+      if (command.action === "read") {
+        expect(command.id).toBe(id);
+        entry.readAt = occurredAt;
+      } else {
+        expect(command).toEqual({ action: "delete", id });
+        deleted = true;
+      }
+    }
+    return Response.json({
+      unread: entry.readAt ? 0 : 1,
+      notifications: deleted ? [] : [entry],
+    });
+  });
+  await mount();
+  expect(
+    document.querySelector('[aria-labelledby="customer-activity"]')
+      ?.textContent,
+  ).toContain("Site created — Assistant");
+  await act(async () => button("🔔 Notifications (Unread: 1)").click());
+  expect(
+    document.querySelector("#customer-notifications")?.textContent,
+  ).toContain("Traffic quota — Account pool: 100%");
+  await act(async () => button("Mark as read").click());
+  expect(button("🔔 Notifications (Unread: 0)")).toBeDefined();
+  await act(async () => button("Delete").click());
+  expect(
+    document.querySelector("#customer-notifications")?.textContent,
+  ).toContain("No notifications.");
+});
 
 function button(name: string) {
   const found = [...document.querySelectorAll("button")].find(

@@ -9,6 +9,7 @@ import {
   type OnModuleInit,
 } from "@nestjs/common";
 import type { Job } from "bullmq";
+import { Redis } from "ioredis";
 import nodemailer from "nodemailer";
 import {
   AccountLinkDeliveries,
@@ -22,7 +23,9 @@ import {
 } from "@codomain/identity/composition";
 import {
   createAdminSmtpSettingsCipher,
+  notificationUpdatesChannel,
   PostgresSmtpSettings,
+  pruneNotifications,
   sendWithAdminSmtp,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
@@ -50,6 +53,7 @@ import { sweepRecoveryRecords } from "./site-deletion.js";
 import { createUploadWorker } from "./upload-worker.js";
 import { createSeoWorker } from "./seo-worker.js";
 import { UsageReportSweep } from "./usage-report-sweep.js";
+import { deliverNextDashboardTrafficNotice } from "./traffic-notification-delivery.js";
 import { PrivateUploadFiles } from "@codomain/content/composition";
 import { readPlatformAddresses } from "@codomain/sites/composition";
 
@@ -82,6 +86,11 @@ async function createWorkerContext(
   const smtpSettings = new PostgresSmtpSettings(database);
   const smtpCipher = createAdminSmtpSettingsCipher(runtime.key);
   const queue = new BullMqCriticalQueue({ host: runtime.redisHost });
+  const notificationPublisher = new Redis({
+    host: runtime.redisHost,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+  });
   return {
     database,
     recoveryLedgerDirectory: env.CODOMAIN_RECOVERY_LEDGER_DIRECTORY,
@@ -89,6 +98,7 @@ async function createWorkerContext(
     smtpSettings,
     smtpCipher,
     queue,
+    notificationPublisher,
     uploads: createUploadWorker(database, env, runtime.redisHost),
     seo: createSeoWorker(
       database,
@@ -322,11 +332,35 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async runDispatch(): Promise<void> {
-    const { operations, queue, loginCodes, activity, adminAccess, database } =
-      this.context;
+    const {
+      operations,
+      queue,
+      loginCodes,
+      activity,
+      adminAccess,
+      database,
+      notificationPublisher,
+    } = this.context;
     try {
       await dispatchPending(operations, queue, 20);
       const now = new Date();
+      for (let i = 0; i < 20; i++) {
+        if (
+          !(await deliverNextDashboardTrafficNotice(
+            database.manager,
+            now,
+            (accountId) =>
+              notificationPublisher
+                .publish(notificationUpdatesChannel, accountId)
+                .catch(() => {
+                  console.error(
+                    "Unable to signal a committed customer notification.",
+                  );
+                }),
+          ))
+        )
+          break;
+      }
       if (now.getTime() >= this.nextPruneAt) {
         await loginCodes.discardExpired(now);
         this.nextPruneAt = now.getTime() + 60_000;
@@ -337,6 +371,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneAdminAudit(database, now);
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
+        await pruneNotifications(database.manager, now);
         await pruneIdleTrafficTransfers(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
@@ -353,6 +388,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
     await this.dispatch;
     const { database, queue, mail } = this.context;
     mail.close();
+    this.context.notificationPublisher.disconnect();
     await queue.close().finally(() => database.destroy());
   }
 }

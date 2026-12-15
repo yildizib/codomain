@@ -1,0 +1,271 @@
+import { expect, it, vi } from "vitest";
+import {
+  readNotificationInbox,
+  updateNotificationInbox,
+} from "../modules/communications/src/infrastructure/customer-notification-inbox";
+import { readSiteActivity } from "../modules/operations/src/infrastructure/site-activity";
+import { prepareTrafficNoticeDelivery } from "../modules/usage/src/infrastructure/traffic-notices";
+import { CustomerNotification1765756806720 } from "../modules/communications/src/infrastructure/1765756806720-customer-notification";
+import { NotificationPreferences1765756806710 } from "../modules/communications/src/infrastructure/1765756806710-notification-preferences";
+import { TrafficNoticeDelivery1765756806730 } from "../modules/usage/src/infrastructure/1765756806730-traffic-notice-delivery";
+import { deliverNextDashboardTrafficNotice } from "../apps/worker/src/traffic-notification-delivery";
+import { pruneNotifications } from "../modules/communications/src/infrastructure/customer-notification-inbox";
+
+const now = new Date("2026-12-16T00:00:00Z");
+
+it("applies dashboard preferences to traffic crossings before sending a refresh", async () => {
+  const entry = {
+    accountId: "owner",
+    scope: "account",
+    ownerId: "owner",
+    month: "2026-12",
+    occurredAt: now,
+    usedBytes: "100",
+    limitBytes: "100",
+  };
+  const traffic = {
+    findOne: vi
+      .fn()
+      .mockResolvedValueOnce({ ...entry, threshold: 80 })
+      .mockResolvedValueOnce({ ...entry, threshold: 100 }),
+    update: vi.fn(),
+  };
+  const execute = vi.fn().mockResolvedValue({ raw: [{ id: "notice" }] });
+  const values = vi.fn().mockReturnThis();
+  const inbox = {
+    createQueryBuilder: () => ({
+      insert: vi.fn().mockReturnThis(),
+      values,
+      orIgnore: vi.fn().mockReturnThis(),
+      returning: vi.fn().mockReturnThis(),
+      execute,
+    }),
+    delete: vi.fn(),
+  };
+  const repositories = new Map<string, object>([
+    ["TrafficNotice", traffic],
+    ["CustomerNotification", inbox],
+    [
+      "PasswordAccount",
+      { findOne: vi.fn().mockResolvedValue({ language: "en" }) },
+    ],
+    [
+      "CustomerNotificationPreference",
+      { findOneBy: vi.fn().mockResolvedValue({ enabled: false }) },
+    ],
+  ]);
+  const getRepository = ({ options }: { options: { name: string } }) =>
+    repositories.get(options.name);
+  const manager = {
+    getRepository,
+    transaction: (
+      work: (transaction: { getRepository: typeof getRepository }) => unknown,
+    ) => work({ getRepository }),
+  } as unknown as Parameters<typeof deliverNextDashboardTrafficNotice>[0];
+  const notify = vi.fn();
+  expect(await deliverNextDashboardTrafficNotice(manager, now, notify)).toBe(
+    true,
+  );
+  expect(execute).not.toHaveBeenCalled();
+  expect(notify).not.toHaveBeenCalled();
+  expect(await deliverNextDashboardTrafficNotice(manager, now, notify)).toBe(
+    true,
+  );
+  expect(values).toHaveBeenCalledWith(
+    expect.objectContaining({
+      sourceKey: "traffic:account:owner:2026-12:100",
+      quota: expect.objectContaining({ threshold: 100, scope: "pool" }),
+    }),
+  );
+  expect(notify).toHaveBeenCalledExactlyOnceWith("owner");
+  await pruneNotifications(manager, now);
+  expect(inbox.delete).toHaveBeenCalledOnce();
+});
+
+it("reads one inbox snapshot and applies changes only to visible rows for the owner", async () => {
+  const countBy = vi.fn().mockResolvedValue(101);
+  const find = vi
+    .fn()
+    .mockResolvedValue([
+      { id: "entry", quota: {}, occurredAt: now, readAt: null },
+    ]);
+  const update = vi
+    .fn()
+    .mockResolvedValueOnce({ affected: 1 })
+    .mockResolvedValue({ affected: 0 });
+  const repository = { countBy, find, update };
+  const getRepository = () => repository;
+  const transaction = vi.fn(
+    async (
+      _: string,
+      work: (manager: { getRepository: typeof getRepository }) => unknown,
+    ) => work({ getRepository }),
+  );
+  const manager = { getRepository, transaction } as unknown as Parameters<
+    typeof readNotificationInbox
+  >[0];
+
+  expect(await readNotificationInbox(manager, "owner", now)).toEqual({
+    unread: 101,
+    notifications: [
+      { id: "entry", quota: {}, occurredAt: now.toISOString(), readAt: null },
+    ],
+  });
+  expect(transaction).toHaveBeenCalledWith(
+    "REPEATABLE READ",
+    expect.any(Function),
+  );
+  expect(find).toHaveBeenCalledWith(
+    expect.objectContaining({
+      take: 50,
+      where: expect.objectContaining({
+        accountId: "owner",
+        expiresAt: expect.anything(),
+        deletedAt: expect.anything(),
+      }),
+    }),
+  );
+  expect(
+    await updateNotificationInbox(
+      manager,
+      "owner",
+      { action: "read-all" },
+      now,
+    ),
+  ).toBe(true);
+  expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ accountId: "owner", readAt: expect.anything() }),
+    { readAt: now },
+  );
+  expect(
+    await updateNotificationInbox(
+      manager,
+      "owner",
+      { action: "delete", id: "foreign" },
+      now,
+    ),
+  ).toBe(false);
+  expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ accountId: "owner", id: "foreign" }),
+    { deletedAt: now },
+  );
+});
+
+it("reads recent owner activity without exposing the account identifier", async () => {
+  const find = vi.fn().mockResolvedValue([
+    {
+      accountId: "owner",
+      id: "activity",
+      siteId: "site",
+      channel: "mcp",
+      action: "site.created",
+      occurredAt: now,
+    },
+  ]);
+  const manager = { getRepository: () => ({ find }) } as unknown as Parameters<
+    typeof readSiteActivity
+  >[0];
+  expect(await readSiteActivity(manager, "owner")).toEqual([
+    {
+      id: "activity",
+      siteId: "site",
+      channel: "mcp",
+      action: "site.created",
+      occurredAt: now.toISOString(),
+    },
+  ]);
+  expect(find).toHaveBeenCalledWith(
+    expect.objectContaining({ where: { accountId: "owner" }, take: 100 }),
+  );
+});
+
+it("retries an unprepared traffic notice if preparation throws and does not mark it delivered", async () => {
+  const key = {
+    accountId: "owner",
+    scope: "account",
+    ownerId: "owner",
+    month: "2026-12",
+    threshold: 100,
+  };
+  const repository = {
+    findOne: vi
+      .fn()
+      .mockResolvedValueOnce(key)
+      .mockResolvedValueOnce(key)
+      .mockResolvedValueOnce(null),
+    update: vi.fn(),
+  };
+  const transactionManager = { getRepository: () => repository };
+  const manager = {
+    transaction: (work: (transaction: typeof transactionManager) => unknown) =>
+      work(transactionManager),
+  } as unknown as Parameters<typeof prepareTrafficNoticeDelivery>[0];
+  const prepare = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("preparation failed"));
+  await expect(
+    prepareTrafficNoticeDelivery(manager, now, prepare),
+  ).rejects.toThrow("preparation failed");
+  expect(repository.update).not.toHaveBeenCalled();
+  expect(await prepareTrafficNoticeDelivery(manager, now, prepare)).toBe(true);
+  expect(repository.update).toHaveBeenCalledWith(key, {
+    deliveryPreparedAt: now,
+  });
+  expect(await prepareTrafficNoticeDelivery(manager, now, prepare)).toBe(false);
+});
+
+it.each([
+  [
+    new CustomerNotification1765756806720(),
+    "communications_customer_notification",
+  ],
+  [
+    new NotificationPreferences1765756806710(),
+    "communications_customer_notification_preference",
+  ],
+] as const)(
+  "preserves customer data when reversing a notification migration",
+  async (migration, table) => {
+    const createTable = vi.fn();
+    const dropTable = vi.fn();
+    const exists = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const runner = {
+      createTable,
+      dropTable,
+      manager: { getRepository: () => ({ exists }) },
+    } as unknown as Parameters<typeof migration.up>[0];
+    await migration.up(runner);
+    expect(createTable).toHaveBeenCalledWith(
+      expect.objectContaining({ name: table }),
+    );
+    await expect(migration.down(runner)).rejects.toThrow("Refusing to discard");
+    expect(dropTable).not.toHaveBeenCalled();
+    await migration.down(runner);
+    expect(dropTable).toHaveBeenCalledWith(table);
+  },
+);
+
+it("adds a nullable processing marker to existing traffic notices", async () => {
+  const migration = new TrafficNoticeDelivery1765756806730();
+  const addColumn = vi.fn();
+  const dropColumn = vi.fn();
+  const runner = {
+    addColumn,
+    createIndex: vi.fn(),
+    dropIndex: vi.fn(),
+    dropColumn,
+  } as unknown as Parameters<typeof migration.up>[0];
+  await migration.up(runner);
+  expect(addColumn).toHaveBeenCalledWith(
+    "usage_traffic_notice",
+    expect.objectContaining({ name: "delivery_prepared_at", isNullable: true }),
+  );
+  await migration.down(runner);
+  expect(dropColumn).toHaveBeenCalledWith(
+    "usage_traffic_notice",
+    "delivery_prepared_at",
+  );
+});

@@ -26,12 +26,21 @@ import {
   type UsageReportQuery,
 } from "@codomain/contracts/sites";
 import { UnauthorizedException } from "@nestjs/common";
+import type {
+  NotificationInboxCommand,
+  NotificationPreferenceChange,
+} from "@codomain/contracts/notifications";
 import {
   activateSmtpForSetup,
   communicationsPersistence,
   createAdminSmtpMail,
   createAdminSmtpSettingsCipher,
   PostgresSmtpSettings,
+  notificationUpdatesChannel,
+  readNotificationInbox,
+  readNotificationPreferences,
+  saveNotificationPreference,
+  updateNotificationInbox,
 } from "@codomain/communications/composition";
 import {
   contentPersistence,
@@ -130,6 +139,7 @@ import {
   recordCriticalIntent,
   recordSiteCreation,
   recordSiteActivity,
+  readSiteActivity,
   recordPendingSiteDeletion,
   runSiteMutation,
 } from "@codomain/operations/composition";
@@ -802,6 +812,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       panelRevocationsChannel,
       activityChannel,
       mcpOperationUpdatesChannel,
+      notificationUpdatesChannel,
     );
     const sessions = new RedisPanelSessions(redis, runtime.key);
     const adminStore = new PostgresAdminBootstrap(
@@ -983,6 +994,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
             filter(
               ([channel, id]) =>
                 (channel === activityChannel ||
+                  channel === notificationUpdatesChannel ||
                   channel === mcpOperationUpdatesChannel) &&
                 id === recipient,
             ),
@@ -1053,6 +1065,32 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       verifiedOwner,
       saveOnboarding: accounts.saveOnboarding.bind(accounts),
       setProfileLanguage: accounts.setProfileLanguage.bind(accounts),
+      notificationPreferences: (id: string) =>
+        readNotificationPreferences(database.manager, id),
+      customerActivity: (id: string) => readSiteActivity(database.manager, id),
+      notificationInbox: (id: string) =>
+        readNotificationInbox(database.manager, id, new Date()),
+      async updateNotificationInbox(
+        id: string,
+        command: NotificationInboxCommand,
+      ) {
+        if (
+          await updateNotificationInbox(
+            database.manager,
+            id,
+            command,
+            new Date(),
+          )
+        ) {
+          await redis.publish(notificationUpdatesChannel, id).catch(() => {
+            console.error("Unable to signal customer notification update.");
+          });
+        }
+      },
+      saveNotificationPreference: (
+        id: string,
+        change: NotificationPreferenceChange,
+      ) => saveNotificationPreference(database.manager, id, change),
       activity,
       recordPasswordFailure: (
         details: Omit<LoginDetails, "accountId" | "credentialVersion">,

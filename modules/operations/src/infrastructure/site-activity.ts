@@ -35,6 +35,23 @@ export const siteActivity = new EntitySchema<SiteActivityRow>({
     },
   ],
 });
+export async function readSiteActivity(
+  manager: EntityManager,
+  accountId: string,
+) {
+  const rows = await manager.getRepository(siteActivity).find({
+    where: { accountId },
+    order: { occurredAt: "DESC", id: "DESC" },
+    take: 100,
+  });
+  return rows.map(({ id, siteId, channel, action, occurredAt }) => ({
+    id,
+    siteId,
+    channel,
+    action,
+    occurredAt: occurredAt.toISOString(),
+  }));
+}
 
 export async function recordSiteCreation(
   manager: EntityManager,

@@ -28,6 +28,13 @@ import {
   resetSchema,
 } from "@codomain/contracts/account";
 import { panelSessionCookie, restPrefix } from "@codomain/contracts/rest";
+import {
+  customerActivityRoute,
+  notificationInboxCommandSchema,
+  notificationInboxRoute,
+  notificationPreferenceChangeSchema,
+  notificationPreferencesRoute,
+} from "@codomain/contracts/notifications";
 import type { ZodType } from "zod";
 import type { AccountRuntime } from "./account-runtime.js";
 import {
@@ -287,6 +294,67 @@ export class AccountController {
     return customerProfileSchema.parse({ email: owner.email, language });
   }
 
+  @Get(customerActivityRoute)
+  @Header("Cache-Control", "no-store")
+  async readCustomerActivity(@Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    return runtime.customerActivity(owner.id);
+  }
+  @Get(notificationInboxRoute)
+  @Header("Cache-Control", "no-store")
+  async readNotificationInbox(@Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    return runtime.notificationInbox(owner.id);
+  }
+  @Post(notificationInboxRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async updateNotificationInbox(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelWrite(
+      this.runtime,
+      request,
+    );
+    await runtime.updateNotificationInbox(
+      owner.id,
+      parse(notificationInboxCommandSchema, body),
+    );
+    return runtime.notificationInbox(owner.id);
+  }
+  @Get(notificationPreferencesRoute)
+  @Header("Cache-Control", "no-store")
+  async readNotificationPreferences(@Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    return runtime.notificationPreferences(owner.id);
+  }
+  @Post(notificationPreferencesRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async saveNotificationPreference(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelWrite(
+      this.runtime,
+      request,
+    );
+    const change = parse(notificationPreferenceChangeSchema, body);
+    if (!(await runtime.saveNotificationPreference(owner.id, change))) {
+      throw new ForbiddenException();
+    }
+    return runtime.notificationPreferences(owner.id);
+  }
   private async requestLink(
     purpose: "verify-email" | "reset-password",
     request: IncomingMessage,

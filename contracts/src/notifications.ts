@@ -1,0 +1,70 @@
+import { z } from "zod";
+
+export const notificationTypes = [
+  "security",
+  "account-deletion",
+  "quota-warning",
+  "quota-exhausted",
+  "archive-ready",
+  "maintenance",
+  "publication",
+  "announcement",
+  "usage-summary",
+] as const;
+
+export const notificationPreferenceChangeSchema = z.strictObject({
+  type: z.enum(notificationTypes),
+  channel: z.enum(["dashboard", "email"]),
+  enabled: z.boolean(),
+});
+
+export type NotificationPreferenceChange = z.infer<
+  typeof notificationPreferenceChangeSchema
+>;
+export type NotificationType = NotificationPreferenceChange["type"];
+export type NotificationChannel = NotificationPreferenceChange["channel"];
+
+export const notificationPreferencesRoute = "account/notification-preferences";
+export const notificationPreferencesSchema = z.array(
+  notificationPreferenceChangeSchema.extend({ required: z.boolean() }),
+);
+
+export const notificationInboxRoute = "account/notifications";
+export const customerActivityRoute = "account/activity";
+export const customerActivitySchema = z.array(
+  z.strictObject({
+    id: z.uuid(),
+    siteId: z.uuid(),
+    channel: z.enum(["panel", "mcp"]),
+    action: z.string(),
+    occurredAt: z.iso.datetime(),
+  }),
+);
+export const notificationInboxCommandSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("read-all") }),
+  z.strictObject({ action: z.literal("read"), id: z.uuid() }),
+  z.strictObject({ action: z.literal("delete"), id: z.uuid() }),
+]);
+export type NotificationInboxCommand = z.infer<
+  typeof notificationInboxCommandSchema
+>;
+export const quotaNotificationSchema = z.strictObject({
+  resource: z.enum(["traffic", "storage"]),
+  scope: z.enum(["site", "pool"]),
+  siteId: z.uuid().nullable(),
+  threshold: z.literal([80, 90, 100]),
+  usedBytes: z.string().regex(/^\d+$/),
+  limitBytes: z.string().regex(/^\d+$/),
+});
+export type QuotaNotification = z.infer<typeof quotaNotificationSchema>;
+export const notificationInboxSchema = z.strictObject({
+  unread: z.int().nonnegative(),
+  notifications: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      quota: quotaNotificationSchema,
+      occurredAt: z.iso.datetime(),
+      readAt: z.iso.datetime().nullable(),
+    }),
+  ),
+});

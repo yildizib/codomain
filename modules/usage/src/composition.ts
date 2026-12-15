@@ -9,6 +9,8 @@ import { CustomerUsage1765756806670 } from "./infrastructure/1765756806670-custo
 import { UsageReport1765756806680 } from "./infrastructure/1765756806680-usage-report.js";
 import { TrafficNotice1765756806690 } from "./infrastructure/1765756806690-traffic-notice.js";
 import { trafficNotices } from "./infrastructure/traffic-notices.js";
+import { TrafficNoticeDelivery1765756806730 } from "./infrastructure/1765756806730-traffic-notice-delivery.js";
+export { prepareTrafficNoticeDelivery } from "./infrastructure/traffic-notices.js";
 import { customerUsageHours } from "./infrastructure/customer-usage.js";
 import {
   usageRefreshState,
@@ -64,5 +66,6 @@ export const usagePersistence = {
     CustomerUsage1765756806670,
     UsageReport1765756806680,
     TrafficNotice1765756806690,
+    TrafficNoticeDelivery1765756806730,
   ],
 };

@@ -12,6 +12,9 @@ import { AppearanceControl } from "../appearance";
 import { CustomerOnboarding } from "./customer-onboarding";
 import { CustomerOverview } from "./customer-overview";
 import { CustomerProfile } from "./customer-profile";
+import { CustomerNotifications } from "./customer-notifications";
+import { CustomerActivity } from "./customer-activity";
+import { NotificationPreferences } from "./notification-preferences";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
 
@@ -388,12 +391,28 @@ export default function AccountPage() {
                 language={language}
                 refresh={overviewVersion}
               />
+              <CustomerNotifications
+                key={session.csrfToken}
+                language={language}
+                csrfToken={session.csrfToken}
+                refresh={overviewVersion}
+              />
+              <CustomerActivity
+                key={session.csrfToken}
+                language={language}
+                refresh={overviewVersion}
+              />
               <CustomerOnboarding
                 key={session.csrfToken}
                 language={language}
                 csrfToken={session.csrfToken}
               />
               <div id="account-settings">
+                <NotificationPreferences
+                  key={session.csrfToken}
+                  language={language}
+                  csrfToken={session.csrfToken}
+                />
                 <CustomerProfile
                   key={session.csrfToken}
                   language={language}

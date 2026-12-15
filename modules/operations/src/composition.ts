@@ -15,6 +15,7 @@ export {
 } from "./infrastructure/admin-audit.js";
 export {
   recordSiteActivity,
+  readSiteActivity,
   recordSiteCreation,
 } from "./infrastructure/site-activity.js";
 export {

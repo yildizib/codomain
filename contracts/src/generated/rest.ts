@@ -533,6 +533,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/account/activity": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the verified owner's recent site activity */
+    get: operations["getCustomerActivity"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/notifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the verified owner's latest notifications and unread count */
+    get: operations["getCustomerNotificationInbox"];
+    put?: never;
+    /** Mark notifications read or delete a notification for the verified owner */
+    post: operations["updateCustomerNotificationInbox"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/notification-preferences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the verified owner's effective notification channel preferences */
+    get: operations["getCustomerNotificationPreferences"];
+    put?: never;
+    /** Set one optional notification channel for the verified owner */
+    post: operations["saveCustomerNotificationPreference"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/profile": {
     parameters: {
       query?: never;
@@ -2712,6 +2765,272 @@ export interface operations {
             /** @enum {string} */
             status: "active" | "skipped" | "complete";
           };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  getCustomerActivity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            siteId: string;
+            /** @enum {string} */
+            channel: "panel" | "mcp";
+            action: string;
+            /** Format: date-time */
+            occurredAt: string;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  getCustomerNotificationInbox: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            unread: number;
+            notifications: {
+              /** Format: uuid */
+              id: string;
+              quota: {
+                /** @enum {string} */
+                resource: "traffic" | "storage";
+                /** @enum {string} */
+                scope: "site" | "pool";
+                siteId: string | null;
+                /** @enum {number} */
+                threshold: 80 | 90 | 100;
+                usedBytes: string;
+                limitBytes: string;
+              };
+              /** Format: date-time */
+              occurredAt: string;
+              readAt: string | null;
+            }[];
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  updateCustomerNotificationInbox: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** @constant */
+              action: "read-all";
+            }
+          | {
+              /** @constant */
+              action: "read";
+              /** Format: uuid */
+              id: string;
+            }
+          | {
+              /** @constant */
+              action: "delete";
+              /** Format: uuid */
+              id: string;
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            unread: number;
+            notifications: {
+              /** Format: uuid */
+              id: string;
+              quota: {
+                /** @enum {string} */
+                resource: "traffic" | "storage";
+                /** @enum {string} */
+                scope: "site" | "pool";
+                siteId: string | null;
+                /** @enum {number} */
+                threshold: 80 | 90 | 100;
+                usedBytes: string;
+                limitBytes: string;
+              };
+              /** Format: date-time */
+              occurredAt: string;
+              readAt: string | null;
+            }[];
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  getCustomerNotificationPreferences: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            type:
+              | "security"
+              | "account-deletion"
+              | "quota-warning"
+              | "quota-exhausted"
+              | "archive-ready"
+              | "maintenance"
+              | "publication"
+              | "announcement"
+              | "usage-summary";
+            /** @enum {string} */
+            channel: "dashboard" | "email";
+            enabled: boolean;
+            required: boolean;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  saveCustomerNotificationPreference: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          type:
+            | "security"
+            | "account-deletion"
+            | "quota-warning"
+            | "quota-exhausted"
+            | "archive-ready"
+            | "maintenance"
+            | "publication"
+            | "announcement"
+            | "usage-summary";
+          /** @enum {string} */
+          channel: "dashboard" | "email";
+          enabled: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            type:
+              | "security"
+              | "account-deletion"
+              | "quota-warning"
+              | "quota-exhausted"
+              | "archive-ready"
+              | "maintenance"
+              | "publication"
+              | "announcement"
+              | "usage-summary";
+            /** @enum {string} */
+            channel: "dashboard" | "email";
+            enabled: boolean;
+            required: boolean;
+          }[];
         };
       };
       /** @description The account operation could not be completed */
