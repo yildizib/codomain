@@ -2,11 +2,13 @@
 
 ## Current handoff note
 
-2026-12-15 · [Issue #90](https://github.com/yildizib/codomain/issues/90), base `7459528589a054d711c65b7f490cb5b703711c75`. The four entry points and checks are implemented. [PR #91](https://github.com/yildizib/codomain/pull/91) tracks fixed-candidate verification and CI. The audit reports all findings and blocks high and critical findings or an unavailable report.
+2026-12-15 · 2/2 complete. [PR #91](https://github.com/yildizib/codomain/pull/91) merged into `develop`; [issue #90](https://github.com/yildizib/codomain/issues/90) closed. Continue with [local infrastructure](../F-029-local-infrastructure/plan.md).
 
 ## Final acceptance
 
-Pending candidate verification and CI.
+Accepted candidate `b7b0e11993e5cde311508c522abf61f5c2d053b9`; squash-merged as `2a19717f4ad750958211cd4c52944e73164d226a` with the same tree. K1–K3 passed in the [required CI run](https://github.com/yildizib/codomain/actions/runs/49519459132) and the separate single-agent verification pass: four builds, production entry-point smoke checks, 26 tests, 29/29 changed executable production lines and no dependency or secret findings. Negative examples exercise forbidden imports, hand-written SQL and blocking vulnerability severities.
+
+Local `develop` advanced fast-forward only. The verified local and remote delivery branches were removed. Work used the primary checkout; no F-028 worktree remained. No deployment.
 
 ## Local verification
 

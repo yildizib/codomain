@@ -1,0 +1,25 @@
+{
+	auto_https off
+	admin off
+}
+
+:8080 {
+	@localHealth path /health
+	handle @localHealth {
+		respond 204
+	}
+	handle /development/mail/* {
+		reverse_proxy smtp:8025
+	}
+	@api path /api/* /api
+	handle @api {
+		reverse_proxy api:3001
+	}
+	@mcp path /mcp/* /mcp
+	handle @mcp {
+		reverse_proxy mcp:3002
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

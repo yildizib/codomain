@@ -1,0 +1,15 @@
+{
+  "name": "@codomain/infrastructure",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "migrate": "node dist/migrate.js"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "typeorm": "1.1.4"
+  }
+}

@@ -31,8 +31,9 @@ Set up GitHub Actions with the owner. Require documentation build, link, anchor,
 | `Documentation checks` | The checker's own tests; the link and anchor check `scripts/check-doc-links.mjs`; a Pandoc GFM render of each Markdown file; `git diff --check` on the PR range |
 | `PR secret scan` | Gitleaks on the PR range |
 | `Application checks` | Frozen install, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:boundaries`, `pnpm test`, `pnpm check:coverage` and `pnpm check:dependencies` |
+| `Local infrastructure checks` | Validate the development Compose configuration and build the pinned workspace image. Exercise readiness and persistence on a disposable local project for infrastructure changes. |
 
-**Required now:** all three jobs. Pandoc shows that each file renders; it does not reject malformed Markdown. The checker's limits are listed in the [F-026 plan](features/F-026-pr-checks/plan.md#known-limits).
+**Required now:** all four jobs. Pandoc shows that each file renders; it does not reject malformed Markdown. The checker's limits are listed in the [F-026 plan](features/F-026-pr-checks/plan.md#known-limits).
 
 **Not applicable yet.** The following check has no inputs. The linked phase introduces the check in the same PR as its inputs.
 

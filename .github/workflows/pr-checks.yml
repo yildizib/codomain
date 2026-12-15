@@ -12,6 +12,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  local-infrastructure:
+    name: Local infrastructure checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate Compose and build the local image
+        run: |
+          set -euo pipefail
+          export CODOMAIN_DB_PASSWORD="$(openssl rand -hex 24)"
+          docker compose -f deployment/local/compose.yml --profile tools config --quiet
+          docker build -t codomain-local-ci:check -f deployment/local/Dockerfile .
+          docker build -t codomain-scanner-ci:check deployment/local/clamav
+
   applications:
     name: Application checks
     runs-on: ubuntu-24.04
