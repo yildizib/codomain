@@ -96,7 +96,7 @@ Scope note: T08.01 extends the T07.04 resolver to previews. T09.02 later adds li
 
 - [x] **F-046 · T08.01 — Capture immutable snapshots.** After T07.04 · [#145](https://github.com/yildizib/codomain/issues/145) · `codomain-ejg` · [Plan](features/F-046-immutable-snapshots/plan.md) · [Checklist](features/F-046-immutable-snapshots/tasks.md) · [Delivery record](features/F-046-immutable-snapshots/delivery-record.md)
 - [x] **F-047 · T08.02 — Enforce retention and safe resets (K12).** After T08.01 · [#148](https://github.com/yildizib/codomain/issues/148) · `codomain-d32` · [Plan](features/F-047-retention-safe-resets/plan.md) · [Checklist](features/F-047-retention-safe-resets/tasks.md) · [Delivery record](features/F-047-retention-safe-resets/delivery-record.md)
-- [ ] **F-048 · T08.03 — Analyze static technical SEO.** **In progress** · After T07.03; accept after T08.01 · [#150](https://github.com/yildizib/codomain/issues/150) · `codomain-t4s` · [Plan](features/F-048-static-seo-analysis/plan.md) · [Checklist](features/F-048-static-seo-analysis/tasks.md) · [Delivery record](features/F-048-static-seo-analysis/delivery-record.md)
+- [x] **F-048 · T08.03 — Analyze static technical SEO.** After T07.03; accept after T08.01 · [#150](https://github.com/yildizib/codomain/issues/150) · `codomain-t4s` · [Plan](features/F-048-static-seo-analysis/plan.md) · [Checklist](features/F-048-static-seo-analysis/tasks.md) · [Delivery record](features/F-048-static-seo-analysis/delivery-record.md)
 
 ### Phase 09 — Publication and hosting
 
