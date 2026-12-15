@@ -9,6 +9,7 @@
 !apps/**/tsconfig.json
 !apps/**/src/**/*.ts
 !apps/web/app/*.tsx
+!apps/web/app/**/*.tsx
 !packages/
 !packages/**/
 !packages/**/package.json
@@ -27,9 +28,13 @@
 !locales/
 !locales/**/
 !locales/**/errors.json
+!templates/
+!templates/**/
+!templates/**/account-links.json
 **/node_modules/
 **/.next/
 **/dist/
 **/coverage/
 **/*.test.*
 !apps/worker/test/reliable-jobs.integration.ts
+!apps/worker/test/password-identity.integration.ts

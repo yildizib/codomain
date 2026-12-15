@@ -1,7 +1,7 @@
-import { createLocalDataSource } from "./database.js";
+import { createWorkerDatabase } from "./database.js";
 
 async function migrate(): Promise<void> {
-  const database = createLocalDataSource(process.env);
+  const database = createWorkerDatabase(process.env);
   await database.initialize();
   try {
     await database.runMigrations();

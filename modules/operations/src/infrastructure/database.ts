@@ -1,9 +1,14 @@
 import "reflect-metadata";
-import { DataSource } from "typeorm";
+import { DataSource, type DataSourceOptions } from "typeorm";
 import { criticalDispatch, criticalOperation } from "./critical-job-schema.js";
 import { CriticalJobs1765756800000 } from "./migrations/1765756800000-critical-jobs.js";
 
-export function createLocalDataSource(env: NodeJS.ProcessEnv): DataSource {
+type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
+
+export function createLocalDataSource(
+  env: NodeJS.ProcessEnv,
+  modules: readonly ModulePersistence[] = [],
+): DataSource {
   const host = env.CODOMAIN_DB_HOST;
   const password = env.CODOMAIN_DB_PASSWORD;
   const port = Number(env.CODOMAIN_DB_PORT ?? "5432");
@@ -27,7 +32,14 @@ export function createLocalDataSource(env: NodeJS.ProcessEnv): DataSource {
     synchronize: false,
     connectTimeoutMS: 5000,
     logging: false,
-    entities: [criticalOperation, criticalDispatch],
-    migrations: [CriticalJobs1765756800000],
+    entities: [
+      criticalOperation,
+      criticalDispatch,
+      ...modules.flatMap(({ entities }) => Object.values(entities ?? {})),
+    ],
+    migrations: [
+      CriticalJobs1765756800000,
+      ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
+    ],
   });
 }

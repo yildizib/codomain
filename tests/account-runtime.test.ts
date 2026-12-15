@@ -1,0 +1,117 @@
+import { EventEmitter } from "node:events";
+import { expect, it, vi } from "vitest";
+import { createAccountRuntime } from "../apps/api/src/account-runtime";
+
+const dependencies = vi.hoisted(() => ({
+  accountRead: vi.fn(),
+  initialized: vi.fn().mockResolvedValue(undefined),
+  destroyed: vi.fn().mockResolvedValue(undefined),
+  subscribed: vi.fn().mockResolvedValue(1),
+  disconnect: vi.fn(),
+  subscriber: { instance: undefined as EventEmitter | undefined },
+}));
+
+vi.mock("../apps/api/node_modules/ioredis", () => ({
+  Redis: class extends EventEmitter {
+    status = "ready";
+    duplicate() {
+      const subscriber = new (this.constructor as new () => EventEmitter)();
+      dependencies.subscriber.instance = subscriber;
+      return subscriber;
+    }
+    subscribe = dependencies.subscribed;
+    disconnect = dependencies.disconnect;
+  },
+}));
+
+vi.mock("../modules/operations/dist/composition.js", async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import("../modules/operations/src/composition")
+    >();
+  return {
+    ...original,
+    createLocalDataSource: () => ({
+      initialize: dependencies.initialized,
+      destroy: dependencies.destroyed,
+    }),
+  };
+});
+
+vi.mock("../modules/identity/dist/index.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  PanelAuthentication: class {
+    read = dependencies.accountRead;
+  },
+}));
+
+const env = {
+  CODOMAIN_IDENTITY_KEY: "a".repeat(64),
+  CODOMAIN_PANEL_ORIGIN: "https://panel.example.test",
+  CODOMAIN_TERMS_VERSION: "terms-v1",
+  CODOMAIN_PRIVACY_VERSION: "privacy-v1",
+  CODOMAIN_REDIS_HOST: "redis",
+};
+const token = "b".repeat(43);
+
+it("rejects malformed overrides before startup and releases dependencies if Redis cannot subscribe", async () => {
+  expect(await createAccountRuntime({})).toBeNull();
+  await expect(
+    createAccountRuntime({ ...env, CODOMAIN_TRUSTED_PROXY_IP: "proxy" }),
+  ).rejects.toThrow("Invalid trusted Identity proxy");
+  await expect(
+    createAccountRuntime({ ...env, CODOMAIN_ACCOUNT_LINK_LIMITS: "{}" }),
+  ).rejects.toThrow();
+  expect(dependencies.initialized).not.toHaveBeenCalled();
+  dependencies.subscribed.mockRejectedValueOnce(
+    new Error("fixture subscription failed"),
+  );
+  await expect(createAccountRuntime(env)).rejects.toThrow(
+    "fixture subscription failed",
+  );
+  expect(dependencies.disconnect).toHaveBeenCalledTimes(2);
+  expect(dependencies.destroyed).toHaveBeenCalledOnce();
+});
+
+it("rejects unverified or raced-away sessions and aborts streams on account and subscriber revocation", async () => {
+  const runtime = await createAccountRuntime(env);
+  if (!runtime) throw new Error("Expected configured Identity.");
+  const subscriber = dependencies.subscriber.instance;
+  if (!subscriber) throw new Error("Expected a dedicated subscriber.");
+  const verified = {
+    verified: true,
+    session: { accountId: "customer", expiresAt: Date.now() + 60_000 },
+  };
+
+  try {
+    dependencies.accountRead.mockResolvedValueOnce({
+      ...verified,
+      verified: false,
+    });
+    expect(await runtime.events.authenticate(token)).toBeUndefined();
+    dependencies.accountRead
+      .mockResolvedValueOnce(verified)
+      .mockResolvedValueOnce(undefined);
+    expect(await runtime.events.authenticate(token)).toBeUndefined();
+    dependencies.accountRead.mockResolvedValue(verified);
+    const first = await runtime.events.authenticate(token);
+    expect(first?.recipient).toBe("customer");
+    expect(first?.revoked.aborted).toBe(false);
+    subscriber.emit("message", "identity:panel-revocations", "account:other");
+    expect(first?.revoked.aborted).toBe(false);
+    subscriber.emit(
+      "message",
+      "identity:panel-revocations",
+      "account:customer",
+    );
+    expect(first?.revoked.aborted).toBe(true);
+    const second = await runtime.events.authenticate(token);
+    subscriber.emit("close");
+    expect(second?.revoked.aborted).toBe(true);
+    const duringShutdown = await runtime.events.authenticate(token);
+    runtime.beforeApplicationShutdown();
+    expect(duringShutdown?.revoked.aborted).toBe(true);
+  } finally {
+    await runtime.onApplicationShutdown();
+  }
+});

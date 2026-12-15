@@ -1,0 +1,192 @@
+import { Window } from "happy-dom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import AccountPage from "./page";
+
+const fetchReply = vi.fn<typeof fetch>();
+
+vi.mock("../../src/api-client", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../../src/api-client")>();
+  return {
+    createPanelApi: () => {
+      const client = original.createPanelApi("http://localhost");
+      client.use({
+        onRequest: ({ request }) => fetchReply(request),
+      });
+      return client;
+    },
+  };
+});
+
+const policies = { terms: "terms-v1", privacy: "privacy-v1" };
+const session = { verified: false, csrfToken: "c".repeat(43) };
+const address = "customer@example.test";
+const password = "Demo1234";
+const token = "t".repeat(43);
+const accepted = { accepted: true };
+let loggedIn: typeof session | undefined;
+let current: Window;
+let root: Root;
+let events: EventTarget | undefined;
+
+function reply(request: Request) {
+  const path = new URL(request.url).pathname.replace("/api/v1/account/", "");
+  switch (path) {
+    case "policies":
+      return Response.json(policies);
+    case "session":
+      return loggedIn
+        ? Response.json(loggedIn)
+        : Response.json({}, { status: 401 });
+    case "login":
+      loggedIn = session;
+      return Response.json(loggedIn);
+    case "verification/consume":
+      loggedIn = { ...session, verified: true };
+      return Response.json(accepted);
+    case "logout":
+    case "password-reset/consume":
+      loggedIn = undefined;
+      return Response.json(accepted);
+    default:
+      return Response.json(accepted);
+  }
+}
+
+function element<T extends Element>(selector: string): T {
+  const found = document.querySelector<T>(selector);
+  if (!found) throw new Error(`No element matches ${selector}.`);
+  return found;
+}
+
+function button(name: string) {
+  const found = [...document.querySelectorAll("button")].find(
+    (item) => item.textContent === name,
+  );
+  if (!found) throw new Error("Expected a visible navigation button.");
+  return found;
+}
+
+async function fillAndSubmit(fields: Record<string, string | boolean> = {}) {
+  await act(async () => {
+    for (const [name, value] of Object.entries(fields)) {
+      const input = element<HTMLInputElement>(`input[name=${name}]`);
+      if (typeof value === "boolean") input.checked = value;
+      else input.value = value;
+    }
+    element<HTMLFormElement>("form").requestSubmit();
+  });
+}
+
+async function mount(hash = "") {
+  current.happyDOM.setURL(`http://localhost/account${hash}`);
+  root = createRoot(element("div"));
+  await act(async () => root.render(<AccountPage />));
+}
+
+beforeEach(() => {
+  current = new Window({ url: "http://localhost/account" });
+  current.document.body.innerHTML = "<div></div>";
+  vi.stubGlobal("window", current);
+  vi.stubGlobal("document", current.document);
+  vi.stubGlobal("FormData", current.FormData);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "EventSource",
+    class extends EventTarget {
+      constructor() {
+        super();
+        events = new EventTarget();
+        events.addEventListener("error", () =>
+          this.dispatchEvent(new Event("error")),
+        );
+      }
+      close() {}
+    },
+  );
+  events = undefined;
+  loggedIn = undefined;
+  fetchReply.mockReset().mockImplementation(async (input) => {
+    if (!(input instanceof Request)) throw new Error("Expected a request.");
+    return reply(input);
+  });
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  await current.happyDOM.close();
+  vi.unstubAllGlobals();
+});
+
+it("registers with current policy versions and switches to the unverified session flow", async () => {
+  await mount();
+  await act(async () => button("Create account").click());
+  await fillAndSubmit({ email: address, password, terms: true, privacy: true });
+  expect(document.body.textContent).toContain(
+    "Check your email to verify your account.",
+  );
+  const registration = fetchReply.mock.calls
+    .map(([request]) => request)
+    .find(
+      (input) => input instanceof Request && input.url.endsWith("/register"),
+    );
+  if (!(registration instanceof Request))
+    throw new Error("Registration did not reach the API.");
+  expect(await registration.json()).toEqual({
+    email: address,
+    password,
+    policies,
+    language: "en",
+  });
+  await act(async () => button("Sign in").click());
+  await fillAndSubmit({ email: address, password });
+  expect(document.body.textContent).toContain(
+    "Verify your email to access the dashboard.",
+  );
+  expect(events).toBeUndefined();
+  await act(async () => button("Resend verification").click());
+  await fillAndSubmit({ email: address });
+  expect(document.body.textContent).toContain("If this address is eligible");
+});
+
+it("removes the verification secret from the URL and reconciles an expired verified session", async () => {
+  current.localStorage.setItem("codomain-language", "tr");
+  loggedIn = session;
+  await mount(`#action=verify-email&token=${token}`);
+  expect(window.location.hash).toBe("");
+  expect(element("main").getAttribute("lang")).toBe("tr");
+  await fillAndSubmit();
+  expect(document.body.textContent).toContain("E-posta doğrulandı.");
+  expect(document.body.textContent).toContain(
+    "Kontrol paneli erişiminiz açık.",
+  );
+  loggedIn = undefined;
+  expect(events).toBeDefined();
+  await act(async () => {
+    events?.dispatchEvent(new Event("error"));
+  });
+  expect(document.body.textContent).not.toContain(
+    "Kontrol paneli erişiminiz açık.",
+  );
+});
+
+it("submits a reset link once and requires sign-in after the password changes", async () => {
+  await mount(`#action=reset-password&token=${token}`);
+  await fillAndSubmit({ password });
+  expect(document.body.textContent).toContain(
+    "Password changed. Sign in again.",
+  );
+  await fillAndSubmit({ email: address, password });
+  await act(async () => button("Sign out").click());
+  const logout = fetchReply.mock.calls
+    .map(([request]) => request)
+    .find((input) => input instanceof Request && input.url.endsWith("/logout"));
+  if (!(logout instanceof Request))
+    throw new Error("Logout did not reach the API.");
+  expect(logout.headers.get("x-csrf-token")).toBe(session.csrfToken);
+  expect(document.body.textContent).not.toContain(
+    "Verify your email to access the dashboard.",
+  );
+});

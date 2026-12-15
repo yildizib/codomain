@@ -1,0 +1,171 @@
+import { expect, it, vi } from "vitest";
+import { createApiApplication } from "../apps/api/src/api.module";
+import { createAccountRuntime } from "../apps/api/src/account-runtime";
+
+vi.mock("../apps/api/src/account-runtime", () => ({
+  createAccountRuntime: vi.fn(),
+}));
+
+it("enforces panel origin, localized errors and session CSRF over the account HTTP boundary", async () => {
+  const panelOrigin = "https://panel.example.test";
+  const policies = { terms: "terms-2026", privacy: "privacy-2026" };
+  const secret = "a".repeat(43);
+  const csrfToken = "b".repeat(43);
+  const register = vi.fn().mockResolvedValue({ status: "registered" });
+  const requestLink = vi.fn().mockResolvedValue({ status: "accepted" });
+  const verifyEmail = vi.fn().mockResolvedValue(true);
+  const resetPassword = vi
+    .fn()
+    .mockResolvedValue({ status: "reset", accountId: "customer" });
+  const signIn = vi.fn().mockResolvedValue({
+    status: "signed-in",
+    verified: false,
+    token: secret,
+    csrfToken,
+  });
+  const signOut = vi.fn(
+    async (_token: string, proof: string) => proof === csrfToken,
+  );
+  const invalidateAccount = vi.fn().mockResolvedValue(undefined);
+  const beforeApplicationShutdown = vi.fn();
+  const onApplicationShutdown = vi.fn();
+  vi.mocked(createAccountRuntime).mockResolvedValueOnce({
+    panelOrigin,
+    policies,
+    trustedProxy: "127.0.0.1",
+    identity: { register, requestLink, verifyEmail, resetPassword },
+    authentication: {
+      signIn,
+      signOut,
+      read: vi.fn().mockResolvedValue({ verified: false }),
+    },
+    sessions: { csrfToken: () => csrfToken, invalidateAccount },
+    events: undefined,
+    beforeApplicationShutdown,
+    onApplicationShutdown,
+  } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
+  const app = await createApiApplication();
+  try {
+    await app.listen(0, "127.0.0.1");
+    const base = `${await app.getUrl()}/api/v1/account`;
+    const cookie = { Cookie: `__Host-codomain-session=${secret}` };
+    function post(
+      route: string,
+      body: object,
+      headers: Record<string, string> = {},
+    ) {
+      return fetch(`${base}/${route}`, {
+        method: "POST",
+        headers: {
+          Origin: panelOrigin,
+          "Content-Type": "application/json",
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      });
+    }
+    const credentials = {
+      email: "customer@example.test",
+      password: "Example123",
+    };
+    const registration = { ...credentials, policies, language: "tr" };
+    expect(
+      await fetch(`${base}/policies`).then((response) => response.json()),
+    ).toEqual(policies);
+    expect(
+      (
+        await post("register", registration, {
+          Origin: "https://another.example.test",
+        })
+      ).status,
+    ).toBe(403);
+    expect((await post("register", {})).status).toBe(400);
+    expect(register).not.toHaveBeenCalled();
+    expect(
+      (
+        await post("register", registration, {
+          "X-Codomain-Client-IP": "203.0.113.4",
+        })
+      ).status,
+    ).toBe(200);
+    expect(register).toHaveBeenCalledWith(registration, "203.0.113.4");
+    register.mockResolvedValueOnce({ status: "invalid-email" });
+    const invalid = await post("register", registration, {
+      "Accept-Language": "tr",
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      code: "INVALID_EMAIL",
+      message: "Lütfen geçerli bir e-posta giriniz.",
+    });
+    register.mockResolvedValueOnce({ status: "policies-required" });
+    expect((await post("register", registration)).status).toBe(400);
+    register.mockResolvedValueOnce({ status: "invalid-password" });
+    expect((await post("register", registration)).status).toBe(400);
+
+    const address = { email: credentials.email };
+    expect((await post("verification/resend", address)).status).toBe(200);
+    expect(requestLink).toHaveBeenCalledWith(
+      "verify-email",
+      address.email,
+      "127.0.0.1",
+    );
+    requestLink.mockResolvedValueOnce({
+      status: "rate-limited",
+      retryAfter: 24,
+    });
+    const limited = await post("password-reset/request", address);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("24");
+    const link = { token: secret };
+    expect((await post("verification/consume", link)).status).toBe(200);
+    verifyEmail.mockResolvedValueOnce(false);
+    expect((await post("verification/consume", link)).status).toBe(400);
+    const reset = { ...link, password: credentials.password };
+    resetPassword
+      .mockResolvedValueOnce({ status: "invalid-password" })
+      .mockResolvedValueOnce({ status: "invalid-link" });
+    expect((await post("password-reset/consume", reset)).status).toBe(400);
+    expect((await post("password-reset/consume", reset)).status).toBe(400);
+    expect(invalidateAccount).not.toHaveBeenCalled();
+    expect(
+      (await post("password-reset/consume", reset)).headers.get("set-cookie"),
+    ).toContain("Max-Age=0");
+    expect(invalidateAccount).toHaveBeenCalledWith("customer");
+
+    signIn
+      .mockResolvedValueOnce({ status: "rate-limited", retryAfter: 60 })
+      .mockResolvedValueOnce({ status: "invalid-credentials" });
+    expect((await post("login", credentials)).status).toBe(429);
+    expect((await post("login", credentials)).status).toBe(401);
+    const login = await post("login", credentials);
+    expect(login.headers.get("set-cookie")).toContain(
+      "Secure; HttpOnly; SameSite=Lax",
+    );
+    expect(login.headers.get("cache-control")).toBe("no-store");
+    expect(await login.json()).toEqual({ verified: false, csrfToken });
+    expect(
+      (await fetch(`${base}/session`, { headers: { Origin: panelOrigin } }))
+        .status,
+    ).toBe(401);
+    expect(
+      await fetch(`${base}/session`, {
+        headers: { "Sec-Fetch-Site": "same-origin", ...cookie },
+      }).then((response) => response.json()),
+    ).toEqual({ verified: false, csrfToken });
+    expect((await post("logout", {})).status).toBe(401);
+    expect((await post("logout", {}, cookie)).status).toBe(403);
+    expect(
+      (await post("logout", {}, { ...cookie, "X-CSRF-Token": secret })).status,
+    ).toBe(403);
+    expect(
+      (
+        await post("logout", {}, { ...cookie, "X-CSRF-Token": csrfToken })
+      ).headers.get("set-cookie"),
+    ).toContain("Max-Age=0");
+  } finally {
+    await app.close();
+  }
+  expect(beforeApplicationShutdown).toHaveBeenCalledOnce();
+  expect(onApplicationShutdown).toHaveBeenCalledOnce();
+});

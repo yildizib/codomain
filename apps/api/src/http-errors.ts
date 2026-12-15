@@ -40,6 +40,15 @@ const errorCodes = new Map<number, RestErrorCode>([
   [503, "UNAVAILABLE"],
 ]);
 
+export class PublicHttpException extends HttpException {
+  constructor(
+    readonly publicCode: RestErrorCode,
+    status: number,
+  ) {
+    super(publicCode, status);
+  }
+}
+
 function requestLanguage(header: string | undefined): "en" | "tr" {
   const preferences = (header ?? "").split(",").map((entry) => {
     const [tag = "", weight = "q=1"] = entry.trim().toLowerCase().split(";");
@@ -70,7 +79,10 @@ class PublicHttpErrors {
     }
     const receivedStatus =
       error instanceof HttpException ? error.getStatus() : 500;
-    const code = errorCodes.get(receivedStatus);
+    const code =
+      error instanceof PublicHttpException
+        ? error.publicCode
+        : errorCodes.get(receivedStatus);
     const language = requestLanguage(request.headers["accept-language"]);
     const requestId = response.getHeader(requestIdHeader);
     const body = restErrorSchema.parse({

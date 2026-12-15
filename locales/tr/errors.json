@@ -6,5 +6,9 @@
   "CONFLICT": "Mevcut durum bu işlemle çakışıyor.",
   "RATE_LIMITED": "Çok fazla istek gönderildi. Daha sonra tekrar deneyin.",
   "UNAVAILABLE": "Hizmet geçici olarak kullanılamıyor.",
-  "INTERNAL_ERROR": "Beklenmeyen bir hata oluştu."
+  "INTERNAL_ERROR": "Beklenmeyen bir hata oluştu.",
+  "INVALID_EMAIL": "Lütfen geçerli bir e-posta giriniz.",
+  "INVALID_PASSWORD": "En az bir harf ve bir rakam içeren sekiz veya daha fazla karakter kullanın.",
+  "POLICIES_REQUIRED": "Devam etmeden önce güncel kullanım koşullarını ve gizlilik politikasını kabul edin.",
+  "INVALID_LINK": "Bu bağlantı geçersiz veya süresi dolmuş. Yeni bir bağlantı isteyin."
 }
