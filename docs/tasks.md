@@ -55,7 +55,7 @@ Prerequisite: phase 02. Sources: [runtime topology](architecture.md#1-runtime-to
 Prerequisite: phase 03. Source: [account access](product.md#3-account-access-and-security).
 
 - [x] **F-034 · T04.01 — Deliver the password identity reference journey.** **Complete** · After phase 02, T03.02, T03.03, T03.04, T03.06, T03.08 · [#109](https://github.com/yildizib/codomain/issues/109) · `codomain-ww7` · [Plan](features/F-034-password-identity/plan.md) · [Checklist](features/F-034-password-identity/tasks.md) · [Delivery record](features/F-034-password-identity/delivery-record.md)
-- [ ] **F-035 · T04.02 — Complete customer access controls.** **In progress** · After T04.01 · [#111](https://github.com/yildizib/codomain/issues/111) · `codomain-5lr` · [Plan](features/F-035-customer-access-controls/plan.md) · [Checklist](features/F-035-customer-access-controls/tasks.md) · [Delivery record](features/F-035-customer-access-controls/delivery-record.md)
+- [x] **F-035 · T04.02 — Complete customer access controls.** **Complete** · After T04.01 · [#111](https://github.com/yildizib/codomain/issues/111) · [PR #113](https://github.com/yildizib/codomain/pull/113) · `codomain-5lr` · [Plan](features/F-035-customer-access-controls/plan.md) · [Checklist](features/F-035-customer-access-controls/tasks.md) · [Delivery record](features/F-035-customer-access-controls/delivery-record.md)
 - [ ] **F-036 · T04.03 — Bootstrap local administration.** Start after T04.01.
 
 ## M3 — Connected platform
