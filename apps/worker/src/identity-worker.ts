@@ -26,6 +26,7 @@ import {
   sendWithAdminSmtp,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
+import { pruneIdleTrafficTransfers } from "@codomain/usage/composition";
 import {
   BullMqCriticalQueue,
   criticalQueueName,
@@ -332,6 +333,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneAdminAudit(database, now);
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
+        await pruneIdleTrafficTransfers(database.manager, now);
         this.nextActivityPruneAt = now.getTime() + 60 * 60_000;
       }
     } catch {

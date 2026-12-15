@@ -1,0 +1,336 @@
+import { randomUUID } from "node:crypto";
+import {
+  EntitySchema,
+  LessThan,
+  LessThanOrEqual,
+  type EntityManager,
+} from "typeorm";
+import {
+  defaultSiteTrafficBytes,
+  nextUtcTrafficMonth,
+  trafficIsExhausted,
+  utcTrafficMonth,
+  type TrafficModel,
+  type TrafficSurface,
+} from "../domain/traffic.js";
+
+type TrafficScope = "account" | "site";
+const globalTrafficOwner = "00000000-0000-0000-0000-000000000000";
+const maxTrafficBytes = 9_223_372_036_854_775_807n;
+export interface TrafficMonthRow {
+  scope: TrafficScope;
+  ownerId: string;
+  month: string;
+  confirmedBytes: string;
+  topUpBytes: string;
+}
+export interface TrafficPolicyRow {
+  scope: TrafficScope | "global";
+  ownerId: string;
+  month: string;
+  model: TrafficModel | null;
+  siteLimit: string | null;
+  poolLimit: string | null;
+}
+export interface TrafficTransferRow {
+  id: string;
+  accountId: string;
+  siteId: string;
+  month: string;
+  surface: TrafficSurface;
+  confirmedBytes: string;
+  updatedAt: Date;
+}
+export const trafficMonths = new EntitySchema<TrafficMonthRow>({
+  name: "TrafficMonth",
+  tableName: "usage_traffic_month",
+  columns: {
+    scope: { type: "varchar", primary: true },
+    ownerId: { name: "owner_id", type: "uuid", primary: true },
+    month: { type: "varchar", length: 7, primary: true },
+    confirmedBytes: { name: "confirmed_bytes", type: "bigint", default: 0 },
+    topUpBytes: { name: "top_up_bytes", type: "bigint", default: 0 },
+  },
+});
+export const trafficPolicies = new EntitySchema<TrafficPolicyRow>({
+  name: "TrafficPolicy",
+  tableName: "usage_traffic_policy",
+  columns: {
+    scope: { type: "varchar", primary: true },
+    ownerId: { name: "owner_id", type: "uuid", primary: true },
+    month: { type: "varchar", length: 7, primary: true },
+    model: { type: "varchar", nullable: true },
+    siteLimit: { name: "site_limit", type: "bigint", nullable: true },
+    poolLimit: { name: "pool_limit", type: "bigint", nullable: true },
+  },
+});
+export const trafficTransfers = new EntitySchema<TrafficTransferRow>({
+  name: "TrafficTransfer",
+  tableName: "usage_traffic_transfer",
+  columns: {
+    id: { type: "uuid", primary: true },
+    accountId: { name: "account_id", type: "uuid" },
+    siteId: { name: "site_id", type: "uuid" },
+    month: { type: "varchar", length: 7 },
+    surface: { type: "varchar" },
+    confirmedBytes: { name: "confirmed_bytes", type: "bigint", default: 0 },
+    updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
+  },
+  indices: [
+    { name: "usage_traffic_transfer_updated_at", columns: ["updatedAt"] },
+  ],
+});
+
+async function lockTrafficMonth(
+  manager: EntityManager,
+  scope: TrafficScope,
+  ownerId: string,
+  month: string,
+) {
+  const months = manager.getRepository(trafficMonths);
+  const where = { scope, ownerId, month };
+  await months.createQueryBuilder().insert().values(where).orIgnore().execute();
+  return months.findOneOrFail({
+    where,
+    lock: { mode: "pessimistic_write" },
+  });
+}
+
+type TrafficAdmissionScope = {
+  accountId: string;
+  siteId: string;
+  surface: TrafficSurface;
+};
+type TrafficAdmission<T> =
+  { status: "admitted"; transferId: T } | { status: "exhausted" };
+
+async function readTrafficPolicy(
+  manager: EntityManager,
+  scope: { accountId: string; siteId: string },
+  month: string,
+) {
+  const policies = manager.getRepository(trafficPolicies);
+  const read = (kind: TrafficPolicyRow["scope"], ownerId: string) =>
+    policies.findOne({
+      where: { scope: kind, ownerId, month: LessThanOrEqual(month) },
+      order: { month: "DESC" },
+    });
+  const [global, account, site] = await Promise.all([
+    read("global", globalTrafficOwner),
+    read("account", scope.accountId),
+    read("site", scope.siteId),
+  ]);
+  const poolLimit = account?.poolLimit ?? global?.poolLimit;
+  return {
+    model: account?.model ?? global?.model ?? "independent",
+    siteLimit: BigInt(
+      site?.siteLimit ??
+        account?.siteLimit ??
+        global?.siteLimit ??
+        defaultSiteTrafficBytes,
+    ),
+    poolLimit: poolLimit == null ? null : BigInt(poolLimit),
+  };
+}
+
+type TrafficPolicyTarget =
+  { scope: "global" } | { scope: TrafficScope; ownerId: string };
+interface TrafficPolicyChange {
+  model: TrafficModel | null;
+  siteLimit: bigint | null;
+  poolLimit: bigint | null;
+}
+type TrafficAudit = (
+  manager: EntityManager,
+  event: {
+    actor: string;
+    action: string;
+    outcome: "succeeded";
+    occurredAt: Date;
+  },
+) => Promise<void>;
+
+function validateTrafficBytes(bytes: bigint) {
+  if (bytes < 0n || bytes > maxTrafficBytes)
+    throw new RangeError("Traffic bytes are outside the supported range.");
+}
+
+export function scheduleTrafficPolicy(
+  manager: EntityManager,
+  target: TrafficPolicyTarget,
+  policy: TrafficPolicyChange,
+  now: Date,
+  actor: string,
+  audit: TrafficAudit,
+) {
+  if (
+    target.scope === "site" &&
+    (policy.model !== null || policy.poolLimit !== null)
+  )
+    throw new Error("Site traffic policy may only set the site limit.");
+  if (
+    policy.model !== null &&
+    policy.model !== "independent" &&
+    policy.poolLimit === null
+  )
+    throw new Error("A pooled traffic policy requires a pool limit.");
+  if (policy.siteLimit !== null) validateTrafficBytes(policy.siteLimit);
+  if (policy.poolLimit !== null) validateTrafficBytes(policy.poolLimit);
+  const ownerId =
+    target.scope === "global" ? globalTrafficOwner : target.ownerId;
+  const month = nextUtcTrafficMonth(now);
+  return manager.transaction(async (transaction) => {
+    await transaction.getRepository(trafficPolicies).upsert(
+      {
+        scope: target.scope,
+        ownerId,
+        month,
+        model: policy.model,
+        siteLimit: policy.siteLimit?.toString() ?? null,
+        poolLimit: policy.poolLimit?.toString() ?? null,
+      },
+      ["scope", "ownerId", "month"],
+    );
+    await audit(transaction, {
+      actor,
+      action: `traffic.policy.${target.scope}:${ownerId}:${month}`,
+      outcome: "succeeded",
+      occurredAt: now,
+    });
+    return month;
+  });
+}
+
+export function grantTrafficTopUp(
+  manager: EntityManager,
+  target: { scope: TrafficScope; ownerId: string },
+  bytes: bigint,
+  now: Date,
+  actor: string,
+  audit: TrafficAudit,
+) {
+  validateTrafficBytes(bytes);
+  if (bytes === 0n) throw new RangeError("Traffic top-up must be positive.");
+  const month = utcTrafficMonth(now);
+  return manager.transaction(async (transaction) => {
+    const row = await lockTrafficMonth(
+      transaction,
+      target.scope,
+      target.ownerId,
+      month,
+    );
+    const total = BigInt(row.topUpBytes) + bytes;
+    validateTrafficBytes(total);
+    await transaction
+      .getRepository(trafficMonths)
+      .update({ ...target, month }, { topUpBytes: total.toString() });
+    await audit(transaction, {
+      actor,
+      action: `traffic.top-up.${target.scope}:${target.ownerId}:${month}:${bytes}`,
+      outcome: "succeeded",
+      occurredAt: now,
+    });
+    return total;
+  });
+}
+
+// The resolver authorizes the surface before admission. Use the same transaction.
+export function admitTraffic(
+  manager: EntityManager,
+  scope: TrafficAdmissionScope,
+  now: Date,
+): Promise<TrafficAdmission<string>>;
+export function admitTraffic(
+  manager: EntityManager,
+  scope: TrafficAdmissionScope,
+  now: Date,
+  meterBody: boolean,
+): Promise<TrafficAdmission<string | null>>;
+export async function admitTraffic(
+  manager: EntityManager,
+  scope: TrafficAdmissionScope,
+  now: Date,
+  meterBody = true,
+): Promise<TrafficAdmission<string | null>> {
+  const month = utcTrafficMonth(now);
+  const account = await lockTrafficMonth(
+    manager,
+    "account",
+    scope.accountId,
+    month,
+  );
+  const site = await lockTrafficMonth(manager, "site", scope.siteId, month);
+  const policy = await readTrafficPolicy(manager, scope, month);
+  if (
+    trafficIsExhausted(policy, {
+      siteBytes: BigInt(site.confirmedBytes),
+      accountBytes: BigInt(account.confirmedBytes),
+      siteTopUp: BigInt(site.topUpBytes),
+      accountTopUp: BigInt(account.topUpBytes),
+    })
+  )
+    return { status: "exhausted" } as const;
+  if (!meterBody) return { status: "admitted", transferId: null } as const;
+  const transferId = randomUUID();
+  await manager
+    .getRepository(trafficTransfers)
+    .insert({ id: transferId, ...scope, month });
+  return { status: "admitted", transferId } as const;
+}
+
+export async function closeTraffic(manager: EntityManager, transferId: string) {
+  await manager.getRepository(trafficTransfers).delete(transferId);
+}
+
+export async function pruneIdleTrafficTransfers(
+  manager: EntityManager,
+  now: Date,
+) {
+  const idleBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  await manager
+    .getRepository(trafficTransfers)
+    .delete({ updatedAt: LessThan(idleBefore) });
+}
+
+export function confirmTraffic(
+  manager: EntityManager,
+  transferId: string,
+  cumulativeBytes: bigint,
+) {
+  if (cumulativeBytes < 0n || cumulativeBytes > maxTrafficBytes)
+    throw new RangeError("Invalid cumulative traffic bytes.");
+  return manager.transaction(async (transaction) => {
+    const transfers = transaction.getRepository(trafficTransfers);
+    const transfer = await transfers.findOne({
+      where: { id: transferId },
+      lock: { mode: "pessimistic_write" },
+    });
+    if (!transfer) return false;
+    const increase = cumulativeBytes - BigInt(transfer.confirmedBytes);
+    if (increase <= 0n) return true;
+    const account = await lockTrafficMonth(
+      transaction,
+      "account",
+      transfer.accountId,
+      transfer.month,
+    );
+    const site = await lockTrafficMonth(
+      transaction,
+      "site",
+      transfer.siteId,
+      transfer.month,
+    );
+    const months = transaction.getRepository(trafficMonths);
+    for (const row of [account, site]) {
+      await months.update(
+        { scope: row.scope, ownerId: row.ownerId, month: row.month },
+        { confirmedBytes: (BigInt(row.confirmedBytes) + increase).toString() },
+      );
+    }
+    await transfers.update(
+      { id: transferId },
+      { confirmedBytes: cumulativeBytes.toString() },
+    );
+    return true;
+  });
+}

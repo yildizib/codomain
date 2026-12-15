@@ -1,7 +1,11 @@
-import { Controller, Get, Headers, Inject, Res } from "@nestjs/common";
-import type { ServerResponse } from "node:http";
+import { Controller, Get, Headers, Inject, Req, Res } from "@nestjs/common";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { accountRuntimeToken } from "./account.controller.js";
 import type { AccountRuntime } from "./account-runtime.js";
+import {
+  relayCustomerDelivery,
+  sendTemporaryUnavailability,
+} from "./customer-delivery-relay.js";
 
 @Controller("_delivery")
 export class DraftDeliveryController {
@@ -10,12 +14,25 @@ export class DraftDeliveryController {
     private readonly account: AccountRuntime | null,
   ) {}
 
+  @Get("customer")
+  async customer(
+    @Req() request: IncomingMessage,
+    @Res() response: ServerResponse,
+  ) {
+    await relayCustomerDelivery(
+      request,
+      response,
+      this.account?.trafficDelivery,
+    );
+  }
+
   @Get("draft")
   async resolve(
     @Headers("x-codomain-draft-host") hostname: unknown,
     @Headers("x-codomain-draft-uri") uri: unknown,
     @Res() response: ServerResponse,
     @Headers("x-codomain-navigation") navigation?: unknown,
+    @Headers("accept-language") acceptLanguage?: string,
   ) {
     const file =
       typeof hostname === "string" && typeof uri === "string"
@@ -28,6 +45,12 @@ export class DraftDeliveryController {
       response.end("Not found\n");
       return;
     }
+    if (file.kind === "exhausted") {
+      sendTemporaryUnavailability(response, acceptLanguage);
+      return;
+    }
+    if ("transferId" in file && typeof file.transferId === "string")
+      response.setHeader("X-Codomain-Traffic-Transfer", file.transferId);
     if (file.kind === "redirect" || file.kind === "managed") {
       if ("noIndex" in file)
         response.setHeader("X-Robots-Tag", "noindex, nofollow");

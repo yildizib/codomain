@@ -4,6 +4,20 @@ import { siteAddressLimits } from "./infrastructure/site-address-limit.js";
 import { siteCapacity, siteLimit } from "./infrastructure/site-capacity.js";
 import { StorageLimits1765756806580 } from "./infrastructure/1765756806580-storage-limits.js";
 import { storageLimits } from "./infrastructure/storage-capacity.js";
+import { TrafficAccounting1765756806660 } from "./infrastructure/1765756806660-traffic-accounting.js";
+import {
+  trafficMonths,
+  trafficPolicies,
+  trafficTransfers,
+} from "./infrastructure/traffic-accounting.js";
+export {
+  admitTraffic,
+  closeTraffic,
+  confirmTraffic,
+  grantTrafficTopUp,
+  pruneIdleTrafficTransfers,
+  scheduleTrafficPolicy,
+} from "./infrastructure/traffic-accounting.js";
 
 export {
   lockAccountCapacity,
@@ -14,10 +28,19 @@ export { RedisMcpAdmission } from "./infrastructure/mcp-admission.js";
 export { lockStorageCapacity } from "./infrastructure/storage-capacity.js";
 
 export const usagePersistence = {
-  entities: [siteCapacity, siteLimit, siteAddressLimits, storageLimits],
+  entities: [
+    siteCapacity,
+    siteLimit,
+    siteAddressLimits,
+    storageLimits,
+    trafficMonths,
+    trafficPolicies,
+    trafficTransfers,
+  ],
   migrations: [
     SiteCapacity1765756806000,
     SiteAddressLimit1765756806510,
     StorageLimits1765756806580,
+    TrafficAccounting1765756806660,
   ],
 };

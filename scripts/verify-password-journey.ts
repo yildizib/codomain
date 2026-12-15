@@ -589,7 +589,7 @@ assert.equal(
   ).result?.status,
   "missing-index",
 );
-const cleanHtml = "<html><p>Clean fixture</p></html>";
+const cleanHtml = `<html><p>Clean fixture ${"content ".repeat(256)}</p></html>`;
 const cleanUpload = await committedUpload(guard, cleanHtml, "completed");
 assert.equal(cleanUpload?.status, "committed");
 assert.ok(cleanUpload?.draftUrl);

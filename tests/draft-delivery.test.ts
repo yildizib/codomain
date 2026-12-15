@@ -124,9 +124,13 @@ it("resolves a verified file only after confirming the capability, current draft
     transaction: async (action: (input: typeof manager) => unknown) =>
       action(manager),
   };
+  const admit = vi
+    .fn<NonNullable<Parameters<typeof createDraftDelivery>[2]>>()
+    .mockResolvedValue({ status: "admitted", transferId: null });
   const resolve = createDraftDelivery(
     database as unknown as Parameters<typeof createDraftDelivery>[0],
     "codomain.test",
+    admit,
   );
 
   await expect(resolve(host, "/Gallery?ignored=1")).resolves.toEqual({
@@ -145,6 +149,28 @@ it("resolves a verified file only after confirming the capability, current draft
   });
   await expect(resolve(host, "/Gallery/")).resolves.toMatchObject({
     type: "text/html; charset=utf-8",
+  });
+  expect(admit).toHaveBeenLastCalledWith(
+    manager,
+    {
+      accountId: site.accountId,
+      siteId: site.id,
+      surface: "draft",
+    },
+    expect.any(Date),
+    true,
+  );
+  admit.mockResolvedValueOnce({ status: "exhausted" });
+  await expect(resolve(host, "/Gallery/")).resolves.toEqual({
+    kind: "exhausted",
+  });
+  admit.mockClear();
+  reads.DraftLink.findOneBy.mockResolvedValueOnce(null);
+  await expect(resolve(host, "/Gallery/")).resolves.toBeUndefined();
+  expect(admit).not.toHaveBeenCalled();
+  admit.mockResolvedValueOnce({ status: "admitted", transferId: "admission" });
+  await expect(resolve(host, "/Gallery/")).resolves.toMatchObject({
+    transferId: "admission",
   });
   const previewHost = host.replace("draft-", "pr-");
   const liveHost = "portfolio.codomain.test";
@@ -306,7 +332,12 @@ it("returns only internal delivery metadata for an authorized reference and a un
   const controller = new DraftDeliveryController({
     draftDelivery: delivery,
   } as unknown as ConstructorParameters<typeof DraftDeliveryController>[0]);
-  const response = { statusCode: 0, setHeader: vi.fn(), end: vi.fn() };
+  const response = {
+    statusCode: 0,
+    setHeader: vi.fn(),
+    writeHead: vi.fn(),
+    end: vi.fn(),
+  };
   const fixture = response as unknown as Parameters<
     typeof controller.resolve
   >[2];
@@ -319,9 +350,21 @@ it("returns only internal delivery metadata for an authorized reference and a un
   await controller.resolve("draft-host", "/unknown", fixture);
   expect(response.statusCode).toBe(404);
   expect(response.end).toHaveBeenLastCalledWith("Not found\n");
+  delivery.mockResolvedValueOnce({ kind: "exhausted" });
+  await controller.resolve("draft-host", "/", fixture, undefined, "tr");
+  expect(response.writeHead).toHaveBeenCalledWith(
+    503,
+    expect.objectContaining({
+      "cache-control": "no-store",
+      "content-language": "tr",
+    }),
+  );
+  expect(response.end).toHaveBeenLastCalledWith(
+    "Site geçici olarak kullanılamıyor\n",
+  );
   await controller.resolve(["spoof"], "/", fixture);
   expect(response.statusCode).toBe(404);
-  expect(delivery).toHaveBeenCalledTimes(2);
+  expect(delivery).toHaveBeenCalledTimes(3);
   delivery.mockResolvedValueOnce({
     kind: "redirect",
     status: 302,

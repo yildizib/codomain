@@ -49,7 +49,7 @@ export class PublicHttpException extends HttpException {
   }
 }
 
-function requestLanguage(header: string | undefined): "en" | "tr" {
+export function requestLanguage(header: string | undefined): "en" | "tr" {
   const preferences = (header ?? "").split(",").map((entry) => {
     const [tag = "", weight = "q=1"] = entry.trim().toLowerCase().split(";");
     const quality = /^q=(0(?:\.\d+)?|1(?:\.0+)?)$/.exec(weight.trim());

@@ -38,6 +38,8 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/version-retention.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  --entrypoint node migrate apps/worker/test/traffic-accounting.integration.ts
+"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/mcp-credentials.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/mcp-operations.integration.ts
@@ -80,3 +82,5 @@ docker exec "$scanner" sh -ec '
 node scripts/verify-admin-access.ts
 node scripts/verify-customer-access.ts
 node scripts/verify-password-journey.ts
+"${compose[@]}" exec -T -e CODOMAIN_INTEGRATION_FIXTURE api \
+  node apps/worker/test/traffic-delivery.integration.ts
