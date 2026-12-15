@@ -1,5 +1,11 @@
 import { z } from "zod";
 import {
+  mcpCredentialCommandSchema,
+  mcpCredentialListSchema,
+  mcpCredentialResultSchema,
+  mcpCredentialsRoute,
+} from "./mcp-credentials.ts";
+import {
   adminAccessRoutes,
   adminClaimSchema,
   adminFinishSchema,
@@ -188,6 +194,29 @@ export const openApiDocument = {
         adminRecoveryResultSchema,
         adminFinishSchema,
       ),
+    },
+    [`/${restPrefix}/${mcpCredentialsRoute}`]: {
+      get: accountOperation(
+        "listMcpCredentials",
+        "List the owner's MCP credentials",
+        mcpCredentialListSchema,
+      ),
+      post: {
+        ...accountOperation(
+          "changeMcpCredential",
+          "Manage an MCP credential",
+          mcpCredentialResultSchema,
+          mcpCredentialCommandSchema,
+        ),
+        parameters: [
+          {
+            name: "Idempotency-Key",
+            in: "header",
+            required: true,
+            schema: z.toJSONSchema(siteRequestKeySchema),
+          },
+        ],
+      },
     },
     [`/${restPrefix}/${createSiteRoute}`]: {
       post: {

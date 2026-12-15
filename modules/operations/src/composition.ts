@@ -27,3 +27,8 @@ export {
   protectSiteDeletion,
   recordPendingSiteDeletion,
 } from "./infrastructure/site-deletion-ledger.js";
+export {
+  mcpSecurityProtectionPending,
+  protectPendingMcpChanges,
+  recordMcpSecurityChange,
+} from "./infrastructure/mcp-security-ledger.js";

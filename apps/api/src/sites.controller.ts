@@ -4,15 +4,12 @@ import {
   Body,
   Controller,
   ConflictException,
-  ForbiddenException,
   Get,
   Header,
   HttpCode,
   Inject,
   Post,
   Req,
-  ServiceUnavailableException,
-  UnauthorizedException,
 } from "@nestjs/common";
 import { restPrefix } from "@codomain/contracts/rest";
 import {
@@ -20,11 +17,13 @@ import {
   createSiteSchema,
   siteLifecycleRoute,
   siteLifecycleSchema,
-  siteRequestKeySchema,
 } from "@codomain/contracts/sites";
 import { accountRuntimeToken } from "./account.controller.js";
 import type { AccountRuntime } from "./account-runtime.js";
-import { isFromPanelOrigin, readPanelSessionToken } from "./panel-request.js";
+import {
+  requireVerifiedPanelMutation,
+  requireVerifiedPanelOwner,
+} from "./verified-panel-owner.js";
 
 @Controller(restPrefix)
 export class SitesController {
@@ -37,7 +36,10 @@ export class SitesController {
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   async create(@Req() request: IncomingMessage, @Body() body: unknown) {
-    const { runtime, owner, key } = await this.mutation(request);
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
     const parsed = createSiteSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException();
     const result = await runtime.createSite(owner.id, key, {
@@ -54,7 +56,10 @@ export class SitesController {
   @Get(siteLifecycleRoute)
   @Header("Cache-Control", "no-store")
   async list(@Req() request: IncomingMessage) {
-    const { runtime, owner } = await this.owner(request, false);
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
     return runtime.siteCatalog(owner.id);
   }
 
@@ -62,7 +67,10 @@ export class SitesController {
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   async change(@Req() request: IncomingMessage, @Body() body: unknown) {
-    const { runtime, owner, key } = await this.mutation(request);
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
     const parsed = siteLifecycleSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException();
     const result = await runtime.changeSiteLifecycle(
@@ -72,31 +80,5 @@ export class SitesController {
     );
     if (result.status === "conflict") throw new ConflictException();
     return result.result;
-  }
-
-  private async owner(request: IncomingMessage, requireOrigin: boolean) {
-    const runtime = this.runtime;
-    if (!runtime) throw new ServiceUnavailableException();
-    if (requireOrigin && !isFromPanelOrigin(request, runtime.panelOrigin))
-      throw new ForbiddenException();
-    const token = readPanelSessionToken(request.headers.cookie);
-    const active = token && (await runtime.verifiedOwner(token));
-    if (!active) throw new UnauthorizedException();
-    return { runtime, ...active };
-  }
-
-  private async mutation(request: IncomingMessage) {
-    const { runtime, session, owner } = await this.owner(request, true);
-    const csrf = request.headers["x-csrf-token"];
-    if (
-      typeof csrf !== "string" ||
-      !runtime.sessions.matchesCsrf(session, csrf)
-    )
-      throw new ForbiddenException();
-    const key = siteRequestKeySchema.safeParse(
-      request.headers["idempotency-key"],
-    );
-    if (!key.success) throw new BadRequestException();
-    return { runtime, owner, key: key.data };
   }
 }

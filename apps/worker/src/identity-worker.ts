@@ -39,10 +39,7 @@ import { deliverAccountLink } from "./account-link-mail.js";
 import { createWorkerDatabase } from "./database.js";
 import { deliverLoginCode } from "./login-code-mail.js";
 import { deliverSignInAlert } from "./sign-in-alert-mail.js";
-import {
-  sweepSiteDeletions,
-  verifyRecoveryLedgerMount,
-} from "./site-deletion.js";
+import { sweepRecoveryRecords } from "./site-deletion.js";
 
 const workerContext = Symbol("Identity worker context");
 
@@ -162,7 +159,7 @@ class IdentityDeliveryProcessor extends WorkerHost {
 }
 
 @Injectable()
-class SiteDeletionSweep implements OnModuleInit, OnModuleDestroy {
+class RecoveryProtectionSweep implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
   private pending: Promise<void> | undefined;
   private stopped = false;
@@ -177,14 +174,10 @@ class SiteDeletionSweep implements OnModuleInit, OnModuleDestroy {
     if (this.stopped) return;
     this.timer = setTimeout(() => {
       const { database, recoveryLedgerDirectory } = this.context;
-      this.pending = sweepSiteDeletions(
-        database,
-        recoveryLedgerDirectory,
-        verifyRecoveryLedgerMount,
-      )
+      this.pending = sweepRecoveryRecords(database, recoveryLedgerDirectory)
         .catch(() =>
           console.error(
-            "Site deletion protection failed. Pending records will be retried.",
+            "Recovery record protection failed. Pending records will be retried.",
           ),
         )
         .finally(() => this.schedule());
@@ -271,7 +264,7 @@ export function identityWorkerModule(
       },
       IdentityDeliveryProcessor,
       IdentityDispatch,
-      SiteDeletionSweep,
+      RecoveryProtectionSweep,
     ],
   };
 }

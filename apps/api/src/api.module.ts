@@ -17,6 +17,7 @@ import { createAccountRuntime } from "./account-runtime.js";
 import { AdminController } from "./admin.controller.js";
 import { CustomerAccessController } from "./customer-access.controller.js";
 import { SitesController } from "./sites.controller.js";
+import { McpCredentialsController } from "./mcp-credentials.controller.js";
 import {
   PanelEventsController,
   panelEventsDependencies,
@@ -44,6 +45,7 @@ class RestContractController {
     CustomerAccessController,
     AdminController,
     SitesController,
+    McpCredentialsController,
   ],
 })
 class ApiModule {}

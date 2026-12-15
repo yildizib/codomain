@@ -24,6 +24,11 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     })
     .mockResolvedValueOnce({ status: "conflict" });
   const siteCatalog = vi.fn().mockResolvedValue([]);
+  const listCredentials = vi.fn().mockResolvedValue([]);
+  const changeCredentials = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "result", result: { status: "issued" } })
+    .mockResolvedValueOnce({ status: "conflict" });
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin: origin,
     verifiedOwner: async (candidate: string) =>
@@ -35,6 +40,10 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     createSite,
     changeSiteLifecycle,
     siteCatalog,
+    mcpCredentialManagement: {
+      list: listCredentials,
+      change: changeCredentials,
+    },
   } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
 
   const app = await createApiApplication();
@@ -100,6 +109,25 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
       purge,
     );
     expect((await post(verified, purge, lifecycle)).status).toBe(409);
+    const credentials = `${await app.getUrl()}/api/v1/account/mcp-credentials`;
+    expect((await fetch(credentials)).status).toBe(401);
+    const credentialList = await fetch(credentials, { headers: cookie });
+    expect(credentialList.headers.get("cache-control")).toBe("no-store");
+    expect(await credentialList.json()).toEqual([]);
+    expect(listCredentials).toHaveBeenCalledExactlyOnceWith(owner.id);
+    const issue = { action: "issue", name: "Assistant" };
+    expect((await post(cookie, issue, credentials)).status).toBe(403);
+    expect(
+      (await post(verified, { ...issue, owner: "forged" }, credentials)).status,
+    ).toBe(400);
+    const issued = await post(verified, issue, credentials);
+    expect(issued.headers.get("cache-control")).toBe("no-store");
+    expect(await issued.json()).toEqual({ status: "issued" });
+    expect(changeCredentials).toHaveBeenCalledExactlyOnceWith(owner.id, key, {
+      ...issue,
+      days: 90,
+    });
+    expect((await post(verified, issue, credentials)).status).toBe(409);
   } finally {
     await app.close();
   }
