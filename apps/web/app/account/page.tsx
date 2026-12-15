@@ -11,6 +11,7 @@ import {
 import { AppearanceControl } from "../appearance";
 import { CustomerOnboarding } from "./customer-onboarding";
 import { CustomerOverview } from "./customer-overview";
+import { CustomerProfile } from "./customer-profile";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
 
@@ -107,6 +108,7 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingLogin>();
   const [securityVersion, setSecurityVersion] = useState(0);
+  const [overviewVersion, setOverviewVersion] = useState(0);
   const labels = copy[language];
   const headers = { "Accept-Language": language };
 
@@ -170,8 +172,10 @@ export default function AccountPage() {
     if (!verified) return;
     const pending = new AbortController();
     const events = new EventSource("/api/v1/events");
+    const refreshOverview = () => setOverviewVersion((version) => version + 1);
     const refresh = () => {
       setSecurityVersion((version) => version + 1);
+      refreshOverview();
       void api
         .GET("/api/v1/account/session", { signal: pending.signal })
         .then(({ data }) => {
@@ -183,9 +187,11 @@ export default function AccountPage() {
     };
     events.addEventListener("refresh", refresh);
     events.addEventListener("error", refresh);
-    events.addEventListener("notifications.changed", () =>
-      setSecurityVersion((version) => version + 1),
-    );
+    events.addEventListener("jobs.changed", refreshOverview);
+    events.addEventListener("notifications.changed", () => {
+      setSecurityVersion((version) => version + 1);
+      refreshOverview();
+    });
     return () => {
       pending.abort();
       events.close();
@@ -331,20 +337,23 @@ export default function AccountPage() {
     <main lang={language}>
       <h1>{labels.title}</h1>
       <div className="customer-preferences">
-        <label>
-          {labels.language}{" "}
-          <select
-            value={language}
-            onChange={(event) => {
-              const selected = event.currentTarget.value === "tr" ? "tr" : "en";
-              setLanguage(selected);
-              rememberCustomerLanguage(selected);
-            }}
-          >
-            <option value="en">English</option>
-            <option value="tr">Türkçe</option>
-          </select>
-        </label>
+        {!session?.verified && (
+          <label>
+            {labels.language}{" "}
+            <select
+              value={language}
+              onChange={(event) => {
+                const selected =
+                  event.currentTarget.value === "tr" ? "tr" : "en";
+                setLanguage(selected);
+                rememberCustomerLanguage(selected);
+              }}
+            >
+              <option value="en">English</option>
+              <option value="tr">Türkçe</option>
+            </select>
+          </label>
+        )}
         <AppearanceControl language={language} />
       </div>
       {notice && <p role="status">{notice}</p>}
@@ -374,13 +383,23 @@ export default function AccountPage() {
           </button>
           {session.verified && (
             <>
-              <CustomerOverview language={language} />
+              <CustomerOverview
+                key={session.csrfToken}
+                language={language}
+                refresh={overviewVersion}
+              />
               <CustomerOnboarding
                 key={session.csrfToken}
                 language={language}
                 csrfToken={session.csrfToken}
               />
               <div id="account-settings">
+                <CustomerProfile
+                  key={session.csrfToken}
+                  language={language}
+                  csrfToken={session.csrfToken}
+                  onLanguage={setLanguage}
+                />
                 <SecuritySettings
                   language={language}
                   csrfToken={session.csrfToken}

@@ -73,6 +73,16 @@ export class PostgresPasswordAccounts
       );
     return result.affected === 1;
   }
+  async setProfileLanguage(
+    id: string,
+    sessionVersion: number,
+    language: PasswordAccountRow["language"],
+  ) {
+    const result = await this.database
+      .getRepository(passwordAccount)
+      .update({ id, sessionVersion, verifiedAt: Not(IsNull()) }, { language });
+    return result.affected === 1;
+  }
 
   async register(
     account: NewPasswordAccount,

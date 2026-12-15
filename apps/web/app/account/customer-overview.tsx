@@ -70,8 +70,10 @@ const copy = {
 
 export function CustomerOverview({
   language,
+  refresh,
 }: {
   language: keyof typeof copy;
+  refresh: number;
 }) {
   const text = copy[language];
   const [sites, setSites] = useState<Sites | null>();
@@ -101,7 +103,7 @@ export function CustomerOverview({
       () => saveUsage(null),
     );
     return () => request.abort();
-  }, []);
+  }, [refresh]);
 
   return (
     <section className="customer-overview" aria-labelledby="customer-overview">

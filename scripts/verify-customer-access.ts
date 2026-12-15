@@ -201,6 +201,25 @@ assert.deepEqual(
 console.log(
   "Verified saved onboarding progress across sessions, owner authentication, CSRF and restart.",
 );
+const profileRoute = "account/profile";
+assert.equal((await browser().call(profileRoute)).status, 401);
+assert.equal(
+  (await primary.call(profileRoute, { language: "tr" })).status,
+  403,
+);
+assert.deepEqual(
+  await (
+    await primary.call(profileRoute, { language: "tr" }, overviewCsrf)
+  ).json(),
+  { email, language: "tr" },
+);
+assert.deepEqual(await (await second.call(profileRoute)).json(), {
+  email,
+  language: "tr",
+});
+console.log(
+  "Verified profile language persists across authenticated sessions.",
+);
 const inventory = (await (await primary.call("account/sessions")).json()) as {
   currentId: string;
   sessions: unknown[];

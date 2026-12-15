@@ -14,11 +14,14 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     id: "owner",
     onboardingStep: "site",
     onboardingStatus: "skipped",
+    email: "owner@example.test",
+    language: "en",
   };
   const saveOnboarding = vi
     .fn()
     .mockResolvedValueOnce(true)
     .mockResolvedValueOnce(false);
+  const setProfileLanguage = vi.fn().mockResolvedValue(true);
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin,
     customerAccessOpen: async () => true,
@@ -26,6 +29,7 @@ it("reads and saves onboarding only for the verified session owner", async () =>
       value === token ? { owner, session: { sessionVersion: 4 } } : undefined,
     sessions: { matchesCsrf: (_: unknown, value: string) => value === proof },
     saveOnboarding,
+    setProfileLanguage,
     beforeApplicationShutdown: vi.fn(),
     onApplicationShutdown: vi.fn(),
   } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
@@ -69,6 +73,37 @@ it("reads and saves onboarding only for the verified session owner", async () =>
       "active",
     );
     expect((await post(progress)).status).toBe(401);
+    const profile = url.replace(/onboarding$/, "profile");
+    expect((await fetch(profile)).status).toBe(401);
+    const profileRead = await fetch(profile, { headers: { Cookie: cookie } });
+    expect(profileRead.headers.get("Cache-Control")).toBe("no-store");
+    expect(await profileRead.json()).toEqual({
+      email: owner.email,
+      language: "en",
+    });
+    function changeProfile(body: object, csrfToken = proof) {
+      return fetch(profile, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: panelOrigin,
+          "X-CSRF-Token": csrfToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    }
+    expect((await changeProfile({ language: "tr" }, "wrong")).status).toBe(403);
+    expect(
+      (await changeProfile({ language: "tr", email: "foreign@example.test" }))
+        .status,
+    ).toBe(400);
+    expect(setProfileLanguage).not.toHaveBeenCalled();
+    expect(await (await changeProfile({ language: "tr" })).json()).toEqual({
+      email: owner.email,
+      language: "tr",
+    });
+    expect(setProfileLanguage).toHaveBeenCalledWith(owner.id, 4, "tr");
   } finally {
     await app.close();
   }

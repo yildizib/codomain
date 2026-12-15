@@ -3439,6 +3439,86 @@
         }
       }
     },
+    "/api/v1/account/profile": {
+      "get": {
+        "operationId": "getCustomerProfile",
+        "summary": "Read the verified owner's profile",
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "email": { "type": "string", "minLength": 1 },
+                    "language": { "type": "string", "enum": ["en", "tr"] }
+                  },
+                  "required": ["email", "language"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveCustomerProfile",
+        "summary": "Save the verified owner's profile language",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "language": { "type": "string", "enum": ["en", "tr"] }
+                },
+                "required": ["language"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "email": { "type": "string", "minLength": 1 },
+                    "language": { "type": "string", "enum": ["en", "tr"] }
+                  },
+                  "required": ["email", "language"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/google/start": {
       "post": {
         "operationId": "startGoogleSignIn",

@@ -35,6 +35,8 @@ let requireOtp: boolean;
 let atLimit: boolean;
 let showSettings: boolean;
 let onboarding: OnboardingProgress;
+let profileLanguage: "en" | "tr";
+let jobStatus: "running" | "completed";
 const ownedSession = {
   id: "a".repeat(64),
   expiresAt: 1_234_000,
@@ -58,7 +60,7 @@ function reply(request: Request) {
         { id: "trashed", name: "Old site", state: "trash" },
       ]);
     case "mcp-operations":
-      return Response.json([{ status: "running" }, { status: "failed" }]);
+      return Response.json([{ status: jobStatus }, { status: "failed" }]);
     case "usage":
       return Response.json({
         totals: { confirmedBytes: "9007199254740993" },
@@ -66,6 +68,8 @@ function reply(request: Request) {
       });
     case "onboarding":
       return Response.json(onboarding);
+    case "profile":
+      return Response.json({ email: address, language: profileLanguage });
     case "policies":
       return Response.json(policies);
     case "sessions":
@@ -169,6 +173,7 @@ async function mount(hash = "") {
 
 it("shows owned site and job status in Turkish after verified sign-in", async () => {
   loggedIn = { ...session, verified: true };
+  profileLanguage = "tr";
   await mount("?language=tr");
   const overview = element("section[aria-labelledby=customer-overview]");
   expect(overview.querySelector("h2")?.textContent).toBe("Genel bakış");
@@ -179,6 +184,30 @@ it("shows owned site and job status in Turkish after verified sign-in", async ()
     "Siteleri yönet",
   );
   expect(window.localStorage.getItem("codomain-language")).toBe("tr");
+});
+it("uses the verified profile language and saves changes with CSRF", async () => {
+  loggedIn = { ...session, verified: true };
+  profileLanguage = "tr";
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/profile") && request.method === "POST") {
+      expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+      profileLanguage = ((await request.json()) as { language: "en" | "tr" })
+        .language;
+    }
+    return reply(request);
+  });
+  await mount("?language=en");
+  expect(element("main").getAttribute("lang")).toBe("tr");
+  const select = element<HTMLSelectElement>('select[aria-label="Profil dili"]');
+  await act(async () => {
+    select.value = "en";
+    select.dispatchEvent(
+      new current.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  expect(element("main").getAttribute("lang")).toBe("en");
+  expect(profileLanguage).toBe("en");
 });
 it("applies and remembers explicit appearance choices", async () => {
   window.localStorage.setItem("codomain-appearance", "dark");
@@ -221,6 +250,15 @@ it("keeps site actions visible if the job report fails", async () => {
   );
   expect(overview.querySelector("dd")?.textContent).toBe("1");
 });
+it("refreshes the overview from the authenticated jobs event", async () => {
+  loggedIn = { ...session, verified: true };
+  await mount();
+  const overview = element("section[aria-labelledby=customer-overview]");
+  expect(overview.textContent).toContain("Pending or running1");
+  jobStatus = "completed";
+  await act(async () => events?.dispatchEvent(new Event("jobs.changed")));
+  expect(overview.textContent).toContain("Pending or running0");
+});
 it("resumes a skipped guide on return, restarts it, and saves completion", async () => {
   loggedIn = { ...session, verified: true };
   onboarding = { step: "connection", status: "skipped" };
@@ -250,6 +288,8 @@ it("resumes a skipped guide on return, restarts it, and saves completion", async
 
 beforeEach(() => {
   onboarding = { step: "intro", status: "active" };
+  profileLanguage = "en";
+  jobStatus = "running";
   current = new Window({ url: "http://localhost/account" });
   current.document.body.innerHTML = "<div></div>";
   vi.stubGlobal("window", current);
@@ -265,6 +305,9 @@ beforeEach(() => {
         events = new EventTarget();
         events.addEventListener("error", () =>
           this.dispatchEvent(new Event("error")),
+        );
+        events.addEventListener("jobs.changed", () =>
+          this.dispatchEvent(new Event("jobs.changed")),
         );
       }
       close() {}
@@ -320,6 +363,7 @@ it("registers with current policy versions and switches to the unverified sessio
 
 it("removes the verification secret from the URL and reconciles an expired verified session", async () => {
   current.localStorage.setItem("codomain-language", "tr");
+  profileLanguage = "tr";
   loggedIn = session;
   await mount(`#action=verify-email&token=${token}`);
   expect(window.location.hash).toBe("");

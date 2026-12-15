@@ -19,6 +19,8 @@ import {
   acceptedSchema,
   addressSchema,
   consumeLinkSchema,
+  customerProfileSchema,
+  customerProfileUpdateSchema,
   loginSchema,
   onboardingProgressSchema,
   panelAccountSessionSchema,
@@ -254,6 +256,35 @@ export class AccountController {
       throw new UnauthorizedException();
     }
     return progress;
+  }
+  @Get(accountRoutes.profile)
+  @Header("Cache-Control", "no-store")
+  async readProfile(@Req() request: IncomingMessage) {
+    const { owner } = await requireVerifiedPanelOwner(this.runtime, request);
+    return customerProfileSchema.parse({
+      email: owner.email,
+      language: owner.language,
+    });
+  }
+  @Post(accountRoutes.profile)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async saveProfile(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, owner, session } = await requireVerifiedPanelWrite(
+      this.runtime,
+      request,
+    );
+    const { language } = parse(customerProfileUpdateSchema, body);
+    if (
+      !(await runtime.setProfileLanguage(
+        owner.id,
+        session.sessionVersion,
+        language,
+      ))
+    ) {
+      throw new UnauthorizedException();
+    }
+    return customerProfileSchema.parse({ email: owner.email, language });
   }
 
   private async requestLink(

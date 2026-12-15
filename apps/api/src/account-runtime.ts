@@ -1052,6 +1052,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       google,
       verifiedOwner,
       saveOnboarding: accounts.saveOnboarding.bind(accounts),
+      setProfileLanguage: accounts.setProfileLanguage.bind(accounts),
       activity,
       recordPasswordFailure: (
         details: Omit<LoginDetails, "accountId" | "credentialVersion">,

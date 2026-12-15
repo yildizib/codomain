@@ -35,6 +35,8 @@ it("loads an account report, applies owned-site and surface filters, and renders
   respond.mockImplementation(async (request) => {
     if (!(request instanceof Request)) throw new Error("Expected request.");
     const url = new URL(request.url);
+    if (url.pathname.endsWith("/account/profile"))
+      return Response.json({ email: "atlas@example.test", language: "en" });
     if (url.pathname.endsWith("/sites/lifecycle"))
       return Response.json([
         { id: siteId, name: "Atlas", state: "online" },

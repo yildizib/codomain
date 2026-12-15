@@ -28,6 +28,8 @@ import {
   accountRoutes,
   addressSchema,
   consumeLinkSchema,
+  customerProfileSchema,
+  customerProfileUpdateSchema,
   googleRedirectSchema,
   googleStartSchema,
   loginSchema,
@@ -558,6 +560,19 @@ export const openApiDocument = {
         "Save the verified owner's onboarding progress",
         onboardingProgressSchema,
         onboardingProgressSchema,
+      ),
+    },
+    [`/${restPrefix}/${accountRoutes.profile}`]: {
+      get: accountOperation(
+        "getCustomerProfile",
+        "Read the verified owner's profile",
+        customerProfileSchema,
+      ),
+      post: accountOperation(
+        "saveCustomerProfile",
+        "Save the verified owner's profile language",
+        customerProfileSchema,
+        customerProfileUpdateSchema,
       ),
     },
     [`/${restPrefix}/${accountRoutes.googleStart}`]: {
