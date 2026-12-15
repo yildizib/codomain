@@ -87,17 +87,15 @@ export async function finishSeoReport(
   report: object | undefined,
   now: Date,
 ) {
-  const result = await manager
-    .getRepository(seoReports)
-    .update(
-      { versionId: claim.versionId, claimId: claim.claimId, status: "running" },
-      report
-        ? { status: "completed", report, analyzedAt: now, claimId: null }
-        : {
-            status: claim.attempts < 3 ? "pending" : "failed",
-            claimId: null,
-            nextAt: new Date(now.getTime() + 60_000),
-          },
-    );
+  const result = await manager.getRepository(seoReports).update(
+    { versionId: claim.versionId, claimId: claim.claimId, status: "running" },
+    report
+      ? { status: "completed", report, analyzedAt: now, claimId: null }
+      : {
+          status: claim.attempts < 3 ? "pending" : "failed",
+          claimId: null,
+          nextAt: new Date(now.getTime() + 60_000),
+        },
+  );
   return result.affected === 1;
 }
