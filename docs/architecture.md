@@ -314,6 +314,8 @@ Update the applicable site and pool counters together. Once exhausted, deny new 
 
 **Implementation check:** prove the Caddy integration can report transferred bytes and enforce the next admission under concurrent transfers, disconnects and process restarts. A pre-request authorization callback alone cannot measure response bytes. Delayed access-log imports alone cannot provide immediate blocking. Validate this boundary before selecting the final metering implementation.
 
+The [F-032 feasibility fixture](features/F-032-delivery-feasibility/delivery-record.md) confirms that the pinned Caddy access log measures normal encoded and Range response bodies, but does not expose progress on an open response and can omit a response interrupted by a process kill. T09.03 must verify a delivery-path accounting and admission design; importing completion logs alone cannot satisfy this requirement.
+
 Aggregate analytics separately. Count successful HTML page requests, exclude identifiable bots from page views and retain their request and traffic usage. Run static SEO analysis per immutable version; never rewrite a snapshot to improve a score.
 
 ## 8. Background work and events

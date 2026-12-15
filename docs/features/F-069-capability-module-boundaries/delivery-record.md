@@ -11,4 +11,6 @@ Base `000a84d14f8497dae7a1a34e6948c5a78eda6d2f`. Operations now contains the exi
 - Docker run `codomain-check-6c7379789ecb487dbdaec672986a5e80` passed rollback, interrupted dispatch, durable acknowledgement, uncertain-effect handling and Redis restart. Exit `0`; cleanup verified.
 - The changed-line gate reported `0/0` executable production lines (N/A). The coverage check follows file renames, keeps checking edited lines on renames, and includes Operations and public contract source paths. The moved executable code was exercised again by the existing tests and real-service fixture.
 
-Fixed-candidate CI and merge evidence are pending.
+## Final acceptance
+
+[PR #101](https://github.com/yildizib/codomain/pull/101) merged as `be570a6eec475ec9b24a7677ef85eff15579413a`. The reviewed head `1d08bb6c0dae68dad0e5f4fca67c43bf6e5df564` passed all four [CI jobs](https://github.com/yildizib/codomain/actions/runs/49531217103); the merge tree matched. GitHub issue and Beads records were closed, local `develop` was fast-forwarded and both delivery branches were removed.
