@@ -24,3 +24,9 @@ Start and migrate PostgreSQL before enabling Identity. Set `CODOMAIN_IDENTITY_KE
 - Local review covered policy version checks, transaction and lock ordering, failure redaction, cookie/CSRF handling, and independent panel/MCP credential lifecycles. Local verification passes were performed by the same agent. GitHub checks on a fixed head are required before merge.
 
 The sign-in history and security alert work belongs with F-035. General SMTP retry configuration and audited resends are tracked under F-058. Neither is verified by this reference delivery.
+
+## Acceptance and cleanup
+
+- [PR #110](https://github.com/yildizib/codomain/pull/110) merged to `develop` as `fc28db20caef6432833804bfbe1f249d8a23f6d3` from reviewed head `49a699a37ea539574b4f26881d3e7536f3f517cc`.
+- [Fixed-head CI](https://github.com/yildizib/codomain/actions/runs/49544532614) passed application, documentation, local infrastructure and PR secret-scan checks. Final disposable Chrome run `codomain-check-121d66bdd03f4ef8b289fcd34a2cd47d` passed, with cleanup verified.
+- The PR tree matched the squash commit. Local `develop` was fast-forwarded, and the matching local and remote implementation branches were removed after verifying their recorded head. Production deployment was outside the delivery.
