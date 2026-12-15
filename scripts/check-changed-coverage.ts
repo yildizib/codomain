@@ -22,6 +22,8 @@ const diff = execFileSync(
     ...(compareIndex ? ["--cached", mergeBase] : [mergeBase, target]),
     "--",
     "apps",
+    "contracts",
+    "modules",
     "packages",
   ],
   { encoding: "utf8" },
@@ -51,7 +53,9 @@ for (const line of diff.split("\n")) {
         filename,
       );
     path =
-      production && !/\.(?:test|spec|d)\.tsx?$/.test(filename)
+      production &&
+      !filename.startsWith("contracts/src/generated/") &&
+      !/\.(?:test|spec|d)\.tsx?$/.test(filename)
         ? filename
         : undefined;
   } else if (path && line.startsWith("@@ ")) {
