@@ -44,6 +44,7 @@ export const versionLifecycleSchema = z.discriminatedUnion("action", [
     confirmed: z.literal(true),
   }),
   z.strictObject({ action: z.literal("restore"), versionId: z.uuid() }),
+  z.strictObject({ action: z.literal("preview"), versionId: z.uuid() }),
   z.strictObject({
     action: z.literal("purge"),
     versionIds: z
@@ -54,17 +55,20 @@ export const versionLifecycleSchema = z.discriminatedUnion("action", [
     confirmed: z.literal(true),
   }),
 ]);
-export const versionLifecycleResultSchema = z.strictObject({
-  status: z.enum([
-    "trashed",
-    "restored",
-    "purged",
-    "not-found",
-    "not-in-trash",
-    "live-version",
-    "version-limit",
-  ]),
-});
+export const versionLifecycleResultSchema = z.union([
+  z.strictObject({
+    status: z.enum([
+      "trashed",
+      "restored",
+      "purged",
+      "not-found",
+      "not-in-trash",
+      "live-version",
+      "version-limit",
+    ]),
+  }),
+  z.strictObject({ status: z.literal("preview-ready"), previewUrl: z.url() }),
+]);
 export const siteVersionsSchema = z.array(
   z.strictObject({
     id: z.uuid(),
@@ -110,6 +114,25 @@ export const draftResetResultSchema = z.strictObject({
 });
 export type VersionLifecycle = z.infer<typeof versionLifecycleSchema>;
 export type DraftReset = z.infer<typeof draftResetSchema>;
+export const sitePublicationRoute = "sites/:siteId/publication";
+export const publicationSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("publish"),
+    versionId: z.uuid(),
+    replacement: draftResetSchema.omit({ target: true }).optional(),
+  }),
+  z.strictObject({ kind: z.literal("unpublish") }),
+]);
+export const publicationResultSchema = z.union([
+  z.strictObject({
+    status: z.literal("published"),
+    versionId: z.uuid(),
+    replacement: draftResetResultSchema.optional(),
+  }),
+  z.strictObject({ status: z.enum(["unpublished", "unavailable"]) }),
+  draftResetResultSchema,
+]);
+export type Publication = z.infer<typeof publicationSchema>;
 export type SiteVersionList = z.infer<typeof siteVersionsSchema>;
 export const siteLifecycleSchema = z.discriminatedUnion("action", [
   z.strictObject({

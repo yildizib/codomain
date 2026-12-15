@@ -7,6 +7,8 @@ import {
   createSiteResultSchema,
   draftResetResultSchema,
   type DraftReset,
+  type Publication,
+  publicationResultSchema,
   releaseDraftLeaseResultSchema,
   type releaseDraftLeaseSchema,
   siteCatalogSchema,
@@ -37,10 +39,14 @@ import {
   readStaticSnapshot,
   releaseSnapshotFiles,
   resetSiteDraft,
+  verifySnapshotAvailability,
 } from "@codomain/content/composition";
 import {
   publishingPersistence,
   changeVersionLifecycle,
+  changePublication,
+  clearLiveSelection,
+  issueVersionPreview,
   listSiteVersions,
   readPublishingSite,
   readSeoReport,
@@ -60,6 +66,7 @@ import {
   lockOwnedActiveSite,
   lockDraftLinkSite,
   sitesPersistence,
+  setOwnedSiteOnline,
 } from "@codomain/sites/composition";
 import {
   lockSiteCapacity,
@@ -255,6 +262,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       lockCapacity: lockSiteCapacity,
       lockEligibleOwner: lockVerifiedSiteOwner,
       revokeDraftLink,
+      clearLiveSelection,
       rotateDraftLink: rotatePrivateLinks,
       createDraft: createEmptySiteDraft,
       discardDraftLease: discardSiteDraftLease,
@@ -491,6 +499,22 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
             ))
           )
             return { status: "not-found" } as const;
+          if (input.action === "preview") {
+            const site = await lockDraftLinkSite(manager, accountId, siteId);
+            if (!site) return { status: "not-found" } as const;
+            const preview = await issueVersionPreview(
+              manager,
+              siteId,
+              input.versionId,
+              site.generation,
+            );
+            return preview.status === "preview-ready"
+              ? {
+                  status: preview.status,
+                  previewUrl: `http://pr-${preview.token}.${site.label}.${platformAddresses.suffix}`,
+                }
+              : preview;
+          }
           return changeVersionLifecycle(
             manager,
             siteId,
@@ -505,6 +529,59 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           denied: { status: "not-found" },
         },
       );
+    const resetOwnedDraft = async (
+      manager: typeof database.manager,
+      accountId: string,
+      siteId: string,
+      input: DraftReset,
+      site: { label: string; generation: number },
+    ) => {
+      const drafts = new PostgresDraftLeases(
+        manager,
+        readDraftLeaseSeconds(undefined),
+      );
+      const current = await drafts.read(siteId, async () => true);
+      if (current.status !== "read") return current;
+      if (
+        current.draftId !== input.draftId ||
+        current.revision !== input.revision
+      )
+        return { status: "stale" } as const;
+      if (current.lease && input.decision?.action !== "cancel")
+        return { status: "busy" } as const;
+      const draft = await readSiteDraft(manager, siteId);
+      const settings = versionSettingsSchema.parse(draft?.settings ?? {});
+      return resetDraftVersion(
+        manager,
+        {
+          siteId,
+          accountId,
+          snapshotId: current.draftId,
+          revision: current.revision,
+          settings,
+        },
+        input,
+        site.generation,
+        new Date(),
+        {
+          snapshot: readDraftSnapshot,
+          reset: resetSiteDraft,
+          validateSitemap: async (transaction, { snapshotId }) =>
+            validateSnapshotSitemap({
+              ...(await readStaticSnapshot(
+                transaction,
+                { accountId, siteId, snapshotId },
+                seoFiles,
+                AbortSignal.timeout(15_000),
+              )),
+              settings,
+              origin: new URL(
+                `http://${site.label}.${platformAddresses.suffix}`,
+              ),
+            }),
+        },
+      );
+    };
     const resetDraft = (
       accountId: string,
       siteId: string,
@@ -524,53 +601,63 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
             return { status: "not-found" } as const;
           const site = await lockDraftLinkSite(manager, accountId, siteId);
           if (!site) return { status: "not-found" } as const;
-          const drafts = new PostgresDraftLeases(
-            manager,
-            readDraftLeaseSeconds(undefined),
-          );
-          const current = await drafts.read(siteId, async () => true);
-          if (current.status !== "read") return current;
-          if (
-            current.draftId !== input.draftId ||
-            current.revision !== input.revision
-          )
-            return { status: "stale" } as const;
-          if (current.lease && input.decision?.action !== "cancel")
-            return { status: "busy" } as const;
-          const draft = await readSiteDraft(manager, siteId);
-          const settings = versionSettingsSchema.parse(draft?.settings ?? {});
-          return resetDraftVersion(
-            manager,
-            {
-              siteId,
-              accountId,
-              snapshotId: current.draftId,
-              revision: current.revision,
-              settings,
-            },
-            input,
-            site.generation,
-            new Date(),
-            {
-              snapshot: readDraftSnapshot,
-              reset: resetSiteDraft,
-              validateSitemap: async (transaction, { snapshotId }) =>
-                validateSnapshotSitemap({
-                  ...(await readStaticSnapshot(
-                    transaction,
-                    { accountId, siteId, snapshotId },
-                    seoFiles,
-                    AbortSignal.timeout(15_000),
-                  )),
-                  settings,
-                  origin: new URL(
-                    `http://${site.label}.${platformAddresses.suffix}`,
-                  ),
-                }),
-            },
-          );
+          return resetOwnedDraft(manager, accountId, siteId, input, site);
         },
         draftResetResultSchema.parse,
+        {
+          authorize: (manager) => authorizeDraft(accountId)(manager, siteId),
+          denied: { status: "not-found" },
+        },
+      );
+    const updatePublication = (
+      accountId: string,
+      siteId: string,
+      key: string,
+      input: Publication,
+    ) =>
+      runSiteMutation(
+        database,
+        accountId,
+        key,
+        createHash("sha256")
+          .update(JSON.stringify(["publication", siteId, input]))
+          .digest("hex"),
+        async (manager) => {
+          if (input.kind === "publish" && input.replacement)
+            await lockStorageCapacity(manager, accountId, siteId);
+          if (!(await lockVerifiedSiteOwner(manager, accountId)))
+            return { status: "not-found" } as const;
+          const site = await lockDraftLinkSite(manager, accountId, siteId);
+          if (!site) return { status: "not-found" } as const;
+          const replacement =
+            input.kind === "publish" ? input.replacement : undefined;
+          return publicationResultSchema.parse(
+            await changePublication(manager, siteId, input, {
+              verify: ({ id }) =>
+                verifySnapshotAvailability(
+                  manager,
+                  { accountId, siteId, snapshotId: id },
+                  seoFiles,
+                ),
+              setOnline: (online) =>
+                setOwnedSiteOnline(manager, accountId, siteId, online),
+              ...(replacement && {
+                replaceDraft: ({ id }) =>
+                  resetOwnedDraft(
+                    manager,
+                    accountId,
+                    siteId,
+                    {
+                      ...replacement,
+                      target: { kind: "version", versionId: id },
+                    },
+                    site,
+                  ),
+              }),
+            }),
+          );
+        },
+        publicationResultSchema.parse,
         {
           authorize: (manager) => authorizeDraft(accountId)(manager, siteId),
           denied: { status: "not-found" },
@@ -793,6 +880,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       analyzeSiteSeo,
       versionLifecycle,
       resetDraft,
+      updatePublication,
       readDraftLease,
       releaseDraftLease,
       changeSiteLifecycle,

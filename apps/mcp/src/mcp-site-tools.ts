@@ -5,7 +5,7 @@ import {
   seoFindingRemedy,
   seoStatusView,
 } from "@codomain/contracts/seo";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   mcpSiteTools,
   queuedUploadSchema,
@@ -24,6 +24,7 @@ import {
   readStaticSnapshot,
   PrivateUploadFiles,
   resetSiteDraft,
+  verifySnapshotAvailability,
 } from "@codomain/content/composition";
 import { lockActiveMcpCredential } from "@codomain/identity/composition";
 import {
@@ -36,6 +37,9 @@ import {
 import {
   draftUrl,
   captureSiteVersion,
+  changePublication,
+  clearLiveSelection,
+  issueVersionPreview,
   listSiteVersions,
   readPublishingSite,
   readSeoReport,
@@ -54,6 +58,7 @@ import {
   lockDraftLinkSite,
   lockOwnedActiveSite,
   readPlatformAddresses,
+  setOwnedSiteOnline,
 } from "@codomain/sites/composition";
 import {
   lockSiteCapacity,
@@ -92,9 +97,10 @@ export function createMcpSiteTools(
   createTransfer?: (
     manager: Manager,
   ) => Pick<UploadTransfer, "resume" | "prepareCommit">,
-  seoFiles: Pick<PrivateUploadFiles, "readVerified"> = new PrivateUploadFiles(
-    "/var/lib/codomain/uploads",
-  ),
+  seoFiles: Pick<
+    PrivateUploadFiles,
+    "readVerified" | "hasVerified"
+  > = new PrivateUploadFiles("/var/lib/codomain/uploads"),
 ) {
   const store = new PostgresMcpOperations(database.manager);
   const drafts = new PostgresDraftLeases(database.manager, inactivitySeconds);
@@ -122,6 +128,7 @@ export function createMcpSiteTools(
               createDraft: createEmptySiteDraft,
               discardDraftLease: discardSiteDraftLease,
               revokeDraftLink,
+              clearLiveSelection,
               rotateDraftLink: rotatePrivateLinks,
               recordCreation: recordSiteCreation,
               recordActivity: recordSiteActivity,
@@ -242,7 +249,165 @@ export function createMcpSiteTools(
         ? outcome.operation
         : { operationId, result };
     }
+    function publishVersion(
+      manager: Manager,
+      siteId: string,
+      versionId: string,
+    ) {
+      return changePublication(
+        manager,
+        siteId,
+        { kind: "publish", versionId },
+        {
+          verify: ({ id }) =>
+            verifySnapshotAvailability(
+              manager,
+              { accountId: actor.accountId, siteId, snapshotId: id },
+              seoFiles,
+            ),
+          setOnline: (online) =>
+            setOwnedSiteOnline(manager, actor.accountId, siteId, online),
+        },
+      );
+    }
+    const authorizePublication = async (manager: Manager, siteId: string) =>
+      (await lockActiveMcpCredential(manager, actor)) &&
+      (await lockOwnedActiveSite(
+        manager,
+        actor.accountId,
+        siteId,
+        "pessimistic_write",
+      ));
     switch (name) {
+      case "preview_link_issue": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, versionId } = parsed.data;
+        return draftMutation(parsed.data, async (manager) => {
+          if (!(await authorizePublication(manager, siteId)))
+            return { status: "not-found" };
+          const site = await lockDraftLinkSite(
+            manager,
+            actor.accountId,
+            siteId,
+          );
+          if (!site) return { status: "not-found" };
+          const preview = await issueVersionPreview(
+            manager,
+            siteId,
+            versionId,
+            site.generation,
+          );
+          return preview.status === "preview-ready"
+            ? {
+                status: preview.status,
+                previewUrl: `http://pr-${preview.token}.${site.label}.${addresses.suffix}`,
+              }
+            : preview;
+        });
+      }
+      case "site_unpublish": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId } = parsed.data;
+        return draftMutation(parsed.data, async (manager) => {
+          if (!(await authorizePublication(manager, siteId)))
+            return { status: "not-found" };
+          return changePublication(
+            manager,
+            siteId,
+            { kind: "unpublish" },
+            {
+              verify: async () => false,
+              setOnline: (online) =>
+                setOwnedSiteOnline(manager, actor.accountId, siteId, online),
+            },
+          );
+        });
+      }
+      case "version_publish": {
+        const parsed = mcpSiteTools[name].input.safeParse(input);
+        if (!parsed.success) return { status: "invalid-input" };
+        const { siteId, versionId, replacement } = parsed.data;
+        return draftMutation(parsed.data, async (manager) => {
+          if (!replacement) {
+            if (!(await authorizePublication(manager, siteId)))
+              return { status: "not-found" };
+            return publishVersion(manager, siteId, versionId);
+          }
+          await lockStorageCapacity(manager, actor.accountId, siteId);
+          return new PostgresDraftLeases(
+            manager,
+            inactivitySeconds,
+          ).withDraftWrite(
+            siteId,
+            actor.tokenId,
+            replacement,
+            (transaction) => authorizePublication(transaction, siteId),
+            async (transaction, now) => {
+              const site = await lockDraftLinkSite(
+                transaction,
+                actor.accountId,
+                siteId,
+              );
+              if (!site) return { status: "not-found" };
+              const draft = await readSiteDraft(transaction, siteId);
+              const settings = versionSettingsSchema.parse(
+                draft?.settings ?? {},
+              );
+              return changePublication(
+                transaction,
+                siteId,
+                { kind: "publish", versionId },
+                {
+                  verify: ({ id }) =>
+                    verifySnapshotAvailability(
+                      transaction,
+                      { accountId: actor.accountId, siteId, snapshotId: id },
+                      seoFiles,
+                    ),
+                  setOnline: (online) =>
+                    setOwnedSiteOnline(
+                      transaction,
+                      actor.accountId,
+                      siteId,
+                      online,
+                    ),
+                  replaceDraft: ({ id }) =>
+                    resetDraftVersion(
+                      transaction,
+                      {
+                        siteId,
+                        accountId: actor.accountId,
+                        snapshotId: replacement.draftId,
+                        revision: replacement.revision,
+                        settings,
+                      },
+                      {
+                        target: { kind: "version", versionId: id },
+                        decision: replacement.decision,
+                      },
+                      site.generation,
+                      now,
+                      {
+                        snapshot: readDraftSnapshot,
+                        reset: resetSiteDraft,
+                        validateSitemap: (manager, reference) =>
+                          sitemapCheck(
+                            manager,
+                            siteId,
+                            reference.snapshotId,
+                            site.label,
+                            settings,
+                          ),
+                      },
+                    ),
+                },
+              );
+            },
+          );
+        });
+      }
       case "seo_report": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
@@ -386,11 +551,12 @@ export function createMcpSiteTools(
           );
         });
       }
+      case "draft_publish":
       case "version_capture": {
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
         const { siteId, description } = parsed.data;
-        return draftMutation(parsed.data, async (manager) => {
+        const capture = await draftMutation(parsed.data, async (manager) => {
           await lockStorageCapacity(manager, actor.accountId, siteId);
           return new PostgresDraftLeases(
             manager,
@@ -471,6 +637,26 @@ export function createMcpSiteTools(
             },
           );
         });
+        if (name === "version_capture" || !("result" in capture))
+          return capture;
+        const retained = z
+          .object({
+            status: z.enum(["captured", "reused"]),
+            versionId: z.uuid(),
+          })
+          .safeParse(capture.result);
+        if (!retained.success) return capture;
+        // The capture receipt exists before this transaction and gives retries a stable second key.
+        const { versionId } = retained.data;
+        const result = await draftMutation(
+          { siteId, idempotencyKey: capture.operationId },
+          async (manager) => {
+            if (!(await authorizePublication(manager, siteId)))
+              return { status: "not-found" };
+            return publishVersion(manager, siteId, versionId);
+          },
+        );
+        return { ...result, capture };
       }
       case "preview_link_revoke": {
         const parsed = mcpSiteTools[name].input.safeParse(input);

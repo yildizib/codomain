@@ -20,6 +20,8 @@ import {
   createSiteSchema,
   draftResetSchema,
   releaseDraftLeaseSchema,
+  publicationSchema,
+  sitePublicationRoute,
   siteDraftLeaseRoute,
   siteDraftResetRoute,
   siteLifecycleRoute,
@@ -132,6 +134,31 @@ export class SitesController {
     return result.result;
   }
 
+  @Post(sitePublicationRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async publication(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, key } = await requireVerifiedPanelMutation(
+      this.runtime,
+      request,
+    );
+    const parsed = publicationSchema.safeParse(body);
+    if (!parsed.success || !z.uuid().safeParse(siteId).success)
+      throw new BadRequestException();
+    const result = await runtime.updatePublication(
+      owner.id,
+      siteId,
+      key,
+      parsed.data,
+    );
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.result.status === "not-found") throw new NotFoundException();
+    return result.result;
+  }
   @Post(siteDraftResetRoute)
   @HttpCode(200)
   @Header("Cache-Control", "no-store")

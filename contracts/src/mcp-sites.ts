@@ -139,6 +139,29 @@ export const mcpSiteTools = {
       "List retained versions of an owned site for review or draft reset.",
     input: z.strictObject({ siteId: z.uuid() }),
   },
+  version_publish: {
+    description:
+      "Publish a retained version or roll back to it. Keep the draft unless explicitly replacing it.",
+    input: mutation.extend({
+      versionId: z.uuid(),
+      replacement: draftLeaseGuard
+        .extend(draftResetSchema.pick({ decision: true }).shape)
+        .optional(),
+    }),
+  },
+  site_unpublish: {
+    description:
+      "Take an owned site offline while preserving its draft and retained versions.",
+    input: mutation,
+  },
+  draft_publish: {
+    description:
+      "Capture and then publish the current clean draft. A failed publication preserves the completed capture.",
+    input: draftLeaseToolInput.extend({
+      description: z.string().trim().min(1).max(500),
+      settings: versionSettingsSchema.optional(),
+    }),
+  },
   seo_report: {
     description:
       "Read the static technical SEO report for an owned retained version.",
@@ -161,6 +184,11 @@ export const mcpSiteTools = {
   },
   preview_link_revoke: {
     description: "Permanently revoke the preview link for an owned version.",
+    input: mutation.extend({ versionId: z.uuid() }),
+  },
+  preview_link_issue: {
+    description:
+      "Get a valid private preview URL for an owned non-live retained version.",
     input: mutation.extend({ versionId: z.uuid() }),
   },
   draft_lease_acquire: {

@@ -1,5 +1,6 @@
 import type {
   DraftReset,
+  Publication,
   VersionLifecycle,
   SiteVersionList,
 } from "@codomain/contracts/sites";
@@ -11,6 +12,12 @@ const api = createPanelApi();
 const copy = {
   en: {
     load: "Manage versions",
+    publish: "Publish version",
+    preview: "Get preview link",
+    unpublish: "Take site offline",
+    confirmPublish: "Confirm publication and keep the draft",
+    publishAndReplace: "Publish and replace the draft",
+    confirmOffline: "Confirm taking the site offline",
     empty: "There are no saved versions.",
     live: "Live",
     trash: "Move to version trash",
@@ -33,6 +40,11 @@ const copy = {
       restored: "Version restored.",
       purged: "Selected versions permanently deleted.",
       reset: "Draft reset.",
+      published: "Version published.",
+      "preview-ready": "Preview link is ready.",
+      unpublished: "Site is offline.",
+      unavailable:
+        "Verified files are unavailable. The live version was not changed.",
       cancelled: "Draft reset cancelled.",
       stale: "The draft changed. Check it again.",
       busy: "Release the active draft editing lease before resetting.",
@@ -53,6 +65,12 @@ const copy = {
   },
   tr: {
     load: "Sürümleri yönet",
+    publish: "Sürümü yayınla",
+    preview: "Önizleme bağlantısı al",
+    unpublish: "Siteyi çevrimdışı al",
+    confirmPublish: "Yayını onayla ve taslağı koru",
+    publishAndReplace: "Yayınla ve taslağı değiştir",
+    confirmOffline: "Siteyi çevrimdışı almayı onayla",
     empty: "Kayıtlı sürüm yok.",
     live: "Yayında",
     trash: "Sürümü çöp kutusuna taşı",
@@ -75,6 +93,11 @@ const copy = {
       restored: "Sürüm geri yüklendi.",
       purged: "Seçilen sürümler kalıcı olarak silindi.",
       reset: "Taslak sıfırlandı.",
+      published: "Sürüm yayınlandı.",
+      "preview-ready": "Önizleme bağlantısı hazır.",
+      unpublished: "Site çevrimdışı.",
+      unavailable:
+        "Doğrulanmış dosyalara erişilemiyor. Yayındaki sürüm değişmedi.",
       cancelled: "Taslak sıfırlama iptal edildi.",
       stale: "Taslak değişti. Yeniden kontrol edin.",
       busy: "Sıfırlamadan önce etkin taslak düzenleme kilidini bırakın.",
@@ -101,19 +124,24 @@ type DraftGuard = Pick<DraftReset, "draftId" | "revision">;
 export function VersionActions({
   siteId,
   language,
+  refreshSite,
 }: {
   siteId: string;
   language: keyof typeof copy;
+  refreshSite?: () => void;
 }) {
   const text = copy[language];
   const path = { siteId };
   const [versions, setVersions] = useState<SiteVersionList>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [preview, setPreview] = useState<string>();
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmation, setConfirmation] = useState<VersionLifecycle>();
   const [target, setTarget] = useState("latest");
   const [draft, setDraft] = useState<DraftGuard>();
+  const [publication, setPublication] = useState<Publication>();
+  const [replacementVersion, setReplacementVersion] = useState<string>();
   const [summary, setSummary] = useState("");
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
 
@@ -157,18 +185,83 @@ export function VersionActions({
       if (response.status < 500) retry.current = undefined;
       if (!data) throw new Error("Could not update version.");
       setMessage(text.statuses[data.status]);
+      setPreview(data.status === "preview-ready" ? data.previewUrl : undefined);
       setConfirmation(undefined);
       await load();
     });
-  const reset = (decision?: NonNullable<DraftReset["decision"]>) =>
+  async function draftGuard() {
+    const { data } = await api.GET("/api/v1/sites/{siteId}/draft-lease", {
+      params: { path },
+    });
+    if (data?.status !== "read") throw new Error("Draft unavailable.");
+    return { draftId: data.draftId, revision: data.revision };
+  }
+  function needsDecision(status: string) {
+    return (
+      status === "decision-required" ||
+      status === "target-would-be-evicted" ||
+      status === "missing-index" ||
+      status === "invalid-sitemap" ||
+      status === "version-limit"
+    );
+  }
+  async function changePublication(body: Publication) {
+    const route = "/api/v1/sites/{siteId}/publication";
+    const replacement = body.kind === "publish" ? body.replacement : undefined;
+    const payload =
+      body.kind === "unpublish"
+        ? body
+        : {
+            kind: body.kind,
+            versionId: body.versionId,
+            ...(replacement && {
+              replacement: {
+                draftId: replacement.draftId,
+                revision: replacement.revision,
+                ...(replacement.decision && { decision: replacement.decision }),
+              },
+            }),
+          };
+    const { data, response } = await api.POST(route, {
+      ...(await credentials(route, body)),
+      body: payload,
+    });
+    if (response.status < 500) retry.current = undefined;
+    if (!data) throw new Error("Could not update publication.");
+    setPreview(undefined);
+    setMessage(text.statuses[data.status]);
+    if (body.kind === "publish" && needsDecision(data.status)) {
+      setReplacementVersion(body.versionId);
+      setDraft(body.replacement);
+    } else {
+      setPublication(undefined);
+      setReplacementVersion(undefined);
+      setDraft(undefined);
+    }
+    if (data.status === "published" || data.status === "unpublished") {
+      refreshSite?.();
+      await load();
+    }
+  }
+  const reset = (
+    decision?: NonNullable<DraftReset["decision"]>,
+    versionId: string | null | undefined = replacementVersion,
+  ) =>
     run(async () => {
-      let guard = draft;
-      if (!guard) {
-        const { data } = await api.GET("/api/v1/sites/{siteId}/draft-lease", {
-          params: { path },
+      const guard =
+        (versionId === null && replacementVersion ? undefined : draft) ??
+        (await draftGuard());
+      if (versionId) {
+        await changePublication({
+          kind: "publish",
+          versionId,
+          replacement: {
+            draftId: guard.draftId,
+            revision: guard.revision,
+            ...(decision && { decision }),
+          },
         });
-        if (!data) throw new Error("Draft unavailable.");
-        guard = { draftId: data.draftId, revision: data.revision };
+        return;
       }
       const destination =
         target === "empty" || target === "latest" || target === "live"
@@ -187,14 +280,7 @@ export function VersionActions({
       if (response.status < 500) retry.current = undefined;
       if (!data) throw new Error("Could not reset draft.");
       setMessage(text.statuses[data.status]);
-      setDraft(
-        data.status === "decision-required" ||
-          data.status === "target-would-be-evicted" ||
-          data.status === "missing-index" ||
-          data.status === "version-limit"
-          ? guard
-          : undefined,
-      );
+      setDraft(needsDecision(data.status) ? guard : undefined);
       if (data.status === "reset") await load();
     });
   return (
@@ -213,6 +299,32 @@ export function VersionActions({
                   {new Date(version.createdAt).toLocaleDateString(language)}
                 </time>
                 {version.live && ` · ${text.live}`}
+                {!version.trashExpiresAt && !version.live && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void change({ action: "preview", versionId: version.id })
+                    }
+                  >
+                    {text.preview}
+                  </button>
+                )}
+                {!version.trashExpiresAt && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft(undefined);
+                      setReplacementVersion(undefined);
+                      setPublication(
+                        version.live
+                          ? { kind: "unpublish" }
+                          : { kind: "publish", versionId: version.id },
+                      );
+                    }}
+                  >
+                    {version.live ? text.unpublish : text.publish}
+                  </button>
+                )}
                 {version.trashExpiresAt ? (
                   <>
                     <label>
@@ -260,6 +372,36 @@ export function VersionActions({
               </li>
             ))}
           </ul>
+          {publication && (
+            <>
+              <button
+                type="button"
+                onClick={() => void run(() => changePublication(publication))}
+              >
+                {publication.kind === "publish"
+                  ? text.confirmPublish
+                  : text.confirmOffline}
+              </button>
+              {publication.kind === "publish" && !replacementVersion && (
+                <button
+                  type="button"
+                  onClick={() => void reset(undefined, publication.versionId)}
+                >
+                  {text.publishAndReplace}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPublication(undefined);
+                  setReplacementVersion(undefined);
+                  setDraft(undefined);
+                }}
+              >
+                {text.cancel}
+              </button>
+            </>
+          )}
           <VersionSeo siteId={siteId} versions={versions} language={language} />
           {!!selected.length && (
             <button
@@ -294,6 +436,7 @@ export function VersionActions({
               onChange={(event) => {
                 setTarget(event.currentTarget.value);
                 setDraft(undefined);
+                setReplacementVersion(undefined);
               }}
             >
               <option value="latest">{text.latest}</option>
@@ -308,7 +451,14 @@ export function VersionActions({
                 ))}
             </select>
           </label>
-          <button type="button" onClick={() => void reset()}>
+          <button
+            type="button"
+            onClick={() => {
+              setPublication(undefined);
+              setReplacementVersion(undefined);
+              void reset(undefined, null);
+            }}
+          >
             {text.reset}
           </button>
           {draft && (
@@ -347,6 +497,11 @@ export function VersionActions({
         </>
       )}
       {message && <p role="status">{message}</p>}
+      {preview && (
+        <a href={preview} rel="noreferrer">
+          {preview}
+        </a>
+      )}
     </fieldset>
   );
 }

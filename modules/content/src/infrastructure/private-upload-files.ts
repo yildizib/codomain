@@ -117,6 +117,21 @@ export class PrivateUploadFiles {
       { signal },
     );
   }
+  async hasVerified(
+    accountId: string,
+    sha256: string,
+    size: number,
+  ): Promise<boolean> {
+    try {
+      const file = await stat(
+        this.contentPath(this.directory("verified", accountId), sha256),
+      );
+      return file.isFile() && file.size === size;
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) return false;
+      throw error;
+    }
+  }
 
   async installVerified(
     uploadId: string,
