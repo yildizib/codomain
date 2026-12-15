@@ -11,3 +11,9 @@
 /.engineering-skills-lab/
 /.DS_Store
 .DS_Store
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
+/apps/web/next-env.d.ts

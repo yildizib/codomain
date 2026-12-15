@@ -1,0 +1,32 @@
+{
+  "name": "codomain",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "tsc --noEmit && pnpm -r typecheck",
+    "lint": "eslint apps packages scripts tests",
+    "format:check": "prettier --check apps packages scripts/*.ts tests *.ts *.json pnpm-workspace.yaml",
+    "test": "vitest run --coverage",
+    "test:docs": "node --test scripts/check-doc-links.test.mjs",
+    "check:boundaries": "git ls-files -z -- 'apps/**/*.ts' 'apps/**/*.tsx' 'packages/**/*.ts' 'packages/**/*.tsx' | xargs -0 node scripts/check-boundaries.ts",
+    "check:coverage": "node scripts/check-changed-coverage.ts",
+    "check:dependencies": "node scripts/check-dependencies.ts"
+  },
+  "devDependencies": {
+    "@codomain/bootstrap": "workspace:*",
+    "@nestjs/core": "12.7.0",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "jiti": "2.7.0",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}
