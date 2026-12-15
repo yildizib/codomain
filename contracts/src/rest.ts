@@ -70,6 +70,9 @@ import {
   sitePublicationRoute,
   siteIndexingRoute,
   siteIndexingSchema,
+  usageReportRoute,
+  usageReportQuerySchema,
+  usageReportSchema,
 } from "./sites.ts";
 import {
   seoQueuedSchema,
@@ -365,6 +368,25 @@ export const openApiDocument = {
           draftRoutingSchema,
         ),
         parameters: [mutationHeaderParameter],
+      },
+    },
+    [`/${restPrefix}/${usageReportRoute}`]: {
+      get: {
+        ...accountOperation(
+          "readUsageReport",
+          "Read customer usage for your account or an owned site",
+          usageReportSchema,
+        ),
+        parameters: Object.entries(usageReportQuerySchema.shape).map(
+          ([name, schema]) => ({
+            name,
+            in: "query",
+            required: !schema.isOptional(),
+            schema: z.toJSONSchema(
+              schema instanceof z.ZodOptional ? schema.unwrap() : schema,
+            ),
+          }),
+        ),
       },
     },
     [`/${restPrefix}/${siteIndexingRoute.replace(":siteId", "{siteId}")}`]: {

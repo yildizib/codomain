@@ -18,3 +18,9 @@ Work started from verified `develop` at `8bd2333661a75d464171aa68a06954c7d6ff3bd
 - The Worker refreshes on startup and at each UTC quarter-hour. A database row lock serializes multiple workers; report totals, source acknowledgements and freshness publish atomically. Readers query site or account buckets with an optional surface and time range from one consistent snapshot.
 - Hourly, daily and monthly reports use the original admission hour. Once an hour ages out of the report, late confirmations update any still-retained day and month buckets without reviving that hour.
 - Disposable PostgreSQL run `codomain-check-da469c0674a2466989c57c59c188f2f3` passed the migration chain, owner and surface attribution, concurrent refresh, retry after a proven rollback, late bytes and views, and the 30-day/12-month retention boundaries. Cleanup was verified.
+- Full Docker run `codomain-check-408acef3f3704556868ebb5748fa3a66` verified initial publication by the normal Worker and the Caddy/TLS journey; cleanup passed. All four [CI jobs](https://github.com/yildizib/codomain/actions/runs/49652843723) passed on `86a4a734f2045caefde553cb45f035a8efec5fa6`.
+
+## Dashboard and MCP reads
+
+- Dashboard `/account/usage` calls `GET /api/v1/account/usage`; MCP exposes `usage_report`. Both use the same authorized report snapshot and return refresh time, precision-safe totals, and period/surface rows. `from` is inclusive and `until` is exclusive, filtering by UTC bucket start.
+- The caller's verified session or active MCP credential supplies the account. Site selection also checks active site ownership within the same database transaction as the report read. Foreign and missing sites receive the same response. The report request does not accept an account identifier.

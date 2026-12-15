@@ -35,6 +35,7 @@ export { RedisMcpAdmission } from "./infrastructure/mcp-admission.js";
 export { lockStorageCapacity } from "./infrastructure/storage-capacity.js";
 export { usageRefreshIntervalMs } from "./domain/usage-report.js";
 export {
+  readAuthorizedCustomerUsage,
   readCustomerUsageReport,
   refreshCustomerUsage,
 } from "./infrastructure/customer-usage-report.js";

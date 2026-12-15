@@ -37,6 +37,35 @@ export const createSiteResultSchema = z.discriminatedUnion("status", [
 export const siteLifecycleRoute = "sites/lifecycle";
 export const siteVersionsRoute = "sites/:siteId/versions";
 export const siteIndexingRoute = "sites/:siteId/indexing";
+export const usageReportRoute = "account/usage";
+export const usageReportQuerySchema = z
+  .strictObject({
+    siteId: z.uuid().optional(),
+    period: z.enum(["hour", "day", "month"]),
+    from: z.iso.datetime(),
+    until: z.iso.datetime(),
+    surface: z.enum(["live", "draft", "preview"]).optional(),
+  })
+  .refine(({ from, until }) => Date.parse(from) < Date.parse(until), {
+    path: ["until"],
+    message: "The end must follow the start.",
+  });
+export type UsageReportQuery = z.infer<typeof usageReportQuerySchema>;
+const usageTotalsSchema = z.strictObject({
+  requests: z.string().regex(/^\d+$/),
+  pageViews: z.string().regex(/^\d+$/),
+  confirmedBytes: z.string().regex(/^\d+$/),
+});
+export const usageReportSchema = z.strictObject({
+  refreshedAt: z.iso.datetime().nullable(),
+  totals: usageTotalsSchema,
+  buckets: z.array(
+    usageTotalsSchema.extend({
+      start: z.iso.datetime(),
+      surface: usageReportQuerySchema.shape.surface.unwrap(),
+    }),
+  ),
+});
 export const siteIndexingSchema = z.strictObject({ enabled: z.boolean() });
 export const siteIndexingResultSchema = z.union([
   siteIndexingSchema,

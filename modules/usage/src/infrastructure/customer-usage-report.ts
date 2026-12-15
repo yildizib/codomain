@@ -211,32 +211,78 @@ export function refreshCustomerUsage(manager: EntityManager, now: Date) {
   });
 }
 
+interface UsageReportSelection {
+  accountId: string;
+  siteId?: string | undefined;
+  period: UsagePeriod;
+  from: Date;
+  until: Date;
+  surface?: TrafficSurface | undefined;
+}
+
+async function readUsageSnapshot(
+  manager: EntityManager,
+  query: UsageReportSelection,
+) {
+  const state = await manager
+    .getRepository(usageRefreshState)
+    .findOneBy({ id: refreshId });
+  const buckets = await manager.getRepository(usageReportBuckets).find({
+    where: {
+      accountId: query.accountId,
+      ownerId: query.siteId ?? query.accountId,
+      scope: query.siteId ? "site" : "account",
+      period: query.period,
+      start: And(MoreThanOrEqual(query.from), LessThan(query.until)),
+      ...(query.surface && { surface: query.surface }),
+    },
+    order: { start: "ASC", surface: "ASC" },
+  });
+  return { refreshedAt: state?.refreshedAt ?? null, buckets };
+}
+
 export function readCustomerUsageReport(
   manager: EntityManager,
-  query: {
-    accountId: string;
-    siteId?: string;
-    period: UsagePeriod;
-    from: Date;
-    until: Date;
-    surface?: TrafficSurface;
+  query: UsageReportSelection,
+) {
+  return manager.transaction("REPEATABLE READ", (transaction) =>
+    readUsageSnapshot(transaction, query),
+  );
+}
+
+export function readAuthorizedCustomerUsage(
+  manager: EntityManager,
+  accountId: string,
+  query: Omit<UsageReportSelection, "accountId" | "from" | "until"> & {
+    from: string;
+    until: string;
   },
+  authorize: (transaction: EntityManager) => Promise<boolean>,
 ) {
   return manager.transaction("REPEATABLE READ", async (transaction) => {
-    const state = await transaction
-      .getRepository(usageRefreshState)
-      .findOneBy({ id: refreshId });
-    const buckets = await transaction.getRepository(usageReportBuckets).find({
-      where: {
-        accountId: query.accountId,
-        ownerId: query.siteId ?? query.accountId,
-        scope: query.siteId ? "site" : "account",
-        period: query.period,
-        start: And(MoreThanOrEqual(query.from), LessThan(query.until)),
-        ...(query.surface && { surface: query.surface }),
-      },
-      order: { start: "ASC", surface: "ASC" },
+    if (!(await authorize(transaction))) return undefined;
+    const { refreshedAt, buckets } = await readUsageSnapshot(transaction, {
+      ...query,
+      accountId,
+      from: new Date(query.from),
+      until: new Date(query.until),
     });
-    return { refreshedAt: state?.refreshedAt ?? null, buckets };
+    const totals = { requests: 0n, pageViews: 0n, confirmedBytes: 0n };
+    for (const bucket of buckets)
+      for (const metric of usageCounters)
+        totals[metric] += BigInt(bucket[metric]);
+    return {
+      refreshedAt: refreshedAt?.toISOString() ?? null,
+      totals: {
+        requests: totals.requests.toString(),
+        pageViews: totals.pageViews.toString(),
+        confirmedBytes: totals.confirmedBytes.toString(),
+      },
+      buckets: buckets.map(({ start, surface, ...row }) => ({
+        start: start.toISOString(),
+        surface,
+        ...totalsOf(row),
+      })),
+    };
   });
 }

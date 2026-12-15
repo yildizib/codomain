@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { usageRetentionStarts } from "../modules/usage/src/domain/usage-report";
 import { UsageReport1765756806680 } from "../modules/usage/src/infrastructure/1765756806680-usage-report";
 import {
+  readAuthorizedCustomerUsage,
   readCustomerUsageReport,
   refreshCustomerUsage,
 } from "../modules/usage/src/infrastructure/customer-usage-report";
@@ -69,6 +70,42 @@ it("uses UTC bucket retention boundaries and clamps February 29 for daily retent
   expect(usageRetentionStarts(new Date("2028-02-29T12:15:00Z")).day).toEqual(
     new Date("2027-02-28T00:00:00Z"),
   );
+});
+
+it("does not query unowned reports and returns precision-safe totals without internal IDs", async () => {
+  const { manager, buckets } = reports();
+  const query = {
+    siteId: "site",
+    period: "hour" as const,
+    surface: "preview" as const,
+    from: "2027-03-01T00:00:00Z",
+    until: "2027-03-02T00:00:00Z",
+  };
+  const authorize = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  expect(
+    await readAuthorizedCustomerUsage(manager, "account", query, authorize),
+  ).toBeUndefined();
+  expect(buckets.find).not.toHaveBeenCalled();
+  const start = new Date(query.from);
+  const totals = {
+    requests: "2",
+    pageViews: "1",
+    confirmedBytes: "9007199254740993",
+  };
+  buckets.find.mockResolvedValueOnce([
+    { ...totals, start, surface: "preview", accountId: "account" },
+  ]);
+  expect(
+    await readAuthorizedCustomerUsage(manager, "account", query, authorize),
+  ).toEqual({
+    refreshedAt: now.toISOString(),
+    totals,
+    buckets: [{ ...totals, start: start.toISOString(), surface: "preview" }],
+  });
+  expect(authorize).toHaveBeenCalledWith(manager);
 });
 
 it("adds only the unpublished delta, acknowledges the snapshot conditionally, and pins active hours", async () => {

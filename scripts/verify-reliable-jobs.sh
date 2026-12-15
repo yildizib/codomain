@@ -83,6 +83,6 @@ docker exec "$scanner" sh -ec '
 "${compose[@]}" --profile tools up -d --wait --wait-timeout 45 --no-build api web worker mcp
 node scripts/verify-admin-access.ts
 node scripts/verify-customer-access.ts
-node scripts/verify-password-journey.ts
+CODOMAIN_VERIFY_USAGE_REPORTS=1 node scripts/verify-password-journey.ts
 "${compose[@]}" exec -T -e CODOMAIN_INTEGRATION_FIXTURE api \
   node apps/worker/test/traffic-delivery.integration.ts
