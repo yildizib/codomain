@@ -8,6 +8,7 @@ import {
   listPendingSiteDeletions,
   markSiteDeletionProtected,
   protectPendingMcpChanges,
+  protectPendingOwnerDeletionChanges,
   protectSiteDeletion,
   recordPendingSiteDeletion,
 } from "@codomain/operations/composition";
@@ -86,6 +87,11 @@ export async function sweepRecoveryRecords(
     });
   }
   if (ledgerDirectory) {
+    await protectPendingOwnerDeletionChanges(
+      database.manager,
+      ledgerDirectory,
+      verifyRecoveryLedgerMount,
+    );
     await protectPendingMcpChanges(
       database.manager,
       ledgerDirectory,

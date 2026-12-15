@@ -1,7 +1,12 @@
 import { expect, it, vi } from "vitest";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { applyOwnerDeletion } from "../apps/api/src/owner-deletion";
 import { changeOwnerDeletion } from "../modules/identity/src/infrastructure/owner-deletion";
 import { OwnerDeletionDeadline1765756806780 } from "../modules/identity/src/infrastructure/migrations/1765756806780-owner-deletion-deadline";
+import { protectPendingOwnerDeletionChanges } from "../modules/operations/src/infrastructure/owner-deletion-ledger";
+import { OwnerDeletionLedger1765756806790 } from "../modules/operations/src/infrastructure/migrations/1765756806790-owner-deletion-ledger";
 
 vi.mock("../modules/identity/dist/composition.js", async () => ({
   ...(await import("../modules/identity/src/infrastructure/owner-deletion")),
@@ -11,6 +16,12 @@ vi.mock(
   "../modules/sites/dist/composition.js",
   async () => import("../modules/sites/src/infrastructure/site-schema"),
 );
+vi.mock("../modules/operations/dist/composition.js", async (original) => ({
+  ...(await original<
+    typeof import("../modules/operations/dist/composition.js")
+  >()),
+  ...(await import("../modules/operations/src/infrastructure/owner-deletion-ledger")),
+}));
 
 it("preserves a scheduled deadline across repeats and disallows cancellation at the deadline", async () => {
   const id = crypto.randomUUID();
@@ -92,6 +103,7 @@ it("takes owned sites offline and retires credentials and draft access only when
   const account = { id: owner.id, deletionDueAt: null as Date | null };
   const retireCredentials = vi.fn();
   const recordSecurity = vi.fn();
+  const recordDeletion = vi.fn();
   const updateSite = vi.fn();
   const discardLease = vi.fn();
   const discardUploads = vi.fn();
@@ -115,6 +127,7 @@ it("takes owned sites offline and retires credentials and draft access only when
       },
     ],
     ["McpSecurityLedger", { insert: recordSecurity }],
+    ["OwnerDeletionLedger", { insert: recordDeletion }],
     [
       "Site",
       {
@@ -169,4 +182,78 @@ it("takes owned sites offline and retires credentials and draft access only when
   );
   expect(retireCredentials).toHaveBeenCalledTimes(1);
   expect(updateSite).toHaveBeenCalledTimes(1);
+  expect(recordDeletion.mock.calls.map(([entry]) => entry.state)).toEqual([
+    "scheduled",
+    "cancelled",
+  ]);
+});
+
+it("retries independent deletion evidence without duplicating or marking unwritten entries", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "owner-deletion-fixture-"));
+  try {
+    const entry = {
+      id: crypto.randomUUID(),
+      accountId: crypto.randomUUID(),
+      sequence: "1",
+      state: "scheduled",
+      occurredAt: new Date("2026-12-16T00:00:00Z"),
+      dueAt: new Date("2026-12-23T00:00:00Z"),
+    };
+    const find = vi.fn().mockResolvedValue([entry]);
+    const update = vi.fn();
+    const manager = {
+      getRepository: () => ({ find, update }),
+    } as unknown as Parameters<typeof protectPendingOwnerDeletionChanges>[0];
+    const verify = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("fixture mount unavailable"))
+      .mockResolvedValue(undefined);
+    await expect(
+      protectPendingOwnerDeletionChanges(manager, directory, verify),
+    ).rejects.toThrow("fixture mount unavailable");
+    expect(update).not.toHaveBeenCalled();
+    await protectPendingOwnerDeletionChanges(manager, directory, verify);
+    await protectPendingOwnerDeletionChanges(manager, directory, verify);
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({ order: { sequence: "ASC" } }),
+    );
+    expect(update).toHaveBeenCalledTimes(2);
+    const file = await readFile(
+      join(directory, `owner-deletion-${entry.id}.json`),
+      "utf8",
+    );
+    expect(JSON.parse(file)).toEqual({
+      kind: "owner-deletion",
+      sequence: "1",
+      accountId: entry.accountId,
+      state: entry.state,
+      dueAt: entry.dueAt.toISOString(),
+      at: entry.occurredAt.toISOString(),
+    });
+  } finally {
+    await rm(directory, { recursive: true });
+  }
+});
+
+it("keeps existing independent recovery records across attempted migration rollback", async () => {
+  const exists = vi.fn().mockResolvedValue(true);
+  const migration = new OwnerDeletionLedger1765756806790();
+  const createTable = vi.fn();
+  const dropTable = vi.fn();
+  const runner = {
+    manager: { getRepository: () => ({ exists }) },
+    createTable,
+    dropTable,
+  } as unknown as Parameters<typeof migration.up>[0];
+  await migration.up(runner);
+  expect(createTable).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: "operations_owner_deletion_ledger",
+    }),
+  );
+  await expect(migration.down(runner)).rejects.toThrow("recovery records");
+  expect(dropTable).not.toHaveBeenCalled();
+  exists.mockResolvedValue(false);
+  await migration.down(runner);
+  expect(dropTable).toHaveBeenCalledWith("operations_owner_deletion_ledger");
 });

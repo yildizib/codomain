@@ -52,6 +52,7 @@ try {
   const issued = await credentials.issue(owner.id, "Deletion fixture", null);
   assert.ok(issued.status === "issued");
   const sites = manager.getRepository("Site");
+  const deletionRecords = manager.getRepository("OwnerDeletionLedger");
   const aborted = new Error(
     "Disposable transaction aborted after applying deletion.",
   );
@@ -67,6 +68,7 @@ try {
   );
   assert.equal((await sites.findOneByOrFail({ id: siteId })).state, "online");
   assert.ok(await credentials.authenticate(issued.secret));
+  assert.equal(await deletionRecords.countBy({ accountId: owner.id }), 0);
   assert.equal(
     (
       await database.transaction((transaction) =>
@@ -109,7 +111,20 @@ try {
       state: "inactive",
     }),
   );
+  const recorded = await deletionRecords.find({
+    where: { accountId: owner.id },
+    order: { sequence: "ASC" },
+  });
+  assert.deepEqual(
+    recorded.map(({ state }) => state),
+    ["scheduled", "cancelled"],
+  );
+  assert.ok(recorded[0]?.dueAt instanceof Date);
+  assert.equal(recorded[1]?.dueAt, null);
   await database.transaction(async (transaction) => {
+    await transaction
+      .getRepository("OwnerDeletionLedger")
+      .delete({ accountId: owner.id });
     await transaction
       .getRepository("McpSecurityLedger")
       .delete({ accountId: owner.id });
