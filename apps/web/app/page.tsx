@@ -1,10 +1,5 @@
-import Link from "next/link";
+import { Landing } from "./landing";
 
 export default function Home() {
-  return (
-    <main>
-      <h1>Codomain</h1>
-      <Link href="/account">Account / Hesap</Link>
-    </main>
-  );
+  return <Landing locale="en" />;
 }

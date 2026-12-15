@@ -97,7 +97,13 @@ export default function AccountPage() {
 
   useEffect(() => {
     const pending = new AbortController();
-    const prefs = window.localStorage.getItem("codomain-language");
+    const requested = new URLSearchParams(window.location.search).get(
+      "language",
+    );
+    const prefs =
+      requested === "en" || requested === "tr"
+        ? requested
+        : window.localStorage.getItem("codomain-language");
     if (prefs === "tr" || prefs === "en") setLanguage(prefs);
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     const action = fragment.get("action");
