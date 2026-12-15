@@ -2,9 +2,18 @@
 
 [Main register](../../tasks.md) · [Quality profile](../../quality-profile.md) · [Current issue #82](https://github.com/yildizib/codomain/issues/82) · [Historical issue #78](https://github.com/yildizib/codomain/issues/78) · `codomain-jqs`
 
-## Current handoff note
+## Final acceptance and closure — issue #82
 
-2026-12-15 · F-023 resumed after [F-022 PR #81](https://github.com/yildizib/codomain/pull/81). The Developer verified the isolated `codomain-82-reconcile-approved-baseline` worktree, branch `docs/82-reconcile-approved-baseline`, based on `7a673cc2c903746ff47eaafea919073ebe0cd709`. The PO verified 261 distinct decisions and 20 amendment mappings from read-only evidence. K11–K20 predecessor IDs are not explicit in the amendment note; record supported relationships as related rather than superseded. Review of `dfe311c` failed on two blocking findings: nine decision rows still said precedence checks were pending, and the trace header claimed an unfrozen candidate. The trace now records each row's amendment, predecessor status and destination, and the header states the base. A corrected candidate follows; its SHA is recorded in the PR and in this record after acceptance. No PR or accepted revision exists yet. The older #78 handoff below is historical.
+2026-12-15 · The PO accepted `fb0e224ef4060319f32ce2deec0a8bd074fdb7e7` under the [documentation-only delivery gate](../../quality-profile.md#documentation-only-delivery-gate). [PR #83](https://github.com/yildizib/codomain/pull/83) was squash-merged into `develop` as `5b080714f58dc1896ed7a1e90e2c584a1a279f50`; the merged tree equals the accepted tree. #82 is closed. **5/5 leaf tasks completed.**
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| K1 | PASS | [Decision trace](decision-trace.md): 261 decisions and 20 amendments. The independent review compared 17 product wording rows, 9 precedence rows and 25 sampled rows with their sources. |
+| K2 | PASS | Links and anchors, GFM rendering, whitespace and Gitleaks passed on the accepted commit. The Phase 12 gate and the separate production authorization are explicit. |
+
+Earlier candidates failed review and were corrected: `dfe311c` (nine pending precedence rows and the trace header) and `7f1ae38` (one sentence stated CI placement more strictly than decided). No CI ran, because no PR workflow exists before Phase 02. The architecture assessment found no contract or ADR change.
+
+Cleanup: the remote task branch is deleted and the primary `develop` is fast-forwarded. The local worktree and branch are retained while a shared tool service uses the directory.
 
 ## Historical documentation migration handoff
 
@@ -17,6 +26,12 @@ OpenCode listed all six skills and commands after project installation and expli
 For #78 targeting `develop`, the owner granted the PO authority over local branches/worktrees, commits, issues, pushes, PRs, CI, merge, issue closure and resource cleanup subject to project gates. Delegate Git writes to Developer. This does not authorize production, changing protected history or bypassing checks. The owner approved a one-time no-GitHub-CI exception for #78; clarify server CI/CD placement in a later plan. Retain K19 and future project requirements unless separately decided. No acceptance or publication is recorded.
 
 The owner confirmed the archived restart and simplified docs as the #78 delivery scope. The owner approved a one-time no-GitHub-CI exception for #78 and said server CI/CD placement should be clarified in a later plan; this does not change K19 or future project requirements. The local specialists stopped writing and the main PO owns GitHub records and delivery. Next: review the scoped commit and obtain independent evidence. Share the next ordered plan after delivery and await approval before starting it. The [migration plan](plan.md) and [checklist](tasks.md) track this work separately from product implementation.
+
+## Acceptance of the documentation migration — issue #78
+
+The PO accepted the documentation migration at `6ccf898550735cbd7a949fb794614d664d9d05bb` after Reviewer, Tester and QA reported PASS for that commit. Independent checks covered Markdown rendering, links and anchors, the decision and task inventories and an acyclic dependency graph. Application checks did not apply. The owner waived GitHub CI for #78 only.
+
+[PR #79](https://github.com/yildizib/codomain/pull/79) was squash-merged into `develop` as `df87962455e4821e6736d78b186d5e252aafe50f`; the merged tree matches the accepted candidate, and [issue #78](https://github.com/yildizib/codomain/issues/78) is closed. The remote task branch and the temporary local archive branch were removed after verification. Production was not touched.
 
 ## Evidence and open items
 ### FREEZE — 2026-12-15

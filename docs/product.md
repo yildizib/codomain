@@ -4,6 +4,8 @@
 
 This is the V1 product specification. It describes required behavior, not implementation or deployment status. References such as `00.056` identify Phase 00 decisions. Amendments K01–K20 take precedence over earlier wording. Limits are defaults unless stated otherwise.
 
+On 2026-12-15 the owner decided the responses to registration, password reset and verification resend. Request rate limits, support link visibility, the restricted-site visitor page, pending protection and restore behavior are a PO decision under delegated owner authority, 2026-12-15.
+
 **Find a requirement**
 
 - **Getting started:** [Customer journey](#1-the-customer-journey) · [V1 scope and addresses](#2-v1-scope-and-addresses) · [Account access](#3-account-access-and-security)
@@ -53,6 +55,11 @@ These hostnames are examples. Caddy and Let's Encrypt provide HTTPS on the panel
 ### Registration and sign-in
 
 - Registration is free and open. Record acceptance of the current terms and privacy policy separately for password and Google registration.
+- Registration with an email that already has an account is rejected with the generic validation message "Please enter a valid email address" (Turkish: "Lütfen geçerli bir e-posta giriniz."). Do not state that an account exists and send no email for this case.
+- The sign-in and password-reset links are always visible on the registration form.
+- Password reset and verification resend always show the same neutral confirmation. Send the link only if the account exists.
+- Rate-limit registration attempts, password reset and verification resend per IP address, and reset and resend also per email address. Over the limit, answer `429` with `Retry-After` without revealing whether an account exists. Super Admins can configure the values. Values pending owner confirmation before T04.01 acceptance.
+- Accepted residual risk (owner decision): the registration response for an existing account still differs from that for a new address, so account existence can be inferred there. Existing abuse controls and these rate limits mitigate it.
 - Email and password are the only mandatory profile credentials for password registration. First name, surname and contact phone are optional and editable. Phone numbers cannot be used for sign-in, verification or recovery.
 - A verified Google email can activate a customer account directly through OpenID Connect. No local password is required. Before linking Google to an existing email, verify ownership of that account. Keep one account and allow both linked sign-in methods.
 - Passwords require at least eight characters, including a letter and a digit. Uppercase and special characters are optional. Store password hashes.
@@ -132,7 +139,7 @@ Before **save a version and continue**, check the entire reset or rollback. If s
 - Retain **50 versions per site by default, minimum 2**. The live version counts and is protected; the draft does not count. At normal capacity, a successful new version moves the oldest non-live version to trash, even if it has a preview. A failed creation must not evict anything.
 - If an administrator lowers the limit below usage, preserve existing versions. Require usage to fall below the new limit before creating another version, then resume normal rolling retention.
 - Only the Dashboard permits confirmed manual deletion of a non-live version. Automatic and manual removals invalidate its preview and move it to trash for seven days without occupying an active slot.
-- Restore a trashed version to its original number only if there is free capacity. Do not evict, publish or restore old links. The Dashboard supports confirmed early purge of one or multiple trashed versions. MCP cannot delete or purge versions. Reclaim only files with no remaining references.
+- Restore a trashed version to its original number only if there is free capacity. Do not evict, publish or restore old links. The Dashboard supports confirmed early purge of one or multiple trashed versions. MCP cannot delete, purge or restore versions. Reclaim only files with no remaining references.
 
 ## 7. Editing and upload integrity
 
@@ -228,7 +235,7 @@ Report used, remaining and total quota, distinguishing site and pool limits. Sen
 
 ### Request handling
 
-Check access and quotas before resolving content. Unknown hosts, offline sites and never-published live addresses return the same standard HTTP 404. For an accessible site, use this order:
+Check access and quotas before resolving content. Unknown hosts, offline sites and never-published live addresses return the same standard HTTP 404. Suspended or deletion-pending sites show the neutral temporary-unavailability page used for quota blocks, without account details. For an accessible site, use this order:
 
 1. Matching redirect, except for `/robots.txt` and `/sitemap.xml`, which bypass all redirects.
 2. Exact physical file, then directory `index.html`. Do not infer `.html` extensions.
@@ -309,7 +316,7 @@ Customers can name, rename, deactivate, reactivate and revoke tokens. Offer 7, 3
 
 ### Authority and job behavior
 
-An assistant can discover owned sites, create and rename them, edit drafts, manage supported site settings, analyze SEO, share links, publish, roll back, unpublish and move sites to trash. Publication requires no additional panel approval. Account, password and token management, permanent site deletion, version deletion and trash purges remain panel-only.
+An assistant can discover owned sites, create and rename them, edit drafts, manage supported site settings, analyze SEO, share links, publish, roll back, unpublish and move sites to trash. Publication requires no additional panel approval. Account, password and token management, permanent site deletion, version deletion, trashed-version restore and trash purges remain panel-only.
 
 | MCP limit | Default |
 | --- | ---: |
@@ -416,7 +423,7 @@ Super Admins have independent accounts and equal permissions. They may create ot
 
 ### Support, enforcement and emergency access
 
-- **Read-only support:** without customer approval, require a reason and fresh administrator OTP. Show a persistent impersonation warning. Permit inspection of sites, drafts, files and versions, never edits, deletion, publication, passwords, tokens or secrets. Return to the administrator panel after 30 minutes by default, configurable. Notify the customer by email and Dashboard. Audit the real actor, start, end and actions.
+- **Read-only support:** without customer approval, require a reason and fresh administrator OTP. Show a persistent impersonation warning. Permit inspection of sites, drafts, files and versions, never edits, deletion, publication, passwords, tokens or secrets. Never show draft or preview link URLs. Return to the administrator panel after 30 minutes by default, configurable. Notify the customer by email and Dashboard. Audit the real actor, start, end and actions.
 - **Suspension:** require a reason. Suspend a site or account indefinitely or until automatic expiry. Notify the customer by email and Dashboard. Lifting a suspension cannot override another active restriction.
 - **Administrator deletion:** require reason, local password and email OTP. Notify the customer and apply the separate lifecycle in section 13.
 - **Emergency intervention:** end customer sessions and permanently revoke MCP tokens independently for one customer or platform-wide. Require password renewal when needed. Require administrator password, OTP and a reason. Notify affected users.
@@ -458,9 +465,9 @@ Allow Super Admin configuration of scheduling and retention. Compress and dedupl
 ### Restore contract
 
 1. Support full recovery via CLI and account, site or version recovery via Super Admin. Select a restore date and reconstruct the incremental chain automatically.
-2. Verify integrity, preview the scope and impact, and require password and OTP for critical administrative actions. Back up existing data before replacement: take an incremental backup where a chain exists, otherwise a full backup. Only a verified empty target may skip this step. Show progress, audit the action and support rollback on failure.
+2. Verify integrity, preview the scope and impact, and require password and OTP for critical administrative actions. Back up existing data before replacement: take an incremental backup where a chain exists, otherwise a full backup. Only a verified empty target may skip this step. Show progress, audit the action and support rollback on failure. A scoped restore replaces the selected scope. A restored result above a limit is allowed and shown as overage.
 3. Keep permanent deletion records for account, site and version IDs without customer content or personal details. Maintain an independently protected copy outside the production database. Before opening access, apply current records and remove permanently deleted data from the restored state. Keep each record until the last backup that might contain the deleted data expires. Let old backups age out normally.
-4. Maintain independent, current records of security changes. Before reopening access, apply later token and link revocations, account and site restrictions, password changes and recovery-code consumption. Never restore an obsolete credential. Deny affected access until its current state can be verified.
+4. Maintain independent, current records of security changes. Before reopening access, apply later token and link revocations, account and site restrictions, password changes and recovery-code consumption. Never restore an obsolete credential. Deny affected access until its current state can be verified. If the independent record store is unavailable, revocations, suspensions, password changes and deletions take effect immediately and are shown as pending protection. A full restore invalidates all restored draft and preview links. A scoped restore invalidates the draft and preview links in its scope.
 5. On full recovery, rebuild caches and require fresh sign-ins. Reconstruct only safe, repeatable jobs from PostgreSQL. Never automatically repeat an operation with an uncertain outcome or replay old OTPs or emails. Normal Redis persistence across restarts does not make Redis a recovery source.
 
 ## 16. Engineering and release requirements

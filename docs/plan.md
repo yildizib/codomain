@@ -56,7 +56,7 @@ These candidates do not block V1. Basic usage reporting, traffic limits and all 
 
 ## 4. Delivery phases
 
-Each phase links to its original task-register section. Phase dependencies are acceptance gates, not a requirement to serialize independent work.
+Each phase links to its original task-register section. Phase dependencies are acceptance gates, not a requirement to serialize independent work. A task with "Start after" in the register may start on those conditions; its phase still closes only when its prerequisite phases are closed.
 
 ### Phase 00 — Product discovery and requirements
 [Phase 00 tasks](tasks.md#phase-00--product-discovery-and-requirements)
@@ -72,6 +72,20 @@ Each phase links to its original task-register section. Phase dependencies are a
 - Walk through one upload, publication and restore. Identify the authoritative record, commit boundary and failure outcome at every step.
 - Map the high-risk checks in [architecture verification](architecture.md#11-verification-and-release-gates) to phases 03, 07, 09 and 12. Record assumptions that still need runtime evidence.
 - Confirm the contracts for REST, MCP, SSE and internal delivery. Record consequential departures from the agreed design with their rationale and approval.
+
+**Design checks carried forward**
+
+| Task | Check |
+| --- | --- |
+| T03.03 | Isolation level, TypeORM lock support, operation claim expiry and takeover |
+| T03.06 | Stable error codes, including missing-resource equivalence |
+| T04.01 | Rate limits for registration, password reset and verification resend; values pending owner confirmation before acceptance |
+| T07.02 | Staging-space admission; upload transfer wire form |
+| T07.03 | Revocation against final commit; cleanup against referenced uploads |
+| T09.01 | Whether capture and publish are synchronous; save-and-rollback atomicity |
+| T12.02 | Restore log and closed state outside the database; detection of lost ledger tail; database backup method without hand-written SQL |
+| T12.03 | Switch-over and switch-back; version-number high-water mark |
+| T12.04 | Scoped replacement and rollback |
 
 ### Phase 02 — Engineering standards and quality
 [Phase 02 tasks](tasks.md#phase-02--engineering-standards-and-quality)
@@ -180,7 +194,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 ### Phase 12 — Platform operations and infrastructure
 [Phase 12 tasks](tasks.md#phase-12--platform-operations-and-infrastructure)
 
-**Depends on:** Phase 03 for deployment and backup groundwork. Full recovery waits for Phase 09 and the deployment and backup tasks; scoped administrator recovery also requires the Phase 11 controls, as listed in the task register.
+**Depends on:** Phase 03 for deployment and backup groundwork. Full recovery waits for Phase 09, the deployment and backup tasks, T10.03 and T11.02 (K20); scoped administrator recovery also requires T10.03 and the Phase 11 controls, as listed in the task register.
 
 **Exit evidence**
 - Rehearse deployment and rollback in isolation. Test an unhealthy release and an incompatible schema separately. A previous image is not a database rollback.
