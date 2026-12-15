@@ -37,7 +37,7 @@ services:
   migrate:
     <<: *workspace
     profiles: [tools]
-    command: ["node", "packages/infrastructure/dist/migrate.js"]
+    command: ["node", "modules/operations/dist/infrastructure/migrate.js"]
     environment:
       CODOMAIN_DB_HOST: postgres
       CODOMAIN_DB_PASSWORD: ${CODOMAIN_DB_PASSWORD:?Set a local PostgreSQL password}

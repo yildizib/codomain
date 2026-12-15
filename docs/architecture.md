@@ -77,6 +77,8 @@ modules/
     application/    Use cases, authorization, ports and transaction boundaries
     infrastructure/ Adapters for persistence, queues and other external systems
     index.ts        Explicit module entry point
+packages/
+  bootstrap/        Shared HTTP runtime startup for API and MCP
 contracts/          Public schemas, wire types and generated API client
 locales/            Language JSON grouped by language and feature
 templates/          Localized mail and supported AI-client prompt templates
@@ -84,7 +86,7 @@ deployment/         Compose, Caddy and operational configuration
 docs/               Product, architecture, planning and operating documentation
 ```
 
-For example, `identity/`, `sites/`, `publishing/` and `media/` illustrate how a module might be named. The [capability ownership](#capability-ownership) rules determine actual boundaries; the examples do not approve a separate Media module. Add modules and internal layers as concrete responsibilities arise. Application-specific code stays with its application. The existing `packages/` layout is the current implementation until a separate migration lands.
+The [capability ownership](#capability-ownership) rules determine actual boundaries; names such as `identity/`, `sites/`, `publishing/` and `media/` are illustrative. `modules/operations/` owns the existing reliable-job policies and adapters. Add modules and internal layers as concrete responsibilities arise. Application-specific code stays with its application. The shared HTTP startup package contains runtime wiring; technical packages do not own business rules or import capability modules.
 
 ### Dependency rules
 
@@ -94,7 +96,7 @@ For example, `identity/`, `sites/`, `publishing/` and `media/` illustrate how a 
 4. **Presentation** translates HTTP, MCP and worker input into use cases and maps outcomes back to the calling protocol. Each process's NestJS composition root wires real adapters, configuration and lifecycle hooks.
 5. **Web** consumes contracts and the generated REST client. It must not import server internals. Keep application permissions authoritative on the server even when a button is hidden.
 6. **Application entry points** must not import one another. Server modules and public contracts must not import application entry points. API, MCP and Worker compose the same server use cases in their own processes.
-7. **Cross-module access** goes through an explicit public interface. A module cannot import another module's internal files, access its persistence adapters or operate directly on its tables. A consumer can define a port and have the composition root wire it to a provider's public interface. Keep the dependency graph acyclic.
+7. **Cross-module access** goes through an explicit public interface. A module cannot import another module's internal files, access its persistence adapters or operate directly on its tables. A consumer can define a port and have the composition root wire it to a provider's public interface. An application can obtain explicitly exported adapters through a module's separate `composition` entry point. Keep the dependency graph acyclic.
 
 Keep a capability's code together rather than creating a class per table or an interface per function. Use an ordinary function for a pure rule. Add a repository operation when a use case needs a particular query, lock or aggregate. Avoid a generic repository framework, duplicate DTO hierarchies and separate services for code that can share one transaction.
 

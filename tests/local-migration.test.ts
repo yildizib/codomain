@@ -6,7 +6,7 @@ const database = vi.hoisted(() => ({
   destroy: vi.fn<() => Promise<void>>(),
 }));
 
-vi.mock("../packages/infrastructure/src/database", () => ({
+vi.mock("../modules/operations/src/infrastructure/database", () => ({
   createLocalDataSource: () => database,
 }));
 
@@ -19,7 +19,7 @@ afterEach(() => {
 
 it("runs TypeORM migrations and disconnects", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  await import("../packages/infrastructure/src/migrate");
+  await import("../modules/operations/src/infrastructure/migrate");
   await vi.waitFor(() =>
     expect(log).toHaveBeenCalledWith("TypeORM migration check completed."),
   );
@@ -32,7 +32,7 @@ it("disconnects and redacts migration errors", async () => {
   database.runMigrations.mockRejectedValue(
     new Error("private connection detail"),
   );
-  await import("../packages/infrastructure/src/migrate");
+  await import("../modules/operations/src/infrastructure/migrate");
   await vi.waitFor(() =>
     expect(log).toHaveBeenCalledExactlyOnceWith(
       "Local database migration failed.",

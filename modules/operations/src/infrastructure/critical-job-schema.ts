@@ -1,5 +1,5 @@
 import { EntitySchema } from "typeorm";
-import type { OperationStatus } from "@codomain/application";
+import type { OperationStatus } from "../application/reliable-jobs.js";
 
 export interface CriticalOperation {
   id: string;

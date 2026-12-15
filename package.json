@@ -9,11 +9,11 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
-    "lint": "eslint apps packages scripts tests",
-    "format:check": "prettier --check apps packages scripts/*.ts tests *.ts *.json pnpm-workspace.yaml",
+    "lint": "eslint apps modules packages 'contracts/**/*.{ts,tsx}' scripts tests --no-error-on-unmatched-pattern",
+    "format:check": "prettier --check apps modules packages 'contracts/**/*.{ts,tsx,json}' scripts/*.ts tests *.ts *.json pnpm-workspace.yaml --no-error-on-unmatched-pattern",
     "test": "vitest run --coverage",
     "test:docs": "node --test scripts/check-doc-links.test.mjs",
-    "check:boundaries": "git ls-files -z -- 'apps/**/*.ts' 'apps/**/*.tsx' 'packages/**/*.ts' 'packages/**/*.tsx' | xargs -0 node scripts/check-boundaries.ts",
+    "check:boundaries": "node scripts/check-boundaries.ts",
     "check:coverage": "node scripts/check-changed-coverage.ts",
     "check:dependencies": "node scripts/check-dependencies.ts"
   },

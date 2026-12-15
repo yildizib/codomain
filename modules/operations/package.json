@@ -1,0 +1,21 @@
+{
+  "name": "@codomain/operations",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./composition": "./dist/composition.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "migrate": "node dist/infrastructure/migrate.js"
+  },
+  "dependencies": {
+    "bullmq": "6.7.14",
+    "ioredis": "6.2.0",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "typeorm": "1.1.4"
+  }
+}

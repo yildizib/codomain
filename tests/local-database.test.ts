@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createLocalDataSource } from "../packages/infrastructure/src/database";
+import { createLocalDataSource } from "../modules/operations/src/composition";
 
 const localEnvironment = {
   CODOMAIN_DB_HOST: "postgres",

@@ -6,9 +6,14 @@ export default defineConfig({
       "tests/**/*.test.ts",
       "apps/**/*.test.tsx",
       "packages/**/*.test.ts",
+      "modules/**/*.test.ts",
     ],
     coverage: {
-      include: ["apps/*/{app,src}/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
+      include: [
+        "apps/*/{app,src}/**/*.{ts,tsx}",
+        "{modules,packages}/*/src/**/*.ts",
+        "contracts/src/**/*.ts",
+      ],
       exclude: ["**/*.test.*", "**/*.d.ts"],
       reporter: ["text", "lcov"],
     },
