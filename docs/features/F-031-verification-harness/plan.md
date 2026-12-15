@@ -4,6 +4,8 @@
 
 Consolidate the repeated setup and teardown of disposable verification runs. This is repository tooling under `scripts/`; application packages do not import it. Follow [G05](../../../AGENTS.md) and the [quality profile](../../quality-profile.md#environments-and-evidence).
 
+Complete this work against the current workspace layout. T03.08 reuses the same PostgreSQL/Redis fixture after the [D26](../../architecture/adr/0005-domain-first-modules.md) migration.
+
 | Criterion | Required evidence |
 | --- | --- |
 | K1 | Each run has an isolated scratch directory, process group and unique Compose project. Image, network and volume removal is limited to run-owned resources. |

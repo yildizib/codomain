@@ -47,15 +47,14 @@ Prerequisite: phase 02. Sources: [runtime topology](architecture.md#1-runtime-to
 - [ ] **F-031 · T03.04 — Build the verification and cleanup harness.** **In progress** · After T03.01 · [#96](https://github.com/yildizib/codomain/issues/96) · [Plan](features/F-031-verification-harness/plan.md) · [Checklist](features/F-031-verification-harness/tasks.md) · [Delivery record](features/F-031-verification-harness/delivery-record.md)
 - [ ] **F-032 · T03.05 — Measure delivery feasibility.** After T03.02, T03.04.
 - [ ] **F-033 · T03.06 — Establish shared interface conventions.** After T03.01.
-- [ ] **F-068 · T03.07 — Record the domain-first architecture decision.** [#97](https://github.com/yildizib/codomain/issues/97) · `codomain-3ie` · [Plan](features/F-068-domain-first-architecture/plan.md) · [Checklist](features/F-068-domain-first-architecture/tasks.md) · [Delivery record](features/F-068-domain-first-architecture/delivery-record.md)
-
-Before introducing the first business module, adopt [D26](architecture/adr/0005-domain-first-modules.md) in a separate implementation delivery. Move existing code according to concrete ownership, preserve independent builds and the migration chain, and extend the [dependency checks](quality-profile.md#engineering-gates) to the new paths and rules.
+- [x] **F-068 · T03.07 — Record the domain-first architecture decision.** **Completed** · [#97](https://github.com/yildizib/codomain/issues/97) · [PR #98](https://github.com/yildizib/codomain/pull/98) · `codomain-3ie` · [Plan](features/F-068-domain-first-architecture/plan.md) · [Checklist](features/F-068-domain-first-architecture/tasks.md) · [Delivery record](features/F-068-domain-first-architecture/delivery-record.md)
+- [ ] **F-069 · T03.08 — Adopt capability modules and enforce boundaries.** After T03.04 and T03.07; before the first new product capability · [D26](architecture/adr/0005-domain-first-modules.md) · [#99](https://github.com/yildizib/codomain/issues/99) · `codomain-w4e`.
 
 ### Phase 04 — Identity and authentication
 
 Prerequisite: phase 03. Source: [account access](product.md#3-account-access-and-security).
 
-- [ ] **F-034 · T04.01 — Deliver the password identity reference journey.** Start after phase 02, T03.02, T03.03, T03.04, T03.06.
+- [ ] **F-034 · T04.01 — Deliver the password identity reference journey.** Start after phase 02, T03.02, T03.03, T03.04, T03.06, T03.08.
 - [ ] **F-035 · T04.02 — Complete customer access controls.** Start after T04.01.
 - [ ] **F-036 · T04.03 — Bootstrap local administration.** Start after T04.01.
 
@@ -159,6 +158,10 @@ F-032 · T03.05a: Exercise real Caddy compression, range responses, concurrent t
 F-032 · T03.05b: Record whether actual outgoing bytes can govern the next request immediately. Carry unresolved measurement gaps into T09.03.
 F-033 · T03.06a: Generate a typed web client from validated REST contracts and detect contract drift in CI.
 F-033 · T03.06b: Prove request correlation, localized errors and authenticated SSE reconnection without leaking secrets.
+
+F-069 · T03.08a: Move existing reliable-job code to the Operations capability. Preserve application builds, shared HTTP startup ownership and the single TypeORM migration chain.
+
+F-069 · T03.08b: Extend build and CI checks to the new layout. Verify allowed interfaces, reject prohibited dependencies and cycles, and rerun the F-031 PostgreSQL/Redis fixture.
 F-034 · T04.01a: Implement registration, policy acceptance, language selection, verification, login, logout and password reset through the browser, API and Worker.
 F-034 · T04.01b: Test expired and replaced links, unverified access, login throttling and session invalidation. Review the reference implementation before reuse.
 F-035 · T04.02a: Add verified Google sign-in, safe account linking, optional email OTP and device alerts.

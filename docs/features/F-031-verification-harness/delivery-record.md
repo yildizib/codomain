@@ -2,7 +2,7 @@
 
 ## Current handoff note
 
-2026-12-15 · [Issue #96](https://github.com/yildizib/codomain/issues/96), base `b3b8649adb71c91f3d845a62337a047979d40087`. Run-owned verification is wired into the PostgreSQL/Redis fixture. Failure, cancellation and interrupted recovery passed locally; fixed-candidate CI is pending.
+2026-12-15 · [Issue #96](https://github.com/yildizib/codomain/issues/96), updated base `10681f6a54e3aba638e654868c70567774d54571`. Run-owned verification is wired into the PostgreSQL/Redis fixture. Local verification passed; fixed-candidate CI is pending.
 
 ## Running checks and recovering interruptions
 
@@ -20,6 +20,9 @@ Run ownership and exit receipts are kept under `~/.local/state/codomain/verifica
 - Success and failure preserve the command exit and remove scratch while retaining receipts and unrelated files.
 - `SIGTERM` reaches the detached command group and preserves cancellation exit `143`. `SIGKILL` leaves a recoverable ownership record; explicit recovery removes the abandoned scratch.
 - Real local Docker probes for failure, cancellation and interrupted recovery removed exactly the tagged networks and volumes. A separately labeled control volume and an unrelated file remained intact during all three checks.
+- A cancellation during the initial Docker build returned `143` and left cleanup pending after `kill EPERM`. On resumption, the recorded owner and process group were absent and the Docker daemon and image label matched. Explicit recovery completed and verified removal of run `codomain-check-c8f9f422ac714b4f805e8d26dee84d6c` resources, retaining the original exit receipt.
+- Full PostgreSQL/Redis run `codomain-check-5378c2c3e0ec45b9a945f196fea13899` passed transactional rollback, interrupted dispatch, durable acknowledgement, uncertain-effect handling and ordinary Redis restart. Exit `0`; cleanup verified. This is the pre-D26 migration baseline for T03.08.
+- Formatting, lint, type checking, dependency boundaries, independent builds and all 47 tests passed. The changed application production coverage gate has no executable lines in this delivery; the new repository harness is exercised directly by the process and Docker checks above.
 
 ## Final acceptance
 
