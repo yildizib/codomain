@@ -1,0 +1,117 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  captureRecoveryPoint,
+  type RecoveryCapture,
+} from "../src/infrastructure/capture-recovery-point";
+import {
+  readRecoveryPoints,
+  verifyRecoveryPoint,
+} from "../src/infrastructure/recovery-manifests";
+
+const { withRecoveryNfsMount } = vi.hoisted(() => ({
+  withRecoveryNfsMount:
+    vi.fn<
+      (
+        directory: string,
+        operation: (path: string) => Promise<string>,
+      ) => Promise<string>
+    >(),
+}));
+vi.mock("../src/infrastructure/recovery-mount", () => ({
+  withRecoveryNfsMount,
+}));
+
+let root: string;
+let input: RecoveryCapture;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "codomain-recovery-point-"));
+  input = {
+    destination: join(root, "backup"),
+    databaseDump: join(root, "db"),
+    content: join(root, "content"),
+    configuration: join(root, "config"),
+    tls: join(root, "tls"),
+    release: "v1.0.0",
+    schema: "a".repeat(64),
+    parentId: null,
+  };
+  for (const directory of [
+    input.destination,
+    input.content,
+    input.configuration,
+    input.tls,
+  ]) {
+    await mkdir(directory);
+  }
+  await writeFile(input.databaseDump, "fixture database dump");
+  await writeFile(join(input.content, "page.html"), "site snapshot");
+  await writeFile(join(input.configuration, "Caddyfile"), "routing fixture");
+  await mkdir(join(input.tls, "certificates"));
+  await writeFile(
+    join(input.tls, "certificates", "certificate"),
+    "TLS fixture",
+  );
+  withRecoveryNfsMount.mockImplementation((directory, operation) =>
+    operation(directory),
+  );
+});
+
+afterEach(async () => {
+  vi.resetAllMocks();
+  await rm(root, { recursive: true, force: true });
+});
+
+it("publishes a verified recovery point and success timestamp, fail-closing on a corrupt ancestor", async () => {
+  const id = await captureRecoveryPoint(input);
+  const status = join(input.destination, "last-successful-backup");
+  const manifests = join(input.destination, "manifests");
+  const objects = join(input.destination, "objects");
+  const points = await readRecoveryPoints(manifests);
+  const point = points.get(id);
+  expect(point).toBeDefined();
+  expect(Object.keys(point!.files).sort()).toEqual([
+    "configuration/Caddyfile",
+    "content/page.html",
+    "tls/certificates/certificate",
+  ]);
+  expect(await verifyRecoveryPoint(objects, points, id)).toEqual([point]);
+  const originalSuccess = await readFile(status, "utf8");
+  expect(originalSuccess.trim()).toBe(point!.completedAt);
+
+  await writeFile(
+    join(objects, `${point!.database.sha256}.gz`),
+    "corrupt object",
+  );
+  await writeFile(input.databaseDump, "next fixture database dump");
+  await expect(
+    captureRecoveryPoint({ ...input, parentId: id }),
+  ).rejects.toThrow();
+  expect(await readdir(manifests)).toEqual([`${id}.json`]);
+  expect(await readFile(status, "utf8")).toBe(originalSuccess);
+});
+
+it("writes nothing if the independent destination cannot be opened", async () => {
+  withRecoveryNfsMount.mockRejectedValueOnce(new Error("NFS unavailable"));
+  await expect(captureRecoveryPoint(input)).rejects.toThrow("NFS unavailable");
+  expect(await readdir(input.destination)).toEqual([]);
+});
+
+it("rejects links instead of collecting unintended data from another directory", async () => {
+  await symlink(input.databaseDump, join(input.configuration, "outside"));
+  await expect(captureRecoveryPoint(input)).rejects.toThrow(
+    "only regular files and directories",
+  );
+  expect(await readdir(join(input.destination, "manifests"))).toEqual([]);
+});

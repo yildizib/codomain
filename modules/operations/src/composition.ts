@@ -77,6 +77,7 @@ export {
 export { PrivateExportFiles } from "./infrastructure/private-export-files.js";
 export { verifyRecoveryNfsMount } from "./infrastructure/recovery-mount.js";
 export { readReleaseSchema } from "./infrastructure/release-schema.js";
+export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
 export {
   mcpOperationUpdatesChannel,
   PostgresMcpOperations,

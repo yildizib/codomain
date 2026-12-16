@@ -1,4 +1,5 @@
-import { readFile, realpath, statfs } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, readFile, realpath, statfs } from "node:fs/promises";
 
 const nfsFilesystemType = 0x6969;
 
@@ -25,5 +26,26 @@ export async function verifyRecoveryNfsMount(directory: string) {
     (await statfs(target)).type !== nfsFilesystemType
   ) {
     throw new Error("The independent NFS recovery mount is unavailable.");
+  }
+}
+
+export async function withRecoveryNfsMount<T>(
+  directory: string,
+  operation: (mountedDirectory: string) => Promise<T>,
+) {
+  const target = await realpath(directory);
+  const mount = await open(
+    target,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+  );
+  try {
+    await verifyRecoveryNfsMount(target);
+    const pinned = `/proc/self/fd/${mount.fd}`;
+    if ((await statfs(pinned)).type !== nfsFilesystemType) {
+      throw new Error("The independent NFS recovery mount is unavailable.");
+    }
+    return await operation(pinned);
+  } finally {
+    await mount.close();
   }
 }
