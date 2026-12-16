@@ -28,6 +28,7 @@ export {
   finishSiteSuspensionCleanup,
   readDraftDeliverySite,
   readSiteAccountId,
+  takeRestoredSiteOffline,
   readActiveSiteAddress,
   setOwnedSiteOnline,
   takeOwnedSitesOffline,
@@ -36,6 +37,7 @@ export {
 export {
   deleteOwnerSites,
   finalizeSiteDeletion,
+  removeRestoredSite,
   PostgresSitePurge,
 } from "./infrastructure/postgres-site-purge.js";
 export {

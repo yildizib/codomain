@@ -7,6 +7,8 @@ import {
 import { invalidateRestoredPrivateLinks } from "@codomain/publishing/composition";
 import { createWorkerDatabase } from "./database.js";
 import { reconcileRestoredRestrictions } from "./restore-restrictions.js";
+import { reconcileRestoredSiteDeletions } from "./restore-site-deletions.js";
+import { reconcileRestoredVersionDeletions } from "./restore-version-deletions.js";
 
 async function run() {
   const [directory, witness, schema] = process.argv.slice(2);
@@ -31,6 +33,8 @@ async function run() {
       await verifyRestoredLedgerContinuity(manager, records);
       await reconcileRestoredIdentity(manager, records);
       await reconcileRestoredRestrictions(manager, records);
+      await reconcileRestoredSiteDeletions(manager, records);
+      await reconcileRestoredVersionDeletions(manager, records);
       await invalidateRestoredPrivateLinks(manager);
     });
     console.log(JSON.stringify({ ledgerSha256: checkpoint.sha256 }));

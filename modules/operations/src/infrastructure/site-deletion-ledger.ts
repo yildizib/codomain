@@ -40,11 +40,12 @@ export function listPendingSiteDeletions(manager: EntityManager) {
 export async function markSiteDeletionProtected(
   manager: EntityManager,
   siteId: string,
+  { requirePending = true } = {},
 ) {
   const result = await manager
     .getRepository(siteDeletionLedger)
     .update({ siteId, protectedAt: IsNull() }, { protectedAt: new Date() });
-  if (result.affected !== 1)
+  if (requirePending && result.affected !== 1)
     throw new Error("Pending site deletion record missing.");
 }
 

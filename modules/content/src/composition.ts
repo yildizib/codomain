@@ -69,6 +69,7 @@ export {
 export {
   readDraftSnapshot,
   releaseSnapshotFiles,
+  releaseSiteSnapshotFiles,
   resetSiteDraft,
   readStaticSnapshot,
   verifySnapshotAvailability,

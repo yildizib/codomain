@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createEmptySiteDraft } from "@codomain/content/composition";
 import { reconcileRestoredIdentity } from "@codomain/identity/composition";
 import {
   recordPendingSiteDeletion,
@@ -7,6 +8,9 @@ import {
 } from "@codomain/operations/composition";
 import { createWorkerDatabase } from "../src/database.ts";
 import { reconcileRestoredRestrictions } from "../src/restore-restrictions.ts";
+import { reconcileRestoredSiteDeletions } from "../src/restore-site-deletions.ts";
+import { reconcileRestoredVersionDeletions } from "../src/restore-version-deletions.ts";
+import { lockSiteCapacity } from "@codomain/usage/composition";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
   throw new Error("Run only against disposable integration services.");
@@ -68,9 +72,83 @@ try {
         name: "Recovery fixture",
         nameKey: siteId,
         createdAt: now,
+        state: "online",
+      });
+      await sites.insert({
+        id: removedSiteId,
+        accountId,
+        name: "Permanently deleted fixture",
+        nameKey: removedSiteId,
+        createdAt: now,
         state: "offline",
       });
+      const capacity = await lockSiteCapacity(manager, accountId);
+      await capacity.allocate();
+      await capacity.allocate();
+      const removedDraft = await createEmptySiteDraft(
+        manager,
+        removedSiteId,
+        now,
+      );
       const dueAt = new Date(now.getTime() + 7 * 86_400_000);
+      const versionId = randomUUID();
+      const retainedVersionId = randomUUID();
+      const versionTemplate = {
+        siteId,
+        description: "Recovery fixture",
+        fingerprint: "d".repeat(64),
+        settings: {},
+        createdAt: now,
+        previewGeneration: 0,
+        previewRevoked: false,
+      };
+      const versions = manager.getRepository("SiteVersion");
+      await versions.insert([
+        {
+          ...versionTemplate,
+          id: versionId,
+          number: 4,
+          previewToken: "a".repeat(48),
+        },
+        {
+          ...versionTemplate,
+          id: retainedVersionId,
+          number: 3,
+          previewToken: "b".repeat(48),
+        },
+      ]);
+      const publishing = manager.getRepository("PublishingSite");
+      await publishing.insert({
+        siteId,
+        lastVersionNumber: 4,
+        versionLimit: 5,
+        appliedVersionLimit: 5,
+        liveVersionId: versionId,
+      });
+      const blobId = randomUUID();
+      await manager.getRepository("VerifiedBlob").insert({
+        id: blobId,
+        accountId,
+        sha256: "f".repeat(64),
+        size: 8,
+      });
+      const references = manager.getRepository("FileReference");
+      await references.insert(
+        [versionId, retainedVersionId].map((snapshotId) => ({
+          siteId,
+          accountId,
+          snapshotId,
+          blobId,
+          path: "index.html",
+        })),
+      );
+      await references.insert({
+        siteId: removedSiteId,
+        accountId,
+        snapshotId: removedDraft,
+        blobId,
+        path: "index.html",
+      });
       const tokenId = randomUUID();
       await mcp.insert({
         id: tokenId,
@@ -98,6 +176,13 @@ try {
       });
       const codeId = "8115f21d-71ca-8115-8cdd-ac1bdf223417";
       const changes = [
+        ...[
+          { versionId, versionNumber: 4 },
+          { versionId: randomUUID(), versionNumber: 9 },
+        ].map((version) => ({
+          name: `version-${version.versionId}.json`,
+          data: { kind: "version", accountId, siteId, ...version },
+        })),
         {
           name: `suspension-${randomUUID()}.json`,
           data: {
@@ -162,6 +247,8 @@ try {
           await verifyRestoredLedgerContinuity(transaction, changes);
           await reconcileRestoredIdentity(transaction, changes);
           await reconcileRestoredRestrictions(transaction, changes);
+          await reconcileRestoredSiteDeletions(transaction, changes);
+          await reconcileRestoredVersionDeletions(transaction, changes);
         });
         const account = await accounts.findOneByOrFail({ id: accountId });
         assert.equal(account.sessionVersion, 3);
@@ -187,6 +274,25 @@ try {
         assert.deepEqual(site.suspendedAt, now);
         assert.deepEqual(site.administratorDeletionDueAt, dueAt);
         assert.equal(site.suspensionCleanupPending, true);
+        assert.equal(site.state, "offline");
+        assert.equal(await sites.existsBy({ id: removedSiteId }), false);
+        assert.equal(
+          await references.existsBy({ siteId: removedSiteId }),
+          false,
+        );
+        assert.equal((await lockSiteCapacity(manager, accountId)).inUse, 1);
+        assert.equal(await versions.existsBy({ id: versionId }), false);
+        assert.equal(
+          await references.existsBy({ snapshotId: versionId }),
+          false,
+        );
+        assert.equal(
+          await references.existsBy({ snapshotId: retainedVersionId }),
+          true,
+        );
+        const publication = await publishing.findOneByOrFail({ siteId });
+        assert.equal(publication.lastVersionNumber, 9);
+        assert.equal(publication.liveVersionId, null);
       }
       throw fixtureVerified;
     }),
@@ -194,7 +300,7 @@ try {
   );
 
   console.log(
-    "PASS: verified recovery preserves token and password revocation, individual recovery-code consumption, suspension and deletion deadlines across retries.",
+    "PASS: verified recovery preserves identity restrictions, site and version deletion, shared files, site capacity and version numbers across retries.",
   );
 } finally {
   await database.destroy();
