@@ -24,6 +24,8 @@ export interface AdminAuditEvent {
     authorizationId?: string;
     backupManifestSha256?: string;
     previewSha256?: string;
+    preRestoreBackupId?: string;
+    preRestoreBackupSha256?: string;
     affectedAccounts?: number;
     requirePasswordRenewal?: boolean;
     mailId?: string;

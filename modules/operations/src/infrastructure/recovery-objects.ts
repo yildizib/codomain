@@ -3,6 +3,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { link, open, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Transform, Writable } from "node:stream";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import type { RecoveryObject } from "../domain/recovery-points.js";
@@ -62,12 +63,15 @@ export async function restoreRecoveryObject(
   }
 }
 
-export async function storeRecoveryObject(directory: string, source: string) {
+export async function storeRecoveryObject(
+  directory: string,
+  source: string | Readable,
+) {
   const temporary = join(directory, `.pending-${randomUUID()}`);
   const measured = measureObject();
   try {
     await pipeline(
-      createReadStream(source),
+      typeof source === "string" ? createReadStream(source) : source,
       measured.stream,
       createGzip(),
       createWriteStream(temporary, { flags: "wx", mode: 0o600 }),

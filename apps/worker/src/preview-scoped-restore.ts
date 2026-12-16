@@ -1,9 +1,13 @@
-import { lstat, readFile } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { lstat, mkdir, readFile, rmdir } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import {
   adminRestorePreviewSchema,
   scopedRestoreTargetSchema,
+  scopedVersionApplyInputSchema,
 } from "@codomain/contracts/admin";
+import { PrivateUploadFiles } from "@codomain/content/composition";
+import { RedisAdminSessions } from "@codomain/identity/composition";
 import {
   hasVerifiedRestoreLoad,
   readReleaseSchema,
@@ -13,6 +17,7 @@ import {
   writeScopedRestorePreview,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
+import { applyScopedVersion } from "./apply-scoped-version.js";
 import { createWorkerDatabase } from "./database.js";
 import { previewScopedRestore } from "./scoped-restore-preview.js";
 
@@ -26,17 +31,25 @@ async function run() {
     !state ||
     !directory ||
     !witness ||
-    (mode !== undefined && mode !== "--publish") ||
-    extra.length ||
+    (mode !== undefined &&
+      mode !== "--publish" &&
+      mode !== "--apply-version") ||
+    (mode === "--apply-version"
+      ? extra.length !== 3 || !extra.every(isAbsolute)
+      : extra.length > 0) ||
     ![state, directory, witness].every(isAbsolute)
   ) {
     throw new Error(
       "Expected trusted restore state and independent mount paths.",
     );
   }
-  const target = scopedRestoreTargetSchema.parse(
-    JSON.parse(await readFile("/dev/stdin", "utf8")),
-  );
+  const input: unknown = JSON.parse(readFileSync(0, "utf8"));
+  const apply =
+    mode === "--apply-version"
+      ? scopedVersionApplyInputSchema.parse(input)
+      : undefined;
+  const target =
+    apply?.command.target ?? scopedRestoreTargetSchema.parse(input);
   const receipt: unknown = JSON.parse(
     await readFile(join(state, "load-complete"), "utf8"),
   );
@@ -134,6 +147,87 @@ async function run() {
           "The current and isolated databases must use the reviewed schema.",
         );
       }
+      const evidence = { point, manifestSha256, ledgerSha256 };
+      const verifyLoadedScope = async (
+        active: typeof current.manager,
+        archive: typeof source.manager,
+      ) => {
+        verificationStep = "matching the isolated database to its load receipt";
+        if (
+          !(await hasVerifiedRestoreLoad(
+            archive,
+            loadId,
+            point,
+            manifestSha256,
+          )) ||
+          (await hasVerifiedRestoreLoad(active, loadId, point, manifestSha256))
+        ) {
+          throw new Error(
+            "The connected source is not the fenced verified load.",
+          );
+        }
+        await verifyRestoredLedgerContinuity(archive, records);
+      };
+      if (apply) {
+        const [backupDirectory, currentRoot, archivedRoot] = extra;
+        if (
+          !backupDirectory ||
+          !currentRoot ||
+          !archivedRoot ||
+          currentRoot === archivedRoot
+        ) {
+          throw new Error(
+            "Separate current, archived and backup storage is required.",
+          );
+        }
+        const host = process.env.CODOMAIN_REDIS_HOST;
+        if (!host) throw new Error("The current Redis endpoint is required.");
+        const project = basename(state);
+        if (!/^[a-z][a-z0-9-]+$/.test(project))
+          throw new Error("Invalid isolated project state path.");
+        const lock = join(dirname(state), `.operation-${project}`);
+        await mkdir(lock);
+        const redis = new Redis({ host, maxRetriesPerRequest: 1 });
+        try {
+          const sessions = new RedisAdminSessions(redis);
+          const session = await sessions.read(apply.sessionToken);
+          if (!session)
+            throw new Error(
+              "The authorizing administrator session is unavailable.",
+            );
+          const backup = await applyScopedVersion({
+            current,
+            archived: source,
+            command: apply.command,
+            authorizationId: apply.authorizationId,
+            actor: { ...session, token: apply.sessionToken },
+            evidence,
+            currentFiles: new PrivateUploadFiles(currentRoot),
+            archivedFiles: new PrivateUploadFiles(archivedRoot),
+            backupDirectory,
+            verifyBoundary: async (active, archive) => {
+              const activeSession = await sessions.read(apply.sessionToken);
+              if (
+                activeSession?.adminId !== session.adminId ||
+                activeSession.version !== session.version
+              )
+                throw new Error(
+                  "The authorizing administrator session changed.",
+                );
+              await checkFence();
+              await checkLedger();
+              await verifyRestoredLedgerContinuity(active, records);
+              await verifyLoadedScope(active, archive);
+              verificationStep = "verifying and replacing the selected version";
+            },
+          });
+          console.log(JSON.stringify({ replaced: true, backup }));
+        } finally {
+          redis.disconnect();
+          await rmdir(lock);
+        }
+        return;
+      }
       const now = new Date();
       verificationStep = "verifying the loaded scope";
       const preview = await current.transaction(
@@ -141,27 +235,7 @@ async function run() {
         async (active) => {
           await verifyRestoredLedgerContinuity(active, records);
           return source.transaction("REPEATABLE READ", async (archive) => {
-            verificationStep =
-              "matching the isolated database to its load receipt";
-            if (
-              !(await hasVerifiedRestoreLoad(
-                archive,
-                loadId,
-                point,
-                manifestSha256,
-              )) ||
-              (await hasVerifiedRestoreLoad(
-                active,
-                loadId,
-                point,
-                manifestSha256,
-              ))
-            ) {
-              throw new Error(
-                "The connected source is not the fenced verified load.",
-              );
-            }
-            await verifyRestoredLedgerContinuity(archive, records);
+            await verifyLoadedScope(active, archive);
             verificationStep =
               "comparing the selected account, site or version";
             return previewScopedRestore(

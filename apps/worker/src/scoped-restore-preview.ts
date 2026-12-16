@@ -14,7 +14,7 @@ import { listOwnedSites, readSiteAccountId } from "@codomain/sites/composition";
 type Manager = Parameters<typeof listOwnedSites>[0];
 type Site = Awaited<ReturnType<typeof listOwnedSites>>[number];
 
-function hash(value: unknown) {
+export function digestScopedRestoreEvidence(value: unknown) {
   return createHash("sha256")
     .update(
       JSON.stringify(value, (_key, entry: unknown) => {
@@ -201,7 +201,13 @@ export async function previewScopedRestore(
     target,
     point: evidence.point,
     backupManifestSha256: evidence.manifestSha256,
-    previewSha256: hash({ target, evidence, before, after, sites }),
+    previewSha256: digestScopedRestoreEvidence({
+      target,
+      evidence,
+      before,
+      after,
+      sites,
+    }),
     currentAccountPresent:
       target.scope === "account" ? before.profile !== null : null,
     sites,

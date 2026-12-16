@@ -196,6 +196,13 @@ const emergencyAction = {
   ]),
   reason: suspensionTarget.reason,
 };
+const scopedRestoreActionSchema = z.strictObject({
+  kind: z.literal("scoped-restore"),
+  target: scopedRestoreTargetSchema,
+  backupManifestSha256: restoreDigest,
+  previewSha256: restoreDigest,
+  reason: suspensionTarget.reason,
+});
 export const adminActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...deletionAction, kind: z.literal("account-deletion") }),
   z.strictObject({
@@ -209,15 +216,28 @@ export const adminActionSchema = z.discriminatedUnion("kind", [
     requirePasswordRenewal: z.boolean(),
   }),
   z.strictObject({ ...emergencyAction, kind: z.literal("revoke-mcp") }),
-  z.strictObject({
-    kind: z.literal("scoped-restore"),
-    target: scopedRestoreTargetSchema,
-    backupManifestSha256: restoreDigest,
-    previewSha256: restoreDigest,
-    reason: suspensionTarget.reason,
-  }),
+  scopedRestoreActionSchema,
 ]);
 export type AdminAction = z.infer<typeof adminActionSchema>;
+export type ScopedRestoreAction = z.infer<typeof scopedRestoreActionSchema>;
+export const scopedVersionApplyInputSchema = z.strictObject({
+  command: scopedRestoreActionSchema,
+  authorizationId: z.uuid(),
+  sessionToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+export function serializeScopedRestoreAction(command: ScopedRestoreAction) {
+  const { target } = command;
+  return JSON.stringify([
+    command.kind,
+    target.scope,
+    target.accountId,
+    "siteId" in target ? target.siteId : null,
+    "versionId" in target ? target.versionId : null,
+    command.backupManifestSha256,
+    command.previewSha256,
+    command.reason,
+  ]);
+}
 export const adminActionBeginSchema = z.strictObject({
   command: adminActionSchema,
   password: z.string().min(1).max(1024),

@@ -54,6 +54,7 @@ export { hasMcpSiteActivity } from "./infrastructure/site-activity.js";
 export {
   authorizeScopedRestore,
   consumeScopedRestoreAuthorization,
+  hasScopedRestoreAuthorization,
 } from "./infrastructure/scoped-restore-authorization.js";
 export {
   protectPendingSuspensionChanges,
@@ -88,6 +89,7 @@ export { readReleaseSchema } from "./infrastructure/release-schema.js";
 export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
 export { stageRecoveryPoint } from "./infrastructure/stage-recovery-point.js";
 export { verifyRestoredLedgerContinuity } from "./infrastructure/restore-ledger-continuity.js";
+export { captureScopedVersionBackup } from "./infrastructure/scoped-version-backup.js";
 export {
   readScopedRestorePreview,
   scopedRestorePreviewTtlSeconds,

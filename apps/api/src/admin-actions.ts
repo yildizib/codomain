@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { invalidateTokenDraftLeases } from "@codomain/content/composition";
 import { recordAdministrativeNotification } from "@codomain/communications/composition";
-import type { AdminAction } from "@codomain/contracts/admin";
+import {
+  serializeScopedRestoreAction,
+  type AdminAction,
+} from "@codomain/contracts/admin";
 import {
   endCustomerSessions,
   lockEmergencyCustomers,
@@ -22,19 +25,8 @@ import {
 import { applyOwnerDeletion } from "./owner-deletion.js";
 
 export function serializeAdminAction(command: AdminAction) {
-  if (command.kind === "scoped-restore") {
-    const { target } = command;
-    return JSON.stringify([
-      command.kind,
-      target.scope,
-      target.accountId,
-      "siteId" in target ? target.siteId : null,
-      "versionId" in target ? target.versionId : null,
-      command.backupManifestSha256,
-      command.previewSha256,
-      command.reason,
-    ]);
-  }
+  if (command.kind === "scoped-restore")
+    return serializeScopedRestoreAction(command);
   if ("target" in command) {
     return JSON.stringify([
       command.kind,

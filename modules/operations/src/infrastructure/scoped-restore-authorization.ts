@@ -58,6 +58,41 @@ export async function authorizeScopedRestore(
   return { id, expiresAt };
 }
 
+function matchScopedRestoreAuthorization(
+  actor: ScopedRestoreActor,
+  authorizationId: string,
+  verifiedCommand: string,
+  now: Date,
+) {
+  return {
+    id: authorizationId,
+    adminId: actor.adminId,
+    adminVersion: actor.version,
+    sessionDigest: digest(actor.token),
+    commandDigest: digest(verifiedCommand),
+    expiresAt: MoreThan(now),
+  };
+}
+
+export function hasScopedRestoreAuthorization(
+  manager: EntityManager,
+  actor: ScopedRestoreActor,
+  authorizationId: string,
+  verifiedCommand: string,
+  now: Date,
+) {
+  return manager
+    .getRepository(scopedRestoreAuthorization)
+    .existsBy(
+      matchScopedRestoreAuthorization(
+        actor,
+        authorizationId,
+        verifiedCommand,
+        now,
+      ),
+    );
+}
+
 // The caller must verify and lock the active administrator and consume the
 // authorization in the same transaction that records the restore operation.
 export async function consumeScopedRestoreAuthorization(
@@ -69,13 +104,13 @@ export async function consumeScopedRestoreAuthorization(
 ) {
   const result = await manager
     .getRepository(scopedRestoreAuthorization)
-    .delete({
-      id: authorizationId,
-      adminId: actor.adminId,
-      adminVersion: actor.version,
-      sessionDigest: digest(actor.token),
-      commandDigest: digest(verifiedCommand),
-      expiresAt: MoreThan(now),
-    });
+    .delete(
+      matchScopedRestoreAuthorization(
+        actor,
+        authorizationId,
+        verifiedCommand,
+        now,
+      ),
+    );
   return result.affected === 1;
 }

@@ -8,7 +8,10 @@ const fixtures = vi.hoisted(() => {
   });
   return {
     readFile: vi.fn(),
+    readFileSync: vi.fn(),
     lstat: vi.fn(),
+    mkdir: vi.fn(),
+    rmdir: vi.fn(),
     current: database(),
     archive: database(),
     createWorkerDatabase: vi.fn(),
@@ -17,16 +20,38 @@ const fixtures = vi.hoisted(() => {
     readVerifiedRecoveryRecords: vi.fn(),
     verifyRestoredLedgerContinuity: vi.fn(),
     preview: vi.fn(),
+    apply: vi.fn(),
+    readSession: vi.fn(),
+    disconnect: vi.fn(),
   };
 });
+vi.mock("node:fs", async (original) => ({
+  ...(await original<typeof import("node:fs")>()),
+  readFileSync: fixtures.readFileSync,
+}));
 vi.mock("node:fs/promises", () => ({
   readFile: fixtures.readFile,
   lstat: fixtures.lstat,
+  mkdir: fixtures.mkdir,
+  rmdir: fixtures.rmdir,
+}));
+vi.mock("../apps/worker/node_modules/ioredis/built/index.js", () => ({
+  Redis: class {
+    disconnect = fixtures.disconnect;
+  },
+}));
+vi.mock("../modules/identity/dist/composition.js", () => ({
+  RedisAdminSessions: class {
+    read = fixtures.readSession;
+  },
 }));
 vi.mock("../apps/worker/src/database", () => fixtures);
 vi.mock("../modules/operations/dist/composition.js", () => fixtures);
 vi.mock("../apps/worker/src/scoped-restore-preview", () => ({
   previewScopedRestore: fixtures.preview,
+}));
+vi.mock("../apps/worker/src/apply-scoped-version", () => ({
+  applyScopedVersion: fixtures.apply,
 }));
 
 const args = process.argv;
@@ -53,8 +78,8 @@ beforeEach(() => {
   fixtures.lstat.mockRejectedValue(
     Object.assign(new Error("Missing"), { code: "ENOENT" }),
   );
+  fixtures.readFileSync.mockReturnValue(JSON.stringify(target));
   fixtures.readFile
-    .mockResolvedValueOnce(JSON.stringify(target))
     .mockResolvedValueOnce(JSON.stringify(receipt))
     .mockResolvedValue(JSON.stringify({ id: point, manifestSha256 }));
   fixtures.readVerifiedRecoveryRecords.mockResolvedValue({
@@ -129,7 +154,6 @@ it("does not output a preview when the independent ledger advances mid-read", as
 it("rejects a mismatched fence before connecting", async () => {
   fixtures.readFile
     .mockReset()
-    .mockResolvedValueOnce(JSON.stringify(target))
     .mockResolvedValueOnce(JSON.stringify(receipt))
     .mockResolvedValueOnce(
       JSON.stringify({ id: point, manifestSha256: ledgerSha256 }),
@@ -141,6 +165,62 @@ it("rejects a mismatched fence before connecting", async () => {
     "Scoped restore preview could not be verified while checking the isolated restore fence.",
   );
   expect(process.exitCode).toBe(1);
+});
+
+it("locks the fenced source and checks the active session at version replacement", async () => {
+  process.argv = [
+    ...args.slice(0, 2),
+    "/state/project",
+    "/ledger",
+    "/witness",
+    "--apply-version",
+    "/backup",
+    "/current",
+    "/archived",
+  ];
+  const sessionToken = "s".repeat(43);
+  const command = {
+    kind: "scoped-restore",
+    target: {
+      scope: "version",
+      accountId: point,
+      siteId: loadId,
+      versionId: point,
+    },
+    backupManifestSha256: manifestSha256,
+    previewSha256: manifestSha256,
+    reason: "Verified version restore",
+  };
+  fixtures.readFileSync.mockReturnValue(
+    JSON.stringify({ command, authorizationId: loadId, sessionToken }),
+  );
+  fixtures.readSession.mockResolvedValue({ adminId: point, version: 3 });
+  fixtures.apply.mockImplementation(async ({ verifyBoundary }) => {
+    await verifyBoundary("active", "isolated");
+    return { id: "backup" };
+  });
+  vi.stubEnv("CODOMAIN_REDIS_HOST", "redis");
+  await execute();
+  expect(fixtures.mkdir).toHaveBeenCalledExactlyOnceWith(
+    "/state/.operation-project",
+  );
+  expect(fixtures.apply).toHaveBeenCalledWith(
+    expect.objectContaining({
+      command,
+      authorizationId: loadId,
+      actor: { adminId: point, version: 3, token: sessionToken },
+      backupDirectory: "/backup",
+      evidence,
+    }),
+  );
+  expect(fixtures.readSession).toHaveBeenCalledTimes(2);
+  expect(fixtures.rmdir).toHaveBeenCalledExactlyOnceWith(
+    "/state/.operation-project",
+  );
+  expect(fixtures.disconnect).toHaveBeenCalledOnce();
+  expect(console.log).toHaveBeenCalledWith(
+    '{"replaced":true,"backup":{"id":"backup"}}',
+  );
 });
 
 it("rejects using the same endpoint for current and archived data", async () => {
