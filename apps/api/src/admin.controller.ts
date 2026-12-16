@@ -34,6 +34,8 @@ import {
   adminSupportSiteSchema,
   adminSuspensionsRoute,
   adminSuspensionSchema,
+  adminExportRestrictionRoute,
+  adminExportRestrictionSchema,
   adminLimitRoute,
   adminLimitSchema,
   adminActionRoutes,
@@ -443,6 +445,21 @@ export class AdminController {
     return { accepted: true };
   }
 
+  @Post(adminExportRestrictionRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeExportRestriction(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminExportRestrictionSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.changeExportRestriction(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "not-found") throw new NotFoundException();
+    return { accepted: true };
+  }
   @Get(operatorHealthRoute)
   @Header("Cache-Control", "no-store")
   async health(@Req() request: IncomingMessage) {

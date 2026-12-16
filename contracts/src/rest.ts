@@ -88,6 +88,8 @@ import {
   adminSupportSiteSchema,
   adminSuspensionsRoute,
   adminSuspensionSchema,
+  adminExportRestrictionRoute,
+  adminExportRestrictionSchema,
   adminLimitRoute,
   adminLimitSchema,
   adminActionRoutes,
@@ -335,6 +337,14 @@ export const openApiDocument = {
         "Suspend or lift suspension for an account or owned site",
         acceptedSchema,
         adminSuspensionSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminExportRestrictionRoute}`]: {
+      post: accountOperation(
+        "changeAdminExportRestriction",
+        "Restrict or lift an owner export restriction for an account or owned site",
+        acceptedSchema,
+        adminExportRestrictionSchema,
       ),
     },
     [`/${restPrefix}/${adminLimitRoute}`]: {

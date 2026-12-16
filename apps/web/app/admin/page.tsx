@@ -7,6 +7,7 @@ import { NotificationRetention } from "./notification-retention";
 import { Administrators } from "./administrators";
 import { AdminSupport } from "./support";
 import { Suspensions } from "./suspensions";
+import { ExportRestrictions } from "./export-restrictions";
 import { AdministrativeActions } from "./administrative-actions";
 import { OperatorHealth } from "./operator-health";
 import { SmtpSettings } from "./smtp-settings";
@@ -284,6 +285,7 @@ export default function AdminSignInPage() {
             <>
               <Administrators language={language} />
               <Suspensions language={language} />
+              <ExportRestrictions language={language} />
               <AdministrativeActions language={language} />
               <OperatorHealth language={language} />
               <SmtpSettings language={language} />
