@@ -27,6 +27,8 @@ export interface AdminAuditEvent {
     affectedAccounts?: number;
     requirePasswordRenewal?: boolean;
     mailId?: string;
+    mailTemplate?: string;
+    language?: "en" | "tr";
   };
 }
 

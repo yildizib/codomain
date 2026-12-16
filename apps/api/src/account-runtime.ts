@@ -31,6 +31,7 @@ import type {
   NotificationInboxCommand,
   NotificationPreferenceChange,
 } from "@codomain/contracts/notifications";
+import type { MailTemplateInput } from "@codomain/contracts/mail-delivery";
 import {
   activateSmtpForSetup,
   communicationsPersistence,
@@ -46,6 +47,9 @@ import {
   readMailDeliveryPolicy,
   readQuotaMailHistory,
   readMailSubmissionHistory,
+  previewAccountLinkTemplate,
+  submitConfiguredMailWithReceipt,
+  trackMailSubmission,
   saveNotificationPreference,
   saveNotificationRetention,
   updateNotificationInbox,
@@ -1190,6 +1194,41 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       ) => changeMailDeliveryPolicy(database, actor, settings),
       quotaMailHistory: () => readQuotaMailHistory(database.manager),
       mailSubmissionHistory: () => readMailSubmissionHistory(database.manager),
+      sendMailTemplateTest: async (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        input: MailTemplateInput,
+      ) => {
+        const current = await database.transaction((manager) =>
+          lockActiveAdmin(manager, actor),
+        );
+        if (!current) return "unauthorized" as const;
+        const active = await smtpSettings.active();
+        const preview = previewAccountLinkTemplate(input);
+        const label = input.language === "tr" ? "[Sınama] " : "[Test] ";
+        const receipt = active
+          ? await trackMailSubmission(
+              database.manager,
+              current.email,
+              { template: "smtp-test", language: input.language },
+              (messageId) =>
+                submitConfiguredMailWithReceipt(adminSmtp.open(active), {
+                  ...preview,
+                  subject: label + preview.subject,
+                  to: current.email,
+                  messageId,
+                }),
+            )
+          : undefined;
+        const sent = receipt?.outcome === "sent";
+        await recordAdminAudit(database.manager, {
+          action: "mail.template.test",
+          actor: actor.adminId,
+          outcome: sent ? "succeeded" : "failed",
+          occurredAt: new Date(),
+          details: { mailTemplate: input.template, language: input.language },
+        });
+        return sent ? "sent" : "failed";
+      },
       resendQuotaMail: (
         actor: Parameters<typeof resendQuotaMail>[1],
         ids: string[],

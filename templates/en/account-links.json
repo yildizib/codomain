@@ -1,10 +1,12 @@
 {
   "verify-email": {
     "subject": "Verify your Codomain email address",
-    "message": "Open the link to verify your email address. It expires 15 minutes after it was issued."
+    "text": "Open the link to verify your email address. It expires 15 minutes after it was issued.\n\n{{link}}",
+    "html": "<p>Open the link to verify your email address. It expires 15 minutes after it was issued.</p><p><a href=\"{{link}}\">Verify email address</a></p>"
   },
   "reset-password": {
     "subject": "Reset your Codomain password",
-    "message": "Open the link to reset your password. It expires 15 minutes after it was issued."
+    "text": "Open the link to reset your password. It expires 15 minutes after it was issued.\n\n{{link}}",
+    "html": "<p>Open the link to reset your password. It expires 15 minutes after it was issued.</p><p><a href=\"{{link}}\">Reset password</a></p>"
   }
 }

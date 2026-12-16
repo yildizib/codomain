@@ -48,6 +48,7 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     .mockResolvedValueOnce(undefined)
     .mockResolvedValueOnce({ token: session });
   const actor = { adminId: crypto.randomUUID(), version: 0 };
+  const sendMailTemplateTest = vi.fn().mockResolvedValue("sent");
   const target = {
     id: actor.adminId,
     email: "operator@example.test",
@@ -142,6 +143,7 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     changeMailDeliveryPolicy,
     quotaMailHistory: async () => [],
     mailSubmissionHistory: async () => [],
+    sendMailTemplateTest,
     resendQuotaMail,
     changeMaintenance: vi.fn().mockResolvedValue("changed"),
     changeAdminLimit: vi.fn().mockResolvedValue("changed"),
@@ -407,6 +409,52 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     );
     expect(submissions.headers.get("Cache-Control")).toBe("no-store");
     expect(await submissions.json()).toEqual([]);
+    const previewRoute = "admin/mail/templates/preview";
+    const testRoute = "admin/mail/templates/test";
+    const template = { template: "reset-password", language: "tr" };
+    expect((await request(previewRoute, template, otpCookie)).status).toBe(401);
+    expect(
+      (
+        await request(
+          previewRoute,
+          { ...template, language: "de" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    const preview = await request(previewRoute, template, sessionCookie);
+    expect(preview.headers.get("Cache-Control")).toBe("no-store");
+    expect(await preview.json()).toMatchObject({
+      subject: "Codomain parolanızı sıfırlayın",
+      html: expect.stringContaining("https://example.invalid"),
+    });
+    expect(
+      (
+        await request(
+          testRoute,
+          template,
+          sessionCookie,
+          "https://other.example.test",
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(
+          testRoute,
+          { ...template, to: "other@example.test" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    sendMailTemplateTest.mockResolvedValueOnce("unauthorized");
+    expect((await request(testRoute, template, sessionCookie)).status).toBe(
+      401,
+    );
+    expect(
+      await (await request(testRoute, template, sessionCookie)).json(),
+    ).toEqual({ status: "sent" });
+    expect(sendMailTemplateTest).toHaveBeenLastCalledWith(actor, template);
     const resendRoute = "admin/mail/quota/resend";
     const ids = [crypto.randomUUID()];
     expect(

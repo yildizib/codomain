@@ -1634,6 +1634,112 @@
         }
       }
     },
+    "/api/v1/admin/mail/templates/preview": {
+      "post": {
+        "operationId": "previewMailTemplate",
+        "summary": "Preview the deployed email template with example data",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "template": {
+                    "type": "string",
+                    "enum": ["verify-email", "reset-password"]
+                  },
+                  "language": { "type": "string", "enum": ["en", "tr"] }
+                },
+                "required": ["template", "language"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "subject": { "type": "string" },
+                    "text": { "type": "string" },
+                    "html": { "type": "string" }
+                  },
+                  "required": ["subject", "text", "html"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/mail/templates/test": {
+      "post": {
+        "operationId": "sendMailTemplateTest",
+        "summary": "Send an example email to the verified administrator",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "template": {
+                    "type": "string",
+                    "enum": ["verify-email", "reset-password"]
+                  },
+                  "language": { "type": "string", "enum": ["en", "tr"] }
+                },
+                "required": ["template", "language"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account interface response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "enum": ["sent", "failed"] }
+                  },
+                  "required": ["status"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The account operation could not be completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RestError" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/mail/quota": {
       "get": {
         "operationId": "readQuotaMailHistory",

@@ -91,10 +91,7 @@ assert.equal(prepared.status, 200);
 assert.deepEqual(await prepared.json(), { status: "code-sent" });
 
 const seen = new Set<string>();
-async function codeFromMail(
-  recipient = email,
-  subject = "Codomain administrator verification code",
-) {
+async function readMail(recipient: string, subject: string) {
   const search = await fetch(
     `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}`,
     { signal: AbortSignal.timeout(5000) },
@@ -112,7 +109,14 @@ async function codeFromMail(
     `${origin}/development/mail/api/v1/message/${encodeURIComponent(message.ID)}`,
     { signal: AbortSignal.timeout(5000) },
   );
-  const { Text } = (await response.json()) as { Text: string };
+  assert.equal(response.status, 200);
+  return (await response.json()) as { Text: string; HTML: string };
+}
+async function codeFromMail(
+  recipient = email,
+  subject = "Codomain administrator verification code",
+) {
+  const { Text } = await readMail(recipient, subject);
   const code = /^\D+(\d{6})\b/.exec(Text)?.[1];
   assert.ok(code);
   return code;
@@ -146,6 +150,40 @@ assert.equal(
 );
 assert.equal((await owner.call("admin/session")).status, 200);
 assert.equal((await owner.call("account/session")).status, 401);
+const template = { template: "reset-password", language: "tr" };
+const templatePreviewPath = "admin/mail/templates/preview";
+const templateTestPath = "admin/mail/templates/test";
+assert.equal((await browser().call(templatePreviewPath, template)).status, 401);
+assert.equal(
+  (
+    await owner.call(templateTestPath, {
+      ...template,
+      to: "third-party@example.test",
+    })
+  ).status,
+  400,
+);
+const templatePreview = await owner.call(templatePreviewPath, template);
+assert.equal(templatePreview.status, 200);
+const preview = (await templatePreview.json()) as {
+  subject: string;
+  text: string;
+  html: string;
+};
+assert.equal(preview.subject, "Codomain parolanızı sıfırlayın");
+assert.match(
+  preview.text,
+  /https:\/\/example\.invalid\/account#action=reset-password&token=example/,
+);
+const testDelivery = await owner.call(templateTestPath, template);
+assert.equal(testDelivery.status, 200);
+assert.deepEqual(await testDelivery.json(), { status: "sent" });
+const testMessage = await readMail(email, `[Sınama] ${preview.subject}`);
+assert.equal(testMessage.Text.trim(), preview.text.trim());
+assert.equal(testMessage.HTML.trim(), preview.html.trim());
+console.log(
+  "PASS: Turkish template preview matches both SMTP test parts sent to the verified administrator.",
+);
 const accountsRoute = "admin/accounts";
 const changeRoute = "admin/accounts/change";
 const listAdministrators = async () => {

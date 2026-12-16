@@ -11,6 +11,7 @@ import { Limits } from "./limits";
 import { Maintenance } from "./maintenance";
 import { SmtpSettings } from "./smtp-settings";
 import { MailDelivery } from "./mail-delivery";
+import { MailTemplates } from "./mail-templates";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -85,6 +86,39 @@ async function clickButton(name: string) {
   expect(button).toBeDefined();
   await act(async () => button?.click());
 }
+
+it("previews both template parts and requests a test without a caller-selected recipient", async () => {
+  const requests: { path: string; body: unknown }[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    const body: unknown = await request.json();
+    requests.push({ path, body });
+    return path.endsWith("/preview")
+      ? Response.json({
+          subject: "Örnek konu",
+          text: "Örnek metin",
+          html: "<p>Örnek HTML</p>",
+        })
+      : Response.json({ status: "sent" });
+  });
+  await mount(<MailTemplates language="tr" />);
+  await clickButton("Şablonu önizle");
+  expect(document.body.textContent).toContain("Örnek konu");
+  expect(document.body.textContent).toContain("Örnek metin");
+  const preview = document.querySelector("iframe");
+  expect(preview?.getAttribute("sandbox")).toBe("");
+  expect(preview?.getAttribute("srcdoc")).toContain("<p>Örnek HTML</p>");
+  await clickButton("Sınama e-postası gönder");
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "Sınama e-postası teslimat için kabul edildi.",
+  );
+  const body = { template: "verify-email", language: "tr" };
+  expect(requests).toEqual([
+    { path: "/api/v1/admin/mail/templates/preview", body },
+    { path: "/api/v1/admin/mail/templates/test", body },
+  ]);
+});
 
 it("loads delivery history, edits retry policy, and only sends the selected eligible quota IDs", async () => {
   const mailId = crypto.randomUUID();

@@ -5,6 +5,10 @@ import {
   mailDeliveryPolicySchema,
   mailSubmissionHistoryRoute,
   mailSubmissionHistorySchema,
+  mailTemplateInputSchema,
+  mailTemplatePreviewSchema,
+  mailTemplateRoutes,
+  mailTemplateTestResultSchema,
   quotaMailHistoryRoute,
   quotaMailHistorySchema,
   quotaMailResendRoute,
@@ -357,6 +361,22 @@ export const openApiDocument = {
         "Update mail delivery policy",
         mailDeliveryPolicySchema,
         mailDeliveryPolicySchema,
+      ),
+    },
+    [`/${restPrefix}/${mailTemplateRoutes.preview}`]: {
+      post: accountOperation(
+        "previewMailTemplate",
+        "Preview the deployed email template with example data",
+        mailTemplatePreviewSchema,
+        mailTemplateInputSchema,
+      ),
+    },
+    [`/${restPrefix}/${mailTemplateRoutes.test}`]: {
+      post: accountOperation(
+        "sendMailTemplateTest",
+        "Send an example email to the verified administrator",
+        mailTemplateTestResultSchema,
+        mailTemplateInputSchema,
       ),
     },
     [`/${restPrefix}/${quotaMailHistoryRoute}`]: {

@@ -206,6 +206,9 @@ it("avoids sending expired or superseded mail and never assumes a timed-out send
       text: expect.stringContaining(
         `${origin}/account#action=verify-email&token=${verification.secret}`,
       ),
+      html: expect.stringContaining(
+        `${origin}/account#action=verify-email&amp;token=${verification.secret}`,
+      ),
     },
     { accountId: profile.id, language: "tr", template: "verify-email" },
   );

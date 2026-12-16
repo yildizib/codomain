@@ -279,6 +279,7 @@ class IdentityDeliveryProcessor extends WorkerHost {
           to: string;
           subject: string;
           text: string;
+          html?: string;
         },
         context: MailSubmissionContext,
       ) {

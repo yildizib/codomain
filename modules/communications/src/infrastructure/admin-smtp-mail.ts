@@ -69,7 +69,13 @@ export async function submitConfiguredMail(
 
 export async function submitConfiguredMailWithReceipt(
   settings: AdminSmtpSettings,
-  message: { to: string; subject: string; text: string; messageId?: string },
+  message: {
+    to: string;
+    subject: string;
+    text: string;
+    html?: string;
+    messageId?: string;
+  },
 ): Promise<SmtpReceipt> {
   const { sender, replyTo } = settings;
   const mail = configuredTransport(settings);

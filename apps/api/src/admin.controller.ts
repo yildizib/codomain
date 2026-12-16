@@ -55,10 +55,13 @@ import {
   mailDeliveryPolicyRoute,
   mailSubmissionHistoryRoute,
   mailDeliveryPolicySchema,
+  mailTemplateInputSchema,
+  mailTemplateRoutes,
   quotaMailHistoryRoute,
   quotaMailResendRoute,
   quotaMailResendSchema,
 } from "@codomain/contracts/mail-delivery";
+import { previewAccountLinkTemplate } from "@codomain/communications/composition";
 import { operatorHealthRoute } from "@codomain/contracts/operator-health";
 import {
   maintenanceCommandSchema,
@@ -262,6 +265,32 @@ export class AdminController {
   async readMailSubmissionHistory(@Req() request: IncomingMessage) {
     const { runtime } = await this.administrator(request);
     return runtime.mailSubmissionHistory();
+  }
+  @Post(mailTemplateRoutes.preview)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async previewMailTemplate(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    await this.administrator(request, true);
+    const input = mailTemplateInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return previewAccountLinkTemplate(input.data);
+  }
+  @Post(mailTemplateRoutes.test)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async sendMailTemplateTest(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = mailTemplateInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const status = await runtime.sendMailTemplateTest(actor, input.data);
+    if (status === "unauthorized") throw new UnauthorizedException();
+    return { status };
   }
 
   @Post(quotaMailResendRoute)

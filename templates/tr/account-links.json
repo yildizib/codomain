@@ -1,10 +1,12 @@
 {
   "verify-email": {
     "subject": "Codomain e-posta adresinizi doğrulayın",
-    "message": "E-posta adresinizi doğrulamak için bağlantıyı açın. Bağlantı oluşturulduktan 15 dakika sonra geçerliliğini yitirir."
+    "text": "E-posta adresinizi doğrulamak için bağlantıyı açın. Bağlantı oluşturulduktan 15 dakika sonra geçerliliğini yitirir.\n\n{{link}}",
+    "html": "<p>E-posta adresinizi doğrulamak için bağlantıyı açın. Bağlantı oluşturulduktan 15 dakika sonra geçerliliğini yitirir.</p><p><a href=\"{{link}}\">E-posta adresini doğrula</a></p>"
   },
   "reset-password": {
     "subject": "Codomain parolanızı sıfırlayın",
-    "message": "Parolanızı sıfırlamak için bağlantıyı açın. Bağlantı oluşturulduktan 15 dakika sonra geçerliliğini yitirir."
+    "text": "Parolanızı sıfırlamak için bağlantıyı açın. Bağlantı oluşturulduktan 15 dakika sonra geçerliliğini yitirir.\n\n{{link}}",
+    "html": "<p>Parolanızı sıfırlamak için bağlantıyı açın. Bağlantı oluşturulduktan 15 dakika sonra geçerliliğini yitirir.</p><p><a href=\"{{link}}\">Parolayı sıfırla</a></p>"
   }
 }

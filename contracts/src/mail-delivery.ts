@@ -1,6 +1,23 @@
 import { z } from "zod";
 
 export const mailDeliveryPolicyRoute = "admin/mail/delivery-policy";
+export const mailTemplateRoutes = {
+  preview: "admin/mail/templates/preview",
+  test: "admin/mail/templates/test",
+} as const;
+export const mailTemplateInputSchema = z.strictObject({
+  template: z.enum(["verify-email", "reset-password"]),
+  language: z.enum(["en", "tr"]),
+});
+export type MailTemplateInput = z.infer<typeof mailTemplateInputSchema>;
+export const mailTemplatePreviewSchema = z.strictObject({
+  subject: z.string(),
+  text: z.string(),
+  html: z.string(),
+});
+export const mailTemplateTestResultSchema = z.strictObject({
+  status: z.enum(["sent", "failed"]),
+});
 export const mailDeliveryPolicySchema = z.strictObject({
   retryMinutes: z.array(z.int().min(1).max(1440)).max(10),
   retentionMonths: z.int().min(1).max(24),

@@ -100,3 +100,7 @@ export const communicationsPersistence = {
     MailSubmission1765756807080,
   ],
 };
+export {
+  previewAccountLinkTemplate,
+  renderAccountLinkTemplate,
+} from "./infrastructure/account-link-template.js";
