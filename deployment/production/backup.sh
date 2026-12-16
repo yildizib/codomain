@@ -33,6 +33,7 @@ trap finish EXIT
 
 directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 compose() (
+  trap - EXIT
   local setting
   while IFS= read -r setting; do
     unset "$setting"
