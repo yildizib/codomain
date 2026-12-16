@@ -8,16 +8,23 @@ const {
   readSiteDraft,
   readExportVersions,
   holdRestoredOperations,
+  recordAdminAudit,
   holdRestoredMail,
   rescheduleRestoredSeoReports,
 } = vi.hoisted(() => ({
-  database: { initialize: vi.fn(), transaction: vi.fn(), destroy: vi.fn() },
+  database: {
+    manager: {},
+    initialize: vi.fn(),
+    transaction: vi.fn(),
+    destroy: vi.fn(),
+  },
   verifyRestoredContent: vi.fn(),
   removeUnreferencedRestoredFiles: vi.fn(),
   readSiteAccountId: vi.fn(),
   readSiteDraft: vi.fn(),
   readExportVersions: vi.fn(),
   holdRestoredOperations: vi.fn(),
+  recordAdminAudit: vi.fn(),
   holdRestoredMail: vi.fn(),
   rescheduleRestoredSeoReports: vi.fn(),
 }));
@@ -36,6 +43,7 @@ vi.mock("../modules/publishing/dist/composition.js", () => ({
 }));
 vi.mock("../modules/operations/dist/composition.js", () => ({
   holdRestoredOperations,
+  recordAdminAudit,
 }));
 vi.mock("../modules/communications/dist/composition.js", () => ({
   holdRestoredMail,
@@ -43,6 +51,7 @@ vi.mock("../modules/communications/dist/composition.js", () => ({
 vi.mock("../modules/sites/dist/composition.js", () => ({ readSiteAccountId }));
 
 const previousExitCode = process.exitCode;
+const previousArgs = process.argv;
 const manager = {};
 type AssertSnapshot = (reference: {
   accountId: string;
@@ -62,8 +71,42 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  process.argv = previousArgs;
   process.exitCode = previousExitCode;
   vi.restoreAllMocks();
+});
+
+it("records proof in the isolated database only after file verification and pruning", async () => {
+  const point = "89caf3f3-64bc-439d-a0e2-4605254ac062";
+  const manifest = "a".repeat(64);
+  process.argv = [
+    ...previousArgs.slice(0, 2),
+    "--record-load",
+    point,
+    manifest,
+  ];
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  await import("../apps/worker/src/verify-restored-content");
+  const id = log.mock.calls[0]?.[0];
+  expect(id).toMatch(/^[a-f0-9-]{36}$/);
+  expect(recordAdminAudit).toHaveBeenCalledWith(
+    database.manager,
+    {
+      actor: "recovery-cli",
+      action: "recovery.load.verified",
+      occurredAt: expect.any(Date),
+      outcome: "succeeded",
+      details: {
+        scope: "platform",
+        previous: point,
+        backupManifestSha256: manifest,
+      },
+    },
+    id,
+  );
+  expect(
+    removeUnreferencedRestoredFiles.mock.invocationCallOrder[0],
+  ).toBeLessThan(recordAdminAudit.mock.invocationCallOrder[0]!);
 });
 
 it("validates draft and version ownership before discarding any unreferenced file", async () => {

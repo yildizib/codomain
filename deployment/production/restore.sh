@@ -76,6 +76,7 @@ if [[ $1 == load ]]; then
   point=$(jq -er '.id' <<<"$receipt")
   staged=$(jq -er '.directory' <<<"$receipt")
   schema=$(jq -er '.schema | select(test("^[a-f0-9]{64}$"))' <<<"$receipt")
+  manifest=$(jq -er '.manifestSha256 | select(test("^[a-f0-9]{64}$"))' <<<"$receipt")
   caddy_config=$(jq -er '.services.caddy.volumes[] | select(.target == "/etc/caddy/Caddyfile" and .read_only) | .source' <<<"$config")
   [[ ${staged%/*} == "$parent" ]] || { echo 'The staged recovery location changed.' >&2; exit 1; }
   mount_path="/var/lib/codomain-restore-stage/${staged##*/}"
@@ -113,12 +114,19 @@ if [[ $1 == load ]]; then
       });
     }
   ' "${staged##*/}"
-  compose run -T --rm --no-deps migrate node apps/worker/dist/verify-restored-content.js
+  load_id=$(compose run -T --rm --no-deps migrate node apps/worker/dist/verify-restored-content.js \
+    --record-load "$point" "$manifest")
+  if [[ ! $load_id =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; then
+    echo 'The isolated database did not record a verified load.' >&2
+    exit 1
+  fi
   configuration_sha=$(jq -cS . <<<"$config" | openssl dgst -sha256 -r | awk '{print $1}')
   jq -n --arg point "$point" --arg config "$configuration_sha" \
     --arg ledger "$(cat "$state/reconciled-ledger")" \
+    --arg manifest "$manifest" \
+    --arg load "$load_id" \
     --arg caddy "$caddy_sha" \
-    '{point: $point, configurationSha256: $config, ledgerSha256: $ledger, caddySha256: $caddy}' > "$state/.load-complete"
+    '{point: $point, manifestSha256: $manifest, loadId: $load, configurationSha256: $config, ledgerSha256: $ledger, caddySha256: $caddy}' > "$state/.load-complete"
   mv -- "$state/.load-complete" "$state/load-complete"
   printf '%s\n' 'loaded; ingress remains closed'
   exit 0

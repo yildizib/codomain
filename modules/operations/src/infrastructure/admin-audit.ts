@@ -53,10 +53,27 @@ export const adminAudit = new EntitySchema<AdminAuditEvent & { id: string }>({
 export async function recordAdminAudit(
   manager: EntityManager,
   event: AdminAuditEvent,
+  id: string = randomUUID(),
 ) {
-  await manager
-    .getRepository(adminAudit)
-    .insert({ id: randomUUID(), ...event });
+  await manager.getRepository(adminAudit).insert({ id, ...event });
+}
+
+export async function hasVerifiedRestoreLoad(
+  manager: EntityManager,
+  id: string,
+  point: string,
+  manifestSha256: string,
+) {
+  const audit = await manager.getRepository(adminAudit).findOneBy({
+    id,
+    actor: "recovery-cli",
+    action: "recovery.load.verified",
+    outcome: "succeeded",
+  });
+  return (
+    audit?.details?.previous === point &&
+    audit.details.backupManifestSha256 === manifestSha256
+  );
 }
 
 export async function pruneAdminAudit(database: DataSource, now: Date) {

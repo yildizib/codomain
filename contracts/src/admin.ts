@@ -18,6 +18,21 @@ export const adminSupportRoutes = {
   end: "admin/support/end",
 } as const;
 export const adminSuspensionsRoute = "admin/suspensions";
+export const scopedRestoreTargetSchema = z.discriminatedUnion("scope", [
+  z.strictObject({ scope: z.literal("account"), accountId: z.uuid() }),
+  z.strictObject({
+    scope: z.literal("site"),
+    accountId: z.uuid(),
+    siteId: z.uuid(),
+  }),
+  z.strictObject({
+    scope: z.literal("version"),
+    accountId: z.uuid(),
+    siteId: z.uuid(),
+    versionId: z.uuid(),
+  }),
+]);
+export type ScopedRestoreTarget = z.infer<typeof scopedRestoreTargetSchema>;
 const suspensionTarget = {
   accountId: z.uuid(),
   siteId: z.uuid().optional(),
@@ -155,20 +170,7 @@ export const adminActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...emergencyAction, kind: z.literal("revoke-mcp") }),
   z.strictObject({
     kind: z.literal("scoped-restore"),
-    target: z.discriminatedUnion("scope", [
-      z.strictObject({ scope: z.literal("account"), accountId: z.uuid() }),
-      z.strictObject({
-        scope: z.literal("site"),
-        accountId: z.uuid(),
-        siteId: z.uuid(),
-      }),
-      z.strictObject({
-        scope: z.literal("version"),
-        accountId: z.uuid(),
-        siteId: z.uuid(),
-        versionId: z.uuid(),
-      }),
-    ]),
+    target: scopedRestoreTargetSchema,
     backupManifestSha256: z.string().regex(/^[a-f0-9]{64}$/),
     previewSha256: z.string().regex(/^[a-f0-9]{64}$/),
     reason: suspensionTarget.reason,

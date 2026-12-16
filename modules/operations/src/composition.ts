@@ -18,6 +18,7 @@ export {
   saveMaintenance,
 } from "./infrastructure/maintenance.js";
 export {
+  hasVerifiedRestoreLoad,
   recordAdminAudit,
   pruneAdminAudit,
 } from "./infrastructure/admin-audit.js";

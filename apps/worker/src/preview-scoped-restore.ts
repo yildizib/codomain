@@ -1,0 +1,174 @@
+import { lstat, readFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import { scopedRestoreTargetSchema } from "@codomain/contracts/admin";
+import {
+  hasVerifiedRestoreLoad,
+  readReleaseSchema,
+  readVerifiedRecoveryRecords,
+  verifyRestoredLedgerContinuity,
+} from "@codomain/operations/composition";
+import { createWorkerDatabase } from "./database.js";
+import { previewScopedRestore } from "./scoped-restore-preview.js";
+
+const digest = /^[a-f0-9]{64}$/;
+const pointId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+async function run() {
+  const [state, directory, witness, ...extra] = process.argv.slice(2);
+  if (
+    !state ||
+    !directory ||
+    !witness ||
+    extra.length ||
+    ![state, directory, witness].every(isAbsolute)
+  ) {
+    throw new Error(
+      "Expected trusted restore state and independent mount paths.",
+    );
+  }
+  const target = scopedRestoreTargetSchema.parse(
+    JSON.parse(await readFile("/dev/stdin", "utf8")),
+  );
+  const receipt: unknown = JSON.parse(
+    await readFile(join(state, "load-complete"), "utf8"),
+  );
+  if (
+    !receipt ||
+    typeof receipt !== "object" ||
+    !("point" in receipt) ||
+    typeof receipt.point !== "string" ||
+    !pointId.test(receipt.point) ||
+    !("loadId" in receipt) ||
+    typeof receipt.loadId !== "string" ||
+    !pointId.test(receipt.loadId) ||
+    !("manifestSha256" in receipt) ||
+    typeof receipt.manifestSha256 !== "string" ||
+    !digest.test(receipt.manifestSha256) ||
+    !("ledgerSha256" in receipt) ||
+    typeof receipt.ledgerSha256 !== "string" ||
+    !digest.test(receipt.ledgerSha256)
+  ) {
+    throw new Error("Invalid scoped recovery load receipt.");
+  }
+  const { point, loadId, manifestSha256, ledgerSha256 } = receipt;
+  const checkFence = async () => {
+    const admission = await lstat(join(state, "admission-started")).catch(
+      (error: unknown) => {
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "ENOENT"
+        )
+          return undefined;
+        throw error;
+      },
+    );
+    if (admission)
+      throw new Error("The source may already have admitted public access.");
+    const fence: unknown = JSON.parse(
+      await readFile(join(state, "restore-in-progress"), "utf8"),
+    );
+    if (
+      !fence ||
+      typeof fence !== "object" ||
+      !("id" in fence) ||
+      fence.id !== point ||
+      !("manifestSha256" in fence) ||
+      fence.manifestSha256 !== manifestSha256
+    ) {
+      throw new Error(
+        "The isolated restore fence does not match the load receipt.",
+      );
+    }
+  };
+  await checkFence();
+  const checkLedger = async () => {
+    const { checkpoint, records } = await readVerifiedRecoveryRecords(
+      directory,
+      witness,
+    );
+    if (checkpoint.sha256 !== ledgerSha256)
+      throw new Error(
+        "The protection records changed after the source was loaded.",
+      );
+    return records;
+  };
+  const records = await checkLedger();
+  const current = createWorkerDatabase(process.env);
+  const sourceEnv = {
+    CODOMAIN_DB_HOST: process.env.CODOMAIN_SCOPED_RESTORE_SOURCE_HOST,
+    CODOMAIN_DB_PORT: process.env.CODOMAIN_SCOPED_RESTORE_SOURCE_PORT,
+    CODOMAIN_DB_PASSWORD: process.env.CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD,
+  };
+  if (
+    process.env.CODOMAIN_DB_HOST === sourceEnv.CODOMAIN_DB_HOST &&
+    Number(process.env.CODOMAIN_DB_PORT ?? "5432") ===
+      Number(sourceEnv.CODOMAIN_DB_PORT ?? "5432")
+  ) {
+    throw new Error(
+      "The recovery source must be an isolated PostgreSQL endpoint.",
+    );
+  }
+  const source = createWorkerDatabase(sourceEnv);
+  await current.initialize();
+  try {
+    await source.initialize();
+    try {
+      if (
+        (await readReleaseSchema(current)).status !== "current" ||
+        (await readReleaseSchema(source)).status !== "current"
+      ) {
+        throw new Error(
+          "The current and isolated databases must use the reviewed schema.",
+        );
+      }
+      const now = new Date();
+      const preview = await current.transaction(
+        "REPEATABLE READ",
+        async (active) => {
+          await verifyRestoredLedgerContinuity(active, records);
+          return source.transaction("REPEATABLE READ", async (archive) => {
+            if (
+              !(await hasVerifiedRestoreLoad(
+                archive,
+                loadId,
+                point,
+                manifestSha256,
+              )) ||
+              (await hasVerifiedRestoreLoad(
+                active,
+                loadId,
+                point,
+                manifestSha256,
+              ))
+            ) {
+              throw new Error(
+                "The connected source is not the fenced verified load.",
+              );
+            }
+            await verifyRestoredLedgerContinuity(archive, records);
+            return previewScopedRestore(
+              active,
+              archive,
+              target,
+              { point, manifestSha256, ledgerSha256 },
+              now,
+            );
+          });
+        },
+      );
+      await checkLedger();
+      await checkFence();
+      console.log(JSON.stringify(preview));
+    } finally {
+      await source.destroy();
+    }
+  } finally {
+    await current.destroy();
+  }
+}
+
+await run().catch(() => {
+  console.error("Scoped restore preview could not be verified.");
+  process.exitCode = 1;
+});

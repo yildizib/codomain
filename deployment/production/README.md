@@ -66,6 +66,16 @@ Before loading, provide a reviewed `CODOMAIN_CADDY_CONFIG` that matches the arch
 
 The isolated import retires incomplete external deliveries and uploads instead of dispatching them from the restored database. Historical export downloads expire; generate new exports after admission. Local SEO analysis can be rescheduled after its inputs pass content verification.
 
+### Scoped impact verification
+
+For a read-only scoped preview, run the recovery Worker command in a protected operator environment that can reach the current PostgreSQL database and the fenced isolated database. Use the current database settings (`CODOMAIN_DB_HOST`, `CODOMAIN_DB_PORT`, `CODOMAIN_DB_PASSWORD`) and the corresponding `CODOMAIN_SCOPED_RESTORE_SOURCE_HOST`, `CODOMAIN_SCOPED_RESTORE_SOURCE_PORT` and `CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD` for the isolated database. Provide passwords through the trusted runtime environment. Do not publish database ports to run this command.
+
+```bash
+node apps/worker/dist/preview-scoped-restore.js "$ISOLATED_STATE" "$LEDGER_MOUNT" "$WITNESS_MOUNT" < scope.json
+```
+
+`scope.json` uses `scope` (`account`, `site` or `version`) and `accountId`, plus `siteId` for site or version scope and `versionId` for version scope. `ISOLATED_STATE` is the protected project state directory created by `restore.sh load`. The command requires its verified load receipt and matching database audit record. It reports a point ID, manifest and preview digests, and the scoped file and publication impact on standard output. The output can contain private paths and should stay in the protected operator environment.
+
 ### Cutover and switch-back
 
 Set `CODOMAIN_RESTORE_OPERATOR` to the recorded operator ID. Set `CODOMAIN_VERIFY_RESTORED_RELEASE` to a reviewed absolute executable that receives the project name and release environment. It must verify representative delivery while public ports are closed. An occupied source must have the previously recorded `active.env`. By default cutover takes a verified backup with the latest recovery point as parent, or creates a full backup when no point exists. Set `CODOMAIN_BACKUP_FAILURE_ALERT` as for scheduled backups. An existing trusted `CODOMAIN_VERIFY_DEPLOYMENT_BACKUP` hook may supply the same verified backup guarantee instead. For an empty source, supply the expected project name and release environment so the tool can prove its resources are absent.
