@@ -17,12 +17,17 @@ fi
 
 compose_settings=$(grep -hoE '\$\{CODOMAIN_[A-Z_]+:' "$directory/compose.yml" |
   cut -c3- | tr -d : | sort -u)
+if docker compose version >/dev/null 2>&1; then
+  compose_cli=(docker compose)
+else
+  compose_cli=(docker-compose)
+fi
 compose() (
   local setting
   while IFS= read -r setting; do
     unset "$setting"
   done <<<"$compose_settings"
-  docker compose --project-name "$project" --env-file "$settings" \
+  "${compose_cli[@]}" --project-name "$project" --env-file "$settings" \
     --file "$directory/compose.yml" --profile tools --profile ingress "$@"
 )
 
