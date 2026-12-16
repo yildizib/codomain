@@ -92,6 +92,7 @@ export {
 export {
   readRecoveryLedgerCheckpoint,
   verifyRecoveryLedgerCopies,
+  readVerifiedRecoveryRecords,
 } from "./infrastructure/recovery-ledger-checkpoint.js";
 export {
   protectPendingVersionDeletions,

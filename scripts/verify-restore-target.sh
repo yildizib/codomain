@@ -28,9 +28,10 @@ case "$1" in
       *"exec -T postgres pg_restore"*)
         grep -Fxq 'fixture dump'
         if [[ $SCENARIO == restore_failure ]]; then exit 1; fi ;;
-      *invalidate-restored-links.js*)
+      *reconcile-restored-access.js*)
         if [[ $SCENARIO == links_failure ]]; then exit 1; fi
-        touch "$RESTORE_FIXTURE/links-invalidated" ;;
+        touch "$RESTORE_FIXTURE/links-invalidated"
+        printf '{"ledgerSha256":"%064d"}\n' 0 ;;
       *"restore-content node --input-type=module"*)
         test -f "$RESTORE_FIXTURE/links-invalidated"
         touch "$RESTORE_FIXTURE/content-loaded" ;;

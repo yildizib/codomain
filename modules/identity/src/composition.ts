@@ -29,6 +29,7 @@ import { AdministratorDeletion1765756806950 } from "./infrastructure/migrations/
 import { PasswordRenewal1765756806990 } from "./infrastructure/migrations/1765756806990-password-renewal.js";
 import { panelSessionLimits } from "./infrastructure/panel-session-limit.js";
 import { PanelSessionLimit1765756807010 } from "./infrastructure/migrations/1765756807010-panel-session-limit.js";
+export { reconcileRestoredIdentity } from "./infrastructure/restore-identity-security.js";
 export {
   readPanelSessionLimit,
   savePanelSessionLimit,

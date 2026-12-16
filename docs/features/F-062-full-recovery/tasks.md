@@ -4,4 +4,6 @@
 
 - [ ] T12.03a: Verify the selected chain, target admission, isolated PostgreSQL and file restoration, fresh Redis, and switch-over/switch-back.
 - [ ] T12.03b: Apply later deletion, revocation, suspension, password and recovery-code evidence; reconstruct safe work only.
+  - [x] Apply protected customer session revocations, password renewal, consumed administrator recovery codes and MCP revocations; retire restored private links and identity challenges.
+  - [ ] Apply permanent deletions and restrictions, preserve version high-water marks, and verify that only safe work is reconstructed.
 - [ ] Record exact-candidate checks, disposable acceptance, cleanup, and the timed clean-VPS procedure.
