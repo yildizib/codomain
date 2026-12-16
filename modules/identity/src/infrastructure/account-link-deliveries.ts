@@ -32,6 +32,7 @@ export class AccountLinkDeliveries {
       .findOneBy({ id: delivery.accountId });
     if (!account) return undefined;
     return {
+      accountId: account.id,
       to: account.email,
       language: account.language,
       purpose: delivery.purpose,

@@ -240,6 +240,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/mail/submissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read recent SMTP submission metadata for non-quota email */
+    get: operations["readMailSubmissionHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/mail/quota/resend": {
     parameters: {
       query?: never;
@@ -2086,6 +2103,68 @@ export interface operations {
             error: ("smtp-rejected" | "smtp-temporary") | null;
             responseCode: number | null;
             messageId: string;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readMailSubmissionHistory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: email */
+            recipient: string;
+            /** @enum {string} */
+            language: "en" | "tr";
+            /** @enum {string} */
+            template:
+              | "verify-email"
+              | "reset-password"
+              | "customer-sign-in-code"
+              | "owner-privacy-code"
+              | "customer-sign-in-alert"
+              | "account-suspension"
+              | "site-suspension"
+              | "support-started"
+              | "administrative-notice"
+              | "owner-export-ready"
+              | "upload-blocked"
+              | "operator-alert"
+              | "smtp-test"
+              | "admin-sign-in-code"
+              | "admin-support-code"
+              | "admin-action-code";
+            /** @enum {string} */
+            status: "processing" | "sent" | "failed";
+            error: ("smtp-rejected" | "smtp-temporary" | "smtp-unknown") | null;
+            responseCode: number | null;
+            messageId: string;
+            /** Format: date-time */
+            startedAt: string;
+            finishedAt: string | null;
           }[];
         };
       };

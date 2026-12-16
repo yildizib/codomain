@@ -199,13 +199,16 @@ it("avoids sending expired or superseded mail and never assumes a timed-out send
   expect(send).not.toHaveBeenCalled();
   expect(messages.delete).toHaveBeenCalledTimes(2);
   expect(await deliver()).toBe("succeeded");
-  expect(send).toHaveBeenCalledWith({
-    to: profile.email,
-    subject: "Codomain e-posta adresinizi doğrulayın",
-    text: expect.stringContaining(
-      `${origin}/account#action=verify-email&token=${verification.secret}`,
-    ),
-  });
+  expect(send).toHaveBeenCalledWith(
+    {
+      to: profile.email,
+      subject: "Codomain e-posta adresinizi doğrulayın",
+      text: expect.stringContaining(
+        `${origin}/account#action=verify-email&token=${verification.secret}`,
+      ),
+    },
+    { accountId: profile.id, language: "tr", template: "verify-email" },
+  );
   send.mockRejectedValueOnce(new Error("Lost SMTP acknowledgement"));
   await expect(deliver()).rejects.toThrow("Lost SMTP acknowledgement");
   expect(operations.finish).toHaveBeenLastCalledWith("message", "uncertain");

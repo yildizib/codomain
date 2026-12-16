@@ -3,6 +3,8 @@ import { maintenanceCommandSchema, maintenanceRoute } from "./maintenance.ts";
 import {
   mailDeliveryPolicyRoute,
   mailDeliveryPolicySchema,
+  mailSubmissionHistoryRoute,
+  mailSubmissionHistorySchema,
   quotaMailHistoryRoute,
   quotaMailHistorySchema,
   quotaMailResendRoute,
@@ -362,6 +364,13 @@ export const openApiDocument = {
         "readQuotaMailHistory",
         "Read recent quota email delivery attempts",
         quotaMailHistorySchema,
+      ),
+    },
+    [`/${restPrefix}/${mailSubmissionHistoryRoute}`]: {
+      get: accountOperation(
+        "readMailSubmissionHistory",
+        "Read recent SMTP submission metadata for non-quota email",
+        mailSubmissionHistorySchema,
       ),
     },
     [`/${restPrefix}/${quotaMailResendRoute}`]: {

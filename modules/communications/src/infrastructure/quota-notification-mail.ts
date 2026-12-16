@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { QuotaNotification } from "@codomain/contracts/notifications";
 import { EntitySchema, In, LessThanOrEqual, type EntityManager } from "typeorm";
-import { readMailDeliveryPolicy } from "./mail-delivery-policy.js";
+import {
+  mailRetentionCutoff,
+  readMailDeliveryPolicy,
+} from "./mail-delivery-policy.js";
 import { quotaMailAttempt } from "./quota-mail-attempt.js";
 
 export interface QuotaMail {
@@ -193,13 +196,7 @@ export async function completeQuotaMail(
 }
 
 export async function pruneQuotaMail(manager: EntityManager, now: Date) {
-  const cutoff = new Date(now);
-  cutoff.setUTCDate(1);
-  const { retentionMonths } = await readMailDeliveryPolicy(manager);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - retentionMonths);
-  const endOfMonth = new Date(cutoff);
-  endOfMonth.setUTCMonth(cutoff.getUTCMonth() + 1, 0);
-  cutoff.setUTCDate(Math.min(now.getUTCDate(), endOfMonth.getUTCDate()));
+  const cutoff = await mailRetentionCutoff(manager, now);
   await manager.getRepository(quotaNotificationMail).delete({
     state: In(["sent", "failed", "skipped", "resent"]),
     updatedAt: LessThanOrEqual(cutoff),

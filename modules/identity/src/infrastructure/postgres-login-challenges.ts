@@ -249,6 +249,7 @@ export class PostgresLoginChallenges implements LoginChallengeStore {
     }
     if (!account) return undefined;
     return {
+      accountId: account.id,
       email: account.email,
       language: account.language,
       code: this.cipher.open(delivery.sealedCode, delivery.codeDigest),

@@ -141,6 +141,7 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     mailDeliveryPolicy: async () => mailPolicy,
     changeMailDeliveryPolicy,
     quotaMailHistory: async () => [],
+    mailSubmissionHistory: async () => [],
     resendQuotaMail,
     changeMaintenance: vi.fn().mockResolvedValue("changed"),
     changeAdminLimit: vi.fn().mockResolvedValue("changed"),
@@ -396,6 +397,16 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     const history = await request("admin/mail/quota", undefined, sessionCookie);
     expect(history.headers.get("Cache-Control")).toBe("no-store");
     expect(await history.json()).toEqual([]);
+    expect(
+      (await request("admin/mail/submissions", undefined, setupCookie)).status,
+    ).toBe(401);
+    const submissions = await request(
+      "admin/mail/submissions",
+      undefined,
+      sessionCookie,
+    );
+    expect(submissions.headers.get("Cache-Control")).toBe("no-store");
+    expect(await submissions.json()).toEqual([]);
     const resendRoute = "admin/mail/quota/resend";
     const ids = [crypto.randomUUID()];
     expect(

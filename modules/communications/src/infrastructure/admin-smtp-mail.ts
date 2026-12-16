@@ -1,6 +1,12 @@
 import type { AdminSmtpSettings } from "@codomain/contracts/admin";
 import nodemailer from "nodemailer";
 import { createAdminSmtpSettingsCipher } from "./admin-smtp-settings.js";
+import type { EntityManager } from "typeorm";
+import {
+  trackMailSubmission,
+  type MailSubmissionContext,
+  type SmtpReceipt,
+} from "./mail-submission.js";
 
 export async function sendWithAdminSmtp(
   settings: AdminSmtpSettings,
@@ -64,10 +70,7 @@ export async function submitConfiguredMail(
 export async function submitConfiguredMailWithReceipt(
   settings: AdminSmtpSettings,
   message: { to: string; subject: string; text: string; messageId?: string },
-): Promise<{
-  outcome: "sent" | "failed" | "transient";
-  responseCode: number | null;
-}> {
+): Promise<SmtpReceipt> {
   const { sender, replyTo } = settings;
   const mail = configuredTransport(settings);
   try {
@@ -102,15 +105,24 @@ export async function submitConfiguredMailWithReceipt(
   }
 }
 
-export function createAdminSmtpMail(key: Buffer) {
+export function createAdminSmtpMail(key: Buffer, manager?: EntityManager) {
   const { seal } = createAdminSmtpSettingsCipher(key);
   function send(
     settings: AdminSmtpSettings,
     to: string,
     subject: string,
     text: string,
+    context: MailSubmissionContext,
   ) {
-    return sendWithAdminSmtp(settings, { to, subject, text });
+    if (!manager) return sendWithAdminSmtp(settings, { to, subject, text });
+    return trackMailSubmission(manager, to, context, (messageId) =>
+      submitConfiguredMailWithReceipt(settings, {
+        to,
+        subject,
+        text,
+        messageId,
+      }),
+    ).then(({ outcome }) => outcome === "sent");
   }
 
   return {
@@ -126,12 +138,14 @@ export function createAdminSmtpMail(key: Buffer) {
             email,
             "Codomain SMTP testi",
             "Codomain bu iletiyi yönetici kurulumu sırasında SMTP'yi sınamak için gönderdi.",
+            { language, template: "smtp-test" },
           )
         : send(
             settings,
             email,
             "Codomain SMTP test",
             "Codomain sent this message to test SMTP during administrator setup.",
+            { language, template: "smtp-test" },
           ),
     deliverCode: (
       settings: AdminSmtpSettings,
@@ -139,8 +153,14 @@ export function createAdminSmtpMail(key: Buffer) {
       language: "en" | "tr",
       code: string,
       purpose: "sign-in" | "support" | "action" = "sign-in",
-    ) =>
-      language === "tr"
+    ) => {
+      const template =
+        purpose === "support"
+          ? "admin-support-code"
+          : purpose === "action"
+            ? "admin-action-code"
+            : "admin-sign-in-code";
+      return language === "tr"
         ? send(
             settings,
             email,
@@ -150,6 +170,7 @@ export function createAdminSmtpMail(key: Buffer) {
                 ? "Codomain yönetici işlemi onay kodu"
                 : "Codomain yönetici doğrulama kodu",
             `Doğrulama kodunuz: ${code}. Kod 5 dakika geçerlidir.`,
+            { language, template },
           )
         : send(
             settings,
@@ -160,6 +181,8 @@ export function createAdminSmtpMail(key: Buffer) {
                 ? "Codomain administrative action confirmation code"
                 : "Codomain administrator verification code",
             `Your verification code is ${code}. It expires in 5 minutes.`,
-          ),
+            { language, template },
+          );
+    },
   };
 }

@@ -7,6 +7,43 @@ export const mailDeliveryPolicySchema = z.strictObject({
 });
 export type MailDeliveryPolicy = z.infer<typeof mailDeliveryPolicySchema>;
 
+export const mailSubmissionHistoryRoute = "admin/mail/submissions";
+export const submittedMailTemplateSchema = z.enum([
+  "verify-email",
+  "reset-password",
+  "customer-sign-in-code",
+  "owner-privacy-code",
+  "customer-sign-in-alert",
+  "account-suspension",
+  "site-suspension",
+  "support-started",
+  "administrative-notice",
+  "owner-export-ready",
+  "upload-blocked",
+  "operator-alert",
+  "smtp-test",
+  "admin-sign-in-code",
+  "admin-support-code",
+  "admin-action-code",
+]);
+export type SubmittedMailTemplate = z.infer<typeof submittedMailTemplateSchema>;
+export const mailSubmissionHistorySchema = z.array(
+  z.strictObject({
+    attemptId: z.uuid(),
+    recipient: z.email(),
+    language: z.enum(["en", "tr"]),
+    template: submittedMailTemplateSchema,
+    status: z.enum(["processing", "sent", "failed"]),
+    error: z
+      .enum(["smtp-rejected", "smtp-temporary", "smtp-unknown"])
+      .nullable(),
+    responseCode: z.int().nullable(),
+    messageId: z.string(),
+    startedAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime().nullable(),
+  }),
+);
+
 export const quotaMailHistoryRoute = "admin/mail/quota";
 export const quotaMailResendRoute = "admin/mail/quota/resend";
 export const quotaMailResendSchema = z.strictObject({

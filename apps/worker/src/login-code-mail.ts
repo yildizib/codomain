@@ -1,5 +1,6 @@
 import type { PostgresLoginChallenges } from "@codomain/identity/composition";
 import { executeClaimed, type OperationStore } from "@codomain/operations";
+import type { MailSubmissionContext } from "@codomain/communications/composition";
 
 const copy = {
   en: {
@@ -30,11 +31,14 @@ export function deliverLoginCode(
   id: string,
   jobs: OperationStore,
   deliveries: Pick<PostgresLoginChallenges, "pendingCode" | "discard">,
-  send: (message: {
-    to: string;
-    subject: string;
-    text: string;
-  }) => Promise<void>,
+  send: (
+    message: {
+      to: string;
+      subject: string;
+      text: string;
+    },
+    context: MailSubmissionContext,
+  ) => Promise<void>,
   now: () => Date,
 ) {
   return executeClaimed(
@@ -55,11 +59,20 @@ export function deliverLoginCode(
                 message: `Enter this code to ${ownerActionCopy.en[code.purpose]}. It expires in five minutes.`,
               }
           : copy[language];
-        await send({
-          to: code.email,
-          subject: message.subject,
-          text: `${message.message}\n\n${code.code}`,
-        });
+        await send(
+          {
+            to: code.email,
+            subject: message.subject,
+            text: `${message.message}\n\n${code.code}`,
+          },
+          {
+            accountId: code.accountId,
+            language,
+            template: code.purpose
+              ? "owner-privacy-code"
+              : "customer-sign-in-code",
+          },
+        );
       }
       await deliveries.discard(id);
     },

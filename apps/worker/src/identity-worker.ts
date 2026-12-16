@@ -36,9 +36,11 @@ import {
   queueDueQuotaMail,
   readQuotaMail,
   quotaMailExpired,
-  sendWithAdminSmtp,
   submitConfiguredMailWithReceipt,
   startQuotaMailAttempt,
+  trackMailSubmission,
+  pruneMailSubmissions,
+  type MailSubmissionContext,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
@@ -270,20 +272,39 @@ class IdentityDeliveryProcessor extends WorkerHost {
       panelOrigin,
     } = this.context;
     try {
-      async function send(message: {
-        to: string;
-        subject: string;
-        text: string;
-      }) {
-        const active = await smtpSettings.active();
-        const accepted = active
-          ? await sendWithAdminSmtp(smtpCipher.open(active), message)
-          : (await mail.sendMail({ from: sender, ...message })).accepted
-              .length === 1;
-        if (!accepted) throw new Error("Identity mail was not accepted.");
-      }
       const id = job.data.operationId;
       const manager = this.context.database.manager;
+      async function send(
+        message: {
+          to: string;
+          subject: string;
+          text: string;
+        },
+        context: MailSubmissionContext,
+      ) {
+        const active = await smtpSettings.active();
+        const receipt = await trackMailSubmission(
+          manager,
+          message.to,
+          context,
+          async (messageId) => {
+            const outgoing = { ...message, messageId };
+            if (active)
+              return submitConfiguredMailWithReceipt(
+                smtpCipher.open(active),
+                outgoing,
+              );
+            const result = await mail.sendMail({ from: sender, ...outgoing });
+            return {
+              outcome: result.accepted.length === 1 ? "sent" : "failed",
+              responseCode:
+                Number(/^[245]\d{2}\b/.exec(result.response)?.[0]) || null,
+            };
+          },
+        );
+        if (receipt.outcome !== "sent")
+          throw new Error("Identity mail was not accepted.");
+      }
       const administrativeNotice = await readAdministrativeRecipient(
         manager,
         id,
@@ -346,13 +367,20 @@ class IdentityDeliveryProcessor extends WorkerHost {
                   ? "Bir yönetici MCP anahtarlarınızı kalıcı olarak iptal etti."
                   : "An administrator permanently revoked your MCP tokens.",
               };
-              await send({
-                to: recipient.email,
-                subject: turkish
-                  ? "Codomain yönetici işlemi bildirimi"
-                  : "Codomain administrative action notice",
-                text: bodies[administrativeKind],
-              });
+              await send(
+                {
+                  to: recipient.email,
+                  subject: turkish
+                    ? "Codomain yönetici işlemi bildirimi"
+                    : "Codomain administrative action notice",
+                  text: bodies[administrativeKind],
+                },
+                {
+                  accountId,
+                  language: recipient.language,
+                  template: "administrative-notice",
+                },
+              );
               return;
             }
             const scope = suspensionNotice?.suspensionScope;
@@ -382,6 +410,16 @@ class IdentityDeliveryProcessor extends WorkerHost {
                       ? "Bir yönetici hesabınız için salt okunur destek oturumu başlattı."
                       : "An administrator started a read-only support session for your account.",
                   },
+              {
+                accountId,
+                language: recipient.language,
+                template:
+                  scope === "site"
+                    ? "site-suspension"
+                    : scope === "account"
+                      ? "account-suspension"
+                      : "support-started",
+              },
             );
           },
           new Date(),
@@ -410,6 +448,11 @@ class IdentityDeliveryProcessor extends WorkerHost {
                     subject: "Your Codomain data export is ready",
                     text: "To download your data archive, open Data exports in your Codomain Dashboard.",
                   },
+              {
+                accountId: exportMail.accountId,
+                language: recipient.language,
+                template: "owner-export-ready",
+              },
             );
           },
           new Date(),
@@ -481,15 +524,24 @@ class IdentityDeliveryProcessor extends WorkerHost {
                   );
             if (!recipient) return;
             const turkish = recipient.language === "tr";
-            await send({
-              to: recipient.email,
-              subject: turkish
-                ? "Codomain yüklemeyi engelledi"
-                : "Codomain blocked an upload",
-              text: turkish
-                ? "Güvenlik taraması bir dosyayı reddetti. Temiz taslak değiştirilmedi."
-                : "The security scan rejected a file. The last clean draft was preserved.",
-            });
+            await send(
+              {
+                to: recipient.email,
+                subject: turkish
+                  ? "Codomain yüklemeyi engelledi"
+                  : "Codomain blocked an upload",
+                text: turkish
+                  ? "Güvenlik taraması bir dosyayı reddetti. Temiz taslak değiştirilmedi."
+                  : "The security scan rejected a file. The last clean draft was preserved.",
+              },
+              {
+                ...(uploadAlert.recipient !== "admin" && {
+                  accountId: uploadAlert.accountId,
+                }),
+                language: recipient.language,
+                template: "upload-blocked",
+              },
+            );
           },
           new Date(),
         );
@@ -733,6 +785,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneSiteActivity(database.manager, now);
         await pruneNotifications(database.manager, now);
         await pruneQuotaMail(database.manager, now);
+        await pruneMailSubmissions(database.manager, now);
         await pruneStorageNotices(database.manager, now);
         await pruneIdleTrafficTransfers(database.manager, now);
         await pruneMcpTrafficNotices(database.manager, now);

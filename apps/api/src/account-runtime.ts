@@ -45,6 +45,7 @@ import {
   readNotificationRetention,
   readMailDeliveryPolicy,
   readQuotaMailHistory,
+  readMailSubmissionHistory,
   saveNotificationPreference,
   saveNotificationRetention,
   updateNotificationInbox,
@@ -877,7 +878,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       recordAdminAudit,
     );
     const smtpSettings = new PostgresSmtpSettings(database);
-    const adminMail = createAdminSmtpMail(runtime.key);
+    const adminMail = createAdminSmtpMail(runtime.key, database.manager);
     const adminSmtp = createAdminSmtpSettingsCipher(runtime.key);
     const adminPasswordAttempts = new RedisPasswordAttempts(
       redis,
@@ -1188,6 +1189,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         settings: Parameters<typeof changeMailDeliveryPolicy>[2],
       ) => changeMailDeliveryPolicy(database, actor, settings),
       quotaMailHistory: () => readQuotaMailHistory(database.manager),
+      mailSubmissionHistory: () => readMailSubmissionHistory(database.manager),
       resendQuotaMail: (
         actor: Parameters<typeof resendQuotaMail>[1],
         ids: string[],

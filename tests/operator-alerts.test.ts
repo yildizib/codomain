@@ -1,9 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { submitConfiguredMail } from "../modules/communications/dist/composition.js";
+import { submitConfiguredMailWithReceipt } from "../modules/communications/dist/composition.js";
 import { deliverOperatorAlerts } from "../apps/worker/src/operator-alerts";
 
-vi.mock("../modules/communications/dist/composition.js", () => ({
-  submitConfiguredMail: vi.fn(),
+vi.mock("../modules/communications/dist/composition.js", async (load) => ({
+  ...(await load<
+    typeof import("../modules/communications/dist/composition.js")
+  >()),
+  submitConfiguredMailWithReceipt: vi.fn(),
 }));
 
 it("localizes critical-operation alerts and throttles each verified operator after SMTP acceptance", async () => {
@@ -12,8 +15,10 @@ it("localizes critical-operation alerts and throttles each verified operator aft
     { id: "first", email: "first@example.test", language: "tr" },
     { id: "second", email: "second@example.test", language: "en" },
   ]);
+  const insert = vi.fn();
+  const update = vi.fn();
   const manager = {
-    getRepository: () => ({ existsBy, find }),
+    getRepository: () => ({ existsBy, find, insert, update }),
   } as unknown as Parameters<typeof deliverOperatorAlerts>[0];
   const set = vi.fn().mockResolvedValue("OK");
   const expire = vi.fn();
@@ -25,7 +30,7 @@ it("localizes critical-operation alerts and throttles each verified operator aft
     sender: { name: "Codomain", address: "codomain@example.test" },
     connectionTimeoutMs: 5000,
   });
-  const send = vi.mocked(submitConfiguredMail);
+  const send = vi.mocked(submitConfiguredMailWithReceipt);
   const check = () =>
     deliverOperatorAlerts(
       manager,
@@ -43,7 +48,7 @@ it("localizes critical-operation alerts and throttles each verified operator aft
   expect(find).not.toHaveBeenCalled();
 
   set.mockResolvedValueOnce("OK").mockResolvedValueOnce(null);
-  send.mockResolvedValueOnce("sent");
+  send.mockResolvedValueOnce({ outcome: "sent", responseCode: 250 });
   await check();
   expect(send).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ connectionTimeoutMs: 2000 }),
@@ -52,13 +57,20 @@ it("localizes critical-operation alerts and throttles each verified operator aft
       subject: "Codomain kritik iş uyarısı",
     }),
   );
+  expect(insert).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      recipient: "first@example.test",
+      template: "operator-alert",
+      language: "tr",
+    }),
+  );
   expect(expire).toHaveBeenCalledExactlyOnceWith(
     "codomain:operator-alert:critical-jobs:first",
     86_400,
   );
 
   set.mockResolvedValueOnce(null).mockResolvedValueOnce("OK");
-  send.mockResolvedValueOnce("transient");
+  send.mockResolvedValueOnce({ outcome: "transient", responseCode: 451 });
   await expect(check()).rejects.toThrow(
     "Unable to deliver one or more operator alerts.",
   );
@@ -70,4 +82,12 @@ it("localizes critical-operation alerts and throttles each verified operator aft
     }),
   );
   expect(expire).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenLastCalledWith(
+    expect.any(String),
+    expect.objectContaining({
+      status: "failed",
+      responseCode: 451,
+      error: "smtp-temporary",
+    }),
+  );
 });

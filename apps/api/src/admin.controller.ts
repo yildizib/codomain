@@ -53,6 +53,7 @@ import {
 import { restPrefix } from "@codomain/contracts/rest";
 import {
   mailDeliveryPolicyRoute,
+  mailSubmissionHistoryRoute,
   mailDeliveryPolicySchema,
   quotaMailHistoryRoute,
   quotaMailResendRoute,
@@ -254,6 +255,13 @@ export class AdminController {
   async readQuotaMailHistory(@Req() request: IncomingMessage) {
     const { runtime } = await this.administrator(request);
     return runtime.quotaMailHistory();
+  }
+
+  @Get(mailSubmissionHistoryRoute)
+  @Header("Cache-Control", "no-store")
+  async readMailSubmissionHistory(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.mailSubmissionHistory();
   }
 
   @Post(quotaMailResendRoute)

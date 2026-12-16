@@ -567,7 +567,7 @@ async function resendStorage(ids: string[]) {
 }
 assert.deepEqual(await resendStorage([failedStorageMailId]), { queued: [] });
 function updateStorageFixture(
-  action: "enable-email" | "lower-limit" | "inspect",
+  action: "enable-email" | "lower-limit" | "read-evidence",
 ) {
   return ctl([
     ...cli,
@@ -616,7 +616,7 @@ assert.deepEqual(
   storageResends.flatMap(({ queued }) => queued),
   [failedStorageMailId],
 );
-assert.deepEqual(JSON.parse(updateStorageFixture("inspect")), {
+assert.deepEqual(JSON.parse(updateStorageFixture("read-evidence")), {
   outcomes: ["denied", "denied", "denied", "succeeded"],
   originalState: "resent",
   replacements: [
@@ -711,6 +711,51 @@ assert.equal((await owner.call("admin/actions/confirm", proof)).status, 200);
 assert.equal((await owner.call("admin/actions/confirm", proof)).status, 401);
 console.log(
   "Administrator operating controls: independent maintenance, authenticated health, localized suspension mail and one-use deletion proof passed.",
+);
+assert.equal((await browser().call("admin/mail/submissions")).status, 401);
+const submissionHistory = await owner.call("admin/mail/submissions");
+assert.equal(submissionHistory.status, 200);
+assert.equal(submissionHistory.headers.get("Cache-Control"), "no-store");
+const submissionRows = (await submissionHistory.json()) as {
+  recipient: string;
+  template: string;
+  status: string;
+  messageId: string;
+}[];
+for (const [recipient, template] of [
+  [email, "smtp-test"],
+  [email, "admin-sign-in-code"],
+  [email, "admin-action-code"],
+  [email, "operator-alert"],
+  [fixtureEmail, "account-suspension"],
+]) {
+  assert.ok(
+    submissionRows.some(
+      (row) =>
+        row.recipient === recipient &&
+        row.template === template &&
+        row.status === "sent" &&
+        row.messageId.startsWith("<"),
+    ),
+    template,
+  );
+}
+assert.ok(
+  submissionRows.every(
+    (row) =>
+      ![
+        "subject",
+        "text",
+        "body",
+        "code",
+        "password",
+        "secret",
+        "accountId",
+      ].some((key) => Object.hasOwn(row, key)),
+  ),
+);
+console.log(
+  "PASS: administrator-only SMTP submission history records metadata for multiple mail types without message contents.",
 );
 assert.equal((await owner.call("admin/logout", {})).status, 200);
 assert.equal((await owner.call("admin/session")).status, 401);

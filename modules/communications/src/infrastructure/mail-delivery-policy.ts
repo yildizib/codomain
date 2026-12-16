@@ -9,6 +9,17 @@ export const defaultMailDeliveryPolicy: MailDeliveryPolicy = {
   retentionMonths: 6,
 };
 
+export async function mailRetentionCutoff(manager: EntityManager, now: Date) {
+  const cutoff = new Date(now);
+  cutoff.setUTCDate(1);
+  const { retentionMonths } = await readMailDeliveryPolicy(manager);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - retentionMonths);
+  const endOfMonth = new Date(cutoff);
+  endOfMonth.setUTCMonth(cutoff.getUTCMonth() + 1, 0);
+  cutoff.setUTCDate(Math.min(now.getUTCDate(), endOfMonth.getUTCDate()));
+  return cutoff;
+}
+
 export const mailDeliveryPolicy = new EntitySchema<{
   id: number;
   settings: MailDeliveryPolicy;
