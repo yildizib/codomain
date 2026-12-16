@@ -2091,6 +2091,8 @@ const cancelledDeletion = await request(
 assert.equal(cancelledDeletion.status, 200);
 assert.deepEqual(await cancelledDeletion.json(), {
   deletionDueAt: null,
+  suspended: false,
+  administratorDeletion: false,
   reauthentication: "password",
 });
 const inbox = await request("account/notifications", undefined, renewed);
