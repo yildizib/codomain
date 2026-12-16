@@ -119,7 +119,7 @@ it("rejects invalid deadlines and events that could undo a permanent deletion", 
   ).rejects.toThrow("deadline");
   await expect(
     reconcileRestoredOwnerDeletions(manager, [
-      record("cancelled", "3", null),
+      record("cancelled", "1", null, "2026-01-10T00:00:00.000Z"),
       record("permanent", "2", dueAt, dueAt),
     ]),
   ).rejects.toThrow("Conflicting");

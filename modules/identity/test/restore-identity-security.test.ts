@@ -94,14 +94,21 @@ it("keeps token revocations permanent and honors the latest deactivation without
   const { manager, tokens } = fakeManager();
   const reactivated = "97086131-6ff2-48e0-99d9-3ebc358143ef";
   const inactive = "87086131-6ff2-48e0-99d9-3ebc358143ef";
-  const change = (tokenId: string, sequence: string, state: string) => ({
+  const change = (
+    tokenId: string,
+    sequence: string,
+    state: string,
+    at = "2026-01-01T00:00:00.000Z",
+  ) => ({
     name: "mcp-security.json",
-    data: { kind: "mcp-token", tokenId, sequence, state },
+    data: { kind: "mcp-token", tokenId, sequence, state, at },
   });
   await reconcileRestoredIdentity(manager, [
     change(reactivated, "12", "active"),
     change(accountId, "13", "active"),
     change(inactive, "11", "inactive"),
+    change(inactive, "14", "active"),
+    change(inactive, "1", "inactive", "2026-01-02T00:00:00.000Z"),
     change(reactivated, "1", "inactive"),
     change(accountId, "2", "revoked"),
   ]);

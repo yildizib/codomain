@@ -10,6 +10,18 @@ import { appendRecoveryFile } from "./site-deletion-ledger.js";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
+export function latestRecoveryPoint(
+  points: ReadonlyMap<string, RecoveryPoint>,
+  cutoff = Number.POSITIVE_INFINITY,
+) {
+  return [...points.values()]
+    .filter(({ completedAt }) => Date.parse(completedAt) <= cutoff)
+    .sort(
+      (left, right) =>
+        Date.parse(right.completedAt) - Date.parse(left.completedAt) ||
+        right.id.localeCompare(left.id),
+    )[0];
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

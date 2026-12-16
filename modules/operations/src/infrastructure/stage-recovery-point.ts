@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import {
+  latestRecoveryPoint,
   readRecoveryPoints,
   verifyRecoveryPoint,
 } from "./recovery-manifests.js";
@@ -9,7 +10,7 @@ import { restoreRecoveryObject } from "./recovery-objects.js";
 
 export function stageRecoveryPoint(
   source: string,
-  pointId: string,
+  requested: string,
   stagingParent: string,
 ) {
   if (!isAbsolute(stagingParent))
@@ -17,6 +18,25 @@ export function stageRecoveryPoint(
   return withRecoveryNfsMount(source, async (mounted) => {
     const points = await readRecoveryPoints(join(mounted, "manifests"));
     const objects = join(mounted, "objects");
+    let pointId = requested;
+    if (
+      /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z)?$/.test(requested)
+    ) {
+      let canonical = requested;
+      if (requested.length === 10) canonical = `${requested}T23:59:59.999Z`;
+      if (requested.length === 20) canonical = requested.replace(/Z$/, ".000Z");
+      const cutoff = new Date(canonical);
+      if (
+        !Number.isFinite(cutoff.getTime()) ||
+        cutoff.toISOString() !== canonical
+      ) {
+        throw new Error("Invalid recovery point UTC date.");
+      }
+      const selected = latestRecoveryPoint(points, cutoff.getTime());
+      if (!selected)
+        throw new Error("No recovery point exists at or before that UTC date.");
+      pointId = selected.id;
+    }
     const chain = await verifyRecoveryPoint(objects, points, pointId);
     const point = chain.at(-1);
     if (!point) throw new Error("The requested recovery point is unavailable.");
@@ -41,6 +61,7 @@ export function stageRecoveryPoint(
       }
       return {
         directory,
+        requested,
         id: point.id,
         completedAt: point.completedAt,
         release: point.release,

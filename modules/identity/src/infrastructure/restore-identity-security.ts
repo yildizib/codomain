@@ -27,6 +27,7 @@ export async function reconcileRestoredIdentity(
   const tokenChanges = new Map<
     string,
     {
+      at: number;
       sequence: bigint;
       state: "active" | "inactive" | "revoked";
     }
@@ -34,26 +35,33 @@ export async function reconcileRestoredIdentity(
   for (const { name, data } of records) {
     if (data.kind === "mcp-token") {
       const { sequence, state, tokenId } = data;
+      const at = typeof data.at === "string" ? Date.parse(data.at) : NaN;
       if (
         typeof sequence !== "string" ||
         !/^[1-9]\d{0,18}$/.test(sequence) ||
         typeof tokenId !== "string" ||
         !uuid.test(tokenId) ||
+        !Number.isFinite(at) ||
         (state !== "active" && state !== "inactive" && state !== "revoked")
       ) {
         throw new Error("Invalid protected MCP token state.");
       }
       const order = BigInt(sequence);
       const prior = tokenChanges.get(tokenId);
-      if (prior?.sequence === order && prior.state !== state) {
+      if (
+        prior?.at === at &&
+        prior.sequence === order &&
+        prior.state !== state
+      ) {
         throw new Error("Conflicting protected MCP token state.");
       }
       if (
         !prior ||
         state === "revoked" ||
-        (prior.state !== "revoked" && prior.sequence < order)
+        (prior.state !== "revoked" &&
+          (prior.at < at || (prior.at === at && prior.sequence < order)))
       ) {
-        tokenChanges.set(tokenId, { sequence: order, state });
+        tokenChanges.set(tokenId, { at, sequence: order, state });
       }
     }
     if (data.kind === "administrator-recovery-code-use") {

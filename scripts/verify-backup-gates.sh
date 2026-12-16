@@ -28,6 +28,9 @@ case "$*" in
     grep -Fx 'dump fixture' ;;
   *'backup node apps/worker/dist/capture-recovery-point.js'*)
     grep -Fx 'dump fixture' > "$FIXTURE/received"
+    if [[ $SCENARIO == auto_parent ]]; then
+      [[ $* == *'--parent latest' && ${CODOMAIN_BACKUP_WORKER_IMAGE:-} == "$FIXTURE_WORKER_IMAGE" ]]
+    fi
     if [[ $SCENARIO == mount_failure ]]; then exit 1; fi ;;
   *) echo 'Unexpected backup operation.' >&2; exit 1 ;;
 esac
@@ -54,4 +57,7 @@ for scenario in running dump_failure mount_failure success; do
   fi
   test -z "$(ls -A "$TMPDIR")"
 done
+export FIXTURE_WORKER_IMAGE="ghcr.io/fixture/codomain-worker@sha256:$SCHEMA"
+SCENARIO=auto_parent CODOMAIN_BACKUP_WORKER_IMAGE="$FIXTURE_WORKER_IMAGE" \
+  bash deployment/production/backup.sh fixture-project "$root/settings.env" "$SCHEMA" latest
 echo 'PASS: backup rejects active writers, never publishes a partial dump, and alerts on capture failure after spool cleanup.'

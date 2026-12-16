@@ -89,6 +89,10 @@ export { stageRecoveryPoint } from "./infrastructure/stage-recovery-point.js";
 export { verifyRestoredLedgerContinuity } from "./infrastructure/restore-ledger-continuity.js";
 export { holdRestoredOperations } from "./infrastructure/restore-jobs.js";
 export {
+  appendRestoreAudit,
+  importRestoreAudit,
+} from "./infrastructure/restore-audit.js";
+export {
   defaultRecoveryRetention,
   pruneRecoveryPoints,
 } from "./infrastructure/prune-recovery-points.js";

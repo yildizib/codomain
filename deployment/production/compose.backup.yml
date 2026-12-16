@@ -1,7 +1,7 @@
 services:
   backup:
     profiles: [tools]
-    image: ${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}
+    image: ${CODOMAIN_BACKUP_WORKER_IMAGE:-${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}}
     network_mode: none
     volumes:
       - file-data:/var/lib/codomain:ro

@@ -272,6 +272,7 @@ try {
             sequence: "1",
             accountId,
             siteId,
+            at: now.toISOString(),
             suspendedAt: now.toISOString(),
             endsAt: null,
           },
@@ -283,6 +284,7 @@ try {
             sequence: "2",
             accountId,
             siteId,
+            at: now.toISOString(),
             dueAt: dueAt.toISOString(),
           },
         },
@@ -292,7 +294,13 @@ try {
         },
         {
           name: `mcp-security-${randomUUID()}.json`,
-          data: { kind: "mcp-token", tokenId, sequence: "1", state: "revoked" },
+          data: {
+            kind: "mcp-token",
+            tokenId,
+            sequence: "1",
+            state: "revoked",
+            at: now.toISOString(),
+          },
         },
         {
           name: `customer-session-revocation-${randomUUID()}.json`,

@@ -65,15 +65,19 @@ export async function reconcileRestoredOwnerDeletions(
     }
     const order = BigInt(sequence);
     const previous = latest.get(accountId);
+    const comparison = previous ? at.getTime() - previous.at.getTime() : 1;
+    const follows =
+      comparison > 0 ||
+      (comparison === 0 && previous !== undefined && previous.sequence < order);
     if (
       previous &&
-      (previous.sequence === order ||
-        (previous.state === "permanent" && previous.sequence < order) ||
-        (state === "permanent" && order < previous.sequence))
+      ((comparison === 0 && previous.sequence === order) ||
+        (previous.state === "permanent" && follows) ||
+        (state === "permanent" && !follows))
     ) {
       throw new Error("Conflicting protected account deletion.");
     }
-    if (!previous || previous.sequence < order) {
+    if (follows) {
       latest.set(accountId, {
         id,
         sequence: order,

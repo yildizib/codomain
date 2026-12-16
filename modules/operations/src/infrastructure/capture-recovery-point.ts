@@ -5,7 +5,11 @@ import type {
   RecoveryObject,
   RecoveryPoint,
 } from "../domain/recovery-points.js";
-import { publishRecoveryPoint } from "./recovery-manifests.js";
+import {
+  latestRecoveryPoint,
+  publishRecoveryPoint,
+  readRecoveryPoints,
+} from "./recovery-manifests.js";
 import { storeRecoveryObject } from "./recovery-objects.js";
 import { withRecoveryStore } from "./recovery-store.js";
 
@@ -71,6 +75,11 @@ export function captureRecoveryPoint(input: RecoveryCapture) {
     const manifestDirectory = join(root, "manifests");
     await mkdir(objectDirectory, { recursive: true, mode: 0o700 });
     await mkdir(manifestDirectory, { recursive: true, mode: 0o700 });
+    const parentId =
+      input.parentId === "latest"
+        ? (latestRecoveryPoint(await readRecoveryPoints(manifestDirectory))
+            ?.id ?? null)
+        : input.parentId;
     const database = await storeRecoveryObject(
       objectDirectory,
       input.databaseDump,
@@ -87,7 +96,7 @@ export function captureRecoveryPoint(input: RecoveryCapture) {
     const point: RecoveryPoint = {
       id: randomUUID(),
       completedAt: new Date().toISOString(),
-      parentId: input.parentId,
+      parentId,
       schema: input.schema,
       release: input.release,
       database,

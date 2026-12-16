@@ -56,7 +56,7 @@ With application writers stopped, the Worker command `node apps/worker/dist/reco
 
 `bash deployment/production/restore.sh inspect PROJECT RELEASE_ENV` checks deployment state and Docker resources without creating any resources. Failure to inspect returns a nonzero status; it does not report an empty target.
 
-For staging, set `CODOMAIN_RESTORE_STAGE_DIRECTORY` in the release environment to a protected, separate host directory that the Worker can write. Then run `bash deployment/production/restore.sh stage PROJECT RELEASE_ENV POINT_ID`. The staging tool has no network and mounts the ledger, witness and backup read-only. It verifies the witness first and materializes the chosen point into a new child directory. It prints the host path and never replaces active PostgreSQL or content volumes.
+For staging, set `CODOMAIN_RESTORE_STAGE_DIRECTORY` in the release environment to a protected, separate host directory that the Worker can write. Run `bash deployment/production/restore.sh stage PROJECT RELEASE_ENV POINT_ID_OR_UTC_DATE`. Use a point UUID, a UTC day (`YYYY-MM-DD`), or a timestamp ending in `Z`. Date selection uses the latest completed point at or before the requested time (end of day for a day). The networkless tool mounts the ledger, witness and backup read-only, verifies the witness and selected chain, and prints the isolated host path and resolved point ID.
 
 Run `bash deployment/production/restore.sh load ISOLATED_PROJECT RELEASE_ENV POINT_ID` to import a point into a verified-empty Compose project. `load` verifies and stages the selected point itself. Use a separate project and release environment with a non-overlapping backend subnet when the prior stack is still present. Only PostgreSQL and a fresh Redis stay running. The restored schema must match the recovery image; the isolated import then retires draft and preview links in one transaction. The deployment state records the selected point and staged location in `restore-in-progress`; the deployment command refuses that project, including after a partial import. Loading is preparation only: reconciliation, configuration and TLS validation, and authorization to switch traffic must precede admission.
 
@@ -65,3 +65,17 @@ The isolated import checks the archive's schema fingerprint and reads current le
 Before loading, provide a reviewed `CODOMAIN_CADDY_CONFIG` that matches the archived `configuration/Caddyfile` byte-for-byte. The candidate uses a separate Caddy data volume for restored TLS files. After copying the files, the loader checks their digest, length and database ownership, then removes unreferenced bytes from the isolated copy. A `load-complete` receipt binds the point, ledger and rendered Compose configuration. This receipt does not reopen traffic.
 
 The isolated import retires incomplete external deliveries and uploads instead of dispatching them from the restored database. Historical export downloads expire; generate new exports after admission. Local SEO analysis can be rescheduled after its inputs pass content verification.
+
+### Cutover and switch-back
+
+Set `CODOMAIN_RESTORE_OPERATOR` to the recorded operator ID. Set `CODOMAIN_VERIFY_RESTORED_RELEASE` to a reviewed absolute executable that receives the project name and release environment. It must verify representative delivery while public ports are closed. An occupied source must have the previously recorded `active.env`. By default cutover takes a verified backup with the latest recovery point as parent, or creates a full backup when no point exists. Set `CODOMAIN_BACKUP_FAILURE_ALERT` as for scheduled backups. An existing trusted `CODOMAIN_VERIFY_DEPLOYMENT_BACKUP` hook may supply the same verified backup guarantee instead. For an empty source, supply the expected project name and release environment so the tool can prove its resources are absent.
+
+```bash
+bash deployment/production/restore-cutover.sh --owner-approved switch OLD_PROJECT OLD_ENV ISOLATED_PROJECT ISOLATED_ENV
+bash deployment/production/restore-cutover.sh --owner-approved switch-back OLD_PROJECT OLD_ENV ISOLATED_PROJECT ISOLATED_ENV
+bash deployment/production/restore-cutover.sh --owner-approved admit OLD_PROJECT OLD_ENV ISOLATED_PROJECT ISOLATED_ENV
+```
+
+`switch` stops the old ingress and writers, takes the required backup, applies the higher version counters from the quiesced source, and verifies candidate delivery. It atomically selects the candidate project in `active-project`, leaving Caddy stopped. `switch-back` restores the prior selection and readiness before public admission. Both projects retain their data. `admit` is a separate owner-approved action: it rechecks the ledger and source fence, starts the candidate Worker, then opens Caddy. If public admission may already have occurred, the CLI blocks automatic switch-back; preserve both targets and reconcile writes before deciding which one to serve.
+
+Cutover steps are written to the independent backup mount's `restore-log` and imported into the candidate's administrator audit. The state directory preserves the load receipt, pre-restore backup output, cutover record and ingress markers. See the [clean-VPS measurement procedure](../../docs/features/F-062-full-recovery/clean-vps-rehearsal.md).

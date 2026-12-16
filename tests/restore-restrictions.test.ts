@@ -37,6 +37,7 @@ const suspension = (
     accountId,
     siteId: site,
     sequence,
+    at: start,
     suspendedAt,
     endsAt,
   },
@@ -47,6 +48,7 @@ const deletion = (sequence: string, dueAt: string | null) => ({
     accountId,
     siteId,
     sequence,
+    at: start,
     dueAt,
   },
 });

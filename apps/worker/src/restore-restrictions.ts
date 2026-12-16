@@ -25,6 +25,7 @@ export async function reconcileRestoredRestrictions(
   const latest = new Map<
     string,
     {
+      at: number;
       sequence: bigint;
       accountId: string;
       siteId: string | null;
@@ -48,6 +49,9 @@ export async function reconcileRestoredRestrictions(
       throw new Error("Invalid protected account or site restriction.");
     }
     const order = BigInt(sequence);
+    const at = parseRestrictionDate(data.at)?.getTime();
+    if (at === undefined)
+      throw new Error("Missing protected restriction time.");
     const start =
       kind === "suspension" ? parseRestrictionDate(data.suspendedAt) : null;
     const end = parseRestrictionDate(
@@ -60,12 +64,25 @@ export async function reconcileRestoredRestrictions(
     const previous = latest.get(key);
     if (
       previous &&
-      (previous.accountId !== accountId || previous.sequence === order)
+      (previous.accountId !== accountId ||
+        (previous.at === at && previous.sequence === order))
     ) {
       throw new Error("Conflicting protected account or site restrictions.");
     }
-    if (!previous || previous.sequence < order) {
-      latest.set(key, { sequence: order, accountId, siteId, kind, start, end });
+    if (
+      !previous ||
+      previous.at < at ||
+      (previous.at === at && previous.sequence < order)
+    ) {
+      latest.set(key, {
+        at,
+        sequence: order,
+        accountId,
+        siteId,
+        kind,
+        start,
+        end,
+      });
     }
   }
 

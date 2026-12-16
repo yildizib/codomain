@@ -45,7 +45,10 @@ jobs:
           export CODOMAIN_VERIFICATION_STATE="$RUNNER_TEMP/codomain-verification"
           node scripts/verification-run.ts --docker -- bash scripts/verify-reliable-jobs.sh
       - name: Verify full restore target admission
-        run: bash scripts/verify-restore-target.sh
+        run: |
+          set -euo pipefail
+          bash scripts/verify-restore-target.sh
+          bash scripts/verify-restore-cutover.sh
       - name: Verify Caddy transfer accounting observations
         env:
           CODOMAIN_VERIFICATION_STATE: ${{ runner.temp }}/codomain-verification

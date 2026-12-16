@@ -18,7 +18,7 @@ lock="$CODOMAIN_DEPLOYMENT_STATE/.operation-$project"
 mkdir "$lock" || { echo 'A deployment or restore is already active or requires operator recovery.' >&2; exit 1; }
 trap 'rmdir "$lock"' EXIT
 mkdir -p "$state"
-if [[ -e "$state/lock" || -e "$state/restore-in-progress" ]]; then
+if [[ -e "$state/lock" || -e "$state/restore-in-progress" || -e "$state/restore-retired" ]]; then
   echo 'The target requires operator recovery before deployment.' >&2
   exit 1
 fi

@@ -29,9 +29,14 @@ case "$1" in
         else
           cp "$RESTORE_FIXTURE/Caddyfile" "$directory/configuration/Caddyfile"
         fi
-        printf '{"id":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture","schema":"%064d"}\n' "$POINT_ID" 0 ;;
+        while [[ $1 != --point ]]; do shift; done
+        printf '{"id":"%s","requested":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture","schema":"%064d"}\n' "$POINT_ID" "$2" 0 ;;
       *"up -d --wait --wait-timeout 90 postgres redis"*)
         touch "$RESTORE_FIXTURE/isolated-dependencies" ;;
+      *"restore-stage cat "*"/configuration/Caddyfile"*)
+        cat "$RESTORE_FIXTURE/staging/codomain-restore-fixture/configuration/Caddyfile" ;;
+      *"restore-stage cat "*"/database.dump"*)
+        cat "$RESTORE_FIXTURE/staging/codomain-restore-fixture/database.dump" ;;
       *"exec -T postgres pg_restore"*)
         grep -Fxq 'fixture dump'
         if [[ $SCENARIO == restore_failure ]]; then exit 1; fi ;;
@@ -42,8 +47,11 @@ case "$1" in
       *"restore-content node --input-type=module"*)
         test -f "$RESTORE_FIXTURE/links-invalidated"
         touch "$RESTORE_FIXTURE/content-loaded" ;;
+      *"restore-tls node --input-type=module"*)
+        touch "$RESTORE_FIXTURE/tls-loaded" ;;
       *verify-restored-content.js*)
         test -f "$RESTORE_FIXTURE/content-loaded"
+        test -f "$RESTORE_FIXTURE/tls-loaded"
         if [[ $SCENARIO == content_failure ]]; then exit 1; fi
         touch "$RESTORE_FIXTURE/content-verified" ;;
       *)
@@ -91,13 +99,14 @@ test ! -s "$root/unavailable"
 echo 'PASS: restore inspection distinguishes empty, occupied and unavailable targets, including unlabelled data volumes.'
 
 stage() {
-  bash deployment/production/restore.sh stage fixture-project "$root/fixture.env" "$POINT_ID"
+  bash deployment/production/restore.sh stage fixture-project "$root/fixture.env" "${1:-$POINT_ID}"
 }
 if SCENARIO=incomplete stage; then exit 1; fi
 test ! -e "$root/materialized"
 stage_path=$(SCENARIO=empty stage | jq -er '.directory')
 [[ $stage_path == "$root/staging/codomain-restore-fixture" ]]
 test -e "$root/materialized"
+[[ $(SCENARIO=empty stage 2026-01-02 | jq -er '.id') == "$POINT_ID" ]]
 echo 'PASS: stage requires a verified independent witness before materializing and reports the isolated host path.'
 
 load() {

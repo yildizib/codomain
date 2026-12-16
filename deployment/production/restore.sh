@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+selector='^([a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}|[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?Z)?)$'
 
 if [[ ! ${2:-} =~ ^[a-z][a-z0-9-]+$ ]] ||
   ! { [[ ${1:-} == inspect && $# -eq 3 ]] ||
-      [[ ${1:-} =~ ^(stage|load)$ && $# -eq 4 && ${4:-} =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; }; then
-  echo 'Usage: restore.sh inspect PROJECT RELEASE_ENV | stage PROJECT RELEASE_ENV POINT_ID | load ISOLATED_PROJECT RELEASE_ENV POINT_ID' >&2
+      [[ ${1:-} =~ ^(stage|load)$ && $# -eq 4 && ${4:-} =~ $selector ]]; }; then
+  echo 'Usage: restore.sh inspect PROJECT RELEASE_ENV | stage PROJECT RELEASE_ENV POINT_ID_OR_UTC_DATE | load ISOLATED_PROJECT RELEASE_ENV POINT_ID_OR_UTC_DATE' >&2
   exit 2
 fi
 project=$2
@@ -45,8 +46,10 @@ stage_point() (
     --source /var/lib/codomain-backups --point "$point" \
     --destination /var/lib/codomain-restore-stage)
   parent=$(jq -er '.services["restore-stage"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
-  jq -e --arg parent "$parent" --arg id "$point" \
-    'select(.id == $id and (.directory | test("^/var/lib/codomain-restore-stage/codomain-restore-[A-Za-z0-9]+$"))) |
+  jq -e --arg parent "$parent" --arg point "$point" \
+    'select((.id == $point or .requested == $point) and
+     (.id | test("^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$")) and
+     (.directory | test("^/var/lib/codomain-restore-stage/codomain-restore-[A-Za-z0-9]+$"))) |
      .directory = ($parent + "/" + (.directory | split("/") | last))' <<<"$staged"
 )
 if [[ $1 == stage ]]; then
@@ -70,17 +73,16 @@ if [[ $1 == load ]]; then
   fi
   parent=$(jq -er '.services["restore-content"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
   receipt=$(stage_point "$4")
+  point=$(jq -er '.id' <<<"$receipt")
   staged=$(jq -er '.directory' <<<"$receipt")
   schema=$(jq -er '.schema | select(test("^[a-f0-9]{64}$"))' <<<"$receipt")
   caddy_config=$(jq -er '.services.caddy.volumes[] | select(.target == "/etc/caddy/Caddyfile" and .read_only) | .source' <<<"$config")
-  if [[ ${staged%/*} != "$parent" || -L $staged || -L $staged/database.dump || -L $staged/content ||
-      -L $staged/tls || -L $staged/configuration || -L $staged/configuration/Caddyfile ||
-      ! -f "$staged/database.dump" || ! -r "$staged/database.dump" ||
-      ! -d "$staged/content" || ! -d "$staged/tls" || ! -s "$staged/configuration/Caddyfile" ]]; then
-    echo 'The staged recovery data cannot be read.' >&2
-    exit 1
-  fi
-  if ! cmp -s -- "$staged/configuration/Caddyfile" "$caddy_config"; then
+  [[ ${staged%/*} == "$parent" ]] || { echo 'The staged recovery location changed.' >&2; exit 1; }
+  mount_path="/var/lib/codomain-restore-stage/${staged##*/}"
+  archived_caddy_sha=$(compose run -T --rm --no-deps restore-stage cat "$mount_path/configuration/Caddyfile" |
+    openssl dgst -sha256 -r | awk '{print $1}')
+  caddy_sha=$(openssl dgst -sha256 -r < "$caddy_config" | awk '{print $1}')
+  if [[ $archived_caddy_sha != "$caddy_sha" || ! -s $caddy_config ]]; then
     echo 'The reviewed Caddy configuration does not match the recovery point.' >&2
     exit 1
   fi
@@ -88,8 +90,9 @@ if [[ $1 == load ]]; then
   mkdir "$state"
   printf '%s\n' "$receipt" > "$state/restore-in-progress"
   compose up -d --wait --wait-timeout 90 postgres redis
-  compose exec -T postgres pg_restore --exit-on-error --single-transaction \
-    --no-owner --no-privileges --username=codomain --dbname=codomain < "$staged/database.dump"
+  compose run -T --rm --no-deps restore-stage cat "$mount_path/database.dump" |
+    compose exec -T postgres pg_restore --exit-on-error --single-transaction \
+      --no-owner --no-privileges --username=codomain --dbname=codomain
   reconciled=$(compose run -T --rm --no-deps migrate node apps/worker/dist/reconcile-restored-access.js \
     /var/lib/codomain-recovery /var/lib/codomain-recovery-witness "$schema")
   jq -er '.ledgerSha256 | select(test("^[a-f0-9]{64}$"))' <<<"$reconciled" > "$state/reconciled-ledger"
@@ -98,13 +101,18 @@ if [[ $1 == load ]]; then
     const staged = `/var/lib/codomain-restore-stage/${process.argv[1]}`;
     const options = { recursive: true, force: false, errorOnExist: true };
     await cp(`${staged}/content`, "/var/lib/codomain/uploads/verified", options);
-    await cp(`${staged}/tls`, "/var/lib/codomain-tls", options);
+  ' "${staged##*/}"
+  compose run -T --rm --no-deps restore-tls node --input-type=module -e '
+    import { cp } from "node:fs/promises";
+    const staged = `/var/lib/codomain-restore-stage/${process.argv[1]}/tls`;
+    await cp(staged, "/var/lib/codomain-tls", { recursive: true, force: false, errorOnExist: true });
   ' "${staged##*/}"
   compose run -T --rm --no-deps migrate node apps/worker/dist/verify-restored-content.js
   configuration_sha=$(jq -cS . <<<"$config" | openssl dgst -sha256 -r | awk '{print $1}')
-  jq -n --arg point "$4" --arg config "$configuration_sha" \
+  jq -n --arg point "$point" --arg config "$configuration_sha" \
     --arg ledger "$(cat "$state/reconciled-ledger")" \
-    '{point: $point, configurationSha256: $config, ledgerSha256: $ledger}' > "$state/.load-complete"
+    --arg caddy "$caddy_sha" \
+    '{point: $point, configurationSha256: $config, ledgerSha256: $ledger, caddySha256: $caddy}' > "$state/.load-complete"
   mv -- "$state/.load-complete" "$state/load-complete"
   printf '%s\n' 'loaded; ingress remains closed'
   exit 0
