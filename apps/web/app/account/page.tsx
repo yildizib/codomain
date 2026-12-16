@@ -403,20 +403,19 @@ export default function AccountPage() {
                 language={language}
                 refresh={overviewVersion}
               />
+              <CustomerNotifications
+                key={session.csrfToken}
+                language={language}
+                csrfToken={session.csrfToken}
+                refresh={overviewVersion}
+                readOnly={privacyPending}
+              />
               {!privacyPending && (
-                <>
-                  <CustomerNotifications
-                    key={session.csrfToken}
-                    language={language}
-                    csrfToken={session.csrfToken}
-                    refresh={overviewVersion}
-                  />
-                  <CustomerOnboarding
-                    key={session.csrfToken}
-                    language={language}
-                    csrfToken={session.csrfToken}
-                  />
-                </>
+                <CustomerOnboarding
+                  key={session.csrfToken}
+                  language={language}
+                  csrfToken={session.csrfToken}
+                />
               )}
               <div id="account-settings">
                 <OwnerPrivacy

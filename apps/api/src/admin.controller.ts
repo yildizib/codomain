@@ -1,21 +1,37 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { addAbortSignal } from "node:stream";
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
   Header,
   HttpCode,
   Inject,
+  NotFoundException,
+  Param,
   Post,
+  Query,
   Req,
   Res,
   ServiceUnavailableException,
+  StreamableFile,
   UnauthorizedException,
 } from "@nestjs/common";
 import {
   adminAccessRoutes,
+  adminAccountsSchema,
+  adminChangeAccountSchema,
+  adminCreateAccountSchema,
+  adminManagementRoutes,
+  adminSupportBeginSchema,
+  adminSupportConfirmSchema,
+  adminSupportFileQuerySchema,
+  adminSupportRoutes,
+  adminSupportSessionSchema,
+  adminSupportSiteSchema,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginSchema,
@@ -26,6 +42,7 @@ import {
   adminSessionCookie,
 } from "@codomain/contracts/admin";
 import { restPrefix } from "@codomain/contracts/rest";
+import { z } from "zod";
 import {
   notificationRetentionRoute,
   notificationRetentionSchema,
@@ -36,6 +53,11 @@ import { accountRuntimeToken } from "./account.controller.js";
 import { clientIP, cookie } from "./customer-login-http.js";
 import { PublicHttpException } from "./http-errors.js";
 import { isFromPanelOrigin, readCookieToken } from "./panel-request.js";
+import {
+  inspectSupportSite,
+  listSupportSites,
+  readSupportFile,
+} from "./admin-support.js";
 
 @Controller(restPrefix)
 export class AdminController {
@@ -94,8 +116,11 @@ export class AdminController {
     const session =
       otp && (await runtime.adminAccess.code(otp, parsed.data.code));
     if (!session) throw new UnauthorizedException();
-    this.setSession(response, session);
-    return { accepted: true };
+    this.setSession(response, session.token);
+    return {
+      accepted: true,
+      ...(session.recoveryCodes && { recoveryCodes: session.recoveryCodes }),
+    };
   }
 
   @Get(adminAccessRoutes.session)
@@ -104,6 +129,204 @@ export class AdminController {
     const token = readCookieToken(request.headers.cookie, adminSessionCookie);
     if (!token || !(await this.runtime?.adminAccess.active(token)))
       throw new UnauthorizedException();
+    return { accepted: true };
+  }
+  @Get(adminManagementRoutes.accounts)
+  @Header("Cache-Control", "no-store")
+  async listAdministrators(@Req() request: IncomingMessage) {
+    const { runtime, actor } = await this.administrator(request);
+    const accounts = await runtime.adminManagement.list(actor);
+    if (!accounts) throw new UnauthorizedException();
+    return adminAccountsSchema.parse(
+      accounts.map(({ verifiedAt, disabledAt, ...account }) => ({
+        ...account,
+        verifiedAt: verifiedAt?.toISOString() ?? null,
+        disabledAt: disabledAt?.toISOString() ?? null,
+      })),
+    );
+  }
+  @Post(adminManagementRoutes.accounts)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async addAdministrator(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminCreateAccountSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.adminManagement.create(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "invalid") throw new BadRequestException();
+    if (result === "duplicate") throw new ConflictException();
+    return { accepted: true };
+  }
+  @Post(adminManagementRoutes.change)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeAdministrator(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminChangeAccountSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.adminManagement.change(
+      actor,
+      input.data.id,
+      input.data.action,
+    );
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "missing") throw new NotFoundException();
+    if (result === "last-active") throw new ConflictException();
+    return { accepted: true };
+  }
+
+  private async administrator(request: IncomingMessage, mutation = false) {
+    const runtime = mutation ? this.fromPanel(request) : this.runtime;
+    if (!runtime) throw new ServiceUnavailableException();
+    const token = readCookieToken(request.headers.cookie, adminSessionCookie);
+    const actor =
+      token && (await runtime.adminAccess.authenticatedSession(token));
+    if (!actor) throw new UnauthorizedException();
+    return { runtime, actor, token };
+  }
+
+  @Post(adminSupportRoutes.begin)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async beginSupport(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const { runtime, actor, token } = await this.administrator(request, true);
+    const input = adminSupportBeginSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.adminSupport.begin(
+      { ...actor, token },
+      input.data,
+    );
+    if (result.status === "denied") throw new UnauthorizedException();
+    if (result.status === "missing") throw new NotFoundException();
+    if (result.status === "active") throw new ConflictException();
+    if (result.status === "mail-unavailable")
+      throw new ServiceUnavailableException();
+    if (result.status === "cooldown") {
+      response.setHeader(
+        "Retry-After",
+        String(
+          Math.max(
+            1,
+            Math.ceil((result.retryAt.getTime() - Date.now()) / 1000),
+          ),
+        ),
+      );
+      throw new PublicHttpException("RATE_LIMITED", 429);
+    }
+    return {
+      challengeId: result.challengeId,
+      expiresAt: result.expiresAt.toISOString(),
+    };
+  }
+
+  @Post(adminSupportRoutes.confirm)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async confirmSupport(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor, token } = await this.administrator(request, true);
+    const input = adminSupportConfirmSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.adminSupport.confirm(
+      { ...actor, token },
+      input.data.challengeId,
+      input.data.code,
+    );
+    if (!result) throw new UnauthorizedException();
+    return { expiresAt: result.expiresAt.toISOString() };
+  }
+
+  @Get(adminSupportRoutes.session)
+  @Header("Cache-Control", "no-store")
+  async supportSession(@Req() request: IncomingMessage) {
+    const { runtime, actor, token } = await this.administrator(request);
+    const grant = await runtime.adminSupport.use(
+      { ...actor, token },
+      listSupportSites,
+    );
+    if (!grant) throw new NotFoundException();
+    return adminSupportSessionSchema.parse({
+      expiresAt: grant.expiresAt.toISOString(),
+      sites: grant.result,
+    });
+  }
+
+  @Get(adminSupportRoutes.site)
+  @Header("Cache-Control", "no-store")
+  async supportSite(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+  ) {
+    const { runtime, actor, token } = await this.administrator(request);
+    if (!z.uuid().safeParse(siteId).success) throw new NotFoundException();
+    const grant = await runtime.adminSupport.use(
+      { ...actor, token },
+      (manager, accountId) => inspectSupportSite(manager, accountId, siteId),
+      siteId,
+    );
+    if (!grant?.result) throw new NotFoundException();
+    return adminSupportSiteSchema.parse({
+      expiresAt: grant.expiresAt.toISOString(),
+      ...grant.result,
+    });
+  }
+
+  @Get(adminSupportRoutes.file)
+  @Header("Cache-Control", "private, no-store")
+  @Header("X-Content-Type-Options", "nosniff")
+  async supportFile(
+    @Req() request: IncomingMessage,
+    @Param("siteId") siteId: string,
+    @Query() query: unknown,
+  ) {
+    const { runtime, actor, token } = await this.administrator(request);
+    const input = adminSupportFileQuerySchema.safeParse(query);
+    if (!input.success || !z.uuid().safeParse(siteId).success)
+      throw new NotFoundException();
+    const grant = await runtime.adminSupport.use(
+      { ...actor, token },
+      async (manager, accountId) => {
+        const file = await readSupportFile(
+          manager,
+          accountId,
+          siteId,
+          input.data,
+        );
+        return file && { accountId, sha256: file.sha256 };
+      },
+      siteId,
+    );
+    if (!grant?.result) throw new NotFoundException();
+    const remaining = grant.expiresAt.getTime() - Date.now();
+    if (remaining <= 0) throw new NotFoundException();
+    return new StreamableFile(
+      addAbortSignal(
+        AbortSignal.timeout(remaining),
+        runtime.streamSupportFile(grant.result.accountId, grant.result.sha256),
+      ),
+      {
+        type: "application/octet-stream",
+        disposition: 'attachment; filename="support-file"',
+      },
+    );
+  }
+
+  @Post(adminSupportRoutes.end)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async endSupport(@Req() request: IncomingMessage) {
+    const { runtime, actor, token } = await this.administrator(request, true);
+    await runtime.adminSupport.end({ ...actor, token });
     return { accepted: true };
   }
 
@@ -164,7 +387,11 @@ export class AdminController {
   ) {
     const runtime = this.fromPanel(request);
     const token = readCookieToken(request.headers.cookie, adminSessionCookie);
-    if (token) await runtime.adminAccess.logout(token);
+    if (token) {
+      const actor = await runtime.adminAccess.authenticatedSession(token);
+      await runtime.adminAccess.logout(token);
+      if (actor) await runtime.adminSupport.end({ ...actor, token });
+    }
     response.setHeader("Set-Cookie", cookie(adminSessionCookie, "", 0));
     return { accepted: true };
   }

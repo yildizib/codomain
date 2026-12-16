@@ -97,18 +97,23 @@ export function createAdminSmtpMail(key: Buffer) {
       email: string,
       language: "en" | "tr",
       code: string,
+      purpose: "sign-in" | "support" = "sign-in",
     ) =>
       language === "tr"
         ? send(
             settings,
             email,
-            "Codomain yönetici doğrulama kodu",
+            purpose === "support"
+              ? "Codomain destek oturumu kodu"
+              : "Codomain yönetici doğrulama kodu",
             `Doğrulama kodunuz: ${code}. Kod 5 dakika geçerlidir.`,
           )
         : send(
             settings,
             email,
-            "Codomain administrator verification code",
+            purpose === "support"
+              ? "Codomain support session code"
+              : "Codomain administrator verification code",
             `Your verification code is ${code}. It expires in 5 minutes.`,
           ),
   };

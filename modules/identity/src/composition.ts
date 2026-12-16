@@ -19,6 +19,9 @@ import { GoogleCredentials1765756802000 } from "./infrastructure/migrations/1765
 import { LoginChallenges1765756803000 } from "./infrastructure/migrations/1765756803000-login-challenges.js";
 import { SignInActivity1765756804000 } from "./infrastructure/migrations/1765756804000-sign-in-activity.js";
 import { AdminBootstrap1765756805000 } from "./infrastructure/migrations/1765756805000-admin-bootstrap.js";
+import { AdminLifecycle1765756806860 } from "./infrastructure/migrations/1765756806860-admin-lifecycle.js";
+import { AdminSupport1765756806880 } from "./infrastructure/migrations/1765756806880-admin-support.js";
+import { adminSupportGrants } from "./infrastructure/admin-support-schema.js";
 
 export {
   createAccountLinkCipher,
@@ -54,6 +57,8 @@ export { PostgresLoginChallenges } from "./infrastructure/postgres-login-challen
 export { PostgresSignInActivity } from "./infrastructure/postgres-sign-in-activity.js";
 export { PostgresAdminBootstrap } from "./infrastructure/postgres-admin-bootstrap.js";
 export { PostgresAdminAccess } from "./infrastructure/postgres-admin-access.js";
+export { PostgresAdminManagement } from "./infrastructure/postgres-admin-management.js";
+export { PostgresAdminSupport } from "./infrastructure/postgres-admin-support.js";
 export {
   adminSessionLifetimeSeconds,
   RedisAdminSessions,
@@ -88,6 +93,7 @@ export const identityPersistence = {
     adminAccount,
     adminRecoveryCode,
     adminLoginChallenge,
+    adminSupportGrants,
     mcpCredentials,
     mcpCredentialLimits,
   ],
@@ -102,6 +108,8 @@ export const identityPersistence = {
     OwnerDeletionDeadline1765756806780,
     PermanentOwnerDeletion1765756806800,
     OwnerActionOtp1765756806820,
+    AdminLifecycle1765756806860,
+    AdminSupport1765756806880,
   ],
 };
 export { readCustomerAlertRecipient } from "./infrastructure/postgres-password-accounts.js";

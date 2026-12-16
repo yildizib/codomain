@@ -37,6 +37,7 @@ import {
   createAdminSmtpSettingsCipher,
   PostgresSmtpSettings,
   notificationUpdatesChannel,
+  recordSupportStartedNotification,
   readNotificationInbox,
   readNotificationPreferences,
   readNotificationRetention,
@@ -122,6 +123,8 @@ import {
   PostgresLoginChallenges,
   PostgresAdminBootstrap,
   PostgresAdminAccess,
+  PostgresAdminManagement,
+  PostgresAdminSupport,
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
   PostgresSignInActivity,
@@ -135,6 +138,7 @@ import {
   RedisPasswordAttempts,
   verifyPassword,
 } from "@codomain/identity/composition";
+import { readSupportDuration } from "./admin-support.js";
 import {
   createLocalDataSource,
   mcpOperationUpdatesChannel,
@@ -871,6 +875,32 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminStore,
       passwordIdentitySecurity,
     );
+    const adminSupport = new PostgresAdminSupport(
+      database,
+      loginOtpSecurity(runtime.key),
+      recordAdminAudit,
+      async (admin, code) => {
+        const envelope = await smtpSettings.active();
+        return envelope
+          ? adminMail.deliverCode(
+              adminSmtp.open(envelope),
+              admin.email,
+              admin.language,
+              code,
+              "support",
+            )
+          : false;
+      },
+      async (manager, { accountId, challengeId, startedAt }) => {
+        await recordSupportStartedNotification(manager, {
+          accountId,
+          supportId: challengeId,
+          occurredAt: startedAt,
+        });
+        await recordCriticalIntent(manager, challengeId, startedAt);
+      },
+      readSupportDuration(env.CODOMAIN_SUPPORT_DURATION_MINUTES),
+    );
     const adminSetup = new AdminSetup(
       adminStore,
       passwordIdentitySecurity,
@@ -1029,6 +1059,14 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     return {
       adminBootstrap,
       adminAccess,
+      adminSupport,
+      streamSupportFile: (accountId: string, sha256: string) =>
+        seoFiles.streamVerified(accountId, sha256),
+      adminManagement: new PostgresAdminManagement(
+        database,
+        recordAdminAudit,
+        passwordIdentitySecurity,
+      ),
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       draftDelivery: createDraftDelivery(database, platformAddresses.suffix),

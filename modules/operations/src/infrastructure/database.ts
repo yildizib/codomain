@@ -4,6 +4,7 @@ import { criticalDispatch, criticalOperation } from "./critical-job-schema.js";
 import { CriticalJobs1765756800000 } from "./migrations/1765756800000-critical-jobs.js";
 import { adminAudit } from "./admin-audit.js";
 import { AdminAudit1765756805100 } from "./migrations/1765756805100-admin-audit.js";
+import { AdminAuditDetails1765756806870 } from "./migrations/1765756806870-admin-audit-details.js";
 import { SiteActivity1765756806300 } from "./migrations/1765756806300-site-activity.js";
 import { siteActivity } from "./site-activity.js";
 import { siteMutationReceipt } from "./site-mutation-receipt.js";
@@ -71,6 +72,7 @@ export function createLocalDataSource(
     migrations: [
       CriticalJobs1765756800000,
       AdminAudit1765756805100,
+      AdminAuditDetails1765756806870,
       SiteActivity1765756806300,
       SiteMutationReceipts1765756806400,
       SiteDeletionLedger1765756806520,

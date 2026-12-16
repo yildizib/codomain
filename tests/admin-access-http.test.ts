@@ -1,9 +1,16 @@
 import { expect, it, vi } from "vitest";
+import { Readable } from "node:stream";
 import { createApiApplication } from "../apps/api/src/api.module";
 import { createAccountRuntime } from "../apps/api/src/account-runtime";
+import { readSupportFile } from "../apps/api/src/admin-support";
 
 vi.mock("../apps/api/src/account-runtime", () => ({
   createAccountRuntime: vi.fn(),
+}));
+vi.mock("../apps/api/src/admin-support", () => ({
+  readSupportFile: vi.fn().mockResolvedValue({ sha256: "fixture-hash" }),
+  inspectSupportSite: vi.fn(),
+  listSupportSites: vi.fn(),
 }));
 
 it("keeps setup, pending OTP and administrator session cookies isolated", async () => {
@@ -39,7 +46,53 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const code = vi
     .fn()
     .mockResolvedValueOnce(undefined)
-    .mockResolvedValueOnce(session);
+    .mockResolvedValueOnce({ token: session });
+  const actor = { adminId: crypto.randomUUID(), version: 0 };
+  const target = {
+    id: actor.adminId,
+    email: "operator@example.test",
+    language: "en",
+    verifiedAt: new Date(),
+    disabledAt: null,
+  };
+  const list = vi.fn().mockResolvedValue([target]);
+  const create = vi.fn().mockResolvedValue("created");
+  const change = vi.fn().mockResolvedValue("last-active");
+  const challengeId = crypto.randomUUID();
+  const supportOwner = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 30_000);
+  const supportSite = {
+    id: crypto.randomUUID(),
+    name: "Test site",
+    state: "online",
+  };
+  const begin = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "denied" })
+    .mockResolvedValueOnce({ status: "missing" })
+    .mockResolvedValueOnce({ status: "active" })
+    .mockResolvedValueOnce({ status: "mail-unavailable" })
+    .mockResolvedValueOnce({ status: "cooldown", retryAt: expiresAt })
+    .mockResolvedValue({ status: "sent", challengeId, expiresAt });
+  const confirm = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValue({ expiresAt });
+  const use = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({ expiresAt, result: [supportSite] })
+    .mockResolvedValueOnce({ expiresAt, result: undefined })
+    .mockResolvedValueOnce({
+      expiresAt,
+      result: { site: supportSite, draft: null, versions: [] },
+    })
+    .mockImplementation(async (_actor, inspect) => ({
+      expiresAt,
+      result: await inspect({}, supportOwner),
+    }));
+  const end = vi.fn();
+  const streamSupportFile = vi.fn(() => Readable.from(["customer file"]));
   const logout = vi.fn();
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin: origin,
@@ -52,7 +105,12 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
       resend,
       active: vi.fn().mockImplementation((candidate) => candidate === session),
       logout,
+      authenticatedSession: async (candidate: string) =>
+        candidate === session ? actor : undefined,
     },
+    adminManagement: { list, create, change },
+    adminSupport: { begin, confirm, use, end },
+    streamSupportFile,
   } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
 
   const app = await createApiApplication();
@@ -188,6 +246,158 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     expect(
       (await request("admin/session", undefined, sessionCookie)).status,
     ).toBe(200);
+    const accounts = "admin/accounts";
+    const changeRoute = `${accounts}/change`;
+    expect((await request(accounts, undefined, setupCookie)).status).toBe(401);
+    const listReply = await request(accounts, undefined, sessionCookie);
+    expect(await listReply.json()).toEqual([
+      { ...target, verifiedAt: target.verifiedAt.toISOString() },
+    ]);
+    expect(list).toHaveBeenCalledExactlyOnceWith(actor);
+    const add = { ...credential, language: "en" };
+    expect(
+      (
+        await request(
+          accounts,
+          add,
+          sessionCookie,
+          "https://foreign.example.test",
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await request(accounts, { ...add, email: "invalid" }, sessionCookie))
+        .status,
+    ).toBe(400);
+    expect((await request(accounts, add, sessionCookie)).status).toBe(200);
+    expect(create).toHaveBeenCalledExactlyOnceWith(actor, add);
+    create.mockResolvedValueOnce("duplicate");
+    expect((await request(accounts, add, sessionCookie)).status).toBe(409);
+    const disable = { id: target.id, action: "disable" };
+    expect(
+      (await request(changeRoute, { ...disable, id: "invalid" }, sessionCookie))
+        .status,
+    ).toBe(400);
+    expect((await request(changeRoute, disable, sessionCookie)).status).toBe(
+      409,
+    );
+    expect(change).toHaveBeenCalledExactlyOnceWith(actor, target.id, "disable");
+    change.mockResolvedValueOnce("missing").mockResolvedValueOnce("changed");
+    expect((await request(changeRoute, disable, sessionCookie)).status).toBe(
+      404,
+    );
+    expect((await request(changeRoute, disable, sessionCookie)).status).toBe(
+      200,
+    );
+    const support = "admin/support";
+    const supportSession = { ...actor, token: session };
+    const supportTarget = {
+      email: "owner@example.test",
+      reason: "Inspect fixture",
+    };
+    expect(
+      (await request(`${support}/begin`, supportTarget, setupCookie)).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(
+          `${support}/begin`,
+          { ...supportTarget, reason: "" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    for (const status of [401, 404, 409, 503])
+      expect(
+        (await request(`${support}/begin`, supportTarget, sessionCookie))
+          .status,
+      ).toBe(status);
+    const limited = await request(
+      `${support}/begin`,
+      supportTarget,
+      sessionCookie,
+    );
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(
+      await (
+        await request(`${support}/begin`, supportTarget, sessionCookie)
+      ).json(),
+    ).toEqual({ challengeId, expiresAt: expiresAt.toISOString() });
+    expect(begin).toHaveBeenLastCalledWith(supportSession, supportTarget);
+    expect((await request(support, undefined, sessionCookie)).status).toBe(404);
+    expect(
+      (
+        await request(
+          `${support}/confirm`,
+          { challengeId, code: "x" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    const proof = { challengeId, code: "123456" };
+    expect(
+      (await request(`${support}/confirm`, proof, sessionCookie)).status,
+    ).toBe(401);
+    expect(
+      await (await request(`${support}/confirm`, proof, sessionCookie)).json(),
+    ).toEqual({ expiresAt: expiresAt.toISOString() });
+    expect(confirm).toHaveBeenLastCalledWith(
+      supportSession,
+      challengeId,
+      "123456",
+    );
+    expect(
+      await (await request(support, undefined, sessionCookie)).json(),
+    ).toEqual({ expiresAt: expiresAt.toISOString(), sites: [supportSite] });
+    expect(
+      (await request(`${support}/sites/invalid`, undefined, sessionCookie))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await request(
+          `${support}/sites/${crypto.randomUUID()}`,
+          undefined,
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(404);
+    const sitePath = `${support}/sites/${supportSite.id}`;
+    expect(
+      await (await request(sitePath, undefined, sessionCookie)).json(),
+    ).toEqual({
+      expiresAt: expiresAt.toISOString(),
+      site: supportSite,
+      draft: null,
+      versions: [],
+    });
+    expect(
+      (await request(`${sitePath}/file`, undefined, sessionCookie)).status,
+    ).toBe(404);
+    const file = await request(
+      `${sitePath}/file?path=index.html&version=1`,
+      undefined,
+      sessionCookie,
+    );
+    expect(file.headers.get("Content-Disposition")).toMatch(/^attachment;/);
+    expect(file.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await file.text()).toBe("customer file");
+    expect(readSupportFile).toHaveBeenCalledWith(
+      {},
+      supportOwner,
+      supportSite.id,
+      { path: "index.html", version: 1 },
+    );
+    expect(streamSupportFile).toHaveBeenCalledWith(
+      supportOwner,
+      "fixture-hash",
+    );
+    expect((await request(sitePath, {}, sessionCookie)).status).toBe(404);
+    expect((await request(`${support}/end`, {}, sessionCookie)).status).toBe(
+      200,
+    );
+    expect(end).toHaveBeenCalledExactlyOnceWith(supportSession);
     expect(await (await request("admin/login", credential)).json()).toEqual({
       status: "mail-unavailable",
     });

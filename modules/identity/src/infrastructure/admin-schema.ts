@@ -20,7 +20,9 @@ export interface AdminAccountRow {
   email: string;
   language: AccountLanguage;
   passwordHash: string;
-  verifiedAt: Date;
+  verifiedAt: Date | null;
+  disabledAt: Date | null;
+  sessionVersion: number;
 }
 
 export interface AdminRecoveryCodeRow {
@@ -64,7 +66,9 @@ export const adminAccount = new EntitySchema<AdminAccountRow>({
     email: { type: "varchar", length: 254 },
     language: { type: "varchar", length: 2 },
     passwordHash: { name: "password_hash", type: "varchar" },
-    verifiedAt: { name: "verified_at", type: "timestamptz" },
+    verifiedAt: { name: "verified_at", type: "timestamptz", nullable: true },
+    disabledAt: { name: "disabled_at", type: "timestamptz", nullable: true },
+    sessionVersion: { name: "session_version", type: "integer", default: 0 },
   },
   uniques: [{ name: "uq_identity_admin_email", columns: ["email"] }],
 });
@@ -85,6 +89,7 @@ export const adminLoginChallenge = new EntitySchema<AdminLoginChallengeRow>({
     digest: { type: "varchar", length: 64, primary: true },
     adminId: { name: "admin_id", type: "uuid" },
     otp: { type: "jsonb" },
+    adminVersion: { name: "admin_version", type: "integer", default: 0 },
     codeDigest: { name: "code_digest", type: "varchar", length: 64 },
     expiresAt: { name: "expires_at", type: "timestamptz" },
   },

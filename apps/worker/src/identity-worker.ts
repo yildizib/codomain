@@ -17,6 +17,7 @@ import {
   createLoginOtpCipher,
   PostgresLoginChallenges,
   PostgresAdminAccess,
+  PostgresAdminSupport,
   PostgresSignInActivity,
   readIdentityRuntime,
   readCustomerAlertRecipient,
@@ -25,6 +26,7 @@ import {
   createAdminSmtpSettingsCipher,
   completeQuotaMail,
   notificationUpdatesChannel,
+  readSupportStartedRecipient,
   PostgresSmtpSettings,
   pruneNotifications,
   pruneQuotaMail,
@@ -275,6 +277,37 @@ class IdentityDeliveryProcessor extends WorkerHost {
       }
       const id = job.data.operationId;
       const manager = this.context.database.manager;
+      const supportNotice = await readSupportStartedRecipient(manager, id);
+      if (supportNotice) {
+        return await executeClaimed(
+          operations,
+          id,
+          async () => {
+            const { accountId } = supportNotice;
+            const recipient = await readCustomerAlertRecipient(
+              manager,
+              accountId,
+            );
+            if (!recipient) return;
+            await this.context.notificationPublisher
+              .publish(notificationUpdatesChannel, accountId)
+              .catch(() => {
+                console.error("Unable to signal a support notification.");
+              });
+            const turkish = recipient.language === "tr";
+            await send({
+              to: recipient.email,
+              subject: turkish
+                ? "Codomain destek oturumu başladı"
+                : "Codomain support session started",
+              text: turkish
+                ? "Bir yönetici hesabınız için salt okunur destek oturumu başlattı."
+                : "An administrator started a read-only support session for your account.",
+            });
+          },
+          new Date(),
+        );
+      }
       const exportMail = await readOwnerExportMail(manager, id, new Date());
       if (exportMail) {
         return await executeClaimed(
@@ -556,6 +589,11 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await activity.prune(now);
         await adminAccess.pruneExpired(now);
         await pruneAdminAudit(database, now);
+        await PostgresAdminSupport.pruneExpired(
+          database,
+          recordAdminAudit,
+          now,
+        );
         await pruneSiteMutationReceipts(database, now);
         await pruneMcpOperations(database.manager, now);
         await pruneSiteActivity(database.manager, now);

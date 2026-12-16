@@ -37,6 +37,17 @@ import {
 } from "./mcp-credentials.ts";
 import {
   adminAccessRoutes,
+  adminAccountsSchema,
+  adminChangeAccountSchema,
+  adminCreateAccountSchema,
+  adminManagementRoutes,
+  adminSupportBeginSchema,
+  adminSupportChallengeSchema,
+  adminSupportConfirmSchema,
+  adminSupportGrantedSchema,
+  adminSupportRoutes,
+  adminSupportSessionSchema,
+  adminSupportSiteSchema,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginResultSchema,
@@ -44,6 +55,7 @@ import {
   adminPrepareResultSchema,
   adminPrepareSchema,
   adminRecoveryResultSchema,
+  adminVerifyResultSchema,
   adminSetupRoutes,
 } from "./admin.ts";
 import {
@@ -223,7 +235,7 @@ export const openApiDocument = {
       post: accountOperation(
         "verifyAdminLogin",
         "Complete administrator sign-in with an email code",
-        acceptedSchema,
+        adminVerifyResultSchema,
         adminFinishSchema,
       ),
     },
@@ -245,6 +257,101 @@ export const openApiDocument = {
       post: accountOperation(
         "logoutAdmin",
         "End the administrator session",
+        acceptedSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminManagementRoutes.accounts}`]: {
+      get: accountOperation(
+        "listAdministrators",
+        "List administrator accounts",
+        adminAccountsSchema,
+      ),
+      post: accountOperation(
+        "addAdministrator",
+        "Create an independent administrator account",
+        acceptedSchema,
+        adminCreateAccountSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminManagementRoutes.change}`]: {
+      post: accountOperation(
+        "changeAdministrator",
+        "Enable, disable or delete an administrator",
+        acceptedSchema,
+        adminChangeAccountSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSupportRoutes.begin}`]: {
+      post: accountOperation(
+        "beginAdminSupport",
+        "Request a fresh support email code",
+        adminSupportChallengeSchema,
+        adminSupportBeginSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSupportRoutes.confirm}`]: {
+      post: accountOperation(
+        "confirmAdminSupport",
+        "Open a scoped read-only support session",
+        adminSupportGrantedSchema,
+        adminSupportConfirmSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSupportRoutes.session}`]: {
+      get: accountOperation(
+        "readAdminSupport",
+        "List sites in the active support session",
+        adminSupportSessionSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSupportRoutes.site.replace(":siteId", "{siteId}")}`]:
+      {
+        get: {
+          ...accountOperation(
+            "inspectAdminSupportSite",
+            "Inspect site, draft, version and file metadata",
+            adminSupportSiteSchema,
+          ),
+          parameters: [sitePathParameter],
+        },
+      },
+    [`/${restPrefix}/${adminSupportRoutes.file.replace(":siteId", "{siteId}")}`]:
+      {
+        get: {
+          operationId: "downloadAdminSupportFile",
+          summary:
+            "Download an owned file within the active administrator support session",
+          parameters: [
+            sitePathParameter,
+            {
+              name: "path",
+              in: "query",
+              required: true,
+              schema: { type: "string", minLength: 1, maxLength: 2048 },
+            },
+            {
+              name: "version",
+              in: "query",
+              schema: { type: "integer", minimum: 1 },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "Private file attachment",
+              content: {
+                "application/octet-stream": {
+                  schema: { type: "string", format: "binary" },
+                },
+              },
+            },
+            default: errorResponse("The support file could not be read"),
+          },
+        },
+      },
+    [`/${restPrefix}/${adminSupportRoutes.end}`]: {
+      post: accountOperation(
+        "endAdminSupport",
+        "End the active support session",
         acceptedSchema,
       ),
     },
