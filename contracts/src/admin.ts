@@ -33,6 +33,47 @@ export const scopedRestoreTargetSchema = z.discriminatedUnion("scope", [
   }),
 ]);
 export type ScopedRestoreTarget = z.infer<typeof scopedRestoreTargetSchema>;
+const restoreDigest = z.string().regex(/^[a-f0-9]{64}$/);
+const scopedFileImpact = z.strictObject({
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  replaced: z.array(z.string()),
+});
+const restoreSiteState = z.enum(["online", "offline", "trash", "purging"]);
+export const adminRestorePreviewRoute = "admin/recovery/preview";
+export const adminRestorePreviewRequestSchema = z.strictObject({
+  previewSha256: restoreDigest,
+});
+export const adminRestorePreviewSchema = z.strictObject({
+  target: scopedRestoreTargetSchema,
+  point: z.uuid(),
+  backupManifestSha256: restoreDigest,
+  previewSha256: restoreDigest,
+  currentAccountPresent: z.boolean().nullable(),
+  sites: z.array(
+    z.strictObject({
+      siteId: z.uuid(),
+      currentHostname: z.string().nullable(),
+      archivedHostname: z.string().nullable(),
+      currentSiteState: restoreSiteState.nullable(),
+      archivedSiteState: restoreSiteState.nullable(),
+      currentLiveVersionId: z.uuid().nullable(),
+      archivedLiveVersionId: z.uuid().nullable(),
+      minimumVersionFloor: z.number().int().min(0),
+      draftFiles: scopedFileImpact.nullable(),
+      versions: z.array(
+        z.strictObject({
+          id: z.uuid(),
+          currentNumber: z.number().int().positive().nullable(),
+          archivedNumber: z.number().int().positive().nullable(),
+          files: scopedFileImpact,
+        }),
+      ),
+    }),
+  ),
+  expiresAt: z.iso.datetime(),
+});
+export type AdminRestorePreview = z.infer<typeof adminRestorePreviewSchema>;
 const suspensionTarget = {
   accountId: z.uuid(),
   siteId: z.uuid().optional(),
@@ -171,8 +212,8 @@ export const adminActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("scoped-restore"),
     target: scopedRestoreTargetSchema,
-    backupManifestSha256: z.string().regex(/^[a-f0-9]{64}$/),
-    previewSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    backupManifestSha256: restoreDigest,
+    previewSha256: restoreDigest,
     reason: suspensionTarget.reason,
   }),
 ]);

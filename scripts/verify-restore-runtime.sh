@@ -238,12 +238,13 @@ printf '%s\n' "$source" > "$CODOMAIN_DEPLOYMENT_STATE/active-project"
 fixture_data "$source" "$fixture/source.env" advance-floor
 compose_run "$source" "$fixture/source.env" up -d --no-deps --wait --wait-timeout 90 redis
 bash deployment/production/restore.sh load "$project" "$fixture/release.env" "$point"
-postgres_address() {
-  docker inspect "$1-postgres-1" |
+private_address() {
+  docker inspect "$1-$2-1" |
     jq -er --arg network "${1}_backend" '.[0].NetworkSettings.Networks[$network].IPAddress | select(length > 0)'
 }
-current_address=$(postgres_address "$source")
-archived_address=$(postgres_address "$project")
+current_address=$(private_address "$source" postgres)
+archived_address=$(private_address "$project" postgres)
+current_redis=$(private_address "$source" redis)
 scoped_preview() {
   jq -c --arg scope "$1" 'if $scope == "account" then del(.siteId, .versionId)
     elif $scope == "site" then del(.versionId) else . end | .scope = $scope' <<<"$scope_ids" |
@@ -251,6 +252,7 @@ scoped_preview() {
       --network "${source}_backend" --network "${project}_backend" \
       -e "CODOMAIN_DB_HOST=$current_address" \
       -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$archived_address" \
+      -e "CODOMAIN_REDIS_HOST=$current_redis" \
       -e CODOMAIN_DB_PASSWORD_FILE=/fixture-password \
       -v "$fixture/database:/fixture-password:ro" \
       -v "$fixture/ledger:/fixture-ledger:ro" \
@@ -259,18 +261,23 @@ scoped_preview() {
       -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
       "$project-worker:local" sh -ec '
         export CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD="$CODOMAIN_DB_PASSWORD"
-        exec node apps/worker/dist/preview-scoped-restore.js /fixture-state /fixture-ledger /fixture-witness
+        exec node apps/worker/dist/preview-scoped-restore.js /fixture-state /fixture-ledger /fixture-witness --publish
       '
 }
 manifest=$(jq -er '.manifestSha256' "$CODOMAIN_DEPLOYMENT_STATE/$project/load-complete")
 for scope in account site version; do
-  scoped_preview "$scope" | jq -e --arg scope "$scope" --arg manifest "$manifest" \
+  preview=$(scoped_preview "$scope")
+  jq -e --arg scope "$scope" --arg manifest "$manifest" \
     '.target.scope == $scope and .backupManifestSha256 == $manifest and
      (.previewSha256 | test("^[a-f0-9]{64}$")) and
      (.sites | length == 1) and .sites[0].minimumVersionFloor == 7 and
-     .sites[0].versions[0].files == {added:["index.html"],removed:["current-only.html"],replaced:[]}' >/dev/null
+     .sites[0].versions[0].files == {added:["index.html"],removed:["current-only.html"],replaced:[]}' <<<"$preview" >/dev/null
+  key="codomain:admin:scoped-restore-preview:$(jq -er '.previewSha256' <<<"$preview")"
+  [[ $(compose_run "$source" "$fixture/source.env" exec -T redis redis-cli GET "$key") == "$preview" ]]
+  ttl=$(compose_run "$source" "$fixture/source.env" exec -T redis redis-cli TTL "$key")
+  (( ttl > 0 && ttl <= 900 ))
 done
-printf '%s\n' 'PASS: scoped account, site and version previews report live file loss against the verified PostgreSQL load.'
+printf '%s\n' 'PASS: scoped account, site and version previews report live file loss and publish to current Redis with expiry.'
 occupied_cutover() {
   bash deployment/production/restore-cutover.sh --owner-approved "$1" \
     "$source" "$fixture/source.env" "$project" "$fixture/release.env"

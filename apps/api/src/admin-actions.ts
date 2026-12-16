@@ -57,15 +57,24 @@ export async function applyAdminAction(
   manager: Parameters<typeof applyOwnerDeletion>[0],
   actor: Parameters<typeof authorizeScopedRestore>[1],
   command: AdminAction,
+  restorePreviewExpiresAt?: string,
 ) {
   const { adminId } = actor;
   if (command.kind === "scoped-restore") {
     const occurredAt = new Date();
+    const previewExpiresAt = Date.parse(restorePreviewExpiresAt ?? "");
+    if (
+      !Number.isFinite(previewExpiresAt) ||
+      previewExpiresAt <= occurredAt.getTime()
+    ) {
+      return "conflict";
+    }
     const restoreAuthorization = await authorizeScopedRestore(
       manager,
       actor,
       serializeAdminAction(command),
       occurredAt,
+      previewExpiresAt,
     );
     await recordAdminAudit(manager, {
       actor: adminId,

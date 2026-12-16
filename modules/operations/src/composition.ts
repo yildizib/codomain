@@ -88,6 +88,11 @@ export { readReleaseSchema } from "./infrastructure/release-schema.js";
 export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
 export { stageRecoveryPoint } from "./infrastructure/stage-recovery-point.js";
 export { verifyRestoredLedgerContinuity } from "./infrastructure/restore-ledger-continuity.js";
+export {
+  readScopedRestorePreview,
+  scopedRestorePreviewTtlSeconds,
+  writeScopedRestorePreview,
+} from "./infrastructure/scoped-restore-preview-store.js";
 export { holdRestoredOperations } from "./infrastructure/restore-jobs.js";
 export {
   appendRestoreAudit,

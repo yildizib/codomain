@@ -39,9 +39,12 @@ export async function authorizeScopedRestore(
   actor: ScopedRestoreActor,
   command: string,
   now: Date,
+  previewExpiresAt: number,
 ) {
   const id = randomUUID();
-  const expiresAt = new Date(now.getTime() + 5 * 60_000);
+  const expiresAt = new Date(
+    Math.min(now.getTime() + 5 * 60_000, previewExpiresAt),
+  );
   const repository = manager.getRepository(scopedRestoreAuthorization);
   await repository.delete({ adminId: actor.adminId });
   await repository.insert({

@@ -289,12 +289,20 @@ it("changes emergency session and token state independently and issues exact-sco
     previewSha256: "b".repeat(64),
     reason,
   };
-  const grant = await execute(command);
+  expect(await execute(command)).toBe("conflict");
+  const previewExpiry = new Date(Date.now() + 60_000);
+  const grant = await applyAdminAction(
+    f.manager,
+    f.actor,
+    command,
+    previewExpiry.toISOString(),
+  );
   expect(grant).toMatchObject({
     id: expect.any(String),
     expiresAt: expect.any(Date),
   });
   if (typeof grant !== "object") throw new Error("Expected scoped grant.");
+  expect(grant.expiresAt).toEqual(previewExpiry);
   const consume = () =>
     consumeScopedRestoreAuthorization(
       f.manager,

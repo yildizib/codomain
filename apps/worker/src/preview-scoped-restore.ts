@@ -1,12 +1,18 @@
 import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { scopedRestoreTargetSchema } from "@codomain/contracts/admin";
+import {
+  adminRestorePreviewSchema,
+  scopedRestoreTargetSchema,
+} from "@codomain/contracts/admin";
 import {
   hasVerifiedRestoreLoad,
   readReleaseSchema,
   readVerifiedRecoveryRecords,
+  scopedRestorePreviewTtlSeconds,
   verifyRestoredLedgerContinuity,
+  writeScopedRestorePreview,
 } from "@codomain/operations/composition";
+import { Redis } from "ioredis";
 import { createWorkerDatabase } from "./database.js";
 import { previewScopedRestore } from "./scoped-restore-preview.js";
 
@@ -15,11 +21,12 @@ const pointId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 let verificationStep = "reading the scope and load receipt";
 
 async function run() {
-  const [state, directory, witness, ...extra] = process.argv.slice(2);
+  const [state, directory, witness, mode, ...extra] = process.argv.slice(2);
   if (
     !state ||
     !directory ||
     !witness ||
+    (mode !== undefined && mode !== "--publish") ||
     extra.length ||
     ![state, directory, witness].every(isAbsolute)
   ) {
@@ -171,6 +178,30 @@ async function run() {
         "rechecking the independent protection records and fence";
       await checkLedger();
       await checkFence();
+      if (mode === "--publish") {
+        verificationStep =
+          "publishing the verified preview to the Super Admin panel";
+        const host = process.env.CODOMAIN_REDIS_HOST;
+        if (!host) throw new Error("The current Redis endpoint is required.");
+        const redis = new Redis({ host, maxRetriesPerRequest: 1 });
+        try {
+          const published = adminRestorePreviewSchema.parse({
+            ...preview,
+            expiresAt: new Date(
+              Date.now() + scopedRestorePreviewTtlSeconds * 1000,
+            ).toISOString(),
+          });
+          await writeScopedRestorePreview(
+            redis,
+            published.previewSha256,
+            JSON.stringify(published),
+          );
+          console.log(JSON.stringify(published));
+        } finally {
+          redis.disconnect();
+        }
+        return;
+      }
       console.log(JSON.stringify(preview));
     } finally {
       await source.destroy();

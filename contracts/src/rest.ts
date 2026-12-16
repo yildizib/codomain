@@ -96,6 +96,9 @@ import {
   adminActionBeginSchema,
   adminActionConfirmSchema,
   adminActionResultSchema,
+  adminRestorePreviewRequestSchema,
+  adminRestorePreviewRoute,
+  adminRestorePreviewSchema,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginResultSchema,
@@ -503,6 +506,14 @@ export const openApiDocument = {
         "Resend eligible failed traffic or storage quota emails",
         quotaMailResendResultSchema,
         quotaMailResendSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminRestorePreviewRoute}`]: {
+      post: accountOperation(
+        "readAdminRestorePreview",
+        "Read a verified scoped recovery preview",
+        adminRestorePreviewSchema,
+        adminRestorePreviewRequestSchema,
       ),
     },
     [`/${restPrefix}/${adminActionRoutes.begin}`]: {
