@@ -24,6 +24,7 @@ import {
   changeOwnerExportRestriction,
   expireOwnerExports,
   listOwnerExports,
+  PostgresCriticalJobs,
   PrivateExportFiles,
   protectPendingOwnerDeletionChanges,
   readOwnerExportDownload,
@@ -316,6 +317,13 @@ try {
     .getRepository("OwnerExport")
     .findOneByOrFail({ id: requestId });
   assert.deepEqual(narrowedRequest.includedSiteIds, [extraSiteId]);
+  const fixtureJobs = new PostgresCriticalJobs(database);
+  for (const { readyMailId } of [prepared, narrowedRequest]) {
+    assert.equal(typeof readyMailId, "string");
+    await fixtureJobs.recordDispatch(readyMailId);
+    assert.equal(await fixtureJobs.claim(readyMailId, now), true);
+    assert.equal(await fixtureJobs.finish(readyMailId, "succeeded"), true);
+  }
   assert.deepEqual(narrowedRequest.requestedAt, now);
   assert.equal(
     (await listOwnerExports(manager, owner.id, null, new Date())).length,
