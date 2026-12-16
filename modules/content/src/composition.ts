@@ -49,6 +49,10 @@ export const contentPersistence = {
 
 export { PrivateUploadFiles } from "./infrastructure/private-upload-files.js";
 export {
+  deleteOwnerBlobRecords,
+  readExportSnapshotFiles,
+} from "./infrastructure/upload-schema.js";
+export {
   listSnapshotPaths,
   readDraftFile,
 } from "./infrastructure/upload-schema.js";

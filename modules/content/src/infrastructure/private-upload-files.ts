@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import {
   link,
   mkdir,
@@ -117,6 +117,12 @@ export class PrivateUploadFiles {
       { signal },
     );
   }
+
+  streamVerified(accountId: string, sha256: string) {
+    return createReadStream(
+      this.contentPath(this.directory("verified", accountId), sha256),
+    );
+  }
   async hasVerified(
     accountId: string,
     sha256: string,
@@ -180,6 +186,13 @@ export class PrivateUploadFiles {
   discardVerified(accountId: string, sha256: string): Promise<void> {
     return rm(this.contentPath(this.directory("verified", accountId), sha256), {
       force: true,
+    });
+  }
+
+  discardVerifiedAccount(accountId: string): Promise<void> {
+    return rm(this.directory("verified", accountId), {
+      force: true,
+      recursive: true,
     });
   }
 

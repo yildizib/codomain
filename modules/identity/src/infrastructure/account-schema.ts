@@ -1,5 +1,8 @@
 import { EntitySchema } from "typeorm";
-import type { LoginChallenge } from "../application/login-challenges.js";
+import type {
+  LoginChallenge,
+  OwnerActionPurpose,
+} from "../application/login-challenges.js";
 import type {
   AccountLanguage,
   AccountLinkPurpose,
@@ -15,6 +18,8 @@ export interface PasswordAccountRow {
   acceptedAt: Date;
   verifiedAt: Date | null;
   sessionVersion: number;
+  deletionDueAt: Date | null;
+  deletionStartedAt: Date | null;
   loginOtpEnabled: boolean;
   onboardingStep:
     "intro" | "site" | "credential" | "connection" | "prompt" | "publish";
@@ -56,6 +61,16 @@ export const passwordAccount = new EntitySchema<PasswordAccountRow>({
     acceptedAt: { name: "accepted_at", type: "timestamptz" },
     verifiedAt: { name: "verified_at", type: "timestamptz", nullable: true },
     sessionVersion: { name: "session_version", type: "integer" },
+    deletionDueAt: {
+      name: "deletion_due_at",
+      type: "timestamptz",
+      nullable: true,
+    },
+    deletionStartedAt: {
+      name: "deletion_started_at",
+      type: "timestamptz",
+      nullable: true,
+    },
     loginOtpEnabled: {
       name: "login_otp_enabled",
       type: "boolean",
@@ -80,6 +95,7 @@ export interface LoginChallengeRow {
   accountId: string;
   state: LoginChallenge;
   expiresAt: Date;
+  purpose: "login" | OwnerActionPurpose;
 }
 
 export interface LoginCodeDeliveryRow {
@@ -97,6 +113,7 @@ export const loginChallenge = new EntitySchema<LoginChallengeRow>({
     accountId: { name: "account_id", type: "uuid" },
     state: { type: "jsonb" },
     expiresAt: { name: "expires_at", type: "timestamptz" },
+    purpose: { type: "varchar", default: "'login'" },
   },
 });
 

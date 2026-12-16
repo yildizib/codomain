@@ -72,6 +72,21 @@ export function readSeoVersion(manager: EntityManager, id: string) {
     .findOneBy({ id, trashExpiresAt: IsNull() });
 }
 
+export function readExportVersions(manager: EntityManager, siteId: string) {
+  return manager.getRepository(siteVersions).find({
+    where: { siteId },
+    select: {
+      id: true,
+      number: true,
+      description: true,
+      settings: true,
+      createdAt: true,
+      trashExpiresAt: true,
+    },
+    order: { number: "ASC", id: "ASC" },
+  });
+}
+
 export async function revokePreview(
   manager: EntityManager,
   siteId: string,

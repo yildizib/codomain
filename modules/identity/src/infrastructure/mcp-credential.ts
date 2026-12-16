@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { EntitySchema, IsNull, MoreThan, type EntityManager } from "typeorm";
 import { passwordAccount } from "./account-schema.js";
+import { lockVerifiedSiteOwner } from "./site-owner.js";
 
 export interface McpCredentialRow {
   id: string;
@@ -98,9 +99,9 @@ export class PostgresMcpCredentials {
       .getRepository(passwordAccount)
       .findOne({
         where: { id: row.accountId },
-        select: { id: true, verifiedAt: true },
+        select: { id: true, verifiedAt: true, deletionDueAt: true },
       });
-    if (verified?.verifiedAt)
+    if (verified?.verifiedAt && verified.deletionDueAt === null)
       return { accountId: row.accountId, tokenId: row.id };
   }
 
@@ -178,12 +179,7 @@ export class PostgresMcpCredentials {
   }
 
   private async lockOwner(manager: EntityManager, accountId: string) {
-    const owner = await manager.getRepository(passwordAccount).findOne({
-      where: { id: accountId },
-      select: { id: true, verifiedAt: true },
-      lock: { mode: "pessimistic_write" },
-    });
-    return owner?.verifiedAt != null;
+    return lockVerifiedSiteOwner(manager, accountId, "pessimistic_write");
   }
 
   private async unavailableSlot(
@@ -210,15 +206,39 @@ export async function lockActiveMcpCredential(
   actor: { accountId: string; tokenId: string },
 ) {
   const { accountId, tokenId } = actor;
-  const owner = await manager.getRepository(passwordAccount).findOne({
-    where: { id: accountId },
-    select: { id: true, verifiedAt: true },
-    lock: { mode: "pessimistic_read" },
-  });
-  if (!owner?.verifiedAt) return false;
+  if (!(await lockVerifiedSiteOwner(manager, accountId))) return false;
   const token = await manager.getRepository(mcpCredentials).findOne({
     where: { id: tokenId, accountId, state: "active" },
     lock: { mode: "pessimistic_read" },
   });
   return Boolean(token && (!token.expiresAt || token.expiresAt > new Date()));
+}
+
+export async function deactivateOwnedMcpCredentials(
+  manager: EntityManager,
+  accountId: string,
+  occurredAt: Date,
+  recordSecurity: SecurityRecorder,
+) {
+  const credentials = manager.getRepository(mcpCredentials);
+  const active = await credentials.find({
+    where: { accountId, state: "active" },
+    select: { id: true },
+    order: { id: "ASC" },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (active.length > 0) {
+    await credentials.update(
+      { accountId, state: "active" },
+      { state: "inactive" },
+    );
+  }
+  for (const { id } of active) {
+    await recordSecurity(manager, {
+      accountId,
+      tokenId: id,
+      state: "inactive",
+      occurredAt,
+    });
+  }
 }

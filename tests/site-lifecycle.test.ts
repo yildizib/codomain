@@ -310,7 +310,9 @@ it("keeps purge pending until an independent immutable record is durable and fin
     "deletion-pending",
   );
   expect(ledger.insert).toHaveBeenCalledTimes(1);
-  sites.find.mockResolvedValueOnce([{ id: siteId }]).mockResolvedValue([]);
+  sites.find
+    .mockResolvedValueOnce([{ id: siteId, accountId: owner.accountId }])
+    .mockResolvedValue([]);
   await purge.expire(now);
   expect(ledger.insert).toHaveBeenLastCalledWith(pending);
   expect(await listPendingSiteDeletions(manager)).toEqual([pending]);

@@ -65,12 +65,15 @@ export class PostgresPasswordAccounts
     step: PasswordAccountRow["onboardingStep"],
     status: PasswordAccountRow["onboardingStatus"],
   ) {
-    const result = await this.database
-      .getRepository(passwordAccount)
-      .update(
-        { id, sessionVersion, verifiedAt: Not(IsNull()) },
-        { onboardingStep: step, onboardingStatus: status },
-      );
+    const result = await this.database.getRepository(passwordAccount).update(
+      {
+        id,
+        sessionVersion,
+        verifiedAt: Not(IsNull()),
+        deletionDueAt: IsNull(),
+      },
+      { onboardingStep: step, onboardingStatus: status },
+    );
     return result.affected === 1;
   }
   async setProfileLanguage(
@@ -78,9 +81,15 @@ export class PostgresPasswordAccounts
     sessionVersion: number,
     language: PasswordAccountRow["language"],
   ) {
-    const result = await this.database
-      .getRepository(passwordAccount)
-      .update({ id, sessionVersion, verifiedAt: Not(IsNull()) }, { language });
+    const result = await this.database.getRepository(passwordAccount).update(
+      {
+        id,
+        sessionVersion,
+        verifiedAt: Not(IsNull()),
+        deletionDueAt: IsNull(),
+      },
+      { language },
+    );
     return result.affected === 1;
   }
 
@@ -168,7 +177,7 @@ export class PostgresPasswordAccounts
     const result = await this.database
       .getRepository(passwordAccount)
       .update(
-        { id, sessionVersion: expectedVersion },
+        { id, sessionVersion: expectedVersion, deletionDueAt: IsNull() },
         { loginOtpEnabled: enabled, sessionVersion: expectedVersion + 1 },
       );
     return result.affected === 1;
@@ -232,6 +241,7 @@ export class PostgresPasswordAccounts
         });
         if (
           !account?.verifiedAt ||
+          account.deletionDueAt !== null ||
           account.email !== identity.email ||
           account.sessionVersion !== expectedVersion
         )

@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PostgresMcpCredentials } from "@codomain/identity/composition";
+import {
+  changeOwnerDeletion,
+  lockActiveMcpCredential,
+  PostgresMcpCredentials,
+} from "@codomain/identity/composition";
 import {
   mcpSecurityProtectionPending,
   protectPendingMcpChanges,
@@ -62,6 +66,51 @@ try {
   assert.deepEqual(await second.authenticate(issued.secret), {
     accountId: owner,
     tokenId: id,
+  });
+  const changeDeletion = (
+    action: "schedule" | "cancel",
+    at: Date,
+    sessionVersion = 0,
+  ) =>
+    otherConnection.transaction((manager) =>
+      changeOwnerDeletion(
+        manager,
+        { id: owner, sessionVersion },
+        action,
+        () => at,
+      ),
+    );
+  const dueAt = new Date(now.getTime() + 7 * 86_400_000);
+  assert.deepEqual(await changeDeletion("schedule", now, 1), {
+    status: "not-found",
+  });
+  assert.deepEqual(await changeDeletion("schedule", now), {
+    status: "scheduled",
+    dueAt,
+    at: now,
+  });
+  assert.deepEqual(
+    await changeDeletion("schedule", new Date(now.getTime() + 1)),
+    {
+      status: "already-pending",
+      dueAt,
+    },
+  );
+  assert.equal(await second.authenticate(issued.secret), undefined);
+  assert.equal(
+    await otherConnection.transaction((manager) =>
+      lockActiveMcpCredential(manager, { accountId: owner, tokenId: id }),
+    ),
+    false,
+  );
+  assert.equal((await second.issue(owner, "Denied", 7)).status, "not-found");
+  assert.deepEqual(await changeDeletion("cancel", dueAt), {
+    status: "deadline-passed",
+  });
+  const justBeforeDeadline = new Date(dueAt.getTime() - 1);
+  assert.deepEqual(await changeDeletion("cancel", justBeforeDeadline), {
+    status: "cancelled",
+    at: justBeforeDeadline,
   });
   assert.equal(
     (

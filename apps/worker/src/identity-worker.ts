@@ -8,7 +8,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
-import type { Job } from "bullmq";
+import { Queue, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import nodemailer from "nodemailer";
 import {
@@ -43,6 +43,9 @@ import {
 import {
   BullMqCriticalQueue,
   criticalQueueName,
+  expireOwnerExports,
+  failOwnerExport,
+  listQueuedOwnerExports,
   PostgresCriticalJobs,
   recordCriticalIntent,
   recordAdminAudit,
@@ -50,7 +53,9 @@ import {
   pruneSiteMutationReceipts,
   pruneMcpOperations,
   pruneSiteActivity,
+  PrivateExportFiles,
   readUploadAlert,
+  readOwnerExportMail,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
@@ -58,6 +63,10 @@ import { createWorkerDatabase } from "./database.js";
 import { deliverLoginCode } from "./login-code-mail.js";
 import { deliverSignInAlert } from "./sign-in-alert-mail.js";
 import { sweepRecoveryRecords } from "./site-deletion.js";
+import {
+  discardOwnerExportOrphans,
+  prepareOwnerArchive,
+} from "./owner-export.js";
 import { createUploadWorker } from "./upload-worker.js";
 import { createSeoWorker } from "./seo-worker.js";
 import { UsageReportSweep } from "./usage-report-sweep.js";
@@ -67,6 +76,8 @@ import { PrivateUploadFiles } from "@codomain/content/composition";
 import { readPlatformAddresses } from "@codomain/sites/composition";
 
 const workerContext = Symbol("Identity worker context");
+const ownerExportsQueueName = "owner-exports";
+type OwnerExportJob = { exportId: string };
 
 async function createWorkerContext(
   runtime: NonNullable<ReturnType<typeof readIdentityRuntime>>,
@@ -100,6 +111,14 @@ async function createWorkerContext(
     lazyConnect: true,
     maxRetriesPerRequest: 1,
   });
+  const uploadFiles = new PrivateUploadFiles(
+    env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
+  );
+  const exportFiles = new PrivateExportFiles(env.CODOMAIN_EXPORT_DIRECTORY);
+  const exportsQueue = new Queue<OwnerExportJob>(ownerExportsQueueName, {
+    connection: { host: runtime.redisHost },
+  });
+  const suffix = readPlatformAddresses(env, runtime.panelOrigin).suffix;
   return {
     database,
     recoveryLedgerDirectory: env.CODOMAIN_RECOVERY_LEDGER_DIRECTORY,
@@ -108,14 +127,12 @@ async function createWorkerContext(
     smtpCipher,
     queue,
     notificationPublisher,
+    uploadFiles,
+    exportFiles,
+    exportsQueue,
+    suffix,
     uploads: createUploadWorker(database, env, runtime.redisHost),
-    seo: createSeoWorker(
-      database,
-      new PrivateUploadFiles(
-        env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
-      ),
-      readPlatformAddresses(env, runtime.panelOrigin).suffix,
-    ),
+    seo: createSeoWorker(database, uploadFiles, suffix),
     mail,
     sender,
     panelOrigin: runtime.panelOrigin,
@@ -131,6 +148,99 @@ async function createWorkerContext(
 }
 
 type WorkerContext = Awaited<ReturnType<typeof createWorkerContext>>;
+
+@Processor(ownerExportsQueueName)
+class OwnerExportProcessor
+  extends WorkerHost
+  implements OnModuleInit, OnModuleDestroy
+{
+  private timer: NodeJS.Timeout | undefined;
+  private pending: Promise<void> | undefined;
+  private stopped = false;
+  private nextOrphanSweepAt = 0;
+
+  constructor(@Inject(workerContext) private readonly context: WorkerContext) {
+    super();
+  }
+
+  onModuleInit() {
+    this.schedule();
+  }
+
+  private schedule() {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => {
+      this.pending = this.reconcile()
+        .catch(() => {
+          console.error("Owner export reconciliation failed.");
+        })
+        .finally(() => this.schedule());
+    }, 2_000);
+  }
+
+  private async reconcile() {
+    const { database, exportsQueue, exportFiles } = this.context;
+    for (const { id } of await listQueuedOwnerExports(database.manager)) {
+      await exportsQueue.add(
+        "prepare",
+        { exportId: id },
+        {
+          jobId: id,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1_000 },
+          removeOnComplete: true,
+          removeOnFail: true,
+        },
+      );
+    }
+    const now = new Date();
+    await expireOwnerExports(
+      database.manager,
+      now,
+      ({ accountId, archiveId }) => exportFiles.discard(accountId, archiveId),
+    );
+    if (now.getTime() >= this.nextOrphanSweepAt) {
+      this.nextOrphanSweepAt = now.getTime() + 600_000;
+      await discardOwnerExportOrphans(database.manager, exportFiles, now);
+    }
+  }
+
+  async process(job: Job<OwnerExportJob>) {
+    const {
+      database,
+      exportFiles,
+      uploadFiles,
+      suffix,
+      notificationPublisher,
+    } = this.context;
+    try {
+      await prepareOwnerArchive(
+        database.manager,
+        job.data.exportId,
+        exportFiles,
+        uploadFiles,
+        suffix,
+        (accountId) =>
+          notificationPublisher
+            .publish(notificationUpdatesChannel, accountId)
+            .catch(() => {
+              console.error("Unable to signal a prepared owner export.");
+            }),
+      );
+    } catch {
+      if (job.attemptsMade + 1 >= (job.opts.attempts ?? 1)) {
+        await failOwnerExport(database.manager, job.data.exportId);
+      }
+      throw new Error("Owner export preparation failed.");
+    }
+  }
+
+  async onModuleDestroy() {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    await this.pending;
+  }
+}
 
 @Processor(criticalQueueName)
 class IdentityDeliveryProcessor extends WorkerHost {
@@ -165,6 +275,34 @@ class IdentityDeliveryProcessor extends WorkerHost {
       }
       const id = job.data.operationId;
       const manager = this.context.database.manager;
+      const exportMail = await readOwnerExportMail(manager, id, new Date());
+      if (exportMail) {
+        return await executeClaimed(
+          operations,
+          id,
+          async () => {
+            const recipient = await readCustomerAlertRecipient(
+              manager,
+              exportMail.accountId,
+            );
+            if (!recipient) return;
+            await send(
+              recipient.language === "tr"
+                ? {
+                    to: recipient.email,
+                    subject: "Codomain veri arşiviniz hazır",
+                    text: "Veri arşivinizi indirmek için Codomain kontrol panelindeki Veri dışa aktarma bölümüne gidin.",
+                  }
+                : {
+                    to: recipient.email,
+                    subject: "Your Codomain data export is ready",
+                    text: "To download your data archive, open Data exports in your Codomain Dashboard.",
+                  },
+            );
+          },
+          new Date(),
+        );
+      }
       const quotaMail = await readQuotaMail(manager, id);
       if (quotaMail) {
         return await executeClaimed(
@@ -265,8 +403,16 @@ class RecoveryProtectionSweep implements OnModuleInit, OnModuleDestroy {
   private schedule() {
     if (this.stopped) return;
     this.timer = setTimeout(() => {
-      const { database, recoveryLedgerDirectory } = this.context;
-      this.pending = sweepRecoveryRecords(database, recoveryLedgerDirectory)
+      const { database, recoveryLedgerDirectory, uploadFiles, exportFiles } =
+        this.context;
+      this.pending = sweepRecoveryRecords(
+        database,
+        recoveryLedgerDirectory,
+        async (id) => {
+          await exportFiles.discardAccount(id);
+          await uploadFiles.discardVerifiedAccount(id);
+        },
+      )
         .catch(() =>
           console.error(
             "Recovery record protection failed. Pending records will be retried.",
@@ -431,10 +577,12 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
     this.stopping = true;
     if (this.timer) clearTimeout(this.timer);
     await this.dispatch;
-    const { database, queue, mail } = this.context;
+    const { database, queue, mail, exportsQueue } = this.context;
     mail.close();
     this.context.notificationPublisher.disconnect();
-    await queue.close().finally(() => database.destroy());
+    await Promise.all([queue.close(), exportsQueue.close()]).finally(() =>
+      database.destroy(),
+    );
   }
 }
 
@@ -447,7 +595,10 @@ export function identityWorkerModule(
     module: IdentityWorkerModule,
     imports: [
       BullModule.forRoot({ connection: { host: runtime.redisHost } }),
-      BullModule.registerQueue({ name: criticalQueueName }),
+      BullModule.registerQueue(
+        { name: criticalQueueName },
+        { name: ownerExportsQueueName },
+      ),
     ],
     providers: [
       {
@@ -455,6 +606,7 @@ export function identityWorkerModule(
         useFactory: () => createWorkerContext(runtime, env),
       },
       IdentityDeliveryProcessor,
+      OwnerExportProcessor,
       IdentityDispatch,
       RecoveryProtectionSweep,
       UploadCommitSweep,

@@ -68,6 +68,20 @@ export async function revokeDraftLink(manager: EntityManager, siteId: string) {
   return retired.affected === 1;
 }
 
+export async function deleteSiteDraftLinks(
+  manager: EntityManager,
+  siteId: string,
+  draftId: string | undefined,
+) {
+  await manager
+    .getRepository(draftLinks)
+    .delete(
+      draftId
+        ? [{ activeSiteId: siteId }, { draftId }]
+        : { activeSiteId: siteId },
+    );
+}
+
 export async function rotateDraftLink(
   manager: EntityManager,
   siteId: string,

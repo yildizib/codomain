@@ -6,6 +6,7 @@ import { customerNotifications } from "./infrastructure/customer-notification-in
 import { QuotaMail1765756806750 } from "./infrastructure/1765756806750-quota-mail.js";
 import { quotaNotificationMail } from "./infrastructure/quota-notification-mail.js";
 import { NotificationRetention1765756806770 } from "./infrastructure/1765756806770-notification-retention.js";
+import { ArchiveReadyNotification1765756806840 } from "./infrastructure/1765756806840-archive-ready-notification.js";
 import { notificationRetention } from "./infrastructure/notification-retention.js";
 export {
   readNotificationRetention,
@@ -23,6 +24,7 @@ export {
   pruneNotifications,
   readNotificationInbox,
   recordQuotaNotification,
+  recordArchiveReadyNotification,
   updateNotificationInbox,
 } from "./infrastructure/customer-notification-inbox.js";
 import { customerNotificationPreferences } from "./infrastructure/customer-notification-preferences.js";
@@ -57,5 +59,6 @@ export const communicationsPersistence = {
     CustomerNotification1765756806720,
     QuotaMail1765756806750,
     NotificationRetention1765756806770,
+    ArchiveReadyNotification1765756806840,
   ],
 };

@@ -21,6 +21,7 @@ export { publicPagePath, sitemapRoutesAreValid } from "./domain/seo-paths.js";
 export {
   issueVersionPreview,
   readSeoVersion,
+  readExportVersions,
 } from "./infrastructure/site-version.js";
 export {
   changePublication,
@@ -63,6 +64,7 @@ export {
   ensureDraftLink,
   readActiveDraftLink,
   revokeDraftLink,
+  deleteSiteDraftLinks,
   rotateDraftLink,
 } from "./infrastructure/draft-links.js";
 

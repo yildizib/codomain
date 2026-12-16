@@ -12,13 +12,13 @@
   },
   "dependencies": {
     "@codomain/communications": "workspace:*",
-    "@codomain/contracts": "workspace:*",
     "@codomain/content": "workspace:*",
-    "@codomain/sites": "workspace:*",
-    "@codomain/usage": "workspace:*",
+    "@codomain/contracts": "workspace:*",
     "@codomain/identity": "workspace:*",
     "@codomain/operations": "workspace:*",
     "@codomain/publishing": "workspace:*",
+    "@codomain/sites": "workspace:*",
+    "@codomain/usage": "workspace:*",
     "@nestjs/bullmq": "12.0.2",
     "@nestjs/common": "12.7.0",
     "@nestjs/core": "12.7.0",
@@ -26,9 +26,11 @@
     "ioredis": "6.2.0",
     "nodemailer": "10.6.7",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "yazl": "3.3.1"
   },
   "devDependencies": {
-    "@types/nodemailer": "8.0.2"
+    "@types/nodemailer": "8.0.2",
+    "@types/yazl": "3.3.1"
   }
 }

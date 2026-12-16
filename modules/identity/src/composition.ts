@@ -40,6 +40,12 @@ export { RedisPasswordAttempts } from "./infrastructure/redis-password-attempts.
 export { AccountLinkDeliveries } from "./infrastructure/account-link-deliveries.js";
 export { readIdentityRuntime } from "./infrastructure/deployment.js";
 export { lockVerifiedSiteOwner } from "./infrastructure/site-owner.js";
+export {
+  changeOwnerDeletion,
+  purgeOwnerIdentity,
+  readOwnerExportProfile,
+  startDueOwnerDeletions,
+} from "./infrastructure/owner-deletion.js";
 export { GoogleOpenId } from "./infrastructure/google-openid.js";
 export { RedisGoogleRedirects } from "./infrastructure/redis-google-redirects.js";
 export { loginOtpSecurity } from "./infrastructure/login-otp-security.js";
@@ -55,11 +61,15 @@ export {
 
 import { McpCredentials1765756806530 } from "./infrastructure/migrations/1765756806530-mcp-credentials.js";
 import { CustomerOnboarding1765756806700 } from "./infrastructure/migrations/1765756806700-customer-onboarding.js";
+import { OwnerDeletionDeadline1765756806780 } from "./infrastructure/migrations/1765756806780-owner-deletion-deadline.js";
+import { PermanentOwnerDeletion1765756806800 } from "./infrastructure/migrations/1765756806800-permanent-owner-deletion.js";
+import { OwnerActionOtp1765756806820 } from "./infrastructure/migrations/1765756806820-owner-action-otp.js";
 import {
   mcpCredentialLimits,
   mcpCredentials,
 } from "./infrastructure/mcp-credential.js";
 export {
+  deactivateOwnedMcpCredentials,
   lockActiveMcpCredential,
   PostgresMcpCredentials,
 } from "./infrastructure/mcp-credential.js";
@@ -89,6 +99,9 @@ export const identityPersistence = {
     AdminBootstrap1765756805000,
     McpCredentials1765756806530,
     CustomerOnboarding1765756806700,
+    OwnerDeletionDeadline1765756806780,
+    PermanentOwnerDeletion1765756806800,
+    OwnerActionOtp1765756806820,
   ],
 };
 export { readCustomerAlertRecipient } from "./infrastructure/postgres-password-accounts.js";

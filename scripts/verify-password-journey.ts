@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const origin = process.env.CODOMAIN_PANEL_ORIGIN;
@@ -75,6 +78,46 @@ async function mailLink(
     await delay(200);
   }
   throw new Error("Expected localized account link was not delivered.");
+}
+
+async function privacyMail(subject: string, instruction: string) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const search = await fetch(
+      `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+      { signal: AbortSignal.timeout(3_000) },
+    );
+    assert.equal(search.status, 200);
+    const { messages } = (await search.json()) as {
+      messages: { ID: string; Subject: string }[];
+    };
+    for (const { ID, Subject } of messages ?? []) {
+      if (Subject !== subject) continue;
+      const response = await fetch(
+        `${origin}/development/mail/api/v1/message/${encodeURIComponent(ID)}`,
+        { signal: AbortSignal.timeout(3_000) },
+      );
+      assert.equal(response.status, 200);
+      const { Text } = (await response.json()) as { Text: string };
+      if (Text.includes(instruction)) return Text;
+    }
+    await delay(200);
+  }
+  throw new Error("The localized privacy email was not delivered.");
+}
+
+async function privacyCode(action: "schedule" | "cancel" | "export") {
+  const instruction = {
+    schedule: "hesap silme işlemini başlatmak",
+    cancel: "hesap silme işlemini iptal etmek",
+    export: "verilerinizin dışa aktarılmasını istemek",
+  }[action];
+  const message = await privacyMail(
+    "Codomain gizlilik işlemi kodu",
+    instruction,
+  );
+  const code = message.match(/\b[0-9]{6}\b/)?.[0];
+  assert.ok(code);
+  return code;
 }
 
 async function login(credential: string, verified: boolean, address = email) {
@@ -1397,6 +1440,7 @@ assert.notEqual(
 console.log(
   "PASS: direct and retained publication, rollback, idempotent replay and unpublishing select the expected Caddy live bytes",
 );
+let otherOwner: Record<string, string> | undefined;
 if (process.env.CODOMAIN_VERIFY_USAGE_REPORTS === "1") {
   const run = process.env.CODOMAIN_VERIFICATION_RUN;
   assert.match(run ?? "", /^codomain-check-[a-f0-9]{32}$/);
@@ -1443,6 +1487,7 @@ if (process.env.CODOMAIN_VERIFY_USAGE_REPORTS === "1") {
     200,
   );
   const other = await login(password, true, otherEmail);
+  otherOwner = other;
   const otherCredential = await request(mcpPath, issuance, {
     ...other,
     "Idempotency-Key": randomUUID(),
@@ -1727,6 +1772,198 @@ assert.equal(
 );
 assert.equal((await mcp("tools/list", authorization)).status, 200);
 const renewed = await login(newPassword, true);
+const independentRenewed = await login(newPassword, true);
+const liveBeforeDeletion = {
+  kind: "publish",
+  versionId: directResult.result?.versionId,
+};
+assert.ok(liveBeforeDeletion.versionId);
+const ownerPublication = await request(
+  `sites/${siteId}/publication`,
+  liveBeforeDeletion,
+  {
+    ...renewed,
+    "Idempotency-Key": randomUUID(),
+  },
+);
+assert.deepEqual(await ownerPublication.json(), {
+  status: "published",
+  versionId: liveBeforeDeletion.versionId,
+});
+assert.equal((await readDraftDelivery(liveHostname)).status, 200);
+const deletionRoute = "account/privacy/deletion";
+const schedule = { purpose: "schedule-deletion", password: newPassword };
+assert.equal(
+  (
+    await request(`${deletionRoute}/begin`, schedule, {
+      ...renewed,
+      "X-CSRF-Token": "wrong",
+    })
+  ).status,
+  403,
+);
+const deletionStart = await request(
+  `${deletionRoute}/begin`,
+  schedule,
+  renewed,
+);
+assert.equal(deletionStart.status, 200);
+const deletionChallenge = (await deletionStart.json()) as { id: string };
+const deletionProof = {
+  id: deletionChallenge.id,
+  purpose: schedule.purpose,
+  code: await privacyCode("schedule"),
+};
+assert.equal(
+  (await request(`${deletionRoute}/confirm`, deletionProof, independentRenewed))
+    .status,
+  401,
+);
+const scheduledDeletion = await request(
+  `${deletionRoute}/confirm`,
+  deletionProof,
+  renewed,
+);
+assert.equal(scheduledDeletion.status, 200);
+const { deletionDueAt } = (await scheduledDeletion.json()) as {
+  deletionDueAt: string;
+};
+assert.ok(
+  Math.abs(Date.parse(deletionDueAt) - Date.now() - 7 * 86_400_000) < 15_000,
+);
+assert.equal((await readDraftDelivery(liveHostname)).status, 404);
+assert.equal((await mcp("tools/list", authorization)).status, 401);
+assert.equal(
+  (await request("account/session", undefined, renewed)).status,
+  200,
+);
+assert.equal(
+  (await request("account/profile", { language: "en" }, renewed)).status,
+  403,
+);
+const exportRoute = "account/privacy/exports";
+const exportStart = await request(`${exportRoute}/begin`, {}, renewed);
+assert.equal(exportStart.status, 200);
+const exportChallenge = (await exportStart.json()) as { id: string };
+const exportProof = {
+  id: exportChallenge.id,
+  code: await privacyCode("export"),
+};
+const exportRequest = await request(
+  `${exportRoute}/confirm`,
+  exportProof,
+  renewed,
+);
+assert.equal(exportRequest.status, 200);
+const exportJob = (await exportRequest.json()) as {
+  id: string;
+  status: string;
+};
+assert.equal(exportJob.status, "queued");
+assert.equal(
+  (await request(`${exportRoute}/confirm`, exportProof, renewed)).status,
+  401,
+);
+const ready = await privacyMail(
+  "Codomain veri arşiviniz hazır",
+  "Veri dışa aktarma",
+);
+assert.doesNotMatch(ready, /https?:\/\//);
+const ownerExports = (await (
+  await request(exportRoute, undefined, renewed)
+).json()) as {
+  id: string;
+  status: string;
+  expiresAt: string;
+}[];
+const readyExport = ownerExports.find(({ id }) => id === exportJob.id);
+assert.equal(readyExport?.status, "ready");
+assert.ok(
+  readyExport && Date.parse(readyExport.expiresAt) <= Date.parse(deletionDueAt),
+);
+const downloadRoute = `${exportRoute}/${exportJob.id}/download`;
+assert.equal((await request(downloadRoute)).status, 401);
+if (otherOwner)
+  assert.equal(
+    (await request(downloadRoute, undefined, otherOwner)).status,
+    404,
+  );
+const archive = await request(downloadRoute, undefined, renewed);
+assert.equal(archive.status, 200);
+assert.equal(archive.headers.get("content-type"), "application/zip");
+const archiveDirectory = await mkdtemp(
+  join(tmpdir(), "codomain-archive-fixture-"),
+);
+try {
+  const zip = join(archiveDirectory, "archive.zip");
+  await writeFile(zip, Buffer.from(await archive.arrayBuffer()));
+  const readZip = (entry: string) =>
+    execFileSync("unzip", ["-p", zip, entry], { encoding: "utf8" });
+  const metadata = readZip("codomain.json");
+  const exported = JSON.parse(metadata) as {
+    account: { email: string };
+    sites: { id: string; versions: { id: string; number: number }[] }[];
+  };
+  assert.equal(exported.account.email, email);
+  assert.doesNotMatch(
+    metadata,
+    /"(passwordHash|previewToken|credentialDigest|sessionToken|csrfToken)"\s*:/,
+  );
+  const exportedSite = exported.sites.find(({ id }) => id === siteId);
+  const exportedVersion = exportedSite?.versions.find(
+    ({ id }) => id === liveBeforeDeletion.versionId,
+  );
+  assert.ok(exportedVersion);
+  assert.equal(
+    readZip(`sites/${siteId}/versions/${exportedVersion.number}/index.html`),
+    cleanHtml,
+  );
+} finally {
+  await rm(archiveDirectory, { recursive: true });
+}
+console.log(
+  "PASS: pending owner deletion allows an OTP-authorized private ZIP with scoped metadata, retained content and a localized ready email.",
+);
+const cancel = { purpose: "cancel-deletion" };
+const cancelStart = await request(`${deletionRoute}/begin`, cancel, renewed);
+assert.equal(cancelStart.status, 200);
+const cancelChallenge = (await cancelStart.json()) as { id: string };
+const cancelledDeletion = await request(
+  `${deletionRoute}/confirm`,
+  {
+    ...cancel,
+    id: cancelChallenge.id,
+    code: await privacyCode("cancel"),
+  },
+  renewed,
+);
+assert.equal(cancelledDeletion.status, 200);
+assert.deepEqual(await cancelledDeletion.json(), {
+  deletionDueAt: null,
+  reauthentication: "password",
+});
+const inbox = await request("account/notifications", undefined, renewed);
+assert.equal(inbox.status, 200);
+const { notifications } = (await inbox.json()) as {
+  notifications: { archiveId?: string; readAt: string | null }[];
+};
+assert.ok(
+  notifications.some(
+    ({ archiveId, readAt }) => archiveId === exportJob.id && readAt === null,
+  ),
+);
+assert.equal((await readDraftDelivery(liveHostname)).status, 404);
+assert.equal((await mcp("tools/list", authorization)).status, 401);
+console.log(
+  "PASS: owner deletion and cancellation require session-bound email codes; cancellation keeps live and MCP access offline.",
+);
+const restoredPublication = await request(
+  `sites/${siteId}/publication`,
+  liveBeforeDeletion,
+  { ...renewed, "Idempotency-Key": randomUUID() },
+);
+assert.equal(restoredPublication.status, 200);
+assert.equal(await (await readDraftDelivery(liveHostname)).text(), cleanHtml);
 const revoked = await request(
   mcpPath,
   { action: "revoke", id: issued.credential.id },

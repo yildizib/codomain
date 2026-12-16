@@ -6,6 +6,8 @@ export interface PanelAccount {
   verifiedAt: Date | null;
   sessionVersion: number;
   loginOtpEnabled?: boolean;
+  deletionDueAt?: Date | null;
+  deletionStartedAt?: Date | null;
 }
 
 export interface PanelAccountLookup {
@@ -34,6 +36,8 @@ export interface PanelSessionRecord {
   browser?: string;
   ip?: string;
   lastActivityAt?: number;
+  authenticatedAt?: number;
+  authenticationMethod?: "password" | "google";
 }
 
 export interface PanelSessions {
@@ -81,7 +85,12 @@ export class PanelAuthentication {
     const session = await this.sessions.read(token);
     if (!session) return undefined;
     const account = await this.accounts.findById(session.accountId);
-    if (!account || account.sessionVersion !== session.sessionVersion)
+    if (
+      !account ||
+      account.sessionVersion !== session.sessionVersion ||
+      account.deletionStartedAt ||
+      (account.deletionDueAt && account.deletionDueAt <= new Date())
+    )
       return undefined;
     return { session, verified: account.verifiedAt !== null };
   }

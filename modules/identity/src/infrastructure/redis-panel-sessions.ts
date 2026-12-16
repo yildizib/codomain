@@ -74,7 +74,13 @@ export class RedisPanelSessions implements PanelSessions {
   async issueManaged(
     accountId: string,
     sessionVersion: number,
-    details: { remember: boolean; device: string; browser: string; ip: string },
+    details: {
+      remember: boolean;
+      device: string;
+      browser: string;
+      ip: string;
+      method?: "password" | "google";
+    },
     limit: number,
     replacement?: string,
   ) {
@@ -91,6 +97,8 @@ export class RedisPanelSessions implements PanelSessions {
       csrfDigest: digest(csrfToken),
       expiresAt: now + lifetime * 1000,
       lastActivityAt: now,
+      authenticatedAt: now,
+      ...(details.method && { authenticationMethod: details.method }),
       device: details.device,
       browser: details.browser,
       ip: details.ip,

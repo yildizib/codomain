@@ -251,6 +251,13 @@ export function readCustomerUsageReport(
   );
 }
 
+export function readExportUsage(manager: EntityManager, accountId: string) {
+  return manager.getRepository(usageReportBuckets).find({
+    where: { accountId, scope: "site" },
+    order: { start: "ASC", surface: "ASC", ownerId: "ASC", period: "ASC" },
+  });
+}
+
 export function readAuthorizedCustomerUsage(
   manager: EntityManager,
   accountId: string,

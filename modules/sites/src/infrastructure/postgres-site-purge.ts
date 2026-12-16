@@ -50,8 +50,9 @@ export class PostgresSitePurge {
       order: { trashExpiresAt: "ASC", id: "ASC" },
       take: 20,
     });
-    for (const { id } of candidates) {
+    for (const { id, accountId } of candidates) {
       await this.database.transaction(async (manager) => {
+        if (!(await this.ports.lockEligibleOwner(manager, accountId))) return;
         const site = await manager.getRepository(sites).findOne({
           where: { id, ...expired },
           lock: { mode: "pessimistic_write" },
@@ -85,18 +86,41 @@ export async function finalizeSiteDeletion(
     });
     if (!site) return;
     await deleteContent(transaction, siteId);
-    await transaction.getRepository(siteAddressChanges).delete({ siteId });
-    const claims = transaction.getRepository(hostnameClaims);
-    await claims.update({ siteId, reserved: true }, { siteId: null });
-    await claims.update(
-      { formerSiteId: siteId, reserved: true },
-      {
-        formerSiteId: null,
-        expiresAt: null,
-      },
-    );
-    await claims.delete([{ siteId }, { formerSiteId: siteId }]);
-    await repository.delete({ id: siteId });
+    await deleteSiteRows(transaction, siteId);
     await markProtected(transaction, siteId);
   });
+}
+
+async function deleteSiteRows(manager: EntityManager, siteId: string) {
+  await manager.getRepository(siteAddressChanges).delete({ siteId });
+  const claims = manager.getRepository(hostnameClaims);
+  await claims.update({ siteId, reserved: true }, { siteId: null });
+  await claims.update(
+    { formerSiteId: siteId, reserved: true },
+    { formerSiteId: null, expiresAt: null },
+  );
+  await claims.delete([{ siteId }, { formerSiteId: siteId }]);
+  await manager.getRepository(sites).delete({ id: siteId });
+}
+
+export async function deleteOwnerSites(
+  transaction: EntityManager,
+  accountId: string,
+  deleteContent: (transaction: EntityManager, siteId: string) => Promise<void>,
+) {
+  const owned = await transaction.getRepository(sites).find({
+    where: { accountId },
+    select: { id: true, state: true },
+    order: { id: "ASC" },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (owned.some(({ state }) => state === "purging"))
+    throw new Error(
+      "An existing site purge must finish before account deletion.",
+    );
+  for (const { id } of owned) {
+    await deleteContent(transaction, id);
+    await deleteSiteRows(transaction, id);
+  }
+  return owned.map(({ id }) => id);
 }

@@ -78,6 +78,7 @@ import {
   validateSnapshotSitemap,
 } from "@codomain/publishing/composition";
 import { createDraftDelivery } from "./draft-delivery.js";
+import { applyOwnerDeletion } from "./owner-deletion.js";
 import {
   createSiteCommands,
   readPlatformAddresses,
@@ -124,6 +125,7 @@ import {
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
   PostgresSignInActivity,
+  readOwnerExportProfile,
   readIdentityRuntime,
   RedisAccountLinkLimiter,
   RedisAdminSessions,
@@ -136,8 +138,12 @@ import {
 import {
   createLocalDataSource,
   mcpOperationUpdatesChannel,
+  listOwnerExports,
+  PrivateExportFiles,
   PostgresMcpOperations,
+  readOwnerExportDownload,
   recordAdminAudit,
+  requestOwnerExport,
   recordCriticalIntent,
   recordSiteCreation,
   recordSiteActivity,
@@ -902,9 +908,11 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       createLoginOtpCipher(runtime.key),
       recordCriticalIntent,
     );
+    const otpSecurity = loginOtpSecurity(runtime.key);
+    const exportFiles = new PrivateExportFiles(env.CODOMAIN_EXPORT_DIRECTORY);
     const challenges = new LoginChallenges(
       challengeStore,
-      loginOtpSecurity(runtime.key),
+      otpSecurity,
       Date.now,
     );
     const activity = new PostgresSignInActivity(database, recordCriticalIntent);
@@ -1078,6 +1086,83 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       notificationPreferences: (id: string) =>
         readNotificationPreferences(database.manager, id),
       customerActivity: (id: string) => readSiteActivity(database.manager, id),
+      beginOwnerAction: (
+        details: LoginDetails,
+        purpose: "schedule-deletion" | "cancel-deletion" | "export",
+        token: string,
+      ) =>
+        challengeStore.beginOwnerAction(
+          details,
+          {
+            purpose,
+            sessionDigest: createHash("sha256").update(token).digest("hex"),
+          },
+          otpSecurity,
+        ),
+      confirmOwnerDeletion: (
+        input: Omit<
+          Parameters<typeof challengeStore.confirmOwnerAction>[0],
+          "sessionDigest"
+        >,
+        token: string,
+      ) =>
+        challengeStore.confirmOwnerAction(
+          {
+            ...input,
+            sessionDigest: createHash("sha256").update(token).digest("hex"),
+          },
+          otpSecurity,
+          (manager) =>
+            applyOwnerDeletion(
+              manager,
+              { id: input.accountId, sessionVersion: input.credentialVersion },
+              input.purpose === "schedule-deletion" ? "schedule" : "cancel",
+            ),
+        ),
+      confirmOwnerExport: (
+        input: {
+          id: string;
+          code: string;
+          accountId: string;
+          credentialVersion: number;
+        },
+        token: string,
+      ) =>
+        challengeStore.confirmOwnerAction(
+          {
+            ...input,
+            purpose: "export",
+            sessionDigest: createHash("sha256").update(token).digest("hex"),
+          },
+          otpSecurity,
+          (manager, now) => requestOwnerExport(manager, input.accountId, now),
+        ),
+      listOwnerExports: (accountId: string, dueAt: Date | null) =>
+        listOwnerExports(database.manager, accountId, dueAt, new Date()),
+      openOwnerExport(accountId: string, id: string) {
+        return database.transaction(async (manager) => {
+          const owner = await readOwnerExportProfile(
+            manager,
+            accountId,
+            new Date(),
+            "pessimistic_read",
+          );
+          if (!owner) return undefined;
+          const archive = await readOwnerExportDownload(
+            manager,
+            accountId,
+            id,
+            owner.deletionDueAt,
+            new Date(),
+          );
+          if (!archive) return undefined;
+          const file = await exportFiles.openDownload(
+            accountId,
+            archive.archiveId,
+          );
+          return file && { ...file, expiresAt: archive.expiresAt };
+        });
+      },
       notificationRetention: () => readNotificationRetention(database.manager),
       saveNotificationRetention: (actor: string, days: number) =>
         database.transaction(async (manager) => {

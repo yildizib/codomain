@@ -190,11 +190,9 @@ try {
   assert.deepEqual(notified, [accountId]);
   const delivered = await readNotificationInbox(manager, accountId, later);
   assert.equal(delivered.unread, 1);
-  assert.equal(
-    delivered.notifications.find(({ readAt }) => readAt === null)?.quota
-      .threshold,
-    100,
-  );
+  const unread = delivered.notifications.find(({ readAt }) => readAt === null);
+  assert.ok(unread && "quota" in unread);
+  assert.equal(unread.quota.threshold, 100);
   const tokenId = randomUUID();
   const intents: string[] = [];
   const recordIntent: typeof recordCriticalIntent = async (

@@ -15,6 +15,8 @@ import { CustomerProfile } from "./customer-profile";
 import { CustomerNotifications } from "./customer-notifications";
 import { CustomerActivity } from "./customer-activity";
 import { NotificationPreferences } from "./notification-preferences";
+import { OwnerPrivacy } from "./owner-privacy";
+import { OwnerExports } from "./owner-exports";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
 
@@ -106,6 +108,7 @@ export default function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [token, setToken] = useState("");
   const [session, setSession] = useState<Session>();
+  const [privacyPending, setPrivacyPending] = useState(false);
   const [policies, setPolicies] = useState<Policies>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -374,9 +377,13 @@ export default function AccountPage() {
           {session.verified && (
             <nav className="customer-navigation" aria-label={labels.navigation}>
               <a href="#customer-overview">{labels.overview}</a>
-              <a href="#customer-onboarding">{labels.guide}</a>
-              <Link href="/sites">{labels.createSite}</Link>
-              <Link href="/account/assistants">{labels.assistants}</Link>
+              {!privacyPending && (
+                <>
+                  <a href="#customer-onboarding">{labels.guide}</a>
+                  <Link href="/sites">{labels.createSite}</Link>
+                  <Link href="/account/assistants">{labels.assistants}</Link>
+                </>
+              )}
               <Link href="/account/usage">{labels.usage}</Link>
               <a href="#account-settings">{labels.settings}</a>
             </nav>
@@ -391,40 +398,59 @@ export default function AccountPage() {
                 language={language}
                 refresh={overviewVersion}
               />
-              <CustomerNotifications
-                key={session.csrfToken}
-                language={language}
-                csrfToken={session.csrfToken}
-                refresh={overviewVersion}
-              />
               <CustomerActivity
                 key={session.csrfToken}
                 language={language}
                 refresh={overviewVersion}
               />
-              <CustomerOnboarding
-                key={session.csrfToken}
-                language={language}
-                csrfToken={session.csrfToken}
-              />
+              {!privacyPending && (
+                <>
+                  <CustomerNotifications
+                    key={session.csrfToken}
+                    language={language}
+                    csrfToken={session.csrfToken}
+                    refresh={overviewVersion}
+                  />
+                  <CustomerOnboarding
+                    key={session.csrfToken}
+                    language={language}
+                    csrfToken={session.csrfToken}
+                  />
+                </>
+              )}
               <div id="account-settings">
-                <NotificationPreferences
+                <OwnerPrivacy
+                  key={session.csrfToken}
+                  language={language}
+                  csrfToken={session.csrfToken}
+                  onPending={setPrivacyPending}
+                />
+                <OwnerExports
                   key={session.csrfToken}
                   language={language}
                   csrfToken={session.csrfToken}
                 />
-                <CustomerProfile
-                  key={session.csrfToken}
-                  language={language}
-                  csrfToken={session.csrfToken}
-                  onLanguage={setLanguage}
-                />
-                <SecuritySettings
-                  language={language}
-                  csrfToken={session.csrfToken}
-                  refresh={securityVersion}
-                  onSignedOut={() => setSession(undefined)}
-                />
+                {!privacyPending && (
+                  <>
+                    <NotificationPreferences
+                      key={session.csrfToken}
+                      language={language}
+                      csrfToken={session.csrfToken}
+                    />
+                    <CustomerProfile
+                      key={session.csrfToken}
+                      language={language}
+                      csrfToken={session.csrfToken}
+                      onLanguage={setLanguage}
+                    />
+                    <SecuritySettings
+                      language={language}
+                      csrfToken={session.csrfToken}
+                      refresh={securityVersion}
+                      onSignedOut={() => setSession(undefined)}
+                    />
+                  </>
+                )}
               </div>
             </>
           )}

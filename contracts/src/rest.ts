@@ -1,5 +1,16 @@
 import { z } from "zod";
 import {
+  beginOwnerDeletionSchema,
+  confirmOwnerDeletionSchema,
+  ownerActionChallengeSchema,
+  ownerExportCodeSchema,
+  ownerExportRequestSchema,
+  ownerExportSchema,
+  ownerExportsSchema,
+  ownerPrivacyRoutes,
+  ownerPrivacyStatusSchema,
+} from "./privacy.ts";
+import {
   customerActivityRoute,
   customerActivitySchema,
   notificationInboxCommandSchema,
@@ -185,6 +196,13 @@ function accountOperation(
     },
   };
 }
+
+const panelCsrfHeaderParameter = {
+  name: "X-CSRF-Token",
+  in: "header",
+  required: true,
+  schema: { type: "string" },
+} as const;
 
 export const openApiDocument = {
   openapi: "3.1.0",
@@ -540,14 +558,7 @@ export const openApiDocument = {
           "Sign out of this panel session",
           acceptedSchema,
         ),
-        parameters: [
-          {
-            name: "X-CSRF-Token",
-            in: "header",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
+        parameters: [panelCsrfHeaderParameter],
         security: [{ panelSession: [] }],
       },
     },
@@ -587,6 +598,101 @@ export const openApiDocument = {
         notificationRetentionSchema,
       ),
     },
+    [`/${restPrefix}/${ownerPrivacyRoutes.status}`]: {
+      get: {
+        ...accountOperation(
+          "readOwnerPrivacy",
+          "Read owner deletion status",
+          ownerPrivacyStatusSchema,
+        ),
+        security: [{ panelSession: [] }],
+      },
+    },
+    [`/${restPrefix}/${ownerPrivacyRoutes.beginDeletion}`]: {
+      post: {
+        ...accountOperation(
+          "beginOwnerDeletion",
+          "Request an email code for owner deletion or cancellation",
+          ownerActionChallengeSchema,
+          beginOwnerDeletionSchema,
+        ),
+        parameters: [panelCsrfHeaderParameter],
+        security: [{ panelSession: [] }],
+      },
+    },
+    [`/${restPrefix}/${ownerPrivacyRoutes.confirmDeletion}`]: {
+      post: {
+        ...accountOperation(
+          "confirmOwnerDeletion",
+          "Confirm owner deletion or cancellation with an email code",
+          ownerPrivacyStatusSchema,
+          confirmOwnerDeletionSchema,
+        ),
+        parameters: [panelCsrfHeaderParameter],
+        security: [{ panelSession: [] }],
+      },
+    },
+    [`/${restPrefix}/${ownerPrivacyRoutes.exports}`]: {
+      get: {
+        ...accountOperation(
+          "listOwnerExports",
+          "List the verified owner's data exports",
+          ownerExportsSchema,
+        ),
+        security: [{ panelSession: [] }],
+      },
+    },
+    [`/${restPrefix}/${ownerPrivacyRoutes.beginExport}`]: {
+      post: {
+        ...accountOperation(
+          "beginOwnerExport",
+          "Request an email code to export your data",
+          ownerActionChallengeSchema,
+          ownerExportRequestSchema,
+        ),
+        parameters: [panelCsrfHeaderParameter],
+        security: [{ panelSession: [] }],
+      },
+    },
+    [`/${restPrefix}/${ownerPrivacyRoutes.confirmExport}`]: {
+      post: {
+        ...accountOperation(
+          "confirmOwnerExport",
+          "Verify the export code and queue the archive",
+          ownerExportSchema,
+          ownerExportCodeSchema,
+        ),
+        parameters: [panelCsrfHeaderParameter],
+        security: [{ panelSession: [] }],
+      },
+    },
+    [`/${restPrefix}/${ownerPrivacyRoutes.downloadExport.replace(":id", "{id}")}`]:
+      {
+        get: {
+          operationId: "downloadOwnerExport",
+          summary: "Download an unexpired ZIP owned by the signed-in account",
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: z.toJSONSchema(z.uuid()),
+            },
+          ],
+          security: [{ panelSession: [] }],
+          responses: {
+            "200": {
+              description: "Private ZIP archive",
+              content: {
+                "application/zip": {
+                  schema: { type: "string", format: "binary" },
+                },
+              },
+            },
+            default: errorResponse("The export is unavailable"),
+          },
+        },
+      },
     [`/${restPrefix}/${customerActivityRoute}`]: {
       get: accountOperation(
         "getCustomerActivity",

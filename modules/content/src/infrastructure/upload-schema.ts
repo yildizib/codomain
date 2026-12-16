@@ -20,6 +20,13 @@ export const verifiedBlobs = new EntitySchema<VerifiedBlobRow>({
   uniques: [{ columns: ["accountId", "sha256"] }],
 });
 
+export async function deleteOwnerBlobRecords(
+  manager: EntityManager,
+  accountId: string,
+) {
+  await manager.getRepository(verifiedBlobs).delete({ accountId });
+}
+
 export interface FileReferenceRow {
   snapshotId: string;
   path: string;
@@ -69,6 +76,32 @@ export async function listSnapshotPaths(
     select: { path: true },
   });
   return new Set(references.map(({ path }) => path));
+}
+
+export async function readExportSnapshotFiles(
+  manager: EntityManager,
+  snapshot: { accountId: string; siteId: string; snapshotId: string },
+) {
+  const files = await manager.getRepository(fileReferences).find({
+    where: snapshot,
+    select: { path: true, blobId: true },
+    order: { path: "ASC" },
+  });
+  if (files.length === 0) return [];
+  const blobs = await manager.getRepository(verifiedBlobs).find({
+    where: {
+      accountId: snapshot.accountId,
+      id: In([...new Set(files.map(({ blobId }) => blobId))]),
+    },
+    select: { id: true, sha256: true, size: true },
+  });
+  const byId = new Map(blobs.map((blob) => [blob.id, blob]));
+  return files.map(({ path, blobId }) => {
+    const blob = byId.get(blobId);
+    if (!blob)
+      throw new Error("Export snapshot references an unavailable object.");
+    return { path, sha256: blob.sha256, size: blob.size };
+  });
 }
 
 export interface UploadSessionRow {

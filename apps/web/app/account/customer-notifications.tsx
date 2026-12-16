@@ -20,6 +20,7 @@ const copy = {
     delete: "Delete",
     traffic: "Traffic quota",
     storage: "Storage quota",
+    archive: "Your data export is ready",
     pool: "Account pool",
     site: "Site",
     new: "New notification",
@@ -36,6 +37,7 @@ const copy = {
     delete: "Sil",
     traffic: "Trafik kotası",
     storage: "Depolama kotası",
+    archive: "Veri arşiviniz hazır",
     pool: "Hesap havuzu",
     site: "Site",
     new: "Yeni bildirim",
@@ -138,36 +140,46 @@ export function CustomerNotifications({
               </button>
             )}
             <ul>
-              {inbox.notifications.map(({ id, quota, occurredAt, readAt }) => (
-                <li key={id}>
-                  <p>
-                    {text[quota.resource]} —{" "}
-                    {quota.scope === "site" ? text.site : text.pool}:{" "}
-                    {formatPercent.format(quota.threshold / 100)} (
-                    {formatBytes.format(BigInt(quota.usedBytes))} /{" "}
-                    {formatBytes.format(BigInt(quota.limitBytes))})
-                  </p>
-                  <time dateTime={occurredAt}>
-                    {new Date(occurredAt).toLocaleString(language)}
-                  </time>{" "}
-                  {!readAt && (
+              {inbox.notifications.map((entry) => {
+                const { id, occurredAt, readAt } = entry;
+                const quota = "quota" in entry ? entry.quota : undefined;
+                return (
+                  <li key={id}>
+                    {quota ? (
+                      <p>
+                        {text[quota.resource]} —{" "}
+                        {quota.scope === "site" ? text.site : text.pool}:{" "}
+                        {formatPercent.format(quota.threshold / 100)} (
+                        {formatBytes.format(BigInt(quota.usedBytes))} /{" "}
+                        {formatBytes.format(BigInt(quota.limitBytes))})
+                      </p>
+                    ) : (
+                      <p>
+                        <a href="#owner-exports">{text.archive}</a>
+                      </p>
+                    )}
+                    <time dateTime={occurredAt}>
+                      {new Date(occurredAt).toLocaleString(language)}
+                    </time>{" "}
+                    {!readAt && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void update({ action: "read", id })}
+                      >
+                        {text.read}
+                      </button>
+                    )}{" "}
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void update({ action: "read", id })}
+                      onClick={() => void update({ action: "delete", id })}
                     >
-                      {text.read}
+                      {text.delete}
                     </button>
-                  )}{" "}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void update({ action: "delete", id })}
-                  >
-                    {text.delete}
-                  </button>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}

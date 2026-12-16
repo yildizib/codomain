@@ -47,11 +47,12 @@ export async function readSiteActivity(
   manager: EntityManager,
   accountId: string,
   now = new Date(),
+  limit: number | null = 100,
 ) {
   const rows = await manager.getRepository(siteActivity).find({
     where: { accountId, occurredAt: MoreThan(activityCutoff(now)) },
     order: { occurredAt: "DESC", id: "DESC" },
-    take: 100,
+    ...(limit !== null && { take: limit }),
   });
   return rows.map(({ id, siteId, channel, action, occurredAt }) => ({
     id,

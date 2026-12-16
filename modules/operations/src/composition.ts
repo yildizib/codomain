@@ -35,6 +35,30 @@ export {
   recordMcpSecurityChange,
 } from "./infrastructure/mcp-security-ledger.js";
 export {
+  protectPendingOwnerDeletionChanges,
+  purgeProtectedOwnerDeletions,
+  recordOwnerDeletionChange,
+} from "./infrastructure/owner-deletion-ledger.js";
+export { deleteOwnerActivity } from "./infrastructure/delete-owner-activity.js";
+export {
+  changeOwnerExportRestriction,
+  expireOwnerExports,
+  failOwnerExport,
+  hasOwnerExportArchive,
+  listOwnerExports,
+  listQueuedOwnerExports,
+  prepareOwnerExport,
+  readOwnerExportDownload,
+  readOwnerExportMail,
+  readQueuedOwnerExport,
+  requestOwnerExport,
+} from "./infrastructure/owner-export.js";
+export {
+  readOwnerExportPolicy,
+  saveOwnerExportCooldown,
+} from "./infrastructure/owner-export-policy.js";
+export { PrivateExportFiles } from "./infrastructure/private-export-files.js";
+export {
   mcpOperationUpdatesChannel,
   PostgresMcpOperations,
   pruneMcpOperations,
