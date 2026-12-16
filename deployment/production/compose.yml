@@ -1,0 +1,219 @@
+x-database-environment: &database-environment
+  CODOMAIN_DB_HOST: postgres
+  CODOMAIN_DB_PASSWORD_FILE: /run/secrets/database_password
+
+x-application-environment: &application-environment
+  <<: *database-environment
+  CODOMAIN_REDIS_HOST: redis
+  CODOMAIN_PANEL_ORIGIN: ${CODOMAIN_PANEL_ORIGIN:?Set the HTTPS panel origin}
+  CODOMAIN_MCP_ORIGIN: ${CODOMAIN_MCP_ORIGIN:?Set the HTTPS MCP origin}
+  CODOMAIN_SITE_SUFFIX: ${CODOMAIN_SITE_SUFFIX:?Set the customer site suffix}
+
+x-identity-environment: &identity-environment
+  <<: *application-environment
+  CODOMAIN_IDENTITY_KEY_FILE: /run/secrets/identity_key
+
+x-app-service: &app-service
+  restart: unless-stopped
+  networks: [backend]
+  stop_grace_period: 45s
+
+x-http-health: &http-health
+  interval: 5s
+  timeout: 3s
+  retries: 12
+
+services:
+  caddy:
+    profiles: [ingress]
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    environment:
+      CODOMAIN_SITE_SUFFIX: ${CODOMAIN_SITE_SUFFIX:?Set the customer site suffix}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - type: bind
+        source: ${CODOMAIN_CADDY_CONFIG:?Set the reviewed production Caddyfile path}
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - caddy-data:/data
+      - caddy-config:/config
+      - file-data:/var/lib/codomain:ro
+    networks:
+      edge: {}
+      backend:
+        ipv4_address: ${CODOMAIN_TRUSTED_PROXY_IP:?Set the ingress proxy address}
+  web:
+    <<: *app-service
+    image: ${CODOMAIN_WEB_IMAGE:?Set the web image digest}
+    healthcheck:
+      <<: *http-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exitCode = 1 })",
+        ]
+  api:
+    <<: *app-service
+    image: ${CODOMAIN_API_IMAGE:?Set the API image digest}
+    networks: [backend, api-egress]
+    environment:
+      <<: *identity-environment
+      CODOMAIN_TERMS_VERSION: ${CODOMAIN_TERMS_VERSION:?Set the terms version}
+      CODOMAIN_PRIVACY_VERSION: ${CODOMAIN_PRIVACY_VERSION:?Set the privacy version}
+      CODOMAIN_TRUSTED_PROXY_IP: ${CODOMAIN_TRUSTED_PROXY_IP:?Set the ingress proxy address}
+    secrets: [database_password, identity_key]
+    volumes:
+      - file-data:/var/lib/codomain:ro
+    healthcheck:
+      <<: *http-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/_maintenance/landing').then(r => { if (![204,503].includes(r.status)) process.exitCode = 1 })",
+        ]
+  mcp:
+    <<: *app-service
+    image: ${CODOMAIN_MCP_IMAGE:?Set the MCP image digest}
+    environment: *application-environment
+    secrets: [database_password]
+    volumes:
+      - file-data:/var/lib/codomain
+    healthcheck:
+      <<: *http-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/mcp/health').then(r => { if (!r.ok) process.exitCode = 1 })",
+        ]
+  worker:
+    <<: *app-service
+    image: ${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}
+    environment:
+      <<: *identity-environment
+      CODOMAIN_SMTP_HOST: ${CODOMAIN_SMTP_HOST:?Set the SMTP service hostname}
+      CODOMAIN_MAIL_FROM: ${CODOMAIN_MAIL_FROM:?Set the mail sender}
+      CODOMAIN_RECOVERY_LEDGER_DIRECTORY: /var/lib/codomain-recovery
+    secrets: [database_password, identity_key]
+    volumes:
+      - file-data:/var/lib/codomain
+      - type: bind
+        source: ${CODOMAIN_RECOVERY_LEDGER_DIRECTORY:?Set the independent recovery ledger path}
+        target: /var/lib/codomain-recovery
+        bind:
+          create_host_path: false
+    healthcheck:
+      <<: *http-health
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const requireWorker = require('node:module').createRequire('/workspace/apps/worker/package.json');
+          const { Redis } = requireWorker('ioredis');
+          const { workerDispatchHeartbeat } = requireWorker('@codomain/operations/composition');
+          const redis = new Redis({host: 'redis', maxRetriesPerRequest: 0, connectTimeout: 2000});
+          redis.get(workerDispatchHeartbeat).then(status => { if (status !== 'ready') process.exitCode = 1; }).finally(() => redis.disconnect());
+  migrate:
+    profiles: [tools]
+    image: ${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}
+    command: ["node", "apps/worker/dist/migrate.js"]
+    environment: *database-environment
+    secrets: [database_password]
+    networks: [backend]
+  postgres:
+    restart: unless-stopped
+    image: postgres:17.5-alpine@sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa
+    environment:
+      POSTGRES_DB: codomain
+      POSTGRES_USER: codomain
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets: [database_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "pg_isready", "-U", "codomain", "-d", "codomain"]
+  redis:
+    restart: unless-stopped
+    image: redis:8.2-alpine@sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks: [backend]
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "redis-cli", "ping"]
+  clamav:
+    image: ${CODOMAIN_SCANNER_IMAGE:?Set the Codomain scanner image digest}
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        until { test -s /var/lib/clamav/main.cvd || test -s /var/lib/clamav/main.cld; } &&
+              { test -s /var/lib/clamav/daily.cvd || test -s /var/lib/clamav/daily.cld; }; do
+          sleep 2
+        done
+        exec clamd --config-file=/etc/clamav/clamd.conf
+    volumes:
+      - clamav-data:/var/lib/clamav:ro
+    networks: [backend]
+    healthcheck:
+      <<: *http-health
+      test:
+        [
+          "CMD-SHELL",
+          "printf 'nPING\\n' | nc -w 2 127.0.0.1 3310 | grep -qx PONG",
+        ]
+      start_period: 5m
+  clamav-signatures:
+    image: ${CODOMAIN_SCANNER_IMAGE:?Set the Codomain scanner image digest}
+    restart: unless-stopped
+    command:
+      [
+        "freshclam",
+        "--daemon",
+        "--foreground",
+        "--stdout",
+        "--config-file=/etc/clamav/freshclam.conf",
+      ]
+    volumes:
+      - clamav-data:/var/lib/clamav
+    networks: [signatures]
+  smtp:
+    image: ${CODOMAIN_POSTFIX_IMAGE:?Set the configured Postfix image digest}
+    restart: unless-stopped
+    networks: [backend, mail-egress]
+
+networks:
+  edge:
+  api-egress:
+  signatures:
+  mail-egress:
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CODOMAIN_BACKEND_SUBNET:?Set the isolated backend subnet}
+volumes:
+  postgres-data:
+  redis-data:
+  file-data:
+  caddy-data:
+  caddy-config:
+  clamav-data:
+secrets:
+  database_password:
+    file: ${CODOMAIN_DB_PASSWORD_PATH:?Set the database password file path}
+  identity_key:
+    file: ${CODOMAIN_IDENTITY_KEY_PATH:?Set the identity key file path}

@@ -18,7 +18,11 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
 docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" \
   -t "$CODOMAIN_VERIFICATION_RUN-scanner:local" deployment/local/clamav
 "${compose[@]}" up -d --wait --wait-timeout 45 postgres redis
+"${compose[@]}" run --rm --no-deps migrate node apps/worker/dist/release-schema.js |
+  jq -e '.status == "empty" and .actual != .required' >/dev/null
 "${compose[@]}" run --rm --no-deps migrate
+"${compose[@]}" run --rm --no-deps migrate node apps/worker/dist/release-schema.js |
+  jq -e '.status == "current" and .actual == .required' >/dev/null
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --volume "$PWD/scripts/verify-owner-deletion.ts:/workspace/scripts/verify-owner-deletion.ts:ro" \
   --entrypoint node migrate scripts/verify-owner-deletion.ts
