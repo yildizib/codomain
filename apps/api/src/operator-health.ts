@@ -1,4 +1,5 @@
 import { readFile, statfs } from "node:fs/promises";
+import { request } from "node:http";
 import { join } from "node:path";
 import { connect } from "node:tls";
 import { freemem, loadavg, totalmem } from "node:os";
@@ -42,15 +43,11 @@ export async function readOperatorHealth(
       };
     }
   }
-  async function describeEndpoint(
-    endpoint: URL,
-    headers?: Record<string, string>,
-  ) {
+  async function describeEndpoint(endpoint: URL) {
     return probe(async () => {
       const response = await fetch(endpoint, {
         signal: AbortSignal.timeout(2000),
         redirect: "error",
-        ...(headers && { headers }),
       });
       await response.body?.cancel();
       if (!response.ok) throw new Error("Service health endpoint failed.");
@@ -87,7 +84,7 @@ export async function readOperatorHealth(
     services && describeEndpoint(services.api),
     services && describeEndpoint(services.mcp),
     services && describeEndpoint(services.web),
-    services && describeEndpoint(services.gateway, { Host: "localhost" }),
+    services && probe(() => checkGateway(services.gateway)),
     services &&
       probe(async () => {
         if (!(await services.workerReady()))
@@ -130,6 +127,25 @@ export async function readOperatorHealth(
       databaseState.status === "available"
         ? await readCriticalJobHealth(database.manager)
         : null,
+  });
+}
+
+function checkGateway(endpoint: URL): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const health = request(
+      endpoint,
+      {
+        headers: { Host: "localhost" },
+        signal: AbortSignal.timeout(2000),
+      },
+      (response) => {
+        response.resume();
+        if (response.statusCode === 204) resolve(true);
+        else reject(new Error("Gateway health endpoint failed."));
+      },
+    );
+    health.once("error", reject);
+    health.end();
   });
 }
 

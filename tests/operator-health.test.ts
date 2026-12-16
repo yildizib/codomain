@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -62,6 +64,15 @@ it("reports live service readiness and only accepts an observed backup completio
     manager: { getRepository: () => repository },
   } as unknown as Parameters<typeof readOperatorHealth>[0];
   const endpoint = new URL("http://localhost");
+  let gatewayReady = true;
+  const gateway = createServer((request, response) => {
+    const ready = request.headers.host === "localhost" && gatewayReady;
+    response.writeHead(ready ? 204 : 404).end();
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  const address = gateway.address();
+  if (!address || typeof address === "string")
+    throw new Error("Gateway fixture has no TCP address.");
   const fetchService = vi
     .fn()
     .mockImplementation(async () => new Response(null, { status: 204 }));
@@ -78,7 +89,7 @@ it("reports live service readiness and only accepts an observed backup completio
         api: endpoint,
         mcp: endpoint,
         web: endpoint,
-        gateway: endpoint,
+        gateway: new URL(`http://127.0.0.1:${address.port}/health`),
         scanner: { host: "scanner", port: 3310 },
         workerReady,
         certificateOrigin: endpoint,
@@ -100,16 +111,21 @@ it("reports live service readiness and only accepts an observed backup completio
     });
     await writeFile(marker, new Date(Date.now() + 60_000).toISOString());
     workerReady.mockResolvedValueOnce(false);
+    gatewayReady = false;
     vi.mocked(scanWithClamAv).mockResolvedValueOnce("unavailable");
     fetchService.mockResolvedValueOnce(new Response(null, { status: 503 }));
     expect(await report()).toMatchObject({
       api: { status: "unavailable" },
+      gateway: { status: "unavailable" },
       worker: { status: "unavailable" },
       scanner: { status: "unavailable" },
       lastSuccessfulBackupAt: null,
     });
   } finally {
     vi.unstubAllGlobals();
+    await new Promise<void>((resolve, reject) =>
+      gateway.close((error) => (error ? reject(error) : resolve())),
+    );
     await rm(directory, { recursive: true });
   }
 });
