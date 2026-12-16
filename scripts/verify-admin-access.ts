@@ -458,6 +458,8 @@ for (const [surface, ...requests] of checks) {
 const fixtureAccountId = randomUUID();
 const fixtureEmail = `restricted-${randomUUID()}@example.test`;
 const failedMailId = randomUUID();
+const latestAttemptId = randomUUID();
+const earlierAttemptId = randomUUID();
 const failedStorageMailId = randomUUID();
 const removedLimitMailId = randomUUID();
 ctl([
@@ -470,7 +472,7 @@ import { randomUUID } from "node:crypto";
 const database = createWorkerDatabase(process.env);
 await database.initialize();
 try {
-  const [id, email, mailId, storageMailId, siteMailId] = process.argv.slice(1);
+  const [id, email, mailId, storageMailId, siteMailId, latestAttemptId, earlierAttemptId] = process.argv.slice(1);
   const now = new Date();
   const month = now.toISOString().slice(0, 7);
   await database.getRepository("PasswordAccount").insert({
@@ -484,10 +486,18 @@ try {
     scope: "account", ownerId: id, month, confirmedBytes: "1000", topUpBytes: "0", notifiedThrough: 100,
   });
   await database.getRepository("QuotaNotificationMail").insert({
-    id: mailId, accountId: id, state: "failed", attempt: 1,
+    id: mailId, accountId: id, state: "failed", attempt: 2, operationId: latestAttemptId,
     quota: { resource: "traffic", scope: "pool", siteId: null, threshold: 100, usedBytes: "1000", limitBytes: "1000" },
     createdAt: now, nextAttemptAt: now, updatedAt: now,
   });
+  await database.getRepository("QuotaMailAttempt").insert(
+    [earlierAttemptId, latestAttemptId].map((attemptId, retryCount) => ({
+      attemptId, mailId, recipient: email, language: "tr", type: "quota-exhausted",
+      status: "failed", retryCount, startedAt: new Date(now.getTime() - (1 - retryCount) * 60_000),
+      finishedAt: now, error: "smtp-rejected", responseCode: 550,
+      messageId: "<" + attemptId + "@codomain.test>",
+    })),
+  );
   const siteId = randomUUID();
   const blobId = randomUUID();
   await database.getRepository("Site").insert({
@@ -523,6 +533,24 @@ try {
   failedMailId,
   failedStorageMailId,
   removedLimitMailId,
+  latestAttemptId,
+  earlierAttemptId,
+]);
+async function trafficResendFlags() {
+  const response = await owner.call("admin/mail/quota");
+  assert.equal(response.status, 200);
+  const history = (await response.json()) as {
+    attemptId: string;
+    mailId: string;
+    resendable: boolean;
+  }[];
+  return history
+    .filter(({ mailId }) => mailId === failedMailId)
+    .map(({ attemptId, resendable }) => [attemptId, resendable]);
+}
+assert.deepEqual(await trafficResendFlags(), [
+  [latestAttemptId, true],
+  [earlierAttemptId, false],
 ]);
 const resendPath = "admin/mail/quota/resend";
 const resends = await Promise.all([
@@ -538,6 +566,13 @@ const resendResults = await Promise.all(
 assert.deepEqual(
   resendResults.flatMap(({ queued }) => queued),
   [failedMailId],
+);
+assert.deepEqual(await trafficResendFlags(), [
+  [latestAttemptId, false],
+  [earlierAttemptId, false],
+]);
+console.log(
+  "PASS: quota history only offers the latest failed attempt and withdraws it after resend.",
 );
 const outcomes = ctl([
   ...cli,

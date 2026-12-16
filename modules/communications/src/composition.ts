@@ -26,10 +26,7 @@ export {
   readMailDeliveryPolicy,
   saveMailDeliveryPolicy,
 } from "./infrastructure/mail-delivery-policy.js";
-export {
-  startQuotaMailAttempt,
-  readQuotaMailHistory,
-} from "./infrastructure/quota-mail-attempt.js";
+export { startQuotaMailAttempt } from "./infrastructure/quota-mail-attempt.js";
 export {
   readNotificationRetention,
   saveNotificationRetention,
@@ -39,6 +36,7 @@ export {
   pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
+  readQuotaMailHistory,
   quotaMailExpired,
   recordQuotaMail,
   resendFailedQuotaMail,

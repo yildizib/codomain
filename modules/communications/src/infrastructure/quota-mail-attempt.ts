@@ -62,17 +62,3 @@ export async function startQuotaMailAttempt(
     messageId,
   });
 }
-
-export async function readQuotaMailHistory(manager: EntityManager) {
-  const attempts = await manager.getRepository(quotaMailAttempt).find({
-    order: { startedAt: "DESC", attemptId: "DESC" },
-    take: 100,
-  });
-  return attempts.map((attempt) => ({
-    ...attempt,
-    template: "quota-notice" as const,
-    startedAt: attempt.startedAt.toISOString(),
-    finishedAt: attempt.finishedAt?.toISOString() ?? null,
-    nextAttemptAt: attempt.nextAttemptAt?.toISOString() ?? null,
-  }));
-}

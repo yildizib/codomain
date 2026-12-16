@@ -4,14 +4,12 @@ import {
   pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
+  readQuotaMailHistory,
   resendFailedQuotaMail,
   type QuotaMail,
 } from "../modules/communications/src/infrastructure/quota-notification-mail";
 import { submitTrafficQuotaMail } from "../apps/worker/src/traffic-quota-mail";
-import {
-  startQuotaMailAttempt,
-  readQuotaMailHistory,
-} from "../modules/communications/src/infrastructure/quota-mail-attempt";
+import { startQuotaMailAttempt } from "../modules/communications/src/infrastructure/quota-mail-attempt";
 import { MailDelivery1765756807070 } from "../modules/communications/src/infrastructure/1765756807070-mail-delivery";
 
 const now = new Date("2026-12-16T00:00:00Z");
@@ -98,6 +96,36 @@ it("keeps SMTP attempt history limited to metadata and makes rollback preserve d
     ["communications_quota_mail_attempt"],
     ["communications_mail_delivery_policy"],
   ]);
+});
+
+it("marks only the latest failed attempt for a current, unresent quota email as selectable", async () => {
+  const failedAttempt = {
+    mailId: mail.id,
+    attemptId: mail.operationId,
+    status: "failed",
+    startedAt: now,
+  };
+  const find = vi
+    .fn()
+    .mockResolvedValue([
+      failedAttempt,
+      { ...failedAttempt, attemptId: "older" },
+    ]);
+  const findBy = vi.fn().mockResolvedValue([{ ...mail, state: "failed" }]);
+  const manager = {
+    getRepository: () => ({ find, findBy }),
+  } as unknown as Parameters<typeof readQuotaMailHistory>[0];
+  const flags = async (at: Date) =>
+    (await readQuotaMailHistory(manager, at)).map(
+      ({ resendable }) => resendable,
+    );
+  expect(await flags(now)).toEqual([true, false]);
+  expect(findBy).toHaveBeenLastCalledWith(
+    expect.objectContaining({ state: "failed" }),
+  );
+  expect(await flags(new Date("2027-01-01T00:00:00Z"))).toEqual([false, false]);
+  findBy.mockResolvedValueOnce([]);
+  expect(await flags(now)).toEqual([false, false]);
 });
 
 it("claims due mail in the same transaction as durable dispatch and schedules only bounded retries", async () => {

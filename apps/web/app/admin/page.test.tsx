@@ -10,6 +10,7 @@ import { Suspensions } from "./suspensions";
 import { Limits } from "./limits";
 import { Maintenance } from "./maintenance";
 import { SmtpSettings } from "./smtp-settings";
+import { MailDelivery } from "./mail-delivery";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -76,6 +77,151 @@ async function submit(fields: Record<string, string> = {}) {
 }
 
 const credential = { email: "admin@example.test", password: "Fixture123" };
+
+async function clickButton(name: string) {
+  const button = [...document.querySelectorAll("button")].find(
+    (candidate) => candidate.textContent === name,
+  );
+  expect(button).toBeDefined();
+  await act(async () => button?.click());
+}
+
+it("loads delivery history, edits retry policy, and only sends the selected eligible quota IDs", async () => {
+  const mailId = crypto.randomUUID();
+  const otherMailId = crypto.randomUUID();
+  const staleMailId = crypto.randomUUID();
+  const attempt = {
+    attemptId: crypto.randomUUID(),
+    mailId,
+    resendable: true,
+    recipient: "owner@example.test",
+    language: "tr",
+    type: "quota-warning",
+    template: "quota-notice",
+    status: "failed",
+    retryCount: 2,
+    startedAt: "2026-12-15T09:00:00.000Z",
+    finishedAt: "2026-12-15T09:01:00.000Z",
+    nextAttemptAt: null,
+    error: "smtp-rejected",
+    responseCode: 550,
+    messageId: "<quota-fixture>",
+  };
+  let submittedResend = false;
+  const requests: { path: string; body: unknown }[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    if (request.method === "POST") {
+      const body: unknown = await request.json();
+      requests.push({ path, body });
+      if (path.endsWith("/resend")) {
+        submittedResend = true;
+        return Response.json({ queued: [mailId] });
+      }
+      return Response.json(body);
+    }
+    if (path.endsWith("/delivery-policy"))
+      return Response.json({ retryMinutes: [1, 5, 15], retentionMonths: 6 });
+    if (path.endsWith("/quota"))
+      return Response.json([
+        { ...attempt, resendable: !submittedResend },
+        {
+          ...attempt,
+          attemptId: crypto.randomUUID(),
+          resendable: !submittedResend,
+          mailId: otherMailId,
+          recipient: "other@example.test",
+        },
+        {
+          ...attempt,
+          attemptId: crypto.randomUUID(),
+          resendable: false,
+          mailId: staleMailId,
+          recipient: "stale@example.test",
+        },
+      ]);
+    return Response.json([
+      {
+        attemptId: crypto.randomUUID(),
+        recipient: "admin@example.test",
+        language: "en",
+        template: "admin-sign-in-code",
+        status: "failed",
+        error: "smtp-temporary",
+        responseCode: 451,
+        messageId: "<admin-fixture>",
+        startedAt: "2026-12-15T10:00:00.000Z",
+        finishedAt: null,
+      },
+    ]);
+  });
+  await mount(<MailDelivery language="en" />);
+  await clickButton("Refresh email delivery");
+  expect(document.querySelector("caption")?.textContent).toBe(
+    "Recent email delivery attempts",
+  );
+  expect(document.querySelector("tbody tr")?.textContent).toContain(
+    "Administrator sign-in code",
+  );
+  expect(document.querySelector("tbody")?.textContent).toContain(
+    "550 · Rejected",
+  );
+  expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+
+  await submit({ retryMinutes: "1,,5", retentionMonths: "9" });
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Check the retry intervals",
+  );
+  expect(requests).toHaveLength(0);
+  await submit({ retryMinutes: " 3, 8 ", retentionMonths: "9" });
+  expect(requests).toEqual([
+    {
+      path: "/api/v1/admin/mail/delivery-policy",
+      body: { retryMinutes: [3, 8], retentionMonths: 9 },
+    },
+  ]);
+  await submit({ retryMinutes: "", retentionMonths: "9" });
+  expect(requests.at(-1)?.body).toEqual({
+    retryMinutes: [],
+    retentionMonths: 9,
+  });
+  await act(async () => {
+    for (const checkbox of document.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"]',
+    ))
+      checkbox.click();
+  });
+  await clickButton("Queue selected resends");
+  expect(requests.at(-1)).toEqual({
+    path: "/api/v1/admin/mail/quota/resend",
+    body: { ids: [mailId, otherMailId] },
+  });
+  expect(document.body.textContent).toContain(
+    "Queued: 1. No longer eligible: 1.",
+  );
+  expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+});
+
+it("localizes loading failures and recovers when email settings and history become available", async () => {
+  fetchReply.mockRejectedValue(new Error("Fixture network failure"));
+  await mount(<MailDelivery language="tr" />);
+  await clickButton("E-posta teslimatını yenile");
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "yüklenemedi",
+  );
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "E-posta teslimat geçmişi yüklenemedi.",
+  );
+  fetchReply.mockImplementation(async (input) =>
+    new URL((input as Request).url).pathname.endsWith("/delivery-policy")
+      ? Response.json({ retryMinutes: [], retentionMonths: 6 })
+      : Response.json([]),
+  );
+  await clickButton("E-posta teslimatını yenile");
+  expect(document.body.textContent).toContain("Kayıtlı teslimat denemesi yok.");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+});
 
 it("clears the SMTP password after a failed external test and confirms a successful replacement", async () => {
   vi.stubGlobal("HTMLInputElement", window.HTMLInputElement);

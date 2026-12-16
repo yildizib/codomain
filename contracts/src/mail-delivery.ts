@@ -55,6 +55,7 @@ export const quotaMailResendResultSchema = z.strictObject({
 export const quotaMailHistorySchema = z.array(
   z.strictObject({
     mailId: z.uuid(),
+    resendable: z.boolean(),
     attemptId: z.uuid(),
     recipient: z.email(),
     language: z.enum(["en", "tr"]),
@@ -70,3 +71,5 @@ export const quotaMailHistorySchema = z.array(
     messageId: z.string(),
   }),
 );
+export type QuotaMailHistory = z.infer<typeof quotaMailHistorySchema>;
+export type MailSubmissionHistory = z.infer<typeof mailSubmissionHistorySchema>;

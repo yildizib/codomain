@@ -2083,6 +2083,7 @@ export interface operations {
           "application/json": {
             /** Format: uuid */
             mailId: string;
+            resendable: boolean;
             /** Format: uuid */
             attemptId: string;
             /** Format: email */

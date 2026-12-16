@@ -106,6 +106,39 @@ export function quotaMailExpired(mail: QuotaMail, now: Date) {
   );
 }
 
+export async function readQuotaMailHistory(
+  manager: EntityManager,
+  now = new Date(),
+) {
+  const attempts = await manager.getRepository(quotaMailAttempt).find({
+    order: { startedAt: "DESC", attemptId: "DESC" },
+    take: 100,
+  });
+  const failedIds = attempts
+    .filter(({ status }) => status === "failed")
+    .map(({ mailId }) => mailId);
+  const failed = failedIds.length
+    ? await manager.getRepository(quotaNotificationMail).findBy({
+        id: In(failedIds),
+        state: "failed",
+      })
+    : [];
+  const latestFailed = new Set(
+    failed
+      .filter((mail) => !quotaMailExpired(mail, now))
+      .map(({ operationId }) => operationId),
+  );
+  return attempts.map((attempt) => ({
+    ...attempt,
+    resendable:
+      attempt.status === "failed" && latestFailed.has(attempt.attemptId),
+    template: "quota-notice" as const,
+    startedAt: attempt.startedAt.toISOString(),
+    finishedAt: attempt.finishedAt?.toISOString() ?? null,
+    nextAttemptAt: attempt.nextAttemptAt?.toISOString() ?? null,
+  }));
+}
+
 export async function resendFailedQuotaMail(
   manager: EntityManager,
   id: string,
