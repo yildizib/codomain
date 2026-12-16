@@ -4,6 +4,7 @@ import {
   serializeAdminAction,
 } from "../apps/api/src/admin-actions";
 import { changeAdminLimit } from "../apps/api/src/admin-limits";
+import { changeAdminExportRestriction } from "../apps/api/src/admin-export-restriction";
 import { readPanelSessionLimit } from "../modules/identity/src/infrastructure/panel-session-limit";
 import { readUploadPolicy } from "../modules/content/src/infrastructure/upload-policy";
 import { readVersionLimit } from "../modules/publishing/src/infrastructure/version-limit";
@@ -38,6 +39,7 @@ vi.mock("../modules/usage/dist/composition.js", async () => ({
 vi.mock("../modules/operations/dist/composition.js", async () => ({
   ...(await import("../modules/operations/src/infrastructure/scoped-restore-authorization")),
   ...(await import("../modules/operations/src/infrastructure/owner-export-policy")),
+  ...(await import("../modules/operations/src/infrastructure/owner-export")),
   recordAdminAudit: stubs.audit,
   recordCriticalIntent: stubs.intent,
   recordMcpSecurityChange: stubs.recovery,
@@ -96,6 +98,7 @@ function fixture() {
     insert,
     update,
     findOne: async () => null,
+    findOneBy: async () => null,
   };
   const repositories: Record<string, object> = {
     PasswordAccount: {
@@ -164,12 +167,76 @@ function fixture() {
     token,
     insertNotice,
     upsert,
+    update,
     insert,
     drop,
     manager,
     database,
   };
 }
+
+it("invalidates only affected archives and audits the administrator who changed the restriction", async () => {
+  const f = fixture();
+  const change = (
+    command: Parameters<typeof changeAdminExportRestriction>[2],
+  ) => changeAdminExportRestriction(f.database, f.actor, command);
+  const command = {
+    accountId: f.accountId,
+    siteId: f.siteId,
+    reason: "Fixture reason",
+    action: "restrict",
+  } as const;
+  stubs.actor.mockResolvedValueOnce(null);
+  expect(await change(command)).toBe("unauthorized");
+  expect(await change({ ...command, accountId: crypto.randomUUID() })).toBe(
+    "not-found",
+  );
+  expect(await change({ ...command, siteId: crypto.randomUUID() })).toBe(
+    "not-found",
+  );
+  expect(f.upsert).not.toHaveBeenCalled();
+  expect(await change(command)).toBe("accepted");
+  expect(f.update).toHaveBeenLastCalledWith(
+    expect.arrayContaining([
+      expect.objectContaining({ accountId: f.accountId, status: "ready" }),
+    ]),
+    { status: "queued", readyMailId: null },
+  );
+  expect(stubs.audit).toHaveBeenLastCalledWith(
+    f.manager,
+    expect.objectContaining({
+      actor: f.actor.adminId,
+      action: "export.restriction.restrict",
+      details: {
+        accountId: f.accountId,
+        siteId: f.siteId,
+        scope: "site",
+        reason: "Fixture reason",
+        previous: "clear",
+        next: "restricted",
+      },
+    }),
+  );
+  expect(
+    await change({
+      accountId: f.accountId,
+      reason: command.reason,
+      action: "restrict",
+    }),
+  ).toBe("accepted");
+  expect(f.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ accountId: f.accountId }),
+    { status: "expired", readyMailId: null },
+  );
+  expect(await change({ ...command, action: "lift" })).toBe("accepted");
+  expect(stubs.audit).toHaveBeenLastCalledWith(
+    f.manager,
+    expect.objectContaining({
+      action: "export.restriction.lift",
+      details: expect.objectContaining({ previous: "clear", next: "clear" }),
+    }),
+  );
+});
 
 it("changes emergency session and token state independently and issues exact-scoped restore approvals", async () => {
   const f = fixture();
