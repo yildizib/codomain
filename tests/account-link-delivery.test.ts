@@ -157,7 +157,7 @@ it("checks the link again under lock and changes the password and session versio
   ).toBe(profile.id);
   expect(accounts.update).toHaveBeenCalledWith(
     { id: profile.id },
-    { passwordHash: "replacement-hash" },
+    { passwordHash: "replacement-hash", passwordRenewalRequired: false },
   );
   expect(accounts.increment).toHaveBeenCalledWith(
     { id: profile.id },

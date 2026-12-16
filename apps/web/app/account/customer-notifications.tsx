@@ -23,6 +23,21 @@ const copy = {
     archive: "Your data export is ready",
     support:
       "An administrator started a read-only support session for your account.",
+    accountSuspended: "Your account was suspended.",
+    "account-deletion-scheduled":
+      "An administrator scheduled your account for deletion.",
+    "account-deletion-cancelled":
+      "An administrator cancelled your account deletion.",
+    "site-deletion-scheduled":
+      "An administrator scheduled one of your sites for deletion in seven days.",
+    "site-deletion-cancelled":
+      "An administrator cancelled the deletion of one of your sites.",
+    "sessions-ended": "An administrator ended your Codomain sessions.",
+    "password-renewal-required":
+      "An administrator ended your sessions and required a password reset.",
+    "mcp-tokens-revoked":
+      "An administrator permanently revoked your MCP tokens.",
+    siteSuspended: "One of your sites was suspended.",
     pool: "Account pool",
     site: "Site",
     new: "New notification",
@@ -41,6 +56,21 @@ const copy = {
     storage: "Depolama kotası",
     archive: "Veri arşiviniz hazır",
     support: "Bir yönetici hesabınız için salt okunur destek oturumu başlattı.",
+    accountSuspended: "Hesabınız askıya alındı.",
+    "account-deletion-scheduled":
+      "Bir yönetici hesabınızın silinmesini planladı.",
+    "account-deletion-cancelled":
+      "Bir yönetici hesabınızın silinmesini iptal etti.",
+    "site-deletion-scheduled":
+      "Bir yönetici sitelerinizden birinin yedi gün içinde silinmesini planladı.",
+    "site-deletion-cancelled":
+      "Bir yönetici sitelerinizden birinin silinmesini iptal etti.",
+    "sessions-ended": "Bir yönetici Codomain oturumlarınızı sonlandırdı.",
+    "password-renewal-required":
+      "Bir yönetici oturumlarınızı sonlandırdı ve parola sıfırlamayı zorunlu kıldı.",
+    "mcp-tokens-revoked":
+      "Bir yönetici MCP anahtarlarınızı kalıcı olarak iptal etti.",
+    siteSuspended: "Sitelerinizden biri askıya alındı.",
     pool: "Hesap havuzu",
     site: "Site",
     new: "Yeni bildirim",
@@ -160,6 +190,14 @@ export function CustomerNotifications({
                       </p>
                     ) : "supportStarted" in entry ? (
                       <p>{text.support}</p>
+                    ) : "administrativeKind" in entry ? (
+                      <p>{text[entry.administrativeKind]}</p>
+                    ) : "suspensionScope" in entry ? (
+                      <p>
+                        {entry.suspensionScope === "site"
+                          ? text.siteSuspended
+                          : text.accountSuspended}
+                      </p>
                     ) : (
                       <p>
                         <a href="#owner-exports">{text.archive}</a>

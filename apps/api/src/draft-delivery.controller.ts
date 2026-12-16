@@ -45,7 +45,7 @@ export class DraftDeliveryController {
       response.end("Not found\n");
       return;
     }
-    if (file.kind === "exhausted") {
+    if (file.kind === "unavailable") {
       sendTemporaryUnavailability(response, acceptLanguage);
       return;
     }

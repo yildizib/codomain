@@ -67,7 +67,31 @@ it("preserves a scheduled deadline across repeats and disallows cancellation at 
   expect(
     await changeOwnerDeletion(transaction, owner, "cancel", () => before),
   ).toEqual({ status: "cancelled", at: before });
-  expect(update).toHaveBeenLastCalledWith(id, { deletionDueAt: null });
+  expect(update).toHaveBeenLastCalledWith(id, {
+    deletionDueAt: null,
+    administratorDeletion: false,
+  });
+  expect(
+    await changeOwnerDeletion(
+      transaction,
+      owner,
+      "schedule",
+      () => at,
+      "administrator",
+    ),
+  ).toEqual({ status: "scheduled", at, dueAt });
+  expect(
+    await changeOwnerDeletion(transaction, owner, "cancel", () => before),
+  ).toEqual({ status: "wrong-initiator" });
+  expect(
+    await changeOwnerDeletion(
+      transaction,
+      owner,
+      "cancel",
+      () => before,
+      "administrator",
+    ),
+  ).toEqual({ status: "cancelled", at: before });
 });
 
 it("refuses to roll back the deadline column while a deletion is pending", async () => {
@@ -135,7 +159,11 @@ it("takes owned sites offline and retires credentials and draft access only when
     [
       "Site",
       {
-        find: vi.fn().mockResolvedValue([{ id: siteId, linkGeneration: 3 }]),
+        find: vi
+          .fn()
+          .mockResolvedValue([
+            { id: siteId, linkGeneration: 3, state: "online" },
+          ]),
         update: updateSite,
       },
     ],
@@ -169,6 +197,7 @@ it("takes owned sites offline and retires credentials and draft access only when
   );
   expect(updateSite).toHaveBeenCalledWith(siteId, {
     state: "offline",
+    onlineBeforeOwnerDeletion: true,
     linkGeneration: 4,
   });
   expect(discardLease).toHaveBeenCalledWith({ draftId });

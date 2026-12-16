@@ -4,6 +4,7 @@ import {
   All,
   Body,
   Controller,
+  Get,
   Inject,
   Module,
   Param,
@@ -27,7 +28,9 @@ import {
   PostgresMcpCredentials,
 } from "@codomain/identity/composition";
 import {
+  activeMaintenance,
   createLocalDataSource,
+  maintenanceUnavailable,
   mcpOperationUpdatesChannel,
 } from "@codomain/operations/composition";
 import { publishingPersistence } from "@codomain/publishing/composition";
@@ -38,6 +41,7 @@ import {
 } from "@codomain/sites/composition";
 import {
   RedisMcpAdmission,
+  readMcpAdmissionLimits,
   lockStorageCapacity,
   usagePersistence,
   claimMcpTrafficNotices,
@@ -69,7 +73,9 @@ async function createContext(env: NodeJS.ProcessEnv) {
     host: env.CODOMAIN_REDIS_HOST ?? "redis",
     maxRetriesPerRequest: 1,
   });
-  const admission = new RedisMcpAdmission(redis);
+  const admission = new RedisMcpAdmission(redis, (accountId) =>
+    readMcpAdmissionLimits(database.manager, accountId),
+  );
   const files = new PrivateUploadFiles(
     env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
   );
@@ -117,9 +123,61 @@ async function createContext(env: NodeJS.ProcessEnv) {
 }
 type McpContext = Awaited<ReturnType<typeof createContext>>;
 
+function toolMaintenanceSurface(body: unknown) {
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("method" in body) ||
+    body.method !== "tools/call" ||
+    !("params" in body)
+  )
+    return;
+  const params = body.params;
+  if (
+    typeof params !== "object" ||
+    params === null ||
+    !("name" in params) ||
+    typeof params.name !== "string"
+  )
+    return;
+  if (params.name.startsWith("upload_")) return "uploads";
+  if (
+    ["version_publish", "site_unpublish", "draft_publish"].includes(params.name)
+  )
+    return "publishing";
+}
+
 @Controller("mcp")
 class McpController {
   constructor(@Inject(databaseToken) private readonly context: McpContext) {}
+
+  @Get("health")
+  async health() {
+    await this.context.redis.ping();
+    return { status: "ok" };
+  }
+
+  private async unavailable(
+    request: IncomingMessage,
+    response: ServerResponse,
+    surface?: string,
+  ) {
+    const manager = this.context.database.manager;
+    const window =
+      (await activeMaintenance(manager, "mcp")) ??
+      (surface ? await activeMaintenance(manager, surface) : null);
+    if (!window) return false;
+    const language = /^tr(?:-|;|,|$)/i.test(
+      request.headers["accept-language"] ?? "",
+    )
+      ? "tr"
+      : "en";
+    const { headers, body } = maintenanceUnavailable(window, language);
+    response
+      .writeHead(503, headers)
+      .end(request.method === "HEAD" ? undefined : body);
+    return true;
+  }
 
   @Put("upload/:siteId/:uploadId/:sha256")
   async upload(
@@ -127,6 +185,7 @@ class McpController {
     @Res() response: ServerResponse,
     @Param() parameters: unknown,
   ) {
+    if (await this.unavailable(request, response, "uploads")) return;
     await handleMcpUpload(
       request,
       response,
@@ -144,6 +203,8 @@ class McpController {
     @Res() response: ServerResponse,
     @Body() body: unknown,
   ) {
+    if (await this.unavailable(request, response, toolMaintenanceSurface(body)))
+      return;
     await handleMcpRequest(
       request,
       response,

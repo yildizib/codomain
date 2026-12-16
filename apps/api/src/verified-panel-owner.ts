@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { isOwnerSuspended } from "@codomain/identity/composition";
 import type { AccountRuntime } from "./account-runtime.js";
 import { isFromPanelOrigin, readPanelSessionToken } from "./panel-request.js";
 
@@ -43,7 +44,8 @@ export async function requireVerifiedPanelWrite(
   request: IncomingMessage,
 ) {
   const active = await requireVerifiedPanelCsrf(runtime, request);
-  if (active.owner.deletionDueAt) throw new ForbiddenException();
+  if (active.owner.deletionDueAt || isOwnerSuspended(active.owner))
+    throw new ForbiddenException();
   return active;
 }
 

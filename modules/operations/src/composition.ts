@@ -6,9 +6,17 @@ export {
 export {
   PostgresCriticalJobs,
   recordCriticalIntent,
+  readCriticalJobHealth,
+  criticalJobsNeedAttention,
+  workerDispatchHeartbeat,
 } from "./infrastructure/critical-jobs.js";
 export { criticalOperation } from "./infrastructure/critical-job-schema.js";
 export { createLocalDataSource } from "./infrastructure/database.js";
+export {
+  activeMaintenance,
+  maintenanceUnavailable,
+  saveMaintenance,
+} from "./infrastructure/maintenance.js";
 export {
   recordAdminAudit,
   pruneAdminAudit,
@@ -40,6 +48,14 @@ export {
   recordOwnerDeletionChange,
 } from "./infrastructure/owner-deletion-ledger.js";
 export { deleteOwnerActivity } from "./infrastructure/delete-owner-activity.js";
+export {
+  authorizeScopedRestore,
+  consumeScopedRestoreAuthorization,
+} from "./infrastructure/scoped-restore-authorization.js";
+export {
+  protectPendingSuspensionChanges,
+  recordSuspensionChange,
+} from "./infrastructure/suspension-ledger.js";
 export {
   changeOwnerExportRestriction,
   expireOwnerExports,

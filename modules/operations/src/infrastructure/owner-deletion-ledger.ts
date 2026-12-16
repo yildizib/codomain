@@ -5,6 +5,7 @@ import { appendRecoveryFile } from "./site-deletion-ledger.js";
 type OwnerDeletionChange = {
   accountId: string;
   occurredAt: Date;
+  administrator?: boolean;
 } & (
   | { state: "scheduled" | "permanent"; dueAt: Date }
   | { state: "cancelled"; dueAt: null }
@@ -29,6 +30,7 @@ export const ownerDeletionLedger = new EntitySchema<OwnerDeletionEntry>({
     occurredAt: { name: "occurred_at", type: "timestamptz" },
     protectedAt: { name: "protected_at", type: "timestamptz", nullable: true },
     purgedAt: { name: "purged_at", type: "timestamptz", nullable: true },
+    administrator: { type: "boolean", default: false },
   },
 });
 
@@ -84,7 +86,15 @@ export async function protectPendingOwnerDeletionChanges(
   });
   if (pending.length === 0) return;
   await verifyMount(directory);
-  for (const { id, sequence, accountId, state, dueAt, occurredAt } of pending) {
+  for (const {
+    id,
+    sequence,
+    accountId,
+    state,
+    dueAt,
+    occurredAt,
+    administrator,
+  } of pending) {
     await appendRecoveryFile(directory, `owner-deletion-${id}.json`, {
       kind: "owner-deletion",
       sequence,
@@ -92,6 +102,7 @@ export async function protectPendingOwnerDeletionChanges(
       state,
       dueAt,
       at: occurredAt,
+      ...(administrator && { administrator: true }),
     });
     await ledger.update(
       { id, protectedAt: IsNull() },

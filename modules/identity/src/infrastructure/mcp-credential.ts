@@ -1,7 +1,13 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { EntitySchema, IsNull, MoreThan, type EntityManager } from "typeorm";
+import {
+  EntitySchema,
+  IsNull,
+  MoreThan,
+  Not,
+  type EntityManager,
+} from "typeorm";
 import { passwordAccount } from "./account-schema.js";
-import { lockVerifiedSiteOwner } from "./site-owner.js";
+import { isOwnerSuspended, lockVerifiedSiteOwner } from "./site-owner.js";
 
 export interface McpCredentialRow {
   id: string;
@@ -45,6 +51,16 @@ export const mcpCredentialLimits = new EntitySchema<McpCredentialLimitRow>({
 });
 
 export type McpCredentialDuration = 7 | 30 | 90 | 365 | null;
+export async function saveMcpCredentialLimit(
+  manager: EntityManager,
+  accountId: string | null,
+  value: number | null,
+) {
+  const scope = accountId ?? "default";
+  const repository = manager.getRepository(mcpCredentialLimits);
+  if (value === null) await repository.delete({ scope });
+  else await repository.upsert({ scope, limit: value }, ["scope"]);
+}
 export type McpCredentialMutation =
   | { action: "rename"; id: string; name: string }
   | { action: "deactivate" | "reactivate" | "revoke"; id: string };
@@ -99,9 +115,20 @@ export class PostgresMcpCredentials {
       .getRepository(passwordAccount)
       .findOne({
         where: { id: row.accountId },
-        select: { id: true, verifiedAt: true, deletionDueAt: true },
+        select: {
+          id: true,
+          verifiedAt: true,
+          deletionDueAt: true,
+          suspendedAt: true,
+          suspensionEndsAt: true,
+          suspensionCleanupPending: true,
+        },
       });
-    if (verified?.verifiedAt && verified.deletionDueAt === null)
+    if (
+      verified?.verifiedAt &&
+      verified.deletionDueAt === null &&
+      !isOwnerSuspended(verified)
+    )
       return { accountId: row.accountId, tokenId: row.id };
   }
 
@@ -241,4 +268,31 @@ export async function deactivateOwnedMcpCredentials(
       occurredAt,
     });
   }
+}
+
+export async function revokeOwnedMcpCredentials(
+  manager: EntityManager,
+  accountId: string,
+  occurredAt: Date,
+  recordSecurity: SecurityRecorder,
+) {
+  const credentials = manager.getRepository(mcpCredentials);
+  const where = { accountId, state: Not<McpCredentialRow["state"]>("revoked") };
+  const affected = await credentials.find({
+    where,
+    select: { id: true },
+    order: { id: "ASC" },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (affected.length === 0) return [];
+  await credentials.update(where, { state: "revoked" });
+  for (const { id: tokenId } of affected) {
+    await recordSecurity(manager, {
+      accountId,
+      tokenId,
+      state: "revoked",
+      occurredAt,
+    });
+  }
+  return affected.map(({ id }) => id);
 }

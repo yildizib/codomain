@@ -1,7 +1,7 @@
 import { In, type EntityManager } from "typeorm";
 import type { SiteOwner } from "../application/allocate-site.js";
 import { siteName } from "../domain/site-address.js";
-import { hostnameClaims, sites } from "./site-schema.js";
+import { hostnameClaims, isSiteSuspended, sites } from "./site-schema.js";
 
 const trashRetentionMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -80,8 +80,8 @@ export class PostgresSiteTrash {
         where: { id: siteId, accountId: owner.accountId },
         lock: { mode: "pessimistic_write" },
       });
-      if (!site) return { status: "not-found" } as const;
-      if (site.state === "purging") return { status: "not-found" } as const;
+      if (!site || site.state === "purging" || isSiteSuspended(site))
+        return { status: "not-found" } as const;
       const at = new Date();
       if (action === "trash") {
         if (site.trashExpiresAt)

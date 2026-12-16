@@ -36,6 +36,13 @@ export function lockActiveAdmin(
   });
 }
 
+export function readOperatorAlertRecipients(manager: EntityManager) {
+  return manager.getRepository(adminAccount).find({
+    where: { verifiedAt: Not(IsNull()), disabledAt: IsNull() },
+    select: { id: true, email: true, language: true },
+  });
+}
+
 export class PostgresAdminAccess implements AdminAccessStore {
   constructor(
     private readonly database: DataSource,

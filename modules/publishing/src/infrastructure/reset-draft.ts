@@ -14,6 +14,7 @@ type ResetDecision =
 type DraftReference = { accountId: string; siteId: string; snapshotId: string };
 
 interface ResetDraftPorts {
+  versionLimit?: () => Promise<number | undefined>;
   validateSitemap?(
     manager: EntityManager,
     draft: DraftReference,
@@ -104,6 +105,7 @@ export async function resetDraftVersion(
         await snapshot.freeze(id);
       },
       selected?.id,
+      await ports.versionLimit?.(),
     );
     if (!("version" in result)) return result;
   }

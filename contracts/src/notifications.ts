@@ -77,6 +77,22 @@ export const notificationInboxSchema = z.strictObject({
         ...notificationFields,
         supportStarted: z.literal(true),
       }),
+      z.strictObject({
+        ...notificationFields,
+        suspensionScope: z.enum(["account", "site"]),
+      }),
+      z.strictObject({
+        ...notificationFields,
+        administrativeKind: z.enum([
+          "account-deletion-scheduled",
+          "account-deletion-cancelled",
+          "site-deletion-scheduled",
+          "site-deletion-cancelled",
+          "sessions-ended",
+          "password-renewal-required",
+          "mcp-tokens-revoked",
+        ]),
+      }),
     ]),
   ),
 });

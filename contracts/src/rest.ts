@@ -1,4 +1,9 @@
 import { z } from "zod";
+import { maintenanceCommandSchema, maintenanceRoute } from "./maintenance.ts";
+import {
+  operatorHealthRoute,
+  operatorHealthSchema,
+} from "./operator-health.ts";
 import {
   beginOwnerDeletionSchema,
   confirmOwnerDeletionSchema,
@@ -48,6 +53,14 @@ import {
   adminSupportRoutes,
   adminSupportSessionSchema,
   adminSupportSiteSchema,
+  adminSuspensionsRoute,
+  adminSuspensionSchema,
+  adminLimitRoute,
+  adminLimitSchema,
+  adminActionRoutes,
+  adminActionBeginSchema,
+  adminActionConfirmSchema,
+  adminActionResultSchema,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginResultSchema,
@@ -279,6 +292,53 @@ export const openApiDocument = {
         "Enable, disable or delete an administrator",
         acceptedSchema,
         adminChangeAccountSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSuspensionsRoute}`]: {
+      post: accountOperation(
+        "changeAdminSuspension",
+        "Suspend or lift suspension for an account or owned site",
+        acceptedSchema,
+        adminSuspensionSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminLimitRoute}`]: {
+      post: accountOperation(
+        "changeAdminLimit",
+        "Set or clear a platform limit or an account override",
+        acceptedSchema,
+        adminLimitSchema,
+      ),
+    },
+    [`/${restPrefix}/${maintenanceRoute}`]: {
+      post: accountOperation(
+        "changeMaintenance",
+        "Schedule or clear a maintenance window for one surface",
+        acceptedSchema,
+        maintenanceCommandSchema,
+      ),
+    },
+    [`/${restPrefix}/${operatorHealthRoute}`]: {
+      get: accountOperation(
+        "readOperatorHealth",
+        "Read administrator-only dependency and resource health",
+        operatorHealthSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminActionRoutes.begin}`]: {
+      post: accountOperation(
+        "beginAdminAction",
+        "Reauthenticate and request an administrative action email code",
+        adminSupportChallengeSchema,
+        adminActionBeginSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminActionRoutes.confirm}`]: {
+      post: accountOperation(
+        "confirmAdminAction",
+        "Confirm the exact administrative action with its email code",
+        adminActionResultSchema,
+        adminActionConfirmSchema,
       ),
     },
     [`/${restPrefix}/${adminSupportRoutes.begin}`]: {

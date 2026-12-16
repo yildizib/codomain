@@ -8,6 +8,7 @@ export interface PanelAccount {
   loginOtpEnabled?: boolean;
   deletionDueAt?: Date | null;
   deletionStartedAt?: Date | null;
+  passwordRenewalRequired?: boolean;
 }
 
 export interface PanelAccountLookup {
@@ -88,6 +89,7 @@ export class PanelAuthentication {
     if (
       !account ||
       account.sessionVersion !== session.sessionVersion ||
+      account.passwordRenewalRequired ||
       account.deletionStartedAt ||
       (account.deletionDueAt && account.deletionDueAt <= new Date())
     )

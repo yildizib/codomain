@@ -4,6 +4,7 @@ import { policyVersionsSchema } from "@codomain/contracts/account";
 import {
   draftRoutingResultSchema,
   versionSettingsSchema,
+  maximumRedirectRules,
   type DraftRouting,
 } from "@codomain/contracts/mcp-sites";
 import { seoQueueResultSchema, seoStatusView } from "@codomain/contracts/seo";
@@ -34,6 +35,7 @@ import {
   activateSmtpForSetup,
   communicationsPersistence,
   createAdminSmtpMail,
+  verifyConfiguredSmtp,
   createAdminSmtpSettingsCipher,
   PostgresSmtpSettings,
   notificationUpdatesChannel,
@@ -53,6 +55,7 @@ import {
   PostgresDraftLeases,
   PrivateUploadFiles,
   readDraftLeaseSeconds,
+  readContentLimit,
   readDraftSnapshot,
   readSiteDraft,
   readStaticSnapshot,
@@ -70,6 +73,7 @@ import {
   ensureDraftLink,
   listSiteVersions,
   readPublishingSite,
+  readVersionLimit,
   readSeoReport,
   readSeoVersion,
   resetDraftVersion,
@@ -118,6 +122,7 @@ import {
   GoogleOpenId,
   identityPersistence,
   lockVerifiedSiteOwner,
+  readPanelSessionLimit,
   panelRevocationsChannel,
   loginOtpSecurity,
   PostgresLoginChallenges,
@@ -125,6 +130,7 @@ import {
   PostgresAdminAccess,
   PostgresAdminManagement,
   PostgresAdminSupport,
+  PostgresAdminActionChallenges,
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
   PostgresSignInActivity,
@@ -139,8 +145,14 @@ import {
   verifyPassword,
 } from "@codomain/identity/composition";
 import { readSupportDuration } from "./admin-support.js";
+import { applyAdminAction, serializeAdminAction } from "./admin-actions.js";
+import { changeAdminSuspension } from "./admin-suspension.js";
+import { changeAdminLimit } from "./admin-limits.js";
+import { changeMaintenance } from "./admin-maintenance.js";
+import { readOperatorHealth } from "./operator-health.js";
 import {
   createLocalDataSource,
+  activeMaintenance,
   mcpOperationUpdatesChannel,
   listOwnerExports,
   PrivateExportFiles,
@@ -149,6 +161,7 @@ import {
   recordAdminAudit,
   requestOwnerExport,
   recordCriticalIntent,
+  workerDispatchHeartbeat,
   recordSiteCreation,
   recordSiteActivity,
   readSiteActivity,
@@ -406,6 +419,14 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           )
             return { status: "stale" } as const;
           const draft = await readSiteDraft(manager, siteId);
+          const redirectLimit = await readContentLimit(
+            manager,
+            accountId,
+            "redirects",
+            maximumRedirectRules,
+          );
+          if (input.settings.redirects.length > redirectLimit)
+            return { status: "invalid-redirects" } as const;
           const result = await saveDraftRouting(
             manager,
             siteId,
@@ -678,6 +699,9 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
             input,
             new Date(),
             (ids) => releaseSnapshotFiles(manager, { accountId, siteId }, ids),
+            input.action === "restore"
+              ? await readVersionLimit(manager, accountId)
+              : undefined,
           );
         },
         versionLifecycleResultSchema.parse,
@@ -723,6 +747,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         {
           snapshot: readDraftSnapshot,
           reset: resetSiteDraft,
+          versionLimit: () => readVersionLimit(manager, accountId),
           validateSitemap: async (transaction, { snapshotId }) =>
             validateSnapshotSitemap({
               ...(await readStaticSnapshot(
@@ -847,15 +872,16 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     const smtpSettings = new PostgresSmtpSettings(database);
     const adminMail = createAdminSmtpMail(runtime.key);
     const adminSmtp = createAdminSmtpSettingsCipher(runtime.key);
+    const adminPasswordAttempts = new RedisPasswordAttempts(
+      redis,
+      createHmac("sha256", runtime.key)
+        .update("admin-password-attempt")
+        .digest(),
+    );
     const adminAccess = new AdminAccess(
       adminAccessStore,
       new RedisAdminSessions(redis),
-      new RedisPasswordAttempts(
-        redis,
-        createHmac("sha256", runtime.key)
-          .update("admin-password-attempt")
-          .digest(),
-      ),
+      adminPasswordAttempts,
       passwordIdentitySecurity,
       loginOtpSecurity(runtime.key),
       verifyPassword,
@@ -867,6 +893,23 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
               admin.email,
               admin.language,
               code,
+            )
+          : false;
+      },
+    );
+    const adminActions = new PostgresAdminActionChallenges(
+      database,
+      adminPasswordAttempts,
+      loginOtpSecurity(runtime.key),
+      async (admin, code) => {
+        const envelope = await smtpSettings.active();
+        return envelope
+          ? adminMail.deliverCode(
+              adminSmtp.open(envelope),
+              admin.email,
+              admin.language,
+              code,
+              "action",
             )
           : false;
       },
@@ -965,7 +1008,11 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           details.accountId,
           details.credentialVersion,
           details,
-          sessionLimit,
+          await readPanelSessionLimit(
+            database.manager,
+            details.accountId,
+            sessionLimit,
+          ),
           replacement,
         );
         if (admitted.status !== "issued") return admitted;
@@ -1060,6 +1107,70 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminBootstrap,
       adminAccess,
       adminSupport,
+      beginAdminAction: (
+        session: Parameters<typeof adminActions.begin>[0],
+        command: Parameters<typeof serializeAdminAction>[0],
+        password: string,
+        ip: string,
+      ) =>
+        adminActions.begin(
+          session,
+          serializeAdminAction(command),
+          password,
+          ip,
+        ),
+      confirmAdminAction: (
+        session: Parameters<typeof adminActions.confirm>[0],
+        command: Parameters<typeof serializeAdminAction>[0],
+        challengeId: string,
+        code: string,
+      ) =>
+        adminActions.confirm(
+          session,
+          serializeAdminAction(command),
+          challengeId,
+          code,
+          (manager) => applyAdminAction(manager, session, command),
+        ),
+      changeSuspension: (
+        actor: Parameters<typeof changeAdminSuspension>[1],
+        command: Parameters<typeof changeAdminSuspension>[2],
+      ) => changeAdminSuspension(database, actor, command),
+      changeAdminLimit: (
+        actor: Parameters<typeof changeAdminLimit>[1],
+        command: Parameters<typeof changeAdminLimit>[2],
+      ) => changeAdminLimit(database, actor, command),
+      changeMaintenance: (
+        actor: Parameters<typeof changeMaintenance>[1],
+        command: Parameters<typeof changeMaintenance>[2],
+      ) => changeMaintenance(database, actor, command),
+      activeMaintenance: (surface: string) =>
+        activeMaintenance(database.manager, surface),
+      operatorHealth: () =>
+        readOperatorHealth(
+          database,
+          () => redis.ping(),
+          async () => {
+            const envelope = await smtpSettings.active();
+            if (!envelope) return false;
+            await verifyConfiguredSmtp(adminSmtp.open(envelope));
+            return true;
+          },
+          env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
+          {
+            api: new URL("http://127.0.0.1:3001/api/v1/status"),
+            mcp: new URL("http://mcp:3002/mcp/health"),
+            web: new URL("http://web:3000/"),
+            gateway: new URL("http://caddy:8080/health"),
+            workerReady: async () =>
+              (await redis.get(workerDispatchHeartbeat)) === "ready",
+            scanner: { host: env.CODOMAIN_CLAMAV_HOST ?? "clamav", port: 3310 },
+            certificateOrigin: new URL(runtime.panelOrigin),
+            ...(env.CODOMAIN_BACKUP_STATUS_DIRECTORY && {
+              backupDirectory: env.CODOMAIN_BACKUP_STATUS_DIRECTORY,
+            }),
+          },
+        ),
       streamSupportFile: (accountId: string, sha256: string) =>
         seoFiles.streamVerified(accountId, sha256),
       adminManagement: new PostgresAdminManagement(

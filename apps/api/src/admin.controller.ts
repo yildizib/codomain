@@ -32,6 +32,13 @@ import {
   adminSupportRoutes,
   adminSupportSessionSchema,
   adminSupportSiteSchema,
+  adminSuspensionsRoute,
+  adminSuspensionSchema,
+  adminLimitRoute,
+  adminLimitSchema,
+  adminActionRoutes,
+  adminActionBeginSchema,
+  adminActionConfirmSchema,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginSchema,
@@ -42,6 +49,11 @@ import {
   adminSessionCookie,
 } from "@codomain/contracts/admin";
 import { restPrefix } from "@codomain/contracts/rest";
+import { operatorHealthRoute } from "@codomain/contracts/operator-health";
+import {
+  maintenanceCommandSchema,
+  maintenanceRoute,
+} from "@codomain/contracts/maintenance";
 import { z } from "zod";
 import {
   notificationRetentionRoute,
@@ -192,6 +204,110 @@ export class AdminController {
     return { runtime, actor, token };
   }
 
+  @Post(adminSuspensionsRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeSuspension(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminSuspensionSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.changeSuspension(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "not-found") throw new NotFoundException();
+    if (result === "invalid") throw new BadRequestException();
+    return { accepted: true };
+  }
+
+  @Get(operatorHealthRoute)
+  @Header("Cache-Control", "no-store")
+  async health(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.operatorHealth();
+  }
+  @Post(maintenanceRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async maintenance(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = maintenanceCommandSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.changeMaintenance(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "invalid") throw new BadRequestException();
+    return { accepted: true };
+  }
+  @Post(adminLimitRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeLimit(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminLimitSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.changeAdminLimit(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "not-found") throw new NotFoundException();
+    return { accepted: true };
+  }
+  @Post(adminActionRoutes.begin)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async beginAction(
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor, token } = await this.administrator(request, true);
+    const input = adminActionBeginSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const { command, password } = input.data;
+    const result = await runtime.beginAdminAction(
+      { ...actor, token },
+      command,
+      password,
+      clientIP(request, runtime.trustedProxy),
+    );
+    if (result.status === "denied") throw new UnauthorizedException();
+    if (result.status === "mail-unavailable")
+      throw new ServiceUnavailableException();
+    if (result.status === "rate-limited") {
+      response.setHeader("Retry-After", String(result.retryAfter));
+      throw new PublicHttpException("RATE_LIMITED", 429);
+    }
+    return {
+      challengeId: result.challengeId,
+      expiresAt: result.expiresAt.toISOString(),
+    };
+  }
+  @Post(adminActionRoutes.confirm)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async confirmAction(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor, token } = await this.administrator(request, true);
+    const input = adminActionConfirmSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const { command, challengeId, code } = input.data;
+    const result = await runtime.confirmAdminAction(
+      { ...actor, token },
+      command,
+      challengeId,
+      code,
+    );
+    if (!result) throw new UnauthorizedException();
+    if (result === "not-found") throw new NotFoundException();
+    if (result === "conflict") throw new ConflictException();
+    if (typeof result === "object")
+      return {
+        accepted: true,
+        restoreAuthorization: {
+          id: result.id,
+          expiresAt: result.expiresAt.toISOString(),
+        },
+      };
+    return { accepted: true };
+  }
   @Post(adminSupportRoutes.begin)
   @HttpCode(200)
   @Header("Cache-Control", "no-store")

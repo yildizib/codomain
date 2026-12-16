@@ -1,5 +1,8 @@
 import { EntitySchema, In, type EntityManager } from "typeorm";
-import type { ManifestFile } from "../domain/upload-manifest.js";
+import {
+  uploadDefaults,
+  type ManifestFile,
+} from "../domain/upload-manifest.js";
 
 export interface VerifiedBlobRow {
   id: string;
@@ -121,6 +124,7 @@ export interface UploadSessionRow {
   siteLimit: number | null;
   expiresAt: Date;
   processingUntil: Date | null;
+  processingSeconds?: number;
 }
 
 export const uploadSessions = new EntitySchema<UploadSessionRow>({
@@ -154,6 +158,11 @@ export const uploadSessions = new EntitySchema<UploadSessionRow>({
       },
     },
     expiresAt: { name: "expires_at", type: "timestamptz" },
+    processingSeconds: {
+      name: "processing_seconds",
+      type: "integer",
+      default: uploadDefaults.processingSeconds,
+    },
     processingUntil: {
       name: "processing_until",
       type: "timestamptz",

@@ -4,6 +4,12 @@ import { SiteVersions1765756806610 } from "./infrastructure/1765756806610-site-v
 import { VersionRetention1765756806630 } from "./infrastructure/1765756806630-version-retention.js";
 import { SeoReports1765756806640 } from "./infrastructure/1765756806640-seo-reports.js";
 import { seoReports } from "./infrastructure/seo-report.js";
+import { versionLimits } from "./infrastructure/version-limit.js";
+import { VersionLimit1765756807040 } from "./infrastructure/1765756807040-version-limit.js";
+export {
+  readVersionLimit,
+  saveVersionLimit,
+} from "./infrastructure/version-limit.js";
 export {
   claimSeoReport,
   finishSeoReport,
@@ -69,11 +75,18 @@ export {
 } from "./infrastructure/draft-links.js";
 
 export const publishingPersistence = {
-  entities: [draftLinks, siteVersions, publishingSites, seoReports],
+  entities: [
+    draftLinks,
+    siteVersions,
+    publishingSites,
+    seoReports,
+    versionLimits,
+  ],
   migrations: [
     DraftLinks1765756806600,
     SiteVersions1765756806610,
     VersionRetention1765756806630,
     SeoReports1765756806640,
+    VersionLimit1765756807040,
   ],
 };

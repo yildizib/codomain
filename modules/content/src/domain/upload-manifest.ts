@@ -79,16 +79,21 @@ function extensionOf(path: string): string {
 export function validateUploadManifest(
   inputs: readonly unknown[],
   disabledExtensions: ReadonlySet<string> = new Set(),
+  limits: {
+    fileBytes: number;
+    batchBytes: number;
+    batchFiles: number;
+  } = uploadDefaults,
 ) {
   const files: ManifestFile[] = [];
   const violations: ManifestViolation[] = [];
   const seenPaths = new Set<string>();
   const hashSizes = new Map<string, number>();
   let batchBytes = 0;
-  if (inputs.length === 0 || inputs.length > uploadDefaults.batchFiles)
+  if (inputs.length === 0 || inputs.length > limits.batchFiles)
     violations.push({
       code: "batch-file-count",
-      remedy: `Supply between 1 and ${uploadDefaults.batchFiles} files.`,
+      remedy: `Supply between 1 and ${limits.batchFiles} files.`,
     });
 
   inputs.forEach((input, index) => {
@@ -135,10 +140,10 @@ export function validateUploadManifest(
       issue("invalid-size", "Supply a non-negative integer byte size.");
     } else {
       batchBytes += size;
-      if (size > uploadDefaults.fileBytes)
+      if (size > limits.fileBytes)
         issue(
           "file-too-large",
-          `Keep each file at or below ${uploadDefaults.fileBytes} bytes.`,
+          `Keep each file at or below ${limits.fileBytes} bytes.`,
         );
     }
     if (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(sha256)) {
@@ -168,10 +173,10 @@ export function validateUploadManifest(
     )
       files.push({ path, size, sha256: sha256.toLowerCase() });
   });
-  if (batchBytes > uploadDefaults.batchBytes)
+  if (batchBytes > limits.batchBytes)
     violations.push({
       code: "batch-too-large",
-      remedy: `Split the manifest into batches at or below ${uploadDefaults.batchBytes} bytes.`,
+      remedy: `Split the manifest into batches at or below ${limits.batchBytes} bytes.`,
     });
   return violations.length
     ? ({ status: "invalid-manifest", violations } as const)

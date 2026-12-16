@@ -14,6 +14,14 @@ import {
 import { readNotificationRetention } from "./notification-retention.js";
 
 export const notificationUpdatesChannel = "communications:notification-updates";
+type AdministrativeKind =
+  | "account-deletion-scheduled"
+  | "account-deletion-cancelled"
+  | "site-deletion-scheduled"
+  | "site-deletion-cancelled"
+  | "sessions-ended"
+  | "password-renewal-required"
+  | "mcp-tokens-revoked";
 
 export const customerNotifications = new EntitySchema<{
   id: string;
@@ -22,6 +30,10 @@ export const customerNotifications = new EntitySchema<{
   quota: QuotaNotification | null;
   archiveId: string | null;
   supportId: string | null;
+  suspensionId: string | null;
+  suspensionScope: "account" | "site" | null;
+  administrativeId: string | null;
+  administrativeKind: AdministrativeKind | null;
   occurredAt: Date;
   expiresAt: Date;
   readAt: Date | null;
@@ -36,6 +48,22 @@ export const customerNotifications = new EntitySchema<{
     quota: { type: "jsonb", nullable: true },
     archiveId: { name: "archive_id", type: "uuid", nullable: true },
     supportId: { name: "support_id", type: "uuid", nullable: true },
+    suspensionId: { name: "suspension_id", type: "uuid", nullable: true },
+    administrativeId: {
+      name: "administrative_id",
+      type: "uuid",
+      nullable: true,
+    },
+    administrativeKind: {
+      name: "administrative_kind",
+      type: "varchar",
+      nullable: true,
+    },
+    suspensionScope: {
+      name: "suspension_scope",
+      type: "varchar",
+      nullable: true,
+    },
     occurredAt: { name: "occurred_at", type: "timestamptz" },
     expiresAt: { name: "expires_at", type: "timestamptz" },
     readAt: { name: "read_at", type: "timestamptz", nullable: true },
@@ -77,7 +105,16 @@ export async function readNotificationInbox(
     return {
       unread,
       notifications: rows.map(
-        ({ id, quota, archiveId, supportId, occurredAt, readAt }) => {
+        ({
+          id,
+          quota,
+          archiveId,
+          supportId,
+          suspensionScope,
+          administrativeKind,
+          occurredAt,
+          readAt,
+        }) => {
           const entry = {
             id,
             occurredAt: occurredAt.toISOString(),
@@ -86,6 +123,8 @@ export async function readNotificationInbox(
           if (quota) return { ...entry, quota };
           if (archiveId) return { ...entry, archiveId };
           if (supportId) return { ...entry, supportStarted: true as const };
+          if (suspensionScope) return { ...entry, suspensionScope };
+          if (administrativeKind) return { ...entry, administrativeKind };
           throw new Error("Customer notification has no payload.");
         },
       ),
@@ -159,6 +198,56 @@ export function readSupportStartedRecipient(
   });
 }
 
+export function recordSuspensionNotification(
+  manager: EntityManager,
+  entry: {
+    accountId: string;
+    suspensionId: string;
+    suspensionScope: "account" | "site";
+    occurredAt: Date;
+  },
+) {
+  return recordNotification(manager, {
+    ...entry,
+    sourceKey: `suspension:${entry.suspensionId}`,
+  });
+}
+
+export function readSuspensionRecipient(
+  manager: EntityManager,
+  suspensionId: string,
+) {
+  return manager.getRepository(customerNotifications).findOne({
+    where: { suspensionId },
+    select: { accountId: true, suspensionScope: true },
+  });
+}
+
+export function recordAdministrativeNotification(
+  manager: EntityManager,
+  entry: {
+    accountId: string;
+    administrativeId: string;
+    administrativeKind: AdministrativeKind;
+    occurredAt: Date;
+  },
+) {
+  return recordNotification(manager, {
+    ...entry,
+    sourceKey: `administrative:${entry.administrativeId}`,
+  });
+}
+
+export function readAdministrativeRecipient(
+  manager: EntityManager,
+  administrativeId: string,
+) {
+  return manager.getRepository(customerNotifications).findOne({
+    where: { administrativeId },
+    select: { accountId: true, administrativeKind: true },
+  });
+}
+
 async function recordNotification(
   manager: EntityManager,
   entry: {
@@ -166,7 +255,11 @@ async function recordNotification(
     sourceKey: string;
     occurredAt: Date;
   } & (
-    { quota: QuotaNotification } | { archiveId: string } | { supportId: string }
+    | { quota: QuotaNotification }
+    | { archiveId: string }
+    | { supportId: string }
+    | { suspensionId: string; suspensionScope: "account" | "site" }
+    | { administrativeId: string; administrativeKind: AdministrativeKind }
   ),
   lifetimeMs?: number,
 ) {

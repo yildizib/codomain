@@ -24,6 +24,13 @@ import { ownerExports } from "./owner-export.js";
 import { OwnerExport1765756806830 } from "./migrations/1765756806830-owner-export.js";
 import { ownerExportPolicies } from "./owner-export-policy.js";
 import { OwnerExportPolicy1765756806850 } from "./migrations/1765756806850-owner-export-policy.js";
+import { suspensionLedger } from "./suspension-ledger.js";
+import { SuspensionLedger1765756806930 } from "./migrations/1765756806930-suspension-ledger.js";
+import { AdministratorDeletionRecovery1765756806960 } from "./migrations/1765756806960-administrator-deletion-recovery.js";
+import { scopedRestoreAuthorization } from "./scoped-restore-authorization.js";
+import { ScopedRestoreAuthorization1765756807000 } from "./migrations/1765756807000-scoped-restore-authorization.js";
+import { maintenanceWindows } from "./maintenance.js";
+import { Maintenance1765756807020 } from "./migrations/1765756807020-maintenance.js";
 
 type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
 
@@ -67,6 +74,9 @@ export function createLocalDataSource(
       ownerDeletionLedger,
       ownerExports,
       ownerExportPolicies,
+      suspensionLedger,
+      scopedRestoreAuthorization,
+      maintenanceWindows,
       ...modules.flatMap(({ entities }) => Object.values(entities ?? {})),
     ],
     migrations: [
@@ -83,6 +93,10 @@ export function createLocalDataSource(
       OwnerDeletionPurge1765756806810,
       OwnerExport1765756806830,
       OwnerExportPolicy1765756806850,
+      SuspensionLedger1765756806930,
+      AdministratorDeletionRecovery1765756806960,
+      ScopedRestoreAuthorization1765756807000,
+      Maintenance1765756807020,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });

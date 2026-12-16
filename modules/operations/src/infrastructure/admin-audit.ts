@@ -18,6 +18,14 @@ export interface AdminAuditEvent {
     reason?: string;
     previous?: string;
     next?: string;
+    scope?: "platform" | "account" | "site" | "version";
+    versionId?: string;
+    dueAt?: string;
+    authorizationId?: string;
+    backupManifestSha256?: string;
+    previewSha256?: string;
+    affectedAccounts?: number;
+    requirePasswordRenewal?: boolean;
   };
 }
 

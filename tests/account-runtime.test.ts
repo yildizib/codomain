@@ -94,6 +94,12 @@ vi.mock("../modules/content/dist/composition.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   verifySnapshotAvailability: dependencies.snapshot,
   readSiteDraft: dependencies.draft,
+  readContentLimit: async (
+    _manager: unknown,
+    _accountId: string,
+    _resource: string,
+    fallback: number,
+  ) => fallback,
   saveDraftRouting: dependencies.draftRouting,
   listSnapshotPaths: dependencies.snapshotPaths,
   PostgresDraftLeases: class {

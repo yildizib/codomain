@@ -54,6 +54,7 @@ export class GoogleSignIn {
     browser: string,
     code: string,
     currentOwner?: PanelAccount,
+    allowRegistration?: () => Promise<boolean>,
   ) {
     const redirect = await this.redirects.take(state, browser);
     if (!redirect) return { status: "invalid-redirect" } as const;
@@ -72,6 +73,12 @@ export class GoogleSignIn {
         ? ({ status: "linked" } as const)
         : ({ status: "invalid-redirect" } as const);
     }
+    if (
+      intent.kind === "register" &&
+      allowRegistration &&
+      !(await allowRegistration())
+    )
+      return { status: "invalid-redirect" } as const;
     const access = await this.accounts.resolve(
       identity,
       intent.kind === "register" ? intent.registration : undefined,

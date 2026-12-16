@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { sweepRecoveryRecords } from "../apps/worker/src/site-deletion";
+import { sweepSuspensionCleanup } from "../apps/worker/src/suspension-cleanup";
 
 const stubs = vi.hoisted(() => ({
   expireSites: vi.fn(),
@@ -11,17 +12,33 @@ const stubs = vi.hoisted(() => ({
   lockAccount: vi.fn(),
   purge: vi.fn(),
   release: vi.fn(),
+  pendingOwners: vi.fn().mockResolvedValue([]),
+  pendingSites: vi.fn().mockResolvedValue([]),
+  lockSuspensionOwner: vi.fn(),
+  lockSuspensionSite: vi.fn(),
+  ownedSites: vi.fn(),
+  discardLease: vi.fn(),
+  finishOwnerCleanup: vi.fn(),
+  finishSiteCleanup: vi.fn(),
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockVerifiedSiteOwner: stubs.lockOwner,
   startDueOwnerDeletions: stubs.startDueOwnerDeletions,
+  pendingOwnerSuspensionCleanup: stubs.pendingOwners,
+  lockVerifiedOwnerForSuspension: stubs.lockSuspensionOwner,
+  finishOwnerSuspensionCleanup: stubs.finishOwnerCleanup,
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
   PostgresSitePurge: class {
     expire = stubs.expireSites;
+    expireAdministratorDeletions = vi.fn();
   },
   lockOwnedActiveSite: stubs.lockSite,
   readSiteAccountId: stubs.siteOwner,
+  pendingSiteSuspensionCleanup: stubs.pendingSites,
+  lockSiteForSuspension: stubs.lockSuspensionSite,
+  ownedSitesForSuspensionCleanup: stubs.ownedSites,
+  finishSiteSuspensionCleanup: stubs.finishSiteCleanup,
 }));
 vi.mock("../modules/usage/dist/composition.js", () => ({
   lockAccountCapacity: stubs.lockAccount,
@@ -32,7 +49,59 @@ vi.mock("../modules/publishing/dist/composition.js", () => ({
 }));
 vi.mock("../modules/content/dist/composition.js", () => ({
   releaseSnapshotFiles: stubs.release,
+  discardSiteDraftLease: stubs.discardLease,
 }));
+
+it("keeps the write fence until cleanup succeeds and skips stale suspension candidates", async () => {
+  const manager = {};
+  const database = {
+    manager,
+    transaction: async (apply: (value: object) => Promise<void>) =>
+      apply(manager),
+  } as unknown as Parameters<typeof sweepSuspensionCleanup>[0];
+  stubs.pendingOwners
+    .mockResolvedValueOnce([{ id: "owner" }])
+    .mockResolvedValueOnce([{ id: "stale" }, { id: "owner" }]);
+  stubs.lockSuspensionOwner
+    .mockResolvedValueOnce({ suspensionCleanupPending: true })
+    .mockResolvedValueOnce({ suspensionCleanupPending: false })
+    .mockResolvedValue({ suspensionCleanupPending: true });
+  stubs.ownedSites.mockResolvedValue([{ id: "first" }, { id: "second" }]);
+  stubs.pendingSites.mockResolvedValueOnce([
+    { id: "cleared", accountId: "neighbor" },
+    { id: "pending", accountId: "neighbor" },
+  ]);
+  stubs.lockSuspensionSite
+    .mockResolvedValueOnce({ suspensionCleanupPending: false })
+    .mockResolvedValueOnce({ suspensionCleanupPending: true });
+  stubs.discardLease.mockRejectedValueOnce(new Error("Cleanup unavailable"));
+  await expect(sweepSuspensionCleanup(database)).rejects.toThrow(
+    "Cleanup unavailable",
+  );
+  expect(stubs.finishOwnerCleanup).not.toHaveBeenCalled();
+  expect(stubs.finishSiteCleanup).not.toHaveBeenCalled();
+
+  await sweepSuspensionCleanup(database);
+  expect(stubs.discardLease.mock.calls.map(([, siteId]) => siteId)).toEqual([
+    "first",
+    "first",
+    "second",
+    "pending",
+  ]);
+  expect(stubs.finishOwnerCleanup).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    "owner",
+  );
+  expect(stubs.finishSiteCleanup).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    "pending",
+  );
+  expect(stubs.lockSuspensionSite).toHaveBeenLastCalledWith(
+    manager,
+    "neighbor",
+    "pending",
+  );
+});
 
 it("rechecks expiry under account and site locks before reclaiming references", async () => {
   const accountId = crypto.randomUUID();

@@ -6,6 +6,8 @@
     ".": "./dist/client.js",
     "./account": "./dist/account.js",
     "./admin": "./dist/admin.js",
+    "./maintenance": "./dist/maintenance.js",
+    "./operator-health": "./dist/operator-health.js",
     "./rest": "./dist/rest.js",
     "./sites": "./dist/sites.js",
     "./mcp-credentials": "./dist/mcp-credentials.js",

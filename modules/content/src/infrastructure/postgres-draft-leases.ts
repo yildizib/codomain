@@ -122,6 +122,7 @@ export class PostgresDraftLeases {
           id: randomUUID(),
           workSessionId: randomUUID(),
           tokenId,
+          inactivitySeconds: this.inactivitySeconds,
           activityExpiresAt: this.inactivityDeadline(now),
           released: false,
           processingOperationId: null,
@@ -176,7 +177,10 @@ export class PostgresDraftLeases {
             status: finishingId ? "finishing" : "released",
           } as const;
         }
-        const activityExpiresAt = this.inactivityDeadline(now);
+        const activityExpiresAt = this.inactivityDeadline(
+          now,
+          lease.inactivitySeconds,
+        );
         await repository.update({ draftId: draft.id }, { activityExpiresAt });
         return {
           status: action === "read" ? "read" : "renewed",
@@ -300,7 +304,7 @@ export class PostgresDraftLeases {
             released: !active,
             activityExpiresAt:
               active && commit
-                ? this.inactivityDeadline(now)
+                ? this.inactivityDeadline(now, lease.inactivitySeconds)
                 : lease.activityExpiresAt,
             processingOperationId: null,
             processingExpiresAt: null,
@@ -333,19 +337,24 @@ export class PostgresDraftLeases {
         )
           return { status: "stale" } as const;
         return action(manager, now, () =>
-          manager
-            .getRepository(draftLeases)
-            .update(
-              { draftId: draft.id },
-              { activityExpiresAt: this.inactivityDeadline(now) },
-            ),
+          manager.getRepository(draftLeases).update(
+            { draftId: draft.id },
+            {
+              activityExpiresAt: this.inactivityDeadline(
+                now,
+                lease.inactivitySeconds,
+              ),
+            },
+          ),
         );
       },
     );
   }
 
-  private inactivityDeadline(now: Date) {
-    return new Date(now.getTime() + this.inactivitySeconds * 1000);
+  private inactivityDeadline(now: Date, recorded?: number | null) {
+    return new Date(
+      now.getTime() + (recorded ?? this.inactivitySeconds) * 1000,
+    );
   }
 
   private withDraft<Result>(

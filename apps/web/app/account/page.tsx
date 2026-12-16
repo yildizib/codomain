@@ -16,6 +16,7 @@ import { CustomerNotifications } from "./customer-notifications";
 import { CustomerActivity } from "./customer-activity";
 import { NotificationPreferences } from "./notification-preferences";
 import { OwnerPrivacy } from "./owner-privacy";
+import type { OwnerPrivacyStatus } from "@codomain/contracts/privacy";
 import { OwnerExports } from "./owner-exports";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
@@ -108,7 +109,11 @@ export default function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [token, setToken] = useState("");
   const [session, setSession] = useState<Session>();
-  const [privacyPending, setPrivacyPending] = useState(false);
+  const [privacyStatus, setPrivacyStatus] = useState<OwnerPrivacyStatus>();
+  const dashboardReadOnly =
+    !privacyStatus ||
+    Boolean(privacyStatus.deletionDueAt) ||
+    privacyStatus.suspended;
   const [policies, setPolicies] = useState<Policies>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -374,10 +379,17 @@ export default function AccountPage() {
       {session && (
         <>
           <p>{session.verified ? labels.dashboard : labels.pending}</p>
+          {session.verified && privacyStatus?.suspended && (
+            <p role="status">
+              {language === "tr"
+                ? "Hesabınız askıya alındı. Kontrol panelini görüntüleyebilir ve verilerinizi dışa aktarabilirsiniz."
+                : "Your account is suspended. You can view your Dashboard and export your data."}
+            </p>
+          )}
           {session.verified && (
             <nav className="customer-navigation" aria-label={labels.navigation}>
               <a href="#customer-overview">{labels.overview}</a>
-              {!privacyPending && (
+              {!dashboardReadOnly && (
                 <>
                   <a href="#customer-onboarding">{labels.guide}</a>
                   <Link href="/sites">{labels.createSite}</Link>
@@ -408,9 +420,9 @@ export default function AccountPage() {
                 language={language}
                 csrfToken={session.csrfToken}
                 refresh={overviewVersion}
-                readOnly={privacyPending}
+                readOnly={dashboardReadOnly}
               />
-              {!privacyPending && (
+              {!dashboardReadOnly && (
                 <CustomerOnboarding
                   key={session.csrfToken}
                   language={language}
@@ -422,14 +434,14 @@ export default function AccountPage() {
                   key={session.csrfToken}
                   language={language}
                   csrfToken={session.csrfToken}
-                  onPending={setPrivacyPending}
+                  onStatus={setPrivacyStatus}
                 />
                 <OwnerExports
                   key={session.csrfToken}
                   language={language}
                   csrfToken={session.csrfToken}
                 />
-                {!privacyPending && (
+                {!dashboardReadOnly && (
                   <>
                     <NotificationPreferences
                       key={session.csrfToken}

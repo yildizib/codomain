@@ -67,6 +67,12 @@ vi.mock("../modules/content/dist/composition.js", async (original) => ({
   PostgresUploadAdmission: class {
     admit = stubs.admit;
   },
+  readContentLimit: async (
+    _manager: unknown,
+    _id: string,
+    _resource: string,
+    fallback: number,
+  ) => fallback,
 }));
 vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/publishing/src/composition")>()),
@@ -77,6 +83,7 @@ vi.mock("../modules/publishing/dist/composition.js", async (original) => ({
   resetDraftVersion: stubs.resetDraft,
   listSiteVersions: stubs.listVersions,
   readPublishingSite: stubs.publishingSite,
+  readVersionLimit: async () => 12,
   readSeoVersion: stubs.seoVersion,
   readSeoReport: stubs.seoReport,
   scheduleSeoReport: stubs.scheduleSeo,
@@ -792,6 +799,8 @@ it("captures a guarded clean draft atomically and reuses a revoked version witho
       settings: { spa: true, redirects: [], sitemapRoutes: [] },
     }),
     expect.any(Function),
+    undefined,
+    12,
   );
   expect(promote).toHaveBeenCalledExactlyOnceWith(versionId, now);
   expect(stubs.revokeLink).toHaveBeenLastCalledWith(manager, siteId);

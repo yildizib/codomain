@@ -20,6 +20,11 @@ export interface PasswordAccountRow {
   sessionVersion: number;
   deletionDueAt: Date | null;
   deletionStartedAt: Date | null;
+  administratorDeletion?: boolean;
+  passwordRenewalRequired?: boolean;
+  suspendedAt?: Date | null;
+  suspensionEndsAt?: Date | null;
+  suspensionCleanupPending?: boolean;
   loginOtpEnabled: boolean;
   onboardingStep:
     "intro" | "site" | "credential" | "connection" | "prompt" | "publish";
@@ -70,6 +75,27 @@ export const passwordAccount = new EntitySchema<PasswordAccountRow>({
       name: "deletion_started_at",
       type: "timestamptz",
       nullable: true,
+    },
+    administratorDeletion: {
+      name: "administrator_deletion",
+      type: "boolean",
+      default: false,
+    },
+    passwordRenewalRequired: {
+      name: "password_renewal_required",
+      type: "boolean",
+      default: false,
+    },
+    suspendedAt: { name: "suspended_at", type: "timestamptz", nullable: true },
+    suspensionEndsAt: {
+      name: "suspension_ends_at",
+      type: "timestamptz",
+      nullable: true,
+    },
+    suspensionCleanupPending: {
+      name: "suspension_cleanup_pending",
+      type: "boolean",
+      default: false,
     },
     loginOtpEnabled: {
       name: "login_otp_enabled",

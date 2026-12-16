@@ -12,6 +12,8 @@ export const ownerPrivacyRoutes = {
 
 export const ownerPrivacyStatusSchema = z.strictObject({
   deletionDueAt: z.iso.datetime().nullable(),
+  suspended: z.boolean(),
+  administratorDeletion: z.boolean(),
   reauthentication: z.enum(["password", "google", "verified-google"]),
 });
 

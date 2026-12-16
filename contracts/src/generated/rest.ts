@@ -120,6 +120,108 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/suspensions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Suspend or lift suspension for an account or owned site */
+    post: operations["changeAdminSuspension"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/limits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Set or clear a platform limit or an account override */
+    post: operations["changeAdminLimit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/maintenance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Schedule or clear a maintenance window for one surface */
+    post: operations["changeMaintenance"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read administrator-only dependency and resource health */
+    get: operations["readOperatorHealth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/actions/begin": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reauthenticate and request an administrative action email code */
+    post: operations["beginAdminAction"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/actions/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Confirm the exact administrative action with its email code */
+    post: operations["confirmAdminAction"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/support/begin": {
     parameters: {
       query?: never;
@@ -1397,6 +1499,596 @@ export interface operations {
           "application/json": {
             /** @constant */
             accepted: true;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeAdminSuspension: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** Format: uuid */
+              accountId: string;
+              /** Format: uuid */
+              siteId?: string;
+              reason: string;
+              /** @constant */
+              action: "suspend";
+              endsAt: string | null;
+            }
+          | {
+              /** Format: uuid */
+              accountId: string;
+              /** Format: uuid */
+              siteId?: string;
+              reason: string;
+              /** @constant */
+              action: "lift";
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            accepted: true;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeAdminLimit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "panel-sessions";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "mcp-tokens";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "site-slots";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "subdomain-changes";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "account-storage-bytes";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "export-cooldown-hours";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @enum {string} */
+              resource:
+                | "upload-file-bytes"
+                | "upload-batch-bytes"
+                | "upload-files-per-batch";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @enum {string} */
+              resource: "upload-processing-seconds" | "draft-lease-seconds";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "versions-per-site";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "redirects-per-site";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @constant */
+              resource: "monthly-site-traffic-bytes";
+              value: number | null;
+            }
+          | {
+              accountId: string | null;
+              reason: string;
+              /** @enum {string} */
+              resource:
+                | "mcp-account-requests"
+                | "mcp-token-requests"
+                | "mcp-site-creations"
+                | "mcp-active-operations";
+              value: number | null;
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            accepted: true;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  changeMaintenance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          surface:
+            | "landing"
+            | "registration"
+            | "dashboard"
+            | "mcp"
+            | "uploads"
+            | "publishing"
+            | "draft-preview"
+            | "live";
+          window: {
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            description: {
+              en: string;
+              tr: string;
+            };
+          } | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            accepted: true;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readOperatorHealth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: date-time */
+            observedAt: string;
+            cpuLoad: number[];
+            memory: {
+              freeBytes: number;
+              totalBytes: number;
+            };
+            disk: {
+              freeBytes: number;
+              totalBytes: number;
+            } | null;
+            database: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            redis: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            smtpConfiguration: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            api?: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            mcp?: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            web?: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            gateway?: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            worker?: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            scanner?: {
+              /** @enum {string} */
+              status: "available" | "unavailable" | "unconfigured";
+              durationMs: number | null;
+            };
+            certificateExpiresAt?: string | null;
+            lastSuccessfulBackupAt?: string | null;
+            jobs: {
+              pendingDispatches: number;
+              processing: number;
+              uncertain: number;
+            } | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  beginAdminAction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          command:
+            | {
+                /** @enum {string} */
+                action: "schedule" | "cancel";
+                /** Format: uuid */
+                accountId: string;
+                reason: string;
+                /** @constant */
+                kind: "account-deletion";
+              }
+            | {
+                /** @enum {string} */
+                action: "schedule" | "cancel";
+                /** Format: uuid */
+                accountId: string;
+                reason: string;
+                /** @constant */
+                kind: "site-deletion";
+                /** Format: uuid */
+                siteId: string;
+              }
+            | {
+                target:
+                  | {
+                      /** @constant */
+                      scope: "account";
+                      /** Format: uuid */
+                      accountId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "platform";
+                    };
+                reason: string;
+                /** @constant */
+                kind: "end-sessions";
+                requirePasswordRenewal: boolean;
+              }
+            | {
+                target:
+                  | {
+                      /** @constant */
+                      scope: "account";
+                      /** Format: uuid */
+                      accountId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "platform";
+                    };
+                reason: string;
+                /** @constant */
+                kind: "revoke-mcp";
+              }
+            | {
+                /** @constant */
+                kind: "scoped-restore";
+                target:
+                  | {
+                      /** @constant */
+                      scope: "account";
+                      /** Format: uuid */
+                      accountId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "site";
+                      /** Format: uuid */
+                      accountId: string;
+                      /** Format: uuid */
+                      siteId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "version";
+                      /** Format: uuid */
+                      accountId: string;
+                      /** Format: uuid */
+                      siteId: string;
+                      /** Format: uuid */
+                      versionId: string;
+                    };
+                backupManifestSha256: string;
+                previewSha256: string;
+                reason: string;
+              };
+          password: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            challengeId: string;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  confirmAdminAction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          command:
+            | {
+                /** @enum {string} */
+                action: "schedule" | "cancel";
+                /** Format: uuid */
+                accountId: string;
+                reason: string;
+                /** @constant */
+                kind: "account-deletion";
+              }
+            | {
+                /** @enum {string} */
+                action: "schedule" | "cancel";
+                /** Format: uuid */
+                accountId: string;
+                reason: string;
+                /** @constant */
+                kind: "site-deletion";
+                /** Format: uuid */
+                siteId: string;
+              }
+            | {
+                target:
+                  | {
+                      /** @constant */
+                      scope: "account";
+                      /** Format: uuid */
+                      accountId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "platform";
+                    };
+                reason: string;
+                /** @constant */
+                kind: "end-sessions";
+                requirePasswordRenewal: boolean;
+              }
+            | {
+                target:
+                  | {
+                      /** @constant */
+                      scope: "account";
+                      /** Format: uuid */
+                      accountId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "platform";
+                    };
+                reason: string;
+                /** @constant */
+                kind: "revoke-mcp";
+              }
+            | {
+                /** @constant */
+                kind: "scoped-restore";
+                target:
+                  | {
+                      /** @constant */
+                      scope: "account";
+                      /** Format: uuid */
+                      accountId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "site";
+                      /** Format: uuid */
+                      accountId: string;
+                      /** Format: uuid */
+                      siteId: string;
+                    }
+                  | {
+                      /** @constant */
+                      scope: "version";
+                      /** Format: uuid */
+                      accountId: string;
+                      /** Format: uuid */
+                      siteId: string;
+                      /** Format: uuid */
+                      versionId: string;
+                    };
+                backupManifestSha256: string;
+                previewSha256: string;
+                reason: string;
+              };
+          /** Format: uuid */
+          challengeId: string;
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            accepted: true;
+            restoreAuthorization?: {
+              /** Format: uuid */
+              id: string;
+              /** Format: date-time */
+              expiresAt: string;
+            };
           };
         };
       };
@@ -3502,6 +4194,8 @@ export interface operations {
         content: {
           "application/json": {
             deletionDueAt: string | null;
+            suspended: boolean;
+            administratorDeletion: boolean;
             /** @enum {string} */
             reauthentication: "password" | "google" | "verified-google";
           };
@@ -3596,6 +4290,8 @@ export interface operations {
         content: {
           "application/json": {
             deletionDueAt: string | null;
+            suspended: boolean;
+            administratorDeletion: boolean;
             /** @enum {string} */
             reauthentication: "password" | "google" | "verified-google";
           };
@@ -3862,6 +4558,31 @@ export interface operations {
                   /** @constant */
                   supportStarted: true;
                 }
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  /** @enum {string} */
+                  suspensionScope: "account" | "site";
+                }
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  /** @enum {string} */
+                  administrativeKind:
+                    | "account-deletion-scheduled"
+                    | "account-deletion-cancelled"
+                    | "site-deletion-scheduled"
+                    | "site-deletion-cancelled"
+                    | "sessions-ended"
+                    | "password-renewal-required"
+                    | "mcp-tokens-revoked";
+                }
             )[];
           };
         };
@@ -3950,6 +4671,31 @@ export interface operations {
                   readAt: string | null;
                   /** @constant */
                   supportStarted: true;
+                }
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  /** @enum {string} */
+                  suspensionScope: "account" | "site";
+                }
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  /** @enum {string} */
+                  administrativeKind:
+                    | "account-deletion-scheduled"
+                    | "account-deletion-cancelled"
+                    | "site-deletion-scheduled"
+                    | "site-deletion-cancelled"
+                    | "sessions-ended"
+                    | "password-renewal-required"
+                    | "mcp-tokens-revoked";
                 }
             )[];
           };

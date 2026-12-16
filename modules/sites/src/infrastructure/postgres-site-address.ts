@@ -11,7 +11,12 @@ import type {
   SiteAddressStore,
 } from "../application/change-site-address.js";
 import { claimHostname } from "./hostname-claims.js";
-import { hostnameClaims, siteAddressChanges, sites } from "./site-schema.js";
+import {
+  hostnameClaims,
+  isSiteSuspended,
+  siteAddressChanges,
+  sites,
+} from "./site-schema.js";
 
 const reservationMs = 2 * 60 * 60 * 1000;
 const changeWindowMs = 24 * 60 * 60 * 1000;
@@ -63,7 +68,7 @@ export class PostgresSiteAddress implements SiteAddressStore {
           },
           lock: { mode: "pessimistic_write" },
         });
-        if (!site) return { status: "not-found" };
+        if (!site || isSiteSuspended(site)) return { status: "not-found" };
         const claims = manager.getRepository(hostnameClaims);
         const former = await claims.findOneByOrFail({ siteId });
         if (label === former.label) return { status: "unchanged", label };

@@ -2,9 +2,10 @@ import { EntitySchema, type EntityManager } from "typeorm";
 import { lockAccountCapacity } from "./site-capacity.js";
 
 const defaultAccountStorageBytes = 1_000_000_000;
+const platformOwnerId = "00000000-0000-0000-0000-000000000000";
 
 export interface StorageLimitRow {
-  scope: "account" | "site";
+  scope: "account" | "site" | "platform";
   ownerId: string;
   bytes: number;
 }
@@ -35,7 +36,27 @@ export async function lockStorageCapacity(
   });
   const site = await limits.findOneBy({ scope: "site", ownerId: siteId });
   return {
-    accountBytes: account?.bytes ?? defaultAccountStorageBytes,
+    accountBytes:
+      account?.bytes ??
+      (await limits.findOneBy({ scope: "platform", ownerId: platformOwnerId }))
+        ?.bytes ??
+      defaultAccountStorageBytes,
     siteBytes: site?.bytes ?? null,
   };
+}
+
+export async function saveAccountStorageLimit(
+  manager: EntityManager,
+  accountId: string | null,
+  value: number | null,
+) {
+  const scope = accountId ? "account" : "platform";
+  const ownerId = accountId ?? platformOwnerId;
+  const repository = manager.getRepository(storageLimits);
+  if (value === null) await repository.delete({ scope, ownerId });
+  else
+    await repository.upsert({ scope, ownerId, bytes: value }, [
+      "scope",
+      "ownerId",
+    ]);
 }

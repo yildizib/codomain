@@ -9,6 +9,8 @@ import {
   serviceStatusSchema,
 } from "@codomain/contracts/rest";
 import { configureHttpErrors } from "./http-errors.js";
+import { applyHttpMaintenance } from "./maintenance-http.js";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   AccountController,
   accountRuntimeToken,
@@ -71,6 +73,15 @@ export async function createApiApplication(events?: PanelEventsDependencies) {
       { abortOnError: false, logger: false },
     );
     configureHttpErrors(app);
+    app.use(
+      (
+        request: IncomingMessage,
+        response: ServerResponse,
+        next: (error?: unknown) => void,
+      ) => {
+        void applyHttpMaintenance(account, request, response, next).catch(next);
+      },
+    );
     return app;
   } catch (error) {
     account?.beforeApplicationShutdown();

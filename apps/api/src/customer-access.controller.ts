@@ -29,6 +29,8 @@ import { panelSessionCookie, restPrefix } from "@codomain/contracts/rest";
 import type { GoogleIntent } from "@codomain/identity";
 import type { ZodType } from "zod";
 import { accountRuntimeToken } from "./account.controller.js";
+import { isOwnerSuspended } from "@codomain/identity/composition";
+import { writeMaintenance } from "./maintenance-http.js";
 import type { AccountRuntime } from "./account-runtime.js";
 import {
   clientIP,
@@ -78,7 +80,7 @@ export class CustomerAccessController {
   @HttpCode(200)
   async googleStart(
     @Req() request: IncomingMessage,
-    @Res({ passthrough: true }) response: ServerResponse,
+    @Res() response: ServerResponse,
     @Body() body: unknown,
   ) {
     const account = this.fromPanel(request);
@@ -120,6 +122,11 @@ export class CustomerAccessController {
       };
     } else {
       if (input.kind === "register") {
+        const window = await account.activeMaintenance?.("registration");
+        if (window) {
+          writeMaintenance(window, request, response);
+          return;
+        }
         const admitted = await account.admitRegistration(
           clientIP(request, account.trustedProxy),
         );
@@ -136,7 +143,8 @@ export class CustomerAccessController {
       cookie(googleCookie, redirect.browser, 600),
     );
     response.setHeader("Cache-Control", "no-store");
-    return { url: redirect.url };
+    response.setHeader("Content-Type", "application/json; charset=utf-8");
+    response.end(JSON.stringify({ url: redirect.url }));
   }
 
   @Get(accountRoutes.googleCallback)
@@ -171,7 +179,15 @@ export class CustomerAccessController {
         browser,
         code,
         current ? current.owner : undefined,
+        async () => {
+          const registrationWindow =
+            await account.activeMaintenance?.("registration");
+          if (!registrationWindow) return true;
+          writeMaintenance(registrationWindow, request, response);
+          return false;
+        },
       );
+      if (response.writableEnded) return;
       fragment.set("google", result.status);
       if (result.status === "created" || result.status === "existing") {
         const outcome = await account.login.begin(
@@ -357,6 +373,7 @@ export class CustomerAccessController {
     if (
       requireCsrf &&
       (active.owner.deletionDueAt ||
+        isOwnerSuspended(active.owner) ||
         typeof csrf !== "string" ||
         !account.sessions.matchesCsrf(active.session, csrf))
     ) {

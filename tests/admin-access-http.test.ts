@@ -58,9 +58,27 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const list = vi.fn().mockResolvedValue([target]);
   const create = vi.fn().mockResolvedValue("created");
   const change = vi.fn().mockResolvedValue("last-active");
+  const changeSuspension = vi
+    .fn()
+    .mockResolvedValueOnce("unauthorized")
+    .mockResolvedValueOnce("not-found")
+    .mockResolvedValueOnce("invalid")
+    .mockResolvedValue("changed");
   const challengeId = crypto.randomUUID();
   const supportOwner = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 30_000);
+  const beginAdminAction = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "denied" })
+    .mockResolvedValueOnce({ status: "rate-limited", retryAfter: 30 })
+    .mockResolvedValueOnce({ status: "mail-unavailable" })
+    .mockResolvedValue({ status: "sent", challengeId, expiresAt });
+  const confirmAdminAction = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce("not-found")
+    .mockResolvedValueOnce("conflict")
+    .mockResolvedValue("changed");
   const supportSite = {
     id: crypto.randomUUID(),
     name: "Test site",
@@ -109,6 +127,12 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
         candidate === session ? actor : undefined,
     },
     adminManagement: { list, create, change },
+    changeSuspension,
+    beginAdminAction,
+    confirmAdminAction,
+    operatorHealth: async () => ({ redis: { status: "available" } }),
+    changeMaintenance: vi.fn().mockResolvedValue("changed"),
+    changeAdminLimit: vi.fn().mockResolvedValue("changed"),
     adminSupport: { begin, confirm, use, end },
     streamSupportFile,
   } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
@@ -290,6 +314,136 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
       200,
     );
     const support = "admin/support";
+    const suspension = {
+      accountId: crypto.randomUUID(),
+      action: "suspend",
+      endsAt: null,
+      reason: "Verify managed access",
+    };
+    expect(
+      (await request("admin/suspensions", suspension, setupCookie)).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(
+          "admin/suspensions",
+          { ...suspension, reason: "" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    for (const status of [401, 404, 400, 200])
+      expect(
+        (await request("admin/suspensions", suspension, sessionCookie)).status,
+      ).toBe(status);
+    expect(changeSuspension).toHaveBeenLastCalledWith(actor, suspension);
+    expect((await request("admin/health", undefined, setupCookie)).status).toBe(
+      401,
+    );
+    const health = await request("admin/health", undefined, sessionCookie);
+    expect(health.headers.get("Cache-Control")).toBe("no-store");
+    expect(await health.json()).toEqual({ redis: { status: "available" } });
+    expect(
+      (
+        await request(
+          "admin/maintenance",
+          { surface: "live", window: null },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(
+          "admin/maintenance",
+          { surface: "admin", window: null },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          "admin/limits",
+          {
+            resource: "panel-sessions",
+            accountId: null,
+            value: 0,
+            reason: "Verify limit",
+          },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          "admin/limits",
+          {
+            resource: "panel-sessions",
+            accountId: null,
+            value: 2,
+            reason: "Verify limit",
+          },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(200);
+    const command = {
+      kind: "end-sessions",
+      target: { scope: "account", accountId: suspension.accountId },
+      requirePasswordRenewal: false,
+      reason: "Verify emergency session control",
+    };
+    const requestCode = { command, password: "Fixture123!" };
+    expect(
+      (await request("admin/actions/begin", requestCode, setupCookie)).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(
+          "admin/actions/begin",
+          { ...requestCode, password: "" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    for (const status of [401, 429, 503, 200]) {
+      const outcome = await request(
+        "admin/actions/begin",
+        requestCode,
+        sessionCookie,
+      );
+      expect(outcome.status).toBe(status);
+      if (status === 429) expect(outcome.headers.get("Retry-After")).toBe("30");
+    }
+    expect(beginAdminAction).toHaveBeenLastCalledWith(
+      { ...actor, token: session },
+      command,
+      requestCode.password,
+      expect.any(String),
+    );
+    const actionProof = { command, challengeId, code: "123456" };
+    expect(
+      (
+        await request(
+          "admin/actions/confirm",
+          { ...actionProof, code: "invalid" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    for (const status of [401, 404, 409, 200])
+      expect(
+        (await request("admin/actions/confirm", actionProof, sessionCookie))
+          .status,
+      ).toBe(status);
+    expect(confirmAdminAction).toHaveBeenLastCalledWith(
+      { ...actor, token: session },
+      command,
+      challengeId,
+      actionProof.code,
+    );
     const supportSession = { ...actor, token: session };
     const supportTarget = {
       email: "owner@example.test",

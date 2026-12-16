@@ -11,6 +11,11 @@ export interface SiteRow {
   trashExpiresAt: Date | null;
   linkGeneration: number;
   liveIndexing: boolean;
+  suspendedAt?: Date | null;
+  suspensionEndsAt?: Date | null;
+  suspensionCleanupPending?: boolean;
+  administratorDeletionDueAt?: Date | null;
+  onlineBeforeOwnerDeletion?: boolean;
 }
 
 export interface HostnameClaimRow {
@@ -47,9 +52,48 @@ export const sites = new EntitySchema<SiteRow>({
     },
     linkGeneration: { name: "link_generation", type: "integer", default: 0 },
     liveIndexing: { name: "live_indexing", type: "boolean", default: true },
+    suspendedAt: { name: "suspended_at", type: "timestamptz", nullable: true },
+    suspensionEndsAt: {
+      name: "suspension_ends_at",
+      type: "timestamptz",
+      nullable: true,
+    },
+    suspensionCleanupPending: {
+      name: "suspension_cleanup_pending",
+      type: "boolean",
+      default: false,
+    },
+    administratorDeletionDueAt: {
+      name: "administrator_deletion_due_at",
+      type: "timestamptz",
+      nullable: true,
+    },
+    onlineBeforeOwnerDeletion: {
+      name: "online_before_owner_deletion",
+      type: "boolean",
+      default: false,
+    },
   },
   uniques: [{ name: "uq_sites_owner_name", columns: ["accountId", "nameKey"] }],
 });
+
+export function isSiteSuspended(
+  site: Pick<
+    SiteRow,
+    | "suspendedAt"
+    | "suspensionEndsAt"
+    | "suspensionCleanupPending"
+    | "administratorDeletionDueAt"
+  >,
+  now = new Date(),
+) {
+  return Boolean(
+    site.administratorDeletionDueAt ||
+    site.suspensionCleanupPending ||
+    (site.suspendedAt &&
+      (!site.suspensionEndsAt || site.suspensionEndsAt > now)),
+  );
+}
 
 export async function lockOwnedActiveSite(
   manager: EntityManager,
@@ -59,10 +103,94 @@ export async function lockOwnedActiveSite(
 ): Promise<boolean> {
   const site = await manager.getRepository(sites).findOne({
     where: { id: siteId, accountId, state: In(["online", "offline"]) },
-    select: { id: true },
+    select: {
+      id: true,
+      suspendedAt: true,
+      suspensionEndsAt: true,
+      suspensionCleanupPending: true,
+      administratorDeletionDueAt: true,
+    },
     lock: { mode },
   });
-  return site !== null;
+  return site !== null && !isSiteSuspended(site);
+}
+
+export function lockSiteForSuspension(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+) {
+  return manager.getRepository(sites).findOne({
+    where: {
+      id: siteId,
+      accountId,
+      state: In(["online", "offline", "trash"]),
+    },
+    select: {
+      id: true,
+      suspendedAt: true,
+      suspensionEndsAt: true,
+      suspensionCleanupPending: true,
+      administratorDeletionDueAt: true,
+    },
+    lock: { mode: "pessimistic_write" },
+  });
+}
+
+export function saveSiteSuspension(
+  manager: EntityManager,
+  siteId: string,
+  suspendedAt: Date | null,
+  suspensionEndsAt: Date | null,
+) {
+  return manager.getRepository(sites).update(siteId, {
+    suspendedAt,
+    suspensionEndsAt,
+    ...(suspendedAt && { suspensionCleanupPending: true }),
+  });
+}
+
+export function saveAdministratorSiteDeletion(
+  manager: EntityManager,
+  siteId: string,
+  administratorDeletionDueAt: Date | null,
+) {
+  return manager.getRepository(sites).update(siteId, {
+    administratorDeletionDueAt,
+    ...(administratorDeletionDueAt && { suspensionCleanupPending: true }),
+  });
+}
+
+export function pendingSiteSuspensionCleanup(manager: EntityManager) {
+  return manager.getRepository(sites).find({
+    where: {
+      suspensionCleanupPending: true,
+      state: In(["online", "offline", "trash"]),
+    },
+    select: { id: true, accountId: true },
+    order: { id: "ASC" },
+    take: 20,
+  });
+}
+
+export function ownedSitesForSuspensionCleanup(
+  manager: EntityManager,
+  accountId: string,
+) {
+  return manager.getRepository(sites).find({
+    where: { accountId },
+    select: { id: true },
+    order: { id: "ASC" },
+  });
+}
+
+export function finishSiteSuspensionCleanup(
+  manager: EntityManager,
+  siteId: string,
+) {
+  return manager
+    .getRepository(sites)
+    .update(siteId, { suspensionCleanupPending: false });
 }
 
 export async function readSiteAccountId(
@@ -112,13 +240,14 @@ export async function takeOwnedSitesOffline(
   const repository = manager.getRepository(sites);
   const active = await repository.find({
     where: { accountId, state: In(["online", "offline"]) },
-    select: { id: true, linkGeneration: true },
+    select: { id: true, linkGeneration: true, state: true },
     order: { id: "ASC" },
     lock: { mode: "pessimistic_write" },
   });
   for (const site of active) {
     await repository.update(site.id, {
       state: "offline",
+      onlineBeforeOwnerDeletion: site.state === "online",
       linkGeneration: site.linkGeneration + 1,
     });
   }
@@ -131,12 +260,51 @@ export async function lockDraftLinkSite(
   siteId: string,
   mode: "pessimistic_read" | "pessimistic_write" = "pessimistic_write",
 ) {
+  const current = await lockSiteAddress(
+    manager,
+    accountId,
+    siteId,
+    mode,
+    false,
+  );
+  if (!current) return undefined;
+  const { label, generation, state, liveIndexing } = current;
+  return { label, generation, state, liveIndexing };
+}
+
+export function lockDeliverySite(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+) {
+  return lockSiteAddress(manager, accountId, siteId, "pessimistic_read", true);
+}
+
+async function lockSiteAddress(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+  mode: "pessimistic_read" | "pessimistic_write",
+  includeRestricted: boolean,
+) {
   const site = await manager.getRepository(sites).findOne({
     where: { id: siteId, accountId, state: In(["online", "offline"]) },
-    select: { id: true, linkGeneration: true, state: true, liveIndexing: true },
+    select: {
+      id: true,
+      linkGeneration: true,
+      state: true,
+      liveIndexing: true,
+      suspendedAt: true,
+      suspensionEndsAt: true,
+      suspensionCleanupPending: true,
+      administratorDeletionDueAt: true,
+      onlineBeforeOwnerDeletion: true,
+    },
     lock: { mode },
   });
   if (!site) return undefined;
+  const restricted = isSiteSuspended(site);
+  if (restricted && !includeRestricted) return undefined;
   const address = await manager.getRepository(hostnameClaims).findOneByOrFail({
     siteId,
   });
@@ -145,6 +313,8 @@ export async function lockDraftLinkSite(
     generation: site.linkGeneration,
     state: site.state,
     liveIndexing: site.liveIndexing,
+    restricted,
+    onlineBeforeOwnerDeletion: site.onlineBeforeOwnerDeletion === true,
   };
 }
 export async function setSiteLiveIndexing(

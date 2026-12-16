@@ -19,8 +19,15 @@ export async function applyOwnerDeletion(
   transaction: Manager,
   owner: Parameters<typeof changeOwnerDeletion>[1],
   action: Parameters<typeof changeOwnerDeletion>[2],
+  initiator: "owner" | "administrator" = "owner",
 ) {
-  const result = await changeOwnerDeletion(transaction, owner, action);
+  const result = await changeOwnerDeletion(
+    transaction,
+    owner,
+    action,
+    undefined,
+    initiator,
+  );
   if (result.status === "scheduled") {
     await deactivateOwnedMcpCredentials(
       transaction,
@@ -38,6 +45,7 @@ export async function applyOwnerDeletion(
       state: "scheduled",
       dueAt: result.dueAt,
       occurredAt: result.at,
+      ...(initiator === "administrator" && { administrator: true }),
     });
   }
   if (result.status === "cancelled") {
@@ -46,6 +54,7 @@ export async function applyOwnerDeletion(
       state: "cancelled",
       dueAt: null,
       occurredAt: result.at,
+      ...(initiator === "administrator" && { administrator: true }),
     });
   }
   return result;

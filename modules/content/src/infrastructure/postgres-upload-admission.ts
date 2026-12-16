@@ -12,6 +12,7 @@ import {
   verifiedBlobs,
 } from "./upload-schema.js";
 import { quoteUploadStorage } from "./upload-storage-quote.js";
+import type { readUploadPolicy } from "./upload-policy.js";
 
 export interface UploadActor {
   accountId: string;
@@ -19,6 +20,7 @@ export interface UploadActor {
 }
 
 export interface UploadAdmissionPorts {
+  readPolicy?: typeof readUploadPolicy;
   lockCapacity(
     manager: EntityManager,
     accountId: string,
@@ -48,11 +50,13 @@ export class PostgresUploadAdmission {
     guard: DraftLeaseGuard,
     manifest: unknown[],
   ) {
-    const validated = validateUploadManifest(manifest);
-    if (validated.status === "invalid-manifest")
-      return Promise.resolve(validated);
-    const { files } = validated;
     return this.database.transaction(async (manager) => {
+      const policy =
+        (await this.ports.readPolicy?.(manager, actor.accountId)) ??
+        uploadDefaults;
+      const validated = validateUploadManifest(manifest, undefined, policy);
+      if (validated.status === "invalid-manifest") return validated;
+      const { files } = validated;
       const limits = await this.ports.lockCapacity(
         manager,
         actor.accountId,
@@ -178,6 +182,7 @@ export class PostgresUploadAdmission {
             siteReserved,
             expiresAt,
             processingUntil: null,
+            processingSeconds: policy.processingSeconds,
             accountLimit: limits.accountBytes,
             siteLimit: limits.siteBytes,
           });
@@ -225,7 +230,9 @@ export class PostgresUploadAdmission {
         },
         async (transaction, now) => {
           const expiresAt = new Date(
-            now.getTime() + uploadDefaults.processingSeconds * 1000,
+            now.getTime() +
+              (admitted.processingSeconds ?? uploadDefaults.processingSeconds) *
+                1000,
           );
           const started = await transaction
             .getRepository(uploadSessions)

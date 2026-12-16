@@ -34,7 +34,8 @@ function canVerifyOwnerAction(
   )
     return false;
   if (purpose === "schedule-deletion") return account.deletionDueAt === null;
-  if (purpose === "cancel-deletion") return account.deletionDueAt !== null;
+  if (purpose === "cancel-deletion")
+    return account.deletionDueAt !== null && !account.administratorDeletion;
   return true;
 }
 

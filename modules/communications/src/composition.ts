@@ -8,6 +8,8 @@ import { quotaNotificationMail } from "./infrastructure/quota-notification-mail.
 import { NotificationRetention1765756806770 } from "./infrastructure/1765756806770-notification-retention.js";
 import { ArchiveReadyNotification1765756806840 } from "./infrastructure/1765756806840-archive-ready-notification.js";
 import { SupportNotification1765756806890 } from "./infrastructure/1765756806890-support-notification.js";
+import { SuspensionNotification1765756806920 } from "./infrastructure/1765756806920-suspension-notification.js";
+import { AdministrativeNotification1765756806970 } from "./infrastructure/1765756806970-administrative-notification.js";
 import { notificationRetention } from "./infrastructure/notification-retention.js";
 export {
   readNotificationRetention,
@@ -28,6 +30,10 @@ export {
   recordArchiveReadyNotification,
   recordSupportStartedNotification,
   readSupportStartedRecipient,
+  recordSuspensionNotification,
+  readSuspensionRecipient,
+  recordAdministrativeNotification,
+  readAdministrativeRecipient,
   updateNotificationInbox,
 } from "./infrastructure/customer-notification-inbox.js";
 import { customerNotificationPreferences } from "./infrastructure/customer-notification-preferences.js";
@@ -40,6 +46,7 @@ export {
 export { createAdminSmtpSettingsCipher } from "./infrastructure/admin-smtp-settings.js";
 export {
   createAdminSmtpMail,
+  verifyConfiguredSmtp,
   sendWithAdminSmtp,
   submitConfiguredMail,
 } from "./infrastructure/admin-smtp-mail.js";
@@ -64,5 +71,7 @@ export const communicationsPersistence = {
     NotificationRetention1765756806770,
     ArchiveReadyNotification1765756806840,
     SupportNotification1765756806890,
+    SuspensionNotification1765756806920,
+    AdministrativeNotification1765756806970,
   ],
 };

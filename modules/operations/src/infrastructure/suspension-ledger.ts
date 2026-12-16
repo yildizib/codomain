@@ -1,0 +1,101 @@
+import { randomUUID } from "node:crypto";
+import { EntitySchema, IsNull, type EntityManager } from "typeorm";
+import { appendRecoveryFile } from "./site-deletion-ledger.js";
+
+interface SuspensionChange {
+  accountId: string;
+  siteId: string | null;
+  suspendedAt: Date | null;
+  endsAt: Date | null;
+  occurredAt: Date;
+  kind?:
+    | "suspension"
+    | "administrator-site-deletion"
+    | "customer-session-revocation";
+  sessionVersion?: number | null;
+  passwordRenewalRequired?: boolean | null;
+}
+
+interface SuspensionEntry extends SuspensionChange {
+  id: string;
+  sequence: string;
+  protectedAt: Date | null;
+}
+
+export const suspensionLedger = new EntitySchema<SuspensionEntry>({
+  name: "SuspensionLedger",
+  tableName: "operations_suspension_ledger",
+  columns: {
+    id: { type: "uuid", primary: true },
+    sequence: { type: "bigint", generated: "increment", unique: true },
+    accountId: { name: "account_id", type: "uuid" },
+    siteId: { name: "site_id", type: "uuid", nullable: true },
+    suspendedAt: { name: "suspended_at", type: "timestamptz", nullable: true },
+    endsAt: { name: "ends_at", type: "timestamptz", nullable: true },
+    occurredAt: { name: "occurred_at", type: "timestamptz" },
+    protectedAt: { name: "protected_at", type: "timestamptz", nullable: true },
+    kind: { type: "varchar", default: "'suspension'" },
+    sessionVersion: {
+      name: "session_version",
+      type: "integer",
+      nullable: true,
+    },
+    passwordRenewalRequired: {
+      name: "password_renewal_required",
+      type: "boolean",
+      nullable: true,
+    },
+  },
+});
+
+export async function recordSuspensionChange(
+  manager: EntityManager,
+  change: SuspensionChange,
+) {
+  await manager.getRepository(suspensionLedger).insert({
+    ...change,
+    id: randomUUID(),
+  });
+}
+
+export async function protectPendingSuspensionChanges(
+  manager: EntityManager,
+  directory: string,
+  verifyMount: (directory: string) => Promise<void>,
+) {
+  const ledger = manager.getRepository(suspensionLedger);
+  const pending = await ledger.find({
+    where: { protectedAt: IsNull() },
+    order: { sequence: "ASC" },
+    take: 20,
+  });
+  if (pending.length === 0) return;
+  await verifyMount(directory);
+  for (const {
+    id,
+    sequence,
+    accountId,
+    siteId,
+    suspendedAt,
+    endsAt,
+    occurredAt,
+    kind = "suspension",
+    sessionVersion,
+    passwordRenewalRequired,
+  } of pending) {
+    const target = { kind, sequence, accountId, siteId, at: occurredAt };
+    await appendRecoveryFile(
+      directory,
+      `${kind}-${id}.json`,
+      kind === "suspension"
+        ? { ...target, suspendedAt, endsAt }
+        : kind === "administrator-site-deletion"
+          ? { ...target, dueAt: endsAt }
+          : { ...target, sessionVersion, passwordRenewalRequired },
+    );
+    await ledger.update(
+      { id, protectedAt: IsNull() },
+      { protectedAt: new Date() },
+    );
+  }
+}

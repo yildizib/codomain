@@ -21,7 +21,23 @@ import { SignInActivity1765756804000 } from "./infrastructure/migrations/1765756
 import { AdminBootstrap1765756805000 } from "./infrastructure/migrations/1765756805000-admin-bootstrap.js";
 import { AdminLifecycle1765756806860 } from "./infrastructure/migrations/1765756806860-admin-lifecycle.js";
 import { AdminSupport1765756806880 } from "./infrastructure/migrations/1765756806880-admin-support.js";
+import { AccountSuspension1765756806900 } from "./infrastructure/migrations/1765756806900-account-suspension.js";
 import { adminSupportGrants } from "./infrastructure/admin-support-schema.js";
+import { adminActionChallenge } from "./infrastructure/admin-action-challenge.js";
+import { AdminActionChallenge1765756806940 } from "./infrastructure/migrations/1765756806940-admin-action-challenge.js";
+import { AdministratorDeletion1765756806950 } from "./infrastructure/migrations/1765756806950-administrator-deletion.js";
+import { PasswordRenewal1765756806990 } from "./infrastructure/migrations/1765756806990-password-renewal.js";
+import { panelSessionLimits } from "./infrastructure/panel-session-limit.js";
+import { PanelSessionLimit1765756807010 } from "./infrastructure/migrations/1765756807010-panel-session-limit.js";
+export {
+  readPanelSessionLimit,
+  savePanelSessionLimit,
+} from "./infrastructure/panel-session-limit.js";
+export {
+  endCustomerSessions,
+  lockEmergencyCustomers,
+} from "./infrastructure/customer-emergency.js";
+export { PostgresAdminActionChallenges } from "./infrastructure/admin-action-challenge.js";
 
 export {
   createAccountLinkCipher,
@@ -42,7 +58,16 @@ export {
 export { RedisPasswordAttempts } from "./infrastructure/redis-password-attempts.js";
 export { AccountLinkDeliveries } from "./infrastructure/account-link-deliveries.js";
 export { readIdentityRuntime } from "./infrastructure/deployment.js";
-export { lockVerifiedSiteOwner } from "./infrastructure/site-owner.js";
+export {
+  isOwnerSuspended,
+  lockVerifiedOwnerForSuspension,
+  existsVerifiedOwner,
+  saveOwnerSuspension,
+  pendingOwnerSuspensionCleanup,
+  finishOwnerSuspensionCleanup,
+  lockVerifiedSiteOwner,
+  lockSiteOwnerAccess,
+} from "./infrastructure/site-owner.js";
 export {
   changeOwnerDeletion,
   purgeOwnerIdentity,
@@ -56,7 +81,11 @@ export { RedisLoginAdmissions } from "./infrastructure/redis-login-admissions.js
 export { PostgresLoginChallenges } from "./infrastructure/postgres-login-challenges.js";
 export { PostgresSignInActivity } from "./infrastructure/postgres-sign-in-activity.js";
 export { PostgresAdminBootstrap } from "./infrastructure/postgres-admin-bootstrap.js";
-export { PostgresAdminAccess } from "./infrastructure/postgres-admin-access.js";
+export {
+  lockActiveAdmin,
+  readOperatorAlertRecipients,
+  PostgresAdminAccess,
+} from "./infrastructure/postgres-admin-access.js";
 export { PostgresAdminManagement } from "./infrastructure/postgres-admin-management.js";
 export { PostgresAdminSupport } from "./infrastructure/postgres-admin-support.js";
 export {
@@ -75,6 +104,8 @@ import {
 } from "./infrastructure/mcp-credential.js";
 export {
   deactivateOwnedMcpCredentials,
+  revokeOwnedMcpCredentials,
+  saveMcpCredentialLimit,
   lockActiveMcpCredential,
   PostgresMcpCredentials,
 } from "./infrastructure/mcp-credential.js";
@@ -94,6 +125,8 @@ export const identityPersistence = {
     adminRecoveryCode,
     adminLoginChallenge,
     adminSupportGrants,
+    adminActionChallenge,
+    panelSessionLimits,
     mcpCredentials,
     mcpCredentialLimits,
   ],
@@ -110,6 +143,11 @@ export const identityPersistence = {
     OwnerActionOtp1765756806820,
     AdminLifecycle1765756806860,
     AdminSupport1765756806880,
+    AccountSuspension1765756806900,
+    AdminActionChallenge1765756806940,
+    AdministratorDeletion1765756806950,
+    PasswordRenewal1765756806990,
+    PanelSessionLimit1765756807010,
   ],
 };
 export { readCustomerAlertRecipient } from "./infrastructure/postgres-password-accounts.js";

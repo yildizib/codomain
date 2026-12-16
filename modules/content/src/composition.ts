@@ -4,6 +4,14 @@ import { DraftLeases1765756806560 } from "./infrastructure/1765756806560-draft-l
 import { draftLeases } from "./infrastructure/draft-lease-schema.js";
 import { siteDraft } from "./infrastructure/site-draft.js";
 import { UploadAdmission1765756806570 } from "./infrastructure/1765756806570-upload-admission.js";
+import { UploadPolicy1765756807030 } from "./infrastructure/1765756807030-upload-policy.js";
+import { uploadPolicy } from "./infrastructure/upload-policy.js";
+export {
+  readUploadPolicy,
+  readContentLimit,
+  deleteOwnerUploadPolicy,
+  saveUploadLimit,
+} from "./infrastructure/upload-policy.js";
 import {
   fileReferences,
   uploadBlobPins,
@@ -38,12 +46,14 @@ export const contentPersistence = {
     fileReferences,
     uploadSessions,
     uploadBlobPins,
+    uploadPolicy,
   ],
   migrations: [
     SiteDraft1765756806200,
     DraftLeases1765756806560,
     UploadAdmission1765756806570,
     DraftSettings1765756806620,
+    UploadPolicy1765756807030,
   ],
 };
 

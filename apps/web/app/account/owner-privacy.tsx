@@ -21,6 +21,8 @@ const copy = {
     pending:
       "Deletion is pending. Your Dashboard is read-only. Cancelling preserves your content and addresses; sites and assistant credentials stay offline until you restore them.",
     deadline: "Scheduled deletion",
+    administratorPending:
+      "An administrator scheduled this deletion. You can export your data. Only an administrator can cancel this deletion.",
     remaining: (days: number) =>
       days === 0 ? "Deletion is due now." : `${days} day(s) remaining.`,
     request: "Send deletion code",
@@ -43,6 +45,8 @@ const copy = {
     pending:
       "Silme işlemi bekliyor. Kontrol paneli salt okunurdur. İptal, içeriğinizi ve adreslerinizi korur; siteler ve asistan anahtarları siz yeniden etkinleştirene kadar devre dışı kalır.",
     deadline: "Planlanan silme tarihi",
+    administratorPending:
+      "Bu silme işlemini bir yönetici planladı. Verilerinizi dışa aktarabilirsiniz. İşlemi yalnızca bir yönetici iptal edebilir.",
     remaining: (days: number) =>
       days === 0 ? "Silme zamanı geldi." : `${days} gün kaldı.`,
     request: "Silme kodu gönder",
@@ -59,11 +63,11 @@ const copy = {
 export function OwnerPrivacy({
   language,
   csrfToken,
-  onPending,
+  onStatus,
 }: {
   language: keyof typeof copy;
   csrfToken: string;
-  onPending: (pending: boolean) => void;
+  onStatus: (status: OwnerPrivacyStatus) => void;
 }) {
   const text = copy[language];
   const [status, setStatus] = useState<OwnerPrivacyStatus>();
@@ -81,14 +85,14 @@ export function OwnerPrivacy({
           return;
         }
         setStatus(data);
-        onPending(Boolean(data.deletionDueAt));
+        onStatus(data);
       },
       () => {
         if (!request.signal.aborted) setNotice("unavailable");
       },
     );
     return () => request.abort();
-  }, [onPending]);
+  }, [onStatus]);
   const dueAt = status?.deletionDueAt;
   useEffect(() => {
     if (!dueAt) return;
@@ -136,7 +140,7 @@ export function OwnerPrivacy({
         setChallenge(undefined);
         setStatus(data);
         setNow(Date.now());
-        onPending(Boolean(data.deletionDueAt));
+        onStatus(data);
       } else {
         const { data } = await api.POST(
           "/api/v1/account/privacy/deletion/begin",
@@ -189,7 +193,13 @@ export function OwnerPrivacy({
       {!status && !notice && <p role="status">{text.loading}</p>}
       {status && (
         <>
-          <p>{dueAt ? text.pending : text.description}</p>
+          <p>
+            {status.administratorDeletion
+              ? text.administratorPending
+              : dueAt
+                ? text.pending
+                : text.description}
+          </p>
           {dueAt && (
             <p>
               {text.deadline}:{" "}
@@ -202,7 +212,8 @@ export function OwnerPrivacy({
               )}
             </p>
           )}
-          {!dueAt && status.reauthentication === "google" ? (
+          {status.administratorDeletion ? null : !dueAt &&
+            status.reauthentication === "google" ? (
             <button
               type="button"
               disabled={busy}

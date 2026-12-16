@@ -164,7 +164,7 @@ it("resolves a verified file only after confirming the capability, current draft
   );
   admit.mockResolvedValueOnce({ status: "exhausted" });
   await expect(resolve(host, "/Gallery/")).resolves.toEqual({
-    kind: "exhausted",
+    kind: "unavailable",
   });
   admit.mockClear();
   reads.DraftLink.findOneBy.mockResolvedValueOnce(null);
@@ -240,6 +240,43 @@ it("resolves a verified file only after confirming the capability, current draft
   );
   reads.SiteVersion.findOneBy.mockResolvedValueOnce(null);
   await expect(resolve(previewHost, "/Gallery/")).resolves.toBeUndefined();
+  const verified = { verifiedAt: new Date(), deletionDueAt: null };
+  const restricted = { ...site, suspendedAt: new Date() };
+  reads.FileReference.findBy.mockClear();
+  admit.mockClear();
+  for (const address of [liveHost, host, previewHost]) {
+    reads.Site.findOne.mockResolvedValueOnce(restricted);
+    await expect(resolve(address, "/Gallery/")).resolves.toEqual({
+      kind: "unavailable",
+    });
+  }
+  reads.Site.findOne.mockResolvedValueOnce({ ...restricted, state: "offline" });
+  await expect(resolve(liveHost, "/")).resolves.toBeUndefined();
+  reads.PasswordAccount.findOne.mockResolvedValueOnce({
+    ...verified,
+    suspendedAt: new Date(),
+  });
+  reads.DraftLink.findOneBy.mockResolvedValueOnce(null);
+  await expect(resolve(host, "/")).resolves.toBeUndefined();
+  reads.Site.findOne.mockResolvedValueOnce(restricted);
+  reads.SiteVersion.findOneBy.mockResolvedValueOnce(null);
+  await expect(resolve(previewHost, "/")).resolves.toBeUndefined();
+  for (const address of [liveHost, host, previewHost]) {
+    reads.PasswordAccount.findOne.mockResolvedValueOnce({
+      ...verified,
+      deletionDueAt: new Date(),
+    });
+    reads.Site.findOne.mockResolvedValueOnce({
+      ...site,
+      state: "offline",
+      onlineBeforeOwnerDeletion: true,
+    });
+    await expect(resolve(address, "/")).resolves.toEqual(
+      address === liveHost ? { kind: "unavailable" } : undefined,
+    );
+  }
+  expect(reads.FileReference.findBy).not.toHaveBeenCalled();
+  expect(admit).not.toHaveBeenCalled();
   await expect(resolve(host, "/package.zip")).resolves.toMatchObject({
     disposition: 'attachment; filename="package.zip"',
   });
@@ -352,7 +389,7 @@ it("returns only internal delivery metadata for an authorized reference and a un
   await controller.resolve("draft-host", "/unknown", fixture);
   expect(response.statusCode).toBe(404);
   expect(response.end).toHaveBeenLastCalledWith("Not found\n");
-  delivery.mockResolvedValueOnce({ kind: "exhausted" });
+  delivery.mockResolvedValueOnce({ kind: "unavailable" });
   await controller.resolve("draft-host", "/", fixture, undefined, "tr");
   expect(response.writeHead).toHaveBeenCalledWith(
     503,
