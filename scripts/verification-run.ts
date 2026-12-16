@@ -125,7 +125,7 @@ function cleanupDocker(run: Run): void {
   for (const kind of ["network", "volume"]) {
     for (const id of list(kind, projectLabel)) docker([kind, "rm", id]);
   }
-  for (const name of ["workspace", "scanner"]) {
+  for (const name of ["workspace", "scanner", "web", "api", "mcp", "worker"]) {
     const tag = `${run.id}-${name}:local`;
     const matching = docker([
       "image",
