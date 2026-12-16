@@ -51,3 +51,9 @@ Set `CODOMAIN_VERIFY_DEPLOYMENT_BACKUP` to the absolute path of `backup.sh` to t
 An explicit retention run uses the `backup` service in `compose.backup.yml` and the Worker command `node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups`. The defaults are 7 daily, 4 weekly and 6 monthly points. Retention verifies the remaining chains and preserves their ancestors before removing expired manifests or unreferenced objects.
 
 With application writers stopped, the Worker command `node apps/worker/dist/recovery-ledger-checkpoint.js --directory /var/lib/codomain-recovery --witness /var/lib/codomain-recovery-witness` compares the two independent copies. It rejects a lost tail, an empty witness and mismatched records. An independently retained expected fingerprint may be provided instead with `--expected`. A fingerprint obtained from the same ledger without independent evidence is an observation, not authorization to reopen access.
+
+## Full recovery staging
+
+`bash deployment/production/restore.sh inspect PROJECT RELEASE_ENV` checks deployment state and Docker resources without creating any resources. Failure to inspect returns a nonzero status; it does not report an empty target.
+
+For staging, set `CODOMAIN_RESTORE_STAGE_DIRECTORY` in the release environment to a protected, separate host directory that the Worker can write. Then run `bash deployment/production/restore.sh stage PROJECT RELEASE_ENV POINT_ID`. The staging tool has no network and mounts the ledger, witness and backup read-only. It verifies the witness first and materializes the chosen point into a new child directory. It prints the host path and never replaces active PostgreSQL or content volumes.

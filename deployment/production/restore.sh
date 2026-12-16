@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 || ${1:-} != inspect || ! ${2:-} =~ ^[a-z][a-z0-9-]+$ ]]; then
-  echo 'Usage: restore.sh inspect PROJECT RELEASE_ENV' >&2
+if [[ ! ${2:-} =~ ^[a-z][a-z0-9-]+$ ]] ||
+  ! { [[ ${1:-} == inspect && $# -eq 3 ]] ||
+      [[ ${1:-} == stage && $# -eq 4 && ${4:-} =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; }; then
+  echo 'Usage: restore.sh inspect PROJECT RELEASE_ENV | stage PROJECT RELEASE_ENV POINT_ID' >&2
   exit 2
 fi
 project=$2
 settings=$3
 directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-: "${CODOMAIN_DEPLOYMENT_STATE:?Set the protected deployment state directory}"
-if [[ $CODOMAIN_DEPLOYMENT_STATE != /* || ! -d $CODOMAIN_DEPLOYMENT_STATE ||
-      ! -r $CODOMAIN_DEPLOYMENT_STATE || ! -x $CODOMAIN_DEPLOYMENT_STATE ]]; then
-  echo 'The deployment state directory cannot be inspected.' >&2
-  exit 1
+compose_files=(--file "$directory/compose.yml")
+files=("$directory/compose.yml")
+if [[ $1 == stage ]]; then
+  compose_files+=(--file "$directory/compose.restore.yml")
+  files+=("$directory/compose.restore.yml")
 fi
-
-compose_settings=$(grep -hoE '\$\{CODOMAIN_[A-Z_]+:' "$directory/compose.yml" |
+compose_settings=$(grep -hoE '\$\{CODOMAIN_[A-Z_]+:' "${files[@]}" |
   cut -c3- | tr -d : | sort -u)
 if docker compose version >/dev/null 2>&1; then
   compose_cli=(docker compose)
@@ -28,10 +29,31 @@ compose() (
     unset "$setting"
   done <<<"$compose_settings"
   "${compose_cli[@]}" --project-name "$project" --env-file "$settings" \
-    --file "$directory/compose.yml" --profile tools --profile ingress "$@"
+    "${compose_files[@]}" --profile tools --profile ingress "$@"
 )
 
 config=$(compose config --format json)
+if [[ $1 == stage ]]; then
+  witness=$(compose run -T --rm --no-deps restore-stage \
+    node apps/worker/dist/recovery-ledger-checkpoint.js \
+    --directory /var/lib/codomain-recovery --witness /var/lib/codomain-recovery-witness)
+  jq -e '.verified == true' <<<"$witness" >/dev/null
+  staged=$(compose run -T --rm --no-deps restore-stage \
+    node apps/worker/dist/stage-recovery-point.js \
+    --source /var/lib/codomain-backups --point "$4" \
+    --destination /var/lib/codomain-restore-stage)
+  parent=$(jq -er '.services["restore-stage"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
+  jq -e --arg parent "$parent" --arg id "$4" \
+    'select(.id == $id and (.directory | test("^/var/lib/codomain-restore-stage/codomain-restore-[A-Za-z0-9]+$"))) |
+     .directory = ($parent + "/" + (.directory | split("/") | last))' <<<"$staged"
+  exit 0
+fi
+: "${CODOMAIN_DEPLOYMENT_STATE:?Set the protected deployment state directory}"
+if [[ $CODOMAIN_DEPLOYMENT_STATE != /* || ! -d $CODOMAIN_DEPLOYMENT_STATE ||
+      ! -r $CODOMAIN_DEPLOYMENT_STATE || ! -x $CODOMAIN_DEPLOYMENT_STATE ]]; then
+  echo 'The deployment state directory cannot be inspected.' >&2
+  exit 1
+fi
 data_names=$(jq -er '
   [.volumes["postgres-data"].name, .volumes["file-data"].name, .volumes["redis-data"].name]
   | if all(.[]; type == "string" and length > 0) and (unique | length == 3)
