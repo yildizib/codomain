@@ -56,26 +56,34 @@ export function purgeOwnerAccounts(
   discardOwnerFiles: (accountId: string) => Promise<void>,
 ) {
   return purgeProtectedOwnerDeletions(manager, (transaction, accountId) =>
-    purgeOwnerIdentity(transaction, accountId, async (tokenIds) => {
-      const ownedSites = await deleteOwnerSites(
-        transaction,
-        accountId,
-        async (owner, siteId) => {
-          const draft = await readSiteDraft(owner, siteId);
-          await deleteSiteDraftLinks(owner, siteId, draft?.id);
-          await deleteSiteDraft(owner, siteId);
-        },
-      );
-      const historicalSites = await deleteOwnerActivity(transaction, accountId);
-      const siteIds = [...new Set([...ownedSites, ...historicalSites])];
-      await deleteOwnerUsage(transaction, accountId, siteIds, tokenIds);
-      await deleteOwnerMcpAdmissionPolicy(transaction, accountId);
-      await deleteOwnerBlobRecords(transaction, accountId);
-      await deleteOwnerUploadPolicy(transaction, accountId);
-      await saveVersionLimit(transaction, accountId, null);
-      await discardOwnerFiles(accountId);
-    }),
+    purgeOwnerAccount(transaction, accountId, discardOwnerFiles),
   );
+}
+
+export function purgeOwnerAccount(
+  transaction: Parameters<typeof purgeOwnerIdentity>[0],
+  accountId: string,
+  discardOwnerFiles?: (accountId: string) => Promise<void>,
+) {
+  return purgeOwnerIdentity(transaction, accountId, async (tokenIds) => {
+    const ownedSites = await deleteOwnerSites(
+      transaction,
+      accountId,
+      async (owner, siteId) => {
+        const draft = await readSiteDraft(owner, siteId);
+        await deleteSiteDraftLinks(owner, siteId, draft?.id);
+        await deleteSiteDraft(owner, siteId);
+      },
+    );
+    const historicalSites = await deleteOwnerActivity(transaction, accountId);
+    const siteIds = [...new Set([...ownedSites, ...historicalSites])];
+    await deleteOwnerUsage(transaction, accountId, siteIds, tokenIds);
+    await deleteOwnerMcpAdmissionPolicy(transaction, accountId);
+    await deleteOwnerBlobRecords(transaction, accountId);
+    await deleteOwnerUploadPolicy(transaction, accountId);
+    await saveVersionLimit(transaction, accountId, null);
+    await discardOwnerFiles?.(accountId);
+  });
 }
 
 export async function sweepRecoveryRecords(

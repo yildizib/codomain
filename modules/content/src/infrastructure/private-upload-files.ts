@@ -165,18 +165,25 @@ export class PrivateUploadFiles {
     return this.uploadDirectories("staging");
   }
 
-  async verifiedAccountIds(): Promise<string[]> {
-    return this.uploadDirectories("verified");
+  async verifiedAccountIds({ strict = false } = {}): Promise<string[]> {
+    return this.uploadDirectories("verified", strict);
   }
 
-  async verifiedHashes(accountId: string): Promise<string[]> {
+  async verifiedHashes(
+    accountId: string,
+    { strict = false } = {},
+  ): Promise<string[]> {
     try {
       const entries = await readdir(this.directory("verified", accountId), {
         withFileTypes: true,
       });
-      return entries
-        .filter((entry) => entry.isFile() && digest.test(entry.name))
-        .map((entry) => entry.name);
+      const verified = entries.filter(
+        (entry) => entry.isFile() && digest.test(entry.name),
+      );
+      if (strict && verified.length !== entries.length) {
+        throw new Error("Unexpected entry in restored verified storage.");
+      }
+      return verified.map((entry) => entry.name);
     } catch (error) {
       if (hasCode(error, "ENOENT")) return [];
       throw error;
@@ -198,14 +205,21 @@ export class PrivateUploadFiles {
 
   private async uploadDirectories(
     kind: "verified" | "staging",
+    strict = false,
   ): Promise<string[]> {
     try {
       const folders = await readdir(join(this.root, kind), {
         withFileTypes: true,
       });
-      return folders
-        .filter((entry) => entry.isDirectory() && identifier.test(entry.name))
-        .map((entry) => entry.name);
+      const accounts = folders.filter(
+        (entry) => entry.isDirectory() && identifier.test(entry.name),
+      );
+      if (strict && accounts.length !== folders.length) {
+        throw new Error(
+          "Unexpected account directory in restored verified storage.",
+        );
+      }
+      return accounts.map((entry) => entry.name);
     } catch (error) {
       if (hasCode(error, "ENOENT")) return [];
       throw error;

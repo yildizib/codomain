@@ -19,6 +19,7 @@ import {
   verifyRecoveryPoint,
 } from "../src/infrastructure/recovery-manifests";
 import { pruneRecoveryPoints } from "../src/infrastructure/prune-recovery-points";
+import { stageRecoveryPoint } from "../src/infrastructure/stage-recovery-point";
 
 const { withRecoveryNfsMount } = vi.hoisted(() => ({
   withRecoveryNfsMount:
@@ -70,8 +71,34 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.resetAllMocks();
   await rm(root, { recursive: true, force: true });
+});
+
+it("selects the newest verified point at or before a UTC date and reports the resolved ID", async () => {
+  vi.setSystemTime(new Date("2026-01-02T06:00:00.000Z"));
+  const first = await captureRecoveryPoint(input);
+  vi.setSystemTime(new Date("2026-01-03T06:00:00.000Z"));
+  const next = await captureRecoveryPoint({ ...input, parentId: first });
+  const intermediate = join(root, "dated-staging");
+  await mkdir(intermediate);
+
+  await expect(
+    stageRecoveryPoint(input.destination, "2026-01-02", intermediate),
+  ).resolves.toMatchObject({
+    id: first,
+    requested: "2026-01-02",
+  });
+  await expect(
+    stageRecoveryPoint(input.destination, "2026-01-03T06:00:00Z", intermediate),
+  ).resolves.toMatchObject({ id: next });
+  await expect(
+    stageRecoveryPoint(input.destination, "2026-01-01", intermediate),
+  ).rejects.toThrow("No recovery point");
+  await expect(
+    stageRecoveryPoint(input.destination, "2026-02-30", intermediate),
+  ).rejects.toThrow("Invalid recovery point UTC date");
 });
 
 it("publishes a verified recovery point and success timestamp, fail-closing on a corrupt ancestor", async () => {
@@ -107,6 +134,20 @@ it("writes nothing if the independent destination cannot be opened", async () =>
   withRecoveryNfsMount.mockRejectedValueOnce(new Error("NFS unavailable"));
   await expect(captureRecoveryPoint(input)).rejects.toThrow("NFS unavailable");
   expect(await readdir(input.destination)).toEqual([]);
+});
+
+it("selects an incremental parent when a verified point exists and starts a full chain otherwise", async () => {
+  const manifests = join(input.destination, "manifests");
+  const objects = join(input.destination, "objects");
+  const first = await captureRecoveryPoint({ ...input, parentId: "latest" });
+  await writeFile(input.databaseDump, "updated fixture database dump");
+  const second = await captureRecoveryPoint({ ...input, parentId: "latest" });
+  const points = await readRecoveryPoints(manifests);
+  expect(points.get(first)?.parentId).toBeNull();
+  expect(points.get(second)?.parentId).toBe(first);
+  expect(
+    (await verifyRecoveryPoint(objects, points, second)).map(({ id }) => id),
+  ).toEqual([first, second]);
 });
 
 it("rejects links instead of collecting unintended data from another directory", async () => {
@@ -145,4 +186,46 @@ it("prunes only expired points and objects outside the retained dependency graph
   expect(await readFile(join(objects, "unrelated"), "utf8")).toBe(
     "leave untouched",
   );
+});
+
+it("stages verified database and site files into an isolated directory", async () => {
+  const id = await captureRecoveryPoint(input);
+  const intermediate = join(root, "staging");
+  await mkdir(intermediate);
+  const staged = await stageRecoveryPoint(input.destination, id, intermediate);
+  expect(staged).toMatchObject({
+    id,
+    release: input.release,
+    schema: input.schema,
+  });
+  expect(await readFile(join(staged.directory, "database.dump"), "utf8")).toBe(
+    "fixture database dump",
+  );
+  expect(
+    await readFile(join(staged.directory, "content", "page.html"), "utf8"),
+  ).toBe("site snapshot");
+  expect(
+    await readFile(
+      join(staged.directory, "tls", "certificates", "certificate"),
+      "utf8",
+    ),
+  ).toBe("TLS fixture");
+  expect(await readFile(join(input.content, "page.html"), "utf8")).toBe(
+    "site snapshot",
+  );
+});
+
+it("leaves the target untouched when a manifest requests an unexpected file scope", async () => {
+  const id = await captureRecoveryPoint(input);
+  const manifests = join(input.destination, "manifests");
+  const point = (await readRecoveryPoints(manifests)).get(id);
+  expect(point).toBeDefined();
+  const malicious = { ...point, files: { "outside/escape": point?.database } };
+  await writeFile(join(manifests, `${id}.json`), JSON.stringify(malicious));
+  const intermediate = join(root, "staging");
+  await mkdir(intermediate);
+  await expect(
+    stageRecoveryPoint(input.destination, id, intermediate),
+  ).rejects.toThrow("Unexpected restore file scope.");
+  expect(await readdir(intermediate)).toEqual([]);
 });

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   readRecoveryLedgerCheckpoint,
+  readVerifiedRecoveryRecords,
   verifyRecoveryLedgerCopies,
 } from "../src/infrastructure/recovery-ledger-checkpoint";
 import { withRecoveryLedgerCopies } from "../src/infrastructure/recovery-ledger-copies";
@@ -101,8 +102,14 @@ it("verifies a separately written witness and recovers an interrupted dual appen
     records: 1,
     verified: true,
   });
+  const snapshot = await readVerifiedRecoveryRecords(directory, witness);
+  expect(snapshot.records).toEqual([{ name: site, data: value }]);
+  expect(snapshot.checkpoint).toMatchObject({ records: 1, verified: true });
   await rm(join(directory, site));
   await expect(verifyRecoveryLedgerCopies(directory, witness)).rejects.toThrow(
+    "incomplete",
+  );
+  await expect(readVerifiedRecoveryRecords(directory, witness)).rejects.toThrow(
     "incomplete",
   );
 });

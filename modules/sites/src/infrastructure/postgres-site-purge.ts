@@ -132,6 +132,23 @@ export async function finalizeSiteDeletion(
   });
 }
 
+export async function removeRestoredSite(
+  manager: EntityManager,
+  siteId: string,
+  cleanup: (accountId: string, allocated: boolean) => Promise<void>,
+) {
+  const site = await manager.getRepository(sites).findOne({
+    where: { id: siteId },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (!site) return;
+  await cleanup(
+    site.accountId,
+    site.state === "online" || site.state === "offline",
+  );
+  await deleteSiteRows(manager, siteId);
+}
+
 async function deleteSiteRows(manager: EntityManager, siteId: string) {
   await manager.getRepository(siteAddressChanges).delete({ siteId });
   const claims = manager.getRepository(hostnameClaims);

@@ -10,7 +10,7 @@ project=$1
 settings=$2
 schema=$3
 parent=${4:-}
-if [[ -n $parent && ! $parent =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; then
+if [[ -n $parent && $parent != latest && ! $parent =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; then
   echo 'Invalid parent recovery point ID.' >&2
   exit 2
 fi
@@ -35,10 +35,14 @@ directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 compose_settings=$(grep -hoE '\$\{CODOMAIN_[A-Z_]+:' "$directory"/compose{,.backup}.yml |
   cut -c3- | tr -d : | sort -u)
 compose() (
-  local setting
+  local setting backup_worker=${CODOMAIN_BACKUP_WORKER_IMAGE:-}
   while IFS= read -r setting; do
     unset "$setting"
   done <<<"$compose_settings"
+  if [[ -n $backup_worker ]]; then
+    [[ $backup_worker =~ ^ghcr\.io/[a-z0-9-]+/codomain-worker@sha256:[a-f0-9]{64}$ ]] || exit 2
+    export CODOMAIN_BACKUP_WORKER_IMAGE="$backup_worker"
+  fi
   docker compose --project-name "$project" --env-file "$settings" \
     --file "$directory/compose.yml" --file "$directory/compose.backup.yml" \
     --profile tools --profile ingress "$@"

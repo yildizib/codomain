@@ -15,6 +15,7 @@ export {
   finishSeoReport,
   readSeoReport,
   scheduleSeoReport,
+  rescheduleRestoredSeoReports,
 } from "./infrastructure/seo-report.js";
 export { analyzeSeoPage } from "./infrastructure/analyze-html.js";
 export { resolveCustomerRoute } from "./domain/customer-routes.js";
@@ -45,6 +46,12 @@ export {
 } from "./infrastructure/version-lifecycle.js";
 export { resetDraftVersion } from "./infrastructure/reset-draft.js";
 export { readPublishingSite } from "./infrastructure/site-version.js";
+export { invalidateRestoredPrivateLinks } from "./infrastructure/restore-private-links.js";
+export { removeRestoredVersion } from "./infrastructure/restore-version-deletion.js";
+export {
+  preserveVersionHighWaterMark,
+  readVersionHighWaterMarks,
+} from "./infrastructure/restore-version-floor.js";
 
 export const rotatePrivateLinks: typeof rotateDraftLink = async (
   manager,

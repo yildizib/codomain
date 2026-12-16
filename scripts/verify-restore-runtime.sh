@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${CODOMAIN_VERIFICATION_RUN:?Run through verification-run.ts --docker}"
+: "${TMPDIR:?Missing run scratch directory}"
+project=$CODOMAIN_VERIFICATION_RUN
+source="${project}-source"
+empty="${project}-empty"
+export RESTORE_FIXTURE
+RESTORE_FIXTURE=$(mktemp -d "$TMPDIR/restore-runtime.XXXXXX")
+fixture=$RESTORE_FIXTURE
+cp scripts/seed-restore-runtime.ts "$fixture/seed-restore-runtime.ts"
+chmod 0644 "$fixture/seed-restore-runtime.ts"
+export RESTORE_REAL_DOCKER
+RESTORE_REAL_DOCKER=$(command -v docker)
+export RESTORE_COMPOSE=plugin
+if ! docker compose version >/dev/null 2>&1; then RESTORE_COMPOSE=$(command -v docker-compose); fi
+cleanup_source() {
+  local result=$?
+  if (( result != 0 )) && [[ -f $fixture/release.env ]]; then
+    compose_run "$project" "$fixture/release.env" logs --no-color --tail 20 caddy api mcp worker || true
+  fi
+  if [[ -f $fixture/source.env ]]; then
+    compose_run "$source" "$fixture/source.env" down --volumes --remove-orphans
+    test -z "$("$RESTORE_REAL_DOCKER" ps -aq --filter "label=com.docker.compose.project=$source")"
+    test -z "$("$RESTORE_REAL_DOCKER" volume ls -q --filter "label=com.docker.compose.project=$source")"
+  fi
+}
+trap cleanup_source EXIT
+
+dockerfile=deployment/local/Dockerfile
+if ! docker buildx version >/dev/null 2>&1; then
+  dockerfile="$fixture/Dockerfile"
+  awk '
+    /^COPY --chmod=0755 / {
+      print "USER root"
+      sub(/ --chmod=0755/, "")
+      print
+      print "RUN chmod 0755 " $3
+      print "USER node"
+      next
+    }
+    { print }
+  ' deployment/local/Dockerfile > "$dockerfile"
+fi
+for service in web api mcp worker; do
+  docker build --label "org.codomain.verification.run=$project" --target "$service" \
+    --tag "$project-$service:local" -f "$dockerfile" .
+done
+mkdir "$fixture"/{bin,backups,ledger,witness,staging,state,tls}
+# This test double only substitutes local mounts for NFS and external mail/scanning.
+# The fixture containers run as node; Linux CI's host UID may be different.
+chmod 0777 "$fixture"/{backups,ledger,witness,staging}
+openssl rand -hex 24 > "$fixture/database"
+openssl rand -hex 32 > "$fixture/identity"
+chmod 0644 "$fixture/database" "$fixture/identity"
+openssl req -new -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=restored.codomain.test \
+  -addext 'subjectAltName=DNS:restored.codomain.test' -keyout "$fixture/tls/site.key" \
+  -out "$fixture/tls/site.crt" > "$fixture/tls-fixture.log" 2>&1
+chmod 0644 "$fixture/tls/"*
+cat > "$fixture/Caddyfile" <<'EOF'
+{
+  auto_https disable_redirects
+}
+https://restored.codomain.test {
+  tls /data/site.crt /data/site.key
+  reverse_proxy api:3001 {
+    rewrite /_delivery/customer
+    header_up Host api
+    header_up X-Codomain-Draft-Host {host}
+    header_up X-Codomain-Draft-Uri {http.request.orig_uri}
+  }
+}
+EOF
+# Keep the HTTPS fixture on the same private resolver and file-serving route
+# used by the local deployment. Compose publishes only the TLS port.
+awk '/^\(customer_hosts\) \{|^:8081 \{/ { emit=1 } emit { print } /^}/ { emit=0 }' \
+  deployment/local/Caddyfile >> "$fixture/Caddyfile"
+record=site-70b86131-6ff2-48e0-99d9-3ebc358143ef.json
+printf '{"kind":"site","id":"70b86131-6ff2-48e0-99d9-3ebc358143ef","at":"2026-01-01T00:00:00.000Z"}\n' \
+  > "$fixture/ledger/$record"
+cp "$fixture/ledger/$record" "$fixture/witness/$record"
+cat > "$fixture/nfs-double.js" <<'EOF'
+export async function verifyRecoveryNfsMount() {}
+export async function withRecoveryNfsMount(path, operation) {
+  return operation(path);
+}
+EOF
+cat > "$fixture/override.yml" <<EOF
+services:
+  web: {image: "$project-web:local"}
+  api: {image: "$project-api:local"}
+  mcp: {image: "$project-mcp:local"}
+  worker:
+    image: "$project-worker:local"
+    volumes: [ &nfs "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" ]
+  migrate:
+    image: "$project-worker:local"
+    volumes:
+      - *nfs
+      - "$fixture/seed-restore-runtime.ts:/workspace/scripts/seed-restore-runtime.ts:ro"
+  caddy:
+    ports: !override ["127.0.0.1::443"]
+  smtp:
+    image: axllent/mailpit:v1.27.10@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a
+    environment: {MP_SMTP_BIND_ADDR: "0.0.0.0:25"}
+  clamav: &scanner
+    image: "$project-worker:local"
+    entrypoint: ["sleep"]
+    command: ["infinity"]
+    healthcheck: {disable: true}
+  clamav-signatures: *scanner
+EOF
+cat > "$fixture/restore-override.yml" <<EOF
+services:
+  restore-stage: &stage
+    image: "$project-worker:local"
+    volumes: ["$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro"]
+  restore-audit: *stage
+  restore-content: {image: "$project-worker:local"}
+  restore-tls:
+    image: "$project-worker:local"
+    volumes: ["$fixture/tls:/fixture-tls:ro"]
+EOF
+cat > "$fixture/backup-override.yml" <<EOF
+services:
+  backup:
+    image: "$project-worker:local"
+    volumes: ["$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro"]
+EOF
+cat > "$fixture/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 != compose ]]; then exec "$RESTORE_REAL_DOCKER" "$@"; fi
+shift
+if [[ $1 == version ]]; then
+  if [[ $RESTORE_COMPOSE == plugin ]]; then exec "$RESTORE_REAL_DOCKER" compose "$@"; fi
+  exec "$RESTORE_COMPOSE" "$@"
+fi
+flags=()
+extra=()
+while [[ $1 == --* ]]; do
+  case "$2" in
+    */compose.restore.yml) extra+=(-f "$RESTORE_FIXTURE/restore-override.yml") ;;
+    */compose.backup.yml) extra+=(-f "$RESTORE_FIXTURE/backup-override.yml") ;;
+  esac
+  flags+=("$1" "$2")
+  shift 2
+done
+if [[ $1 != config ]]; then flags+=(-f "$RESTORE_FIXTURE/override.yml" ${extra[@]+"${extra[@]}"}); fi
+if [[ $RESTORE_COMPOSE == plugin ]]; then exec "$RESTORE_REAL_DOCKER" compose "${flags[@]}" "$@"; fi
+exec "$RESTORE_COMPOSE" "${flags[@]}" "$@"
+EOF
+cat > "$fixture/release.env" <<EOF
+CODOMAIN_PANEL_ORIGIN=https://panel.codomain.test
+CODOMAIN_MCP_ORIGIN=https://mcp.codomain.test
+CODOMAIN_SITE_SUFFIX=codomain.test
+CODOMAIN_TERMS_VERSION=test
+CODOMAIN_PRIVACY_VERSION=test
+CODOMAIN_TRUSTED_PROXY_IP=172.31.237.250
+CODOMAIN_BACKEND_SUBNET=172.31.237.0/24
+CODOMAIN_SMTP_HOST=smtp
+CODOMAIN_MAIL_FROM=no-reply@codomain.test
+CODOMAIN_RECOVERY_LEDGER_DIRECTORY=$fixture/ledger
+CODOMAIN_RECOVERY_WITNESS_DIRECTORY=$fixture/witness
+CODOMAIN_BACKUP_DIRECTORY=$fixture/backups
+CODOMAIN_RESTORE_STAGE_DIRECTORY=$fixture/staging
+CODOMAIN_DB_PASSWORD_PATH=$fixture/database
+CODOMAIN_IDENTITY_KEY_PATH=$fixture/identity
+CODOMAIN_CADDY_CONFIG=$fixture/Caddyfile
+EOF
+for service in web api mcp worker scanner postfix; do
+  printf 'CODOMAIN_%s_IMAGE=ghcr.io/yildizib/codomain-%s@sha256:%064d\n' \
+    "$(printf '%s' "$service" | tr '[:lower:]' '[:upper:]')" "$service" 1 >> "$fixture/release.env"
+done
+sed 's/172\.31\.237\./172.31.238./g' "$fixture/release.env" > "$fixture/source.env"
+cat > "$fixture/bin/check-delivery" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+docker compose --project-name "$1" --env-file "$2" --file deployment/production/compose.yml \
+  --profile tools --profile ingress exec -T web node -e '
+    Promise.all([fetch("http://api:3001/_maintenance/landing"), fetch("http://mcp:3002/mcp/health")])
+      .then(([api, mcp]) => { if (api.status !== 204 || !mcp.ok) process.exitCode = 1; });
+  '
+EOF
+chmod +x "$fixture/bin/"*
+export PATH="$fixture/bin:$PATH"
+export CODOMAIN_DEPLOYMENT_STATE="$fixture/state"
+export CODOMAIN_BACKUP_FAILURE_ALERT=/usr/bin/false
+export CODOMAIN_RESTORE_OPERATOR=disposable-fixture
+export CODOMAIN_VERIFY_RESTORED_RELEASE="$fixture/bin/check-delivery"
+export CODOMAIN_INTEGRATION_FIXTURE=disposable
+compose_run() {
+  local name=$1 settings=$2
+  shift 2
+  docker compose --project-name "$name" --env-file "$settings" --file deployment/production/compose.yml \
+    --file deployment/production/compose.restore.yml --profile tools --profile ingress "$@"
+}
+fixture_data() {
+  local name=$1 settings=$2
+  shift 2
+  compose_run "$name" "$settings" run -T --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+    migrate node scripts/seed-restore-runtime.ts "$@"
+}
+compose_run "$source" "$fixture/source.env" up -d --wait --wait-timeout 90 postgres
+compose_run "$source" "$fixture/source.env" run -T --rm --no-deps migrate
+fixture_data "$source" "$fixture/source.env"
+compose_run "$source" "$fixture/source.env" run -T --rm --no-deps restore-tls \
+  node -e 'require("node:fs").cpSync("/fixture-tls", "/var/lib/codomain-tls", {recursive:true})'
+schema=$(compose_run "$source" "$fixture/source.env" run -T --rm --no-deps migrate \
+  node apps/worker/dist/release-schema.js | jq -er '.actual')
+point=$(bash deployment/production/backup.sh "$source" "$fixture/source.env" "$schema" |
+  sed -nE 's/^Verified recovery point ([a-f0-9-]+)\.$/\1/p')
+[[ $point =~ ^[a-f0-9-]{36}$ ]]
+start=$(date +%s)
+bash deployment/production/restore.sh load "$project" "$fixture/release.env" "$point"
+[[ $(compose_run "$project" "$fixture/release.env" exec -T redis redis-cli DBSIZE) == 0 ]]
+cutover() {
+  bash deployment/production/restore-cutover.sh --owner-approved "$1" \
+    "$empty" "$fixture/release.env" "$project" "$fixture/release.env"
+}
+cutover switch
+test -z "$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=caddy)"
+cutover admit
+port=$(compose_run "$project" "$fixture/release.env" port caddy 443 | awk -F: '{print $NF}')
+response=$(curl --fail --silent --show-error --retry 8 --retry-connrefused \
+  --resolve "restored.codomain.test:$port:127.0.0.1" --cacert "$fixture/tls/site.crt" \
+  "https://restored.codomain.test:$port/")
+[[ $response == 'Restored customer content' ]]
+test -s "$fixture/state/$project/cutover-audit-ids"
+printf 'PASS: point=%s clean restore=%s seconds, fresh Redis, verified TLS and published customer bytes.\n' \
+  "$point" "$(( $(date +%s) - start ))"
+
+compose_run "$project" "$fixture/release.env" down --volumes --remove-orphans
+export CODOMAIN_DEPLOYMENT_STATE="$fixture/occupied-state"
+mkdir -p "$CODOMAIN_DEPLOYMENT_STATE/$source"
+cp "$fixture/source.env" "$CODOMAIN_DEPLOYMENT_STATE/$source/active.env"
+printf '%s\n' "$source" > "$CODOMAIN_DEPLOYMENT_STATE/active-project"
+fixture_data "$source" "$fixture/source.env" advance-floor
+compose_run "$source" "$fixture/source.env" up -d --no-deps --wait --wait-timeout 90 redis
+bash deployment/production/restore.sh load "$project" "$fixture/release.env" "$point"
+occupied_cutover() {
+  bash deployment/production/restore-cutover.sh --owner-approved "$1" \
+    "$source" "$fixture/source.env" "$project" "$fixture/release.env"
+}
+occupied_cutover switch
+grep -Eq '^Verified recovery point [a-f0-9-]{36}\.$' \
+  "$CODOMAIN_DEPLOYMENT_STATE/$project/pre-restore-backup.log"
+fixture_data "$project" "$fixture/release.env" check-floor
+[[ $(cat "$CODOMAIN_DEPLOYMENT_STATE/active-project") == "$project" ]]
+occupied_cutover switch-back
+[[ $(cat "$CODOMAIN_DEPLOYMENT_STATE/active-project") == "$source" ]]
+fixture_data "$source" "$fixture/source.env" check-floor
+for name in "$project" "$source"; do
+  test -z "$(docker ps -q --filter "label=com.docker.compose.project=$name" --filter label=com.docker.compose.service=caddy)"
+done
+printf '%s\n' 'PASS: occupied-target incremental backup, preserved version floor and switch-back with ingress closed.'

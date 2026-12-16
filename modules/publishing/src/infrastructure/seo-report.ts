@@ -81,6 +81,18 @@ export function claimSeoReport(manager: EntityManager, now: Date) {
   });
 }
 
+export async function rescheduleRestoredSeoReports(
+  manager: EntityManager,
+  now: Date,
+) {
+  await manager
+    .getRepository(seoReports)
+    .update(
+      { status: In(["pending", "running"]) },
+      { status: "pending", claimId: null, nextAt: now, attempts: 0 },
+    );
+}
+
 export async function finishSeoReport(
   manager: EntityManager,
   claim: { versionId: string; claimId: string; attempts: number },

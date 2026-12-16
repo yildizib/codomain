@@ -95,6 +95,25 @@ export async function releaseSnapshotFiles(
       .delete({ accountId: owner.accountId, id: In(orphaned) });
 }
 
+export async function releaseSiteSnapshotFiles(
+  manager: EntityManager,
+  owner: { accountId: string; siteId: string },
+) {
+  const references = await manager.getRepository(fileReferences).find({
+    where: { siteId: owner.siteId },
+    select: { snapshotId: true, path: true, accountId: true },
+  });
+  if (references.some(({ accountId }) => accountId !== owner.accountId)) {
+    throw new Error(
+      "A restored site's file references have inconsistent ownership.",
+    );
+  }
+  const snapshots = [
+    ...new Set(references.map(({ snapshotId }) => snapshotId)),
+  ];
+  if (snapshots.length) await releaseSnapshotFiles(manager, owner, snapshots);
+}
+
 export async function readDraftSnapshot(
   manager: EntityManager,
   draft: { siteId: string; accountId: string; snapshotId: string },

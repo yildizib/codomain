@@ -233,6 +233,16 @@ export async function setOwnedSiteOnline(
     throw new Error("Owned site publication state is unavailable.");
 }
 
+export async function takeRestoredSiteOffline(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+) {
+  await manager
+    .getRepository(sites)
+    .update({ id: siteId, accountId, state: "online" }, { state: "offline" });
+}
+
 export async function takeOwnedSitesOffline(
   manager: EntityManager,
   accountId: string,

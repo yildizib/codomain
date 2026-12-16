@@ -11,6 +11,16 @@ export function readRecoveryLedgerCheckpoint(
   directory: string,
   expected?: string,
 ) {
+  return inspectRecoveryLedger(directory, expected, false).then(
+    ({ checkpoint }) => checkpoint,
+  );
+}
+
+function inspectRecoveryLedger(
+  directory: string,
+  expected: string | undefined,
+  retainRecords: boolean,
+) {
   if (expected !== undefined && !/^[a-f0-9]{64}$/.test(expected)) {
     throw new Error("Invalid independent recovery checkpoint.");
   }
@@ -18,6 +28,8 @@ export function readRecoveryLedgerCheckpoint(
     const entries = await readdir(mounted, { withFileTypes: true });
     const manifests = entries.filter(({ name }) => name.endsWith(".json"));
     const hashes: [string, string][] = [];
+    const records: { name: string; data: Readonly<Record<string, unknown>> }[] =
+      [];
     for (const entry of manifests) {
       const type = recordName.exec(entry.name)?.[1];
       if (!entry.isFile() || !type) {
@@ -38,6 +50,7 @@ export function readRecoveryLedgerCheckpoint(
         entry.name,
         createHash("sha256").update(bytes).digest("hex"),
       ]);
+      if (retainRecords) records.push({ name: entry.name, data: { ...value } });
     }
     hashes.sort(([left], [right]) => left.localeCompare(right));
     const digest = createHash("sha256")
@@ -52,9 +65,12 @@ export function readRecoveryLedgerCheckpoint(
       );
     }
     return {
-      records: hashes.length,
-      sha256: digest,
-      verified: expected !== undefined,
+      checkpoint: {
+        records: hashes.length,
+        sha256: digest,
+        verified: expected !== undefined,
+      },
+      records,
     };
   });
 }
@@ -62,6 +78,23 @@ export function readRecoveryLedgerCheckpoint(
 export function verifyRecoveryLedgerCopies(
   directory: string,
   witnessDirectory: string,
+) {
+  return inspectRecoveryLedgerCopies(directory, witnessDirectory, false).then(
+    ({ checkpoint }) => checkpoint,
+  );
+}
+
+export function readVerifiedRecoveryRecords(
+  directory: string,
+  witnessDirectory: string,
+) {
+  return inspectRecoveryLedgerCopies(directory, witnessDirectory, true);
+}
+
+function inspectRecoveryLedgerCopies(
+  directory: string,
+  witnessDirectory: string,
+  retainRecords: boolean,
 ) {
   return withRecoveryLedgerCopies(
     directory,
@@ -73,7 +106,7 @@ export function verifyRecoveryLedgerCopies(
           "The independent recovery witness has no protected records.",
         );
       }
-      return readRecoveryLedgerCheckpoint(ledger, expected.sha256);
+      return inspectRecoveryLedger(ledger, expected.sha256, retainRecords);
     },
   );
 }

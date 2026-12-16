@@ -14,9 +14,14 @@ directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 [[ $CODOMAIN_DEPLOYMENT_STATE == /* && -d $CODOMAIN_DEPLOYMENT_STATE ]]
 umask 077
 state="$CODOMAIN_DEPLOYMENT_STATE/$project"
+lock="$CODOMAIN_DEPLOYMENT_STATE/.operation-$project"
+mkdir "$lock" || { echo 'A deployment or restore is already active or requires operator recovery.' >&2; exit 1; }
+trap 'rmdir "$lock"' EXIT
 mkdir -p "$state"
-mkdir "$state/lock" || { echo 'A deployment is already active or requires operator recovery.' >&2; exit 1; }
-trap 'rmdir "$state/lock"' EXIT
+if [[ -e "$state/lock" || -e "$state/restore-in-progress" || -e "$state/restore-retired" ]]; then
+  echo 'The target requires operator recovery before deployment.' >&2
+  exit 1
+fi
 
 active="$state/active.env"
 next="$state/candidate.env"
