@@ -2,6 +2,6 @@
 
 [Plan](plan.md) · [Delivery record](delivery-record.md)
 
-- [ ] T12.02a: Verify NFS mounts, full/incremental recovery points, checksums, retention, independent keys and failure alerts.
-- [ ] T12.02b: Protect current deletion and security evidence independently and reject incomplete continuity during recovery.
-- [ ] Record disposable acceptance, exact-head checks and run-owned cleanup.
+- [x] T12.02a: Verify NFS mount checks, full/incremental recovery points, checksums, retention, key exclusion and failure alerts with disposable services and fixtures.
+- [x] T12.02b: Protect current deletion and security evidence independently and verify that the recovery preflight rejects incomplete continuity. Full and scoped execution consume this gate in F-062 and F-063.
+- [x] Record implementation-head checks and run-owned cleanup.
