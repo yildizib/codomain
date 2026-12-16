@@ -204,6 +204,7 @@ import {
   requestOwnerExport,
   recordCriticalIntent,
   recordSuspensionChange,
+  recordAdministratorRecoveryCodeUse,
   workerDispatchHeartbeat,
   recordSiteCreation,
   recordSiteActivity,
@@ -920,6 +921,14 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     const adminAccessStore = new PostgresAdminAccess(
       database,
       recordAdminAudit,
+      async (manager, adminId, codeId, occurredAt) => {
+        await recordAdministratorRecoveryCodeUse(
+          manager,
+          adminId,
+          codeId,
+          occurredAt,
+        );
+      },
     );
     const smtpSettings = new PostgresSmtpSettings(database);
     const adminMail = createAdminSmtpMail(runtime.key, database.manager);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   IsNull,
   LessThanOrEqual,
@@ -43,10 +44,24 @@ export function readOperatorAlertRecipients(manager: EntityManager) {
   });
 }
 
+export function administratorRecoveryCodeId(digest: string) {
+  const hash = createHash("sha256")
+    .update("codomain-administrator-recovery-code\0")
+    .update(digest)
+    .digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
 export class PostgresAdminAccess implements AdminAccessStore {
   constructor(
     private readonly database: DataSource,
     private readonly recordAudit: RecordAdminAudit,
+    private readonly recordRecoveryCodeUse?: (
+      manager: EntityManager,
+      administratorId: string,
+      codeId: string,
+      occurredAt: Date,
+    ) => Promise<void>,
   ) {}
 
   findAdmin(email: string) {
@@ -157,8 +172,17 @@ export class PostgresAdminAccess implements AdminAccessStore {
         adminId,
       });
       const accepted = used.affected === 1;
+      const occurredAt = new Date();
+      if (accepted && this.recordRecoveryCodeUse) {
+        await this.recordRecoveryCodeUse(
+          manager,
+          adminId,
+          administratorRecoveryCodeId(digest),
+          occurredAt,
+        );
+      }
       await this.recordAudit(manager, {
-        occurredAt: new Date(),
+        occurredAt,
         actor: adminId,
         action: "login.recovery-code",
         outcome: accepted ? "succeeded" : "denied",

@@ -11,6 +11,7 @@ interface SuspensionChange {
   kind?:
     | "suspension"
     | "administrator-site-deletion"
+    | "administrator-recovery-code-use"
     | "customer-session-revocation";
   sessionVersion?: number | null;
   passwordRenewalRequired?: boolean | null;
@@ -47,6 +48,23 @@ export const suspensionLedger = new EntitySchema<SuspensionEntry>({
     },
   },
 });
+
+export function recordAdministratorRecoveryCodeUse(
+  manager: EntityManager,
+  administratorId: string,
+  codeId: string,
+  occurredAt: Date,
+) {
+  return manager.getRepository(suspensionLedger).insert({
+    id: codeId,
+    kind: "administrator-recovery-code-use",
+    accountId: administratorId,
+    siteId: null,
+    suspendedAt: null,
+    endsAt: null,
+    occurredAt,
+  });
+}
 
 export async function recordSuspensionChange(
   manager: EntityManager,
@@ -92,7 +110,15 @@ export async function protectPendingSuspensionChanges(
         ? { ...target, suspendedAt, endsAt }
         : kind === "administrator-site-deletion"
           ? { ...target, dueAt: endsAt }
-          : { ...target, sessionVersion, passwordRenewalRequired },
+          : kind === "administrator-recovery-code-use"
+            ? {
+                kind,
+                sequence,
+                administratorId: accountId,
+                codeId: id,
+                at: occurredAt,
+              }
+            : { ...target, sessionVersion, passwordRenewalRequired },
     );
     await ledger.update(
       { id, protectedAt: IsNull() },

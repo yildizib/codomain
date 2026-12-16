@@ -56,6 +56,7 @@ export {
 export {
   protectPendingSuspensionChanges,
   recordSuspensionChange,
+  recordAdministratorRecoveryCodeUse,
 } from "./infrastructure/suspension-ledger.js";
 export {
   changeOwnerExportRestriction,
