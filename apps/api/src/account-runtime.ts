@@ -95,7 +95,6 @@ import {
   readDraftSnapshot,
   readSiteDraft,
   readStaticSnapshot,
-  releaseSnapshotFiles,
   resetSiteDraft,
   saveDraftRouting,
   verifySnapshotAvailability,
@@ -204,6 +203,7 @@ import {
   requestOwnerExport,
   recordCriticalIntent,
   recordSuspensionChange,
+  recordPendingVersionDeletions,
   recordAdministratorRecoveryCodeUse,
   workerDispatchHeartbeat,
   recordSiteCreation,
@@ -746,12 +746,19 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
                 }
               : preview;
           }
+          const now = new Date();
           return changeVersionLifecycle(
             manager,
             siteId,
             input,
-            new Date(),
-            (ids) => releaseSnapshotFiles(manager, { accountId, siteId }, ids),
+            now,
+            (_ids, versions) =>
+              recordPendingVersionDeletions(
+                manager,
+                { accountId, siteId },
+                versions,
+                now,
+              ),
             input.action === "restore"
               ? await readVersionLimit(manager, accountId)
               : undefined,

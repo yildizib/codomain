@@ -4,9 +4,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install --global pnpm@11.20.0
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
-RUN mkdir -p /var/lib/codomain/uploads/verified /var/lib/codomain-recovery \
-    && chown node:node /var/lib/codomain /var/lib/codomain/uploads \
-        /var/lib/codomain/uploads/verified /var/lib/codomain-recovery
+RUN mkdir -p /var/lib/codomain /var/lib/codomain-recovery \
+    && chown node:node /var/lib/codomain /var/lib/codomain-recovery
 USER node
 
 FROM workspace AS release

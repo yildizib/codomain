@@ -42,6 +42,16 @@ export async function lockAccountCapacity(
   });
 }
 
+export function lockExistingAccountCapacity(
+  manager: EntityManager,
+  accountId: string,
+) {
+  return manager.getRepository(siteCapacity).findOne({
+    where: { accountId },
+    lock: { mode: "pessimistic_write" },
+  });
+}
+
 export async function lockSiteCapacity(
   manager: EntityManager,
   accountId: string,

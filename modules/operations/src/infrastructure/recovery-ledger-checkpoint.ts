@@ -5,7 +5,7 @@ import { withRecoveryNfsMount } from "./recovery-mount.js";
 import { withRecoveryLedgerCopies } from "./recovery-ledger-copies.js";
 
 const recordName =
-  /^(site|owner-deletion|mcp-security|suspension|administrator-site-deletion|administrator-recovery-code-use|customer-session-revocation)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/i;
+  /^(site|version|owner-deletion|mcp-security|suspension|administrator-site-deletion|administrator-recovery-code-use|site-link-revocation|customer-session-revocation)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/i;
 
 export function readRecoveryLedgerCheckpoint(
   directory: string,

@@ -57,6 +57,7 @@ export {
   protectPendingSuspensionChanges,
   recordSuspensionChange,
   recordAdministratorRecoveryCodeUse,
+  recordSiteLinkRevocation,
 } from "./infrastructure/suspension-ledger.js";
 export {
   changeOwnerExportRestriction,
@@ -91,6 +92,10 @@ export {
   readRecoveryLedgerCheckpoint,
   verifyRecoveryLedgerCopies,
 } from "./infrastructure/recovery-ledger-checkpoint.js";
+export {
+  protectPendingVersionDeletions,
+  recordPendingVersionDeletions,
+} from "./infrastructure/version-deletion-ledger.js";
 export {
   mcpOperationUpdatesChannel,
   PostgresMcpOperations,

@@ -12,6 +12,7 @@ interface SuspensionChange {
     | "suspension"
     | "administrator-site-deletion"
     | "administrator-recovery-code-use"
+    | "site-link-revocation"
     | "customer-session-revocation";
   sessionVersion?: number | null;
   passwordRenewalRequired?: boolean | null;
@@ -60,6 +61,22 @@ export function recordAdministratorRecoveryCodeUse(
     kind: "administrator-recovery-code-use",
     accountId: administratorId,
     siteId: null,
+    suspendedAt: null,
+    endsAt: null,
+    occurredAt,
+  });
+}
+
+export function recordSiteLinkRevocation(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+  occurredAt: Date,
+) {
+  return recordSuspensionChange(manager, {
+    kind: "site-link-revocation",
+    accountId,
+    siteId,
     suspendedAt: null,
     endsAt: null,
     occurredAt,
@@ -118,7 +135,9 @@ export async function protectPendingSuspensionChanges(
                 codeId: id,
                 at: occurredAt,
               }
-            : { ...target, sessionVersion, passwordRenewalRequired },
+            : kind === "site-link-revocation"
+              ? target
+              : { ...target, sessionVersion, passwordRenewalRequired },
     );
     await ledger.update(
       { id, protectedAt: IsNull() },

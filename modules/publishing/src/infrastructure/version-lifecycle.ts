@@ -20,7 +20,10 @@ export async function changeVersionLifecycle(
     | { action: "trash" | "restore"; versionId: string }
     | { action: "purge"; versionIds: string[]; expiredOnly?: boolean },
   now: Date,
-  releaseFiles: (versionIds: string[]) => Promise<void>,
+  onPurge: (
+    versionIds: string[],
+    versions: readonly { id: string; number: number }[],
+  ) => Promise<void>,
   configuredLimit?: number,
 ) {
   const versions = manager.getRepository(siteVersions);
@@ -42,7 +45,10 @@ export async function changeVersionLifecycle(
     )
       return { status: "not-in-trash" } as const;
     await manager.getRepository(publishingSites).upsert(state, ["siteId"]);
-    await releaseFiles(ids);
+    await onPurge(
+      ids,
+      selected.map(({ id, number }) => ({ id, number })),
+    );
     await versions.delete({ siteId, id: In(ids) });
     return { status: "purged" } as const;
   }

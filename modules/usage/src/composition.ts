@@ -49,6 +49,7 @@ export {
 
 export {
   lockAccountCapacity,
+  lockExistingAccountCapacity,
   lockSiteCapacity,
   saveSiteCapacityLimit,
 } from "./infrastructure/site-capacity.js";

@@ -39,6 +39,7 @@ import {
   recordSiteActivity,
   readSiteActivity,
   recordSiteCreation,
+  recordSiteLinkRevocation,
   type McpOperationActor,
 } from "@codomain/operations/composition";
 import {
@@ -787,7 +788,14 @@ export function createMcpSiteTools(
                 },
                 async (versionId) => {
                   draftId = await snapshot.promote(versionId, now);
-                  await revokeDraftLink(transaction, siteId);
+                  if (await revokeDraftLink(transaction, siteId)) {
+                    await recordSiteLinkRevocation(
+                      transaction,
+                      actor.accountId,
+                      siteId,
+                      now,
+                    );
+                  }
                 },
                 undefined,
                 await readVersionLimit(transaction, actor.accountId),
@@ -837,11 +845,16 @@ export function createMcpSiteTools(
         return draftMutation(parsed.data, async (manager) => {
           if (!(await authorizeDraft(manager, siteId)))
             return { status: "not-found" };
-          return {
-            status: (await revokePreview(manager, siteId, versionId))
-              ? "revoked"
-              : "no-link",
-          };
+          if (!(await revokePreview(manager, siteId, versionId))) {
+            return { status: "no-link" };
+          }
+          await recordSiteLinkRevocation(
+            manager,
+            actor.accountId,
+            siteId,
+            new Date(),
+          );
+          return { status: "revoked" };
         });
       }
       case "draft_share":
@@ -858,12 +871,18 @@ export function createMcpSiteTools(
               siteId,
             );
             if (!site) return { status: "not-found" };
-            if (name === "draft_link_revoke")
-              return {
-                status: (await revokeDraftLink(manager, siteId))
-                  ? "revoked"
-                  : "no-link",
-              };
+            if (name === "draft_link_revoke") {
+              if (!(await revokeDraftLink(manager, siteId))) {
+                return { status: "no-link" };
+              }
+              await recordSiteLinkRevocation(
+                manager,
+                actor.accountId,
+                siteId,
+                new Date(),
+              );
+              return { status: "revoked" };
+            }
 
             const draft = await readSiteDraft(manager, siteId);
             if (!draft || draft.revision === 0) return { status: "no-link" };

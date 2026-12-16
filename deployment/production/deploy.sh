@@ -86,6 +86,9 @@ after=$(inspect_schema "$next")
 jq -e '.status == "current"' <<<"$after" >/dev/null ||
   fail 'Migration did not reach the candidate schema; ingress remains closed.'
 
+if [[ $mode == install ]]; then
+  compose "$next" run -T --rm --no-deps worker mkdir -p /var/lib/codomain/uploads/verified
+fi
 application=(web api mcp worker)
 start_release() {
   compose "$1" up -d --no-deps smtp clamav-signatures clamav &&

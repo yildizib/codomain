@@ -18,10 +18,12 @@ import {
   protectPendingMcpChanges,
   protectPendingOwnerDeletionChanges,
   protectPendingSuspensionChanges,
+  protectPendingVersionDeletions,
   purgeProtectedOwnerDeletions,
   protectSiteDeletion,
   recordPendingSiteDeletion,
   recordOwnerDeletionChange,
+  recordPendingVersionDeletions,
   verifyRecoveryNfsMount,
   withRecoveryLedgerCopies,
   type RecoveryRecordWriter,
@@ -43,6 +45,7 @@ import {
   deleteOwnerUsage,
   deleteOwnerMcpAdmissionPolicy,
   lockAccountCapacity,
+  lockExistingAccountCapacity,
   lockSiteCapacity,
 } from "@codomain/usage/composition";
 import type { createWorkerDatabase } from "./database.js";
@@ -113,11 +116,12 @@ export async function sweepRecoveryRecords(
           expiredOnly: true,
         },
         now,
-        (ids) =>
-          releaseSnapshotFiles(
+        (_ids, versions) =>
+          recordPendingVersionDeletions(
             manager,
             { accountId, siteId: version.siteId },
-            ids,
+            versions,
+            now,
           ),
       );
     });
@@ -153,6 +157,18 @@ export async function sweepRecoveryRecords(
           mounted,
           verifyRecoveryNfsMount,
           write,
+        );
+        await protectPendingVersionDeletions(
+          database.manager,
+          mounted,
+          write,
+          async (transaction, owner, id) => {
+            if (
+              await lockExistingAccountCapacity(transaction, owner.accountId)
+            ) {
+              await releaseSnapshotFiles(transaction, owner, [id]);
+            }
+          },
         );
       },
     );

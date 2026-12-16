@@ -31,6 +31,8 @@ import { scopedRestoreAuthorization } from "./scoped-restore-authorization.js";
 import { ScopedRestoreAuthorization1765756807000 } from "./migrations/1765756807000-scoped-restore-authorization.js";
 import { maintenanceWindows } from "./maintenance.js";
 import { Maintenance1765756807020 } from "./migrations/1765756807020-maintenance.js";
+import { VersionDeletionLedger1765756807040 } from "./migrations/1765756807040-version-deletion-ledger.js";
+import { versionDeletionLedger } from "./version-deletion-ledger.js";
 
 type ModulePersistence = Pick<DataSourceOptions, "entities" | "migrations">;
 
@@ -77,6 +79,7 @@ export function createLocalDataSource(
       suspensionLedger,
       scopedRestoreAuthorization,
       maintenanceWindows,
+      versionDeletionLedger,
       ...modules.flatMap(({ entities }) => Object.values(entities ?? {})),
     ],
     migrations: [
@@ -97,6 +100,7 @@ export function createLocalDataSource(
       AdministratorDeletionRecovery1765756806960,
       ScopedRestoreAuthorization1765756807000,
       Maintenance1765756807020,
+      VersionDeletionLedger1765756807040,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });
