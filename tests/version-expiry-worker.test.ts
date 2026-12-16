@@ -20,6 +20,7 @@ const stubs = vi.hoisted(() => ({
   discardLease: vi.fn(),
   finishOwnerCleanup: vi.fn(),
   finishSiteCleanup: vi.fn(),
+  withRecoveryNfsMount: vi.fn(),
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockVerifiedSiteOwner: stubs.lockOwner,
@@ -50,6 +51,12 @@ vi.mock("../modules/publishing/dist/composition.js", () => ({
 vi.mock("../modules/content/dist/composition.js", () => ({
   releaseSnapshotFiles: stubs.release,
   discardSiteDraftLease: stubs.discardLease,
+}));
+vi.mock("../modules/operations/dist/composition.js", async (original) => ({
+  ...(await original<
+    typeof import("../modules/operations/dist/composition.js")
+  >()),
+  withRecoveryNfsMount: stubs.withRecoveryNfsMount,
 }));
 
 it("keeps the write fence until cleanup succeeds and skips stale suspension candidates", async () => {
@@ -153,4 +160,30 @@ it("rechecks expiry under account and site locks before reclaiming references", 
     { accountId, siteId: due.siteId },
     [due.id],
   );
+});
+
+it("enforces the due owner deletion before trying unavailable independent storage", async () => {
+  const manager = {};
+  const database = { manager } as unknown as Parameters<
+    typeof sweepRecoveryRecords
+  >[0];
+  const discard = vi.fn();
+  stubs.startDueOwnerDeletions.mockClear();
+  stubs.expiredVersions.mockResolvedValueOnce([]);
+  stubs.withRecoveryNfsMount.mockRejectedValueOnce(
+    new Error("NFS unavailable"),
+  );
+
+  await expect(
+    sweepRecoveryRecords(database, "/recovery", discard),
+  ).rejects.toThrow("NFS unavailable");
+  expect(stubs.startDueOwnerDeletions).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    expect.any(Date),
+    expect.any(Function),
+  );
+  expect(stubs.startDueOwnerDeletions).toHaveBeenCalledBefore(
+    stubs.withRecoveryNfsMount,
+  );
+  expect(discard).not.toHaveBeenCalled();
 });

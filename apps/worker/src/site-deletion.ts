@@ -23,6 +23,7 @@ import {
   recordPendingSiteDeletion,
   recordOwnerDeletionChange,
   verifyRecoveryNfsMount,
+  withRecoveryNfsMount,
 } from "@codomain/operations/composition";
 import {
   deleteOwnerSites,
@@ -79,13 +80,13 @@ export async function sweepRecoveryRecords(
   discardOwnerFiles: (accountId: string) => Promise<void>,
 ) {
   await sweepSuspensionCleanup(database);
-  await sweepSiteDeletions(database, ledgerDirectory, verifyRecoveryNfsMount);
   const now = new Date();
   await startDueOwnerDeletions(
     database.manager,
     now,
     recordOwnerDeletionChange,
   );
+  await expireSiteDeletions(database);
   for (const version of await listExpiredVersions(database.manager, now)) {
     const accountId = await readSiteAccountId(database.manager, version.siteId);
     if (!accountId) continue;
@@ -120,22 +121,29 @@ export async function sweepRecoveryRecords(
     });
   }
   if (ledgerDirectory) {
-    await protectPendingOwnerDeletionChanges(
-      database.manager,
-      ledgerDirectory,
-      verifyRecoveryNfsMount,
-    );
-    await purgeOwnerAccounts(database.manager, discardOwnerFiles);
-    await protectPendingMcpChanges(
-      database.manager,
-      ledgerDirectory,
-      verifyRecoveryNfsMount,
-    );
-    await protectPendingSuspensionChanges(
-      database.manager,
-      ledgerDirectory,
-      verifyRecoveryNfsMount,
-    );
+    await withRecoveryNfsMount(ledgerDirectory, async (mounted) => {
+      await protectPendingSiteDeletions(
+        database,
+        mounted,
+        verifyRecoveryNfsMount,
+      );
+      await protectPendingOwnerDeletionChanges(
+        database.manager,
+        mounted,
+        verifyRecoveryNfsMount,
+      );
+      await purgeOwnerAccounts(database.manager, discardOwnerFiles);
+      await protectPendingMcpChanges(
+        database.manager,
+        mounted,
+        verifyRecoveryNfsMount,
+      );
+      await protectPendingSuspensionChanges(
+        database.manager,
+        mounted,
+        verifyRecoveryNfsMount,
+      );
+    });
   }
 }
 
@@ -143,6 +151,14 @@ export async function sweepSiteDeletions(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string | undefined,
   verifyMount: (directory: string) => Promise<void>,
+) {
+  await expireSiteDeletions(database);
+  if (ledgerDirectory)
+    await protectPendingSiteDeletions(database, ledgerDirectory, verifyMount);
+}
+
+async function expireSiteDeletions(
+  database: ReturnType<typeof createWorkerDatabase>,
 ) {
   const purge = new PostgresSitePurge(database.manager, {
     lockEligibleOwner: lockVerifiedSiteOwner,
@@ -158,7 +174,13 @@ export async function sweepSiteDeletions(
       return capacity.release;
     },
   );
-  if (!ledgerDirectory) return;
+}
+
+async function protectPendingSiteDeletions(
+  database: ReturnType<typeof createWorkerDatabase>,
+  ledgerDirectory: string,
+  verifyMount: (directory: string) => Promise<void>,
+) {
   const pending = await listPendingSiteDeletions(database.manager);
   if (!pending.length) return;
   await verifyMount(ledgerDirectory);

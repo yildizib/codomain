@@ -75,9 +75,16 @@ export {
   saveOwnerExportCooldown,
 } from "./infrastructure/owner-export-policy.js";
 export { PrivateExportFiles } from "./infrastructure/private-export-files.js";
-export { verifyRecoveryNfsMount } from "./infrastructure/recovery-mount.js";
+export {
+  verifyRecoveryNfsMount,
+  withRecoveryNfsMount,
+} from "./infrastructure/recovery-mount.js";
 export { readReleaseSchema } from "./infrastructure/release-schema.js";
 export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
+export {
+  defaultRecoveryRetention,
+  pruneRecoveryPoints,
+} from "./infrastructure/prune-recovery-points.js";
 export {
   mcpOperationUpdatesChannel,
   PostgresMcpOperations,

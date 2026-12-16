@@ -75,8 +75,8 @@ else
   : "${CODOMAIN_VERIFY_DEPLOYMENT_BACKUP:?Set an executable that performs and verifies the pre-deployment backup}"
   [[ $CODOMAIN_VERIFY_DEPLOYMENT_BACKUP == /* && -x $CODOMAIN_VERIFY_DEPLOYMENT_BACKUP ]] ||
     fail 'The backup verifier must be an absolute executable path.'
-  # Pause public mutations and drain the Worker before taking the verified backup.
-  compose "$active" stop caddy worker
+  # Stop ingress and application writers before taking the consistent backup.
+  compose "$active" stop caddy worker mcp api
   "$CODOMAIN_VERIFY_DEPLOYMENT_BACKUP" "$project" "$active" "$(jq -er '.actual' <<<"$before")" ||
     fail 'Backup verification failed; ingress remains closed for operator recovery.'
 fi

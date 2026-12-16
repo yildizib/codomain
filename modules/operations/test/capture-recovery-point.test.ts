@@ -18,6 +18,7 @@ import {
   readRecoveryPoints,
   verifyRecoveryPoint,
 } from "../src/infrastructure/recovery-manifests";
+import { pruneRecoveryPoints } from "../src/infrastructure/prune-recovery-points";
 
 const { withRecoveryNfsMount } = vi.hoisted(() => ({
   withRecoveryNfsMount:
@@ -114,4 +115,34 @@ it("rejects links instead of collecting unintended data from another directory",
     "only regular files and directories",
   );
   expect(await readdir(join(input.destination, "manifests"))).toEqual([]);
+});
+
+it("prunes only expired points and objects outside the retained dependency graph", async () => {
+  const expired = await captureRecoveryPoint(input);
+  const manifests = join(input.destination, "manifests");
+  const objects = join(input.destination, "objects");
+  const older = (await readRecoveryPoints(manifests)).get(expired);
+  expect(older).toBeDefined();
+  await writeFile(
+    join(manifests, `${expired}.json`),
+    JSON.stringify({ ...older, completedAt: "2020-01-01T00:00:00.000Z" }),
+  );
+  await writeFile(input.databaseDump, "newer database dump");
+  const kept = await captureRecoveryPoint(input);
+  await writeFile(join(objects, "unrelated"), "leave untouched");
+  expect(
+    await pruneRecoveryPoints(input.destination, {
+      daily: 1,
+      weekly: 1,
+      monthly: 1,
+    }),
+  ).toEqual({ removedPoints: 1, removedObjects: 1 });
+  expect(await readdir(manifests)).toEqual([`${kept}.json`]);
+  const remaining = await readRecoveryPoints(manifests);
+  await expect(
+    verifyRecoveryPoint(objects, remaining, kept),
+  ).resolves.toHaveLength(1);
+  expect(await readFile(join(objects, "unrelated"), "utf8")).toBe(
+    "leave untouched",
+  );
 });

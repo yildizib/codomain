@@ -27,6 +27,8 @@ jobs:
           package-manager-cache: false
       - name: Verify controlled deployment gates
         run: bash scripts/verify-deployment-gates.sh
+      - name: Verify backup command gates
+        run: bash scripts/verify-backup-gates.sh
       - name: Rehearse release container readiness and rollback when deployment changes
         env:
           CODOMAIN_VERIFICATION_STATE: ${{ runner.temp }}/codomain-verification
