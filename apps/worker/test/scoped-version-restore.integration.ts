@@ -1,0 +1,278 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Redis } from "ioredis";
+import {
+  serializeScopedRestoreAction,
+  type ScopedRestoreAction,
+} from "@codomain/contracts/admin";
+import { PrivateUploadFiles } from "@codomain/content/composition";
+import { RedisAdminSessions } from "@codomain/identity/composition";
+import { authorizeScopedRestore } from "@codomain/operations/composition";
+
+if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable")
+  throw new Error("Run only with disposable restore projects.");
+const { createWorkerDatabase } = (await import(
+  new URL("../dist/database.js", import.meta.url).href
+)) as typeof import("../src/database.js");
+const { previewScopedRestore } = (await import(
+  new URL("../dist/scoped-restore-preview.js", import.meta.url).href
+)) as typeof import("../src/scoped-restore-preview.js");
+const { applyScopedVersion } = (await import(
+  new URL("../dist/apply-scoped-version.js", import.meta.url).href
+)) as typeof import("../src/apply-scoped-version.js");
+
+const [state, accountId, siteId, versionId] = process.argv.slice(2);
+assert.ok(state && accountId && siteId && versionId);
+const receipt = JSON.parse(
+  await readFile(join(state, "load-complete"), "utf8"),
+);
+const evidence = {
+  point: receipt.point,
+  manifestSha256: receipt.manifestSha256,
+  ledgerSha256: receipt.ledgerSha256,
+};
+const current = createWorkerDatabase(process.env);
+const archived = createWorkerDatabase({
+  CODOMAIN_DB_HOST: process.env.CODOMAIN_SCOPED_RESTORE_SOURCE_HOST,
+  CODOMAIN_DB_PASSWORD: process.env.CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD,
+});
+const redis = new Redis({
+  host: process.env.CODOMAIN_REDIS_HOST,
+  maxRetriesPerRequest: 1,
+});
+const sessions = new RedisAdminSessions(redis);
+const currentRoot = "/current-content/uploads";
+const archivedRoot = "/archived-content/uploads";
+const backupDirectory = "/fixture-backups";
+await current.initialize();
+try {
+  await archived.initialize();
+  const siblingId = randomUUID();
+  const siblingToken = "d".repeat(48);
+  await current.getRepository("SiteVersion").insert({
+    id: siblingId,
+    siteId,
+    number: 2,
+    description: "Unrelated sibling version",
+    fingerprint: "d".repeat(64),
+    settings: {},
+    createdAt: new Date(),
+    previewToken: siblingToken,
+    previewGeneration: 0,
+    previewRevoked: false,
+  });
+  const adminId = randomUUID();
+  await current.getRepository("AdminAccount").insert({
+    id: adminId,
+    email: `${adminId}@example.test`,
+    passwordHash: "fixture",
+    language: "en",
+    verifiedAt: new Date(),
+  });
+  const actor = {
+    adminId,
+    version: 0,
+    token: await sessions.issue({ adminId, version: 0 }),
+  };
+  const target = { scope: "version", accountId, siteId, versionId } as const;
+  const reviewed = await previewScopedRestore(
+    current.manager,
+    archived.manager,
+    target,
+    evidence,
+    new Date(),
+  );
+  const command: ScopedRestoreAction = {
+    kind: "scoped-restore",
+    target,
+    reason: "Recover the reviewed fixture",
+    backupManifestSha256: evidence.manifestSha256,
+    previewSha256: reviewed.previewSha256,
+  };
+  const grant = await current.transaction((manager) =>
+    authorizeScopedRestore(
+      manager,
+      actor,
+      serializeScopedRestoreAction(command),
+      new Date(),
+      Date.now() + 300_000,
+    ),
+  );
+  const versions = current.getRepository("SiteVersion");
+  const authorization = current.getRepository("ScopedRestoreAuthorization");
+  const files = current.getRepository("FileReference");
+  const before = await versions.findOneByOrFail({ id: versionId });
+  const currentPath = async () =>
+    (await files.findOneByOrFail({ snapshotId: versionId })).path;
+  const options = {
+    current,
+    archived,
+    actor,
+    authorizationId: grant.id,
+    command,
+    evidence,
+    currentFiles: new PrivateUploadFiles(currentRoot),
+    archivedFiles: new PrivateUploadFiles(archivedRoot),
+    backupDirectory,
+    verifyBoundary: async () => {},
+  };
+
+  await versions.update({ id: versionId }, { description: "Concurrent edit" });
+  await assert.rejects(
+    applyScopedVersion(options),
+    /changed after the preview/,
+  );
+  assert.equal(
+    (await versions.findOneByOrFail({ id: versionId })).description,
+    "Concurrent edit",
+  );
+  assert.equal(await currentPath(), "current-only.html");
+  assert.ok(await authorization.findOneBy({ id: grant.id }));
+  await versions.update({ id: versionId }, { description: before.description });
+  await assert.rejects(
+    applyScopedVersion({ ...options, backupDirectory: "/dev/null" }),
+  );
+  assert.equal(await currentPath(), "current-only.html");
+  assert.ok(await authorization.findOneBy({ id: grant.id }));
+
+  let conflictReads = 0;
+  await assert.rejects(
+    applyScopedVersion({
+      ...options,
+      verifyBoundary: async () => {
+        if (++conflictReads === 2)
+          await versions.update(
+            { id: versionId },
+            { description: "Committed during replacement" },
+          );
+      },
+    }),
+    (error) =>
+      error instanceof Error && "code" in error && error.code === "40001",
+  );
+  assert.equal(
+    (await versions.findOneByOrFail({ id: versionId })).description,
+    "Committed during replacement",
+  );
+  assert.equal(await currentPath(), "current-only.html");
+  assert.ok(await authorization.findOneBy({ id: grant.id }));
+  await versions.update({ id: versionId }, { description: before.description });
+
+  let boundaryReads = 0;
+  await assert.rejects(
+    applyScopedVersion({
+      ...options,
+      verifyBoundary: async (active) => {
+        if (++boundaryReads !== 3) return;
+        assert.equal(
+          await active
+            .getRepository("ScopedRestoreAuthorization")
+            .findOneBy({ id: grant.id }),
+          null,
+        );
+        assert.equal(
+          (
+            await active
+              .getRepository("FileReference")
+              .findOneByOrFail({ snapshotId: versionId })
+          ).path,
+          "index.html",
+        );
+        assert.equal(
+          (
+            await active
+              .getRepository("SiteVersion")
+              .findOneByOrFail({ id: versionId })
+          ).previewRevoked,
+          true,
+        );
+        throw new Error("Injected pre-commit rollback");
+      },
+    }),
+    /Injected pre-commit rollback/,
+  );
+  assert.equal(await currentPath(), "current-only.html");
+  assert.equal(
+    (await versions.findOneByOrFail({ id: versionId })).previewToken,
+    before.previewToken,
+  );
+  assert.ok(await authorization.findOneBy({ id: grant.id }));
+  assert.equal(
+    await current
+      .getRepository("AdminAudit")
+      .countBy({ action: "restore.version.replaced" }),
+    0,
+  );
+
+  const apply = () =>
+    execFileSync(
+      "node",
+      [
+        "apps/worker/dist/preview-scoped-restore.js",
+        state,
+        "/fixture-ledger",
+        "/fixture-witness",
+        "--apply-version",
+        backupDirectory,
+        currentRoot,
+        archivedRoot,
+      ],
+      {
+        input: JSON.stringify({
+          sessionToken: actor.token,
+          authorizationId: grant.id,
+          command,
+        }),
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+  const output = JSON.parse(apply());
+  assert.equal(output.replaced, true);
+  const manifest = await readFile(
+    join(backupDirectory, "scoped-versions", `${output.backup.id}.json`),
+  );
+  assert.equal(
+    createHash("sha256").update(manifest).digest("hex"),
+    output.backup.sha256,
+  );
+  const previous = JSON.parse(manifest.toString("utf8"));
+  assert.equal(previous.files[0].path, "current-only.html");
+  assert.ok(!manifest.toString("utf8").includes(before.previewToken));
+  assert.equal(await currentPath(), "index.html");
+  assert.equal(await authorization.findOneBy({ id: grant.id }), null);
+  const after = await versions.findOneByOrFail({ id: versionId });
+  assert.equal(after.previewRevoked, true);
+  assert.notEqual(after.previewToken, before.previewToken);
+  assert.equal(
+    (await versions.findOneByOrFail({ id: siblingId })).previewToken,
+    siblingToken,
+  );
+  assert.equal(
+    (await current.getRepository("PublishingSite").findOneByOrFail({ siteId }))
+      .lastVersionNumber,
+    7,
+  );
+  const audit = await current
+    .getRepository("AdminAudit")
+    .findOneByOrFail({ action: "restore.version.replaced" });
+  assert.equal(audit.actor, adminId);
+  assert.equal(audit.details.preRestoreBackupSha256, output.backup.sha256);
+  assert.throws(apply);
+  assert.equal(
+    await current
+      .getRepository("AdminAudit")
+      .countBy({ action: "restore.version.replaced" }),
+    1,
+  );
+  console.log(
+    "PASS: verified scoped prior backup, stale preview conflict, atomic rollback, single-use version execution and scoped preview revocation.",
+  );
+} finally {
+  redis.disconnect();
+  if (archived.isInitialized) await archived.destroy();
+  await current.destroy();
+}

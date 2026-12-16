@@ -41,6 +41,8 @@ import {
   adminActionRoutes,
   adminActionBeginSchema,
   adminActionConfirmSchema,
+  adminRestorePreviewRequestSchema,
+  adminRestorePreviewRoute,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginSchema,
@@ -489,6 +491,19 @@ export class AdminController {
     if (result === "unauthorized") throw new UnauthorizedException();
     if (result === "not-found") throw new NotFoundException();
     return { accepted: true };
+  }
+  @Post(adminRestorePreviewRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async restorePreview(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime } = await this.administrator(request, true);
+    const input = adminRestorePreviewRequestSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const preview = await runtime.findAdminRestorePreview(
+      input.data.previewSha256,
+    );
+    if (!preview) throw new NotFoundException();
+    return preview;
   }
   @Post(adminActionRoutes.begin)
   @HttpCode(200)

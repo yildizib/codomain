@@ -445,6 +445,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/recovery/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read a verified scoped recovery preview */
+    post: operations["readAdminRestorePreview"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/actions/begin": {
     parameters: {
       query?: never;
@@ -3033,6 +3050,103 @@ export interface operations {
         content: {
           "application/json": {
             queued: string[];
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readAdminRestorePreview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          previewSha256: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            target:
+              | {
+                  /** @constant */
+                  scope: "account";
+                  /** Format: uuid */
+                  accountId: string;
+                }
+              | {
+                  /** @constant */
+                  scope: "site";
+                  /** Format: uuid */
+                  accountId: string;
+                  /** Format: uuid */
+                  siteId: string;
+                }
+              | {
+                  /** @constant */
+                  scope: "version";
+                  /** Format: uuid */
+                  accountId: string;
+                  /** Format: uuid */
+                  siteId: string;
+                  /** Format: uuid */
+                  versionId: string;
+                };
+            /** Format: uuid */
+            point: string;
+            backupManifestSha256: string;
+            previewSha256: string;
+            currentAccountPresent: boolean | null;
+            sites: {
+              /** Format: uuid */
+              siteId: string;
+              currentHostname: string | null;
+              archivedHostname: string | null;
+              currentSiteState:
+                ("online" | "offline" | "trash" | "purging") | null;
+              archivedSiteState:
+                ("online" | "offline" | "trash" | "purging") | null;
+              currentLiveVersionId: string | null;
+              archivedLiveVersionId: string | null;
+              minimumVersionFloor: number;
+              draftFiles: {
+                added: string[];
+                removed: string[];
+                replaced: string[];
+              } | null;
+              versions: {
+                /** Format: uuid */
+                id: string;
+                currentNumber: number | null;
+                archivedNumber: number | null;
+                files: {
+                  added: string[];
+                  removed: string[];
+                  replaced: string[];
+                };
+              }[];
+            }[];
+            /** Format: date-time */
+            expiresAt: string;
           };
         };
       };

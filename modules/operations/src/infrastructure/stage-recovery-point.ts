@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import {
@@ -40,6 +41,33 @@ export function stageRecoveryPoint(
     const chain = await verifyRecoveryPoint(objects, points, pointId);
     const point = chain.at(-1);
     if (!point) throw new Error("The requested recovery point is unavailable.");
+    const manifestSha256 = createHash("sha256")
+      .update(
+        JSON.stringify(
+          chain.map(
+            ({
+              id,
+              parentId,
+              completedAt,
+              release,
+              schema,
+              database,
+              files,
+            }) => [
+              id,
+              parentId,
+              completedAt,
+              release,
+              schema,
+              [database.sha256, database.bytes],
+              Object.entries(files)
+                .sort(([left], [right]) => (left < right ? -1 : 1))
+                .map(([path, object]) => [path, object.sha256, object.bytes]),
+            ],
+          ),
+        ),
+      )
+      .digest("hex");
 
     const directory = await mkdtemp(join(stagingParent, "codomain-restore-"));
     try {
@@ -63,6 +91,7 @@ export function stageRecoveryPoint(
         directory,
         requested,
         id: point.id,
+        manifestSha256,
         completedAt: point.completedAt,
         release: point.release,
         schema: point.schema,

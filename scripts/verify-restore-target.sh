@@ -30,7 +30,7 @@ case "$1" in
           cp "$RESTORE_FIXTURE/Caddyfile" "$directory/configuration/Caddyfile"
         fi
         while [[ $1 != --point ]]; do shift; done
-        printf '{"id":"%s","requested":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture","schema":"%064d"}\n' "$POINT_ID" "$2" 0 ;;
+        printf '{"id":"%s","requested":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture","schema":"%064d","manifestSha256":"%064d"}\n' "$POINT_ID" "$2" 0 1 ;;
       *"up -d --wait --wait-timeout 90 postgres redis"*)
         touch "$RESTORE_FIXTURE/isolated-dependencies" ;;
       *"restore-stage cat "*"/configuration/Caddyfile"*)
@@ -53,7 +53,9 @@ case "$1" in
         test -f "$RESTORE_FIXTURE/content-loaded"
         test -f "$RESTORE_FIXTURE/tls-loaded"
         if [[ $SCENARIO == content_failure ]]; then exit 1; fi
-        touch "$RESTORE_FIXTURE/content-verified" ;;
+         [[ $* == *"--record-load $POINT_ID "* ]]
+         touch "$RESTORE_FIXTURE/content-verified"
+         if [[ $SCENARIO != missing_load_id ]]; then printf '%s\n' "$POINT_ID"; fi ;;
       *)
         jq -n --arg root "$RESTORE_FIXTURE" '{
           volumes: {
@@ -133,10 +135,13 @@ if SCENARIO=content_failure load corrupt-content-fixture; then exit 1; fi
 test -f "$CODOMAIN_DEPLOYMENT_STATE/corrupt-content-fixture/restore-in-progress"
 test ! -e "$CODOMAIN_DEPLOYMENT_STATE/corrupt-content-fixture/load-complete"
 test ! -e "$root/content-verified"
+if SCENARIO=missing_load_id load missing-load-id-fixture; then exit 1; fi
+test ! -e "$CODOMAIN_DEPLOYMENT_STATE/missing-load-id-fixture/load-complete"
 [[ $(SCENARIO=empty load isolated-fixture) == 'loaded; ingress remains closed' ]]
 test -f "$root/content-loaded"
 test -f "$root/content-verified"
 jq -e --arg point "$POINT_ID" '.id == $point' "$CODOMAIN_DEPLOYMENT_STATE/isolated-fixture/restore-in-progress" >/dev/null
-jq -e --arg point "$POINT_ID" '.point == $point and (.configurationSha256 | test("^[a-f0-9]{64}$"))' \
+jq -e --arg point "$POINT_ID" --arg manifest "$(printf '%064d' 1)" \
+  '.point == $point and .loadId == $point and .manifestSha256 == $manifest and (.configurationSha256 | test("^[a-f0-9]{64}$"))' \
   "$CODOMAIN_DEPLOYMENT_STATE/isolated-fixture/load-complete" >/dev/null
 echo 'PASS: load requires verified emptiness and stages a verified point; PostgreSQL failure leaves the target fenced; success keeps ingress closed.'

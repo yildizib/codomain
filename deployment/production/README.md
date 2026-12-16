@@ -66,6 +66,22 @@ Before loading, provide a reviewed `CODOMAIN_CADDY_CONFIG` that matches the arch
 
 The isolated import retires incomplete external deliveries and uploads instead of dispatching them from the restored database. Historical export downloads expire; generate new exports after admission. Local SEO analysis can be rescheduled after its inputs pass content verification.
 
+### Scoped impact verification
+
+For a read-only scoped preview, run the recovery Worker command in a protected operator environment that can reach the current PostgreSQL database and the fenced isolated database. Use the current database settings (`CODOMAIN_DB_HOST`, `CODOMAIN_DB_PORT`, `CODOMAIN_DB_PASSWORD`) and the corresponding `CODOMAIN_SCOPED_RESTORE_SOURCE_HOST`, `CODOMAIN_SCOPED_RESTORE_SOURCE_PORT` and `CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD` for the isolated database. Provide passwords through the trusted runtime environment. Do not publish database ports to run this command.
+
+```bash
+node apps/worker/dist/preview-scoped-restore.js "$ISOLATED_STATE" "$LEDGER_MOUNT" "$WITNESS_MOUNT" < scope.json
+```
+
+`scope.json` uses `scope` (`account`, `site` or `version`) and `accountId`, plus `siteId` for site or version scope and `versionId` for version scope. `ISOLATED_STATE` is the protected project state directory created by `restore.sh load`. The command requires its verified load receipt and matching database audit record. It reports a point ID, manifest and preview digests, and the scoped file and publication impact on standard output. The output can contain private paths and should stay in the protected operator environment.
+
+To review and authorize the preview in Super Admin, add `--publish` after `"$WITNESS_MOUNT"` and point `CODOMAIN_REDIS_HOST` at the current application's private Redis service. The Worker publishes the verified preview for 15 minutes. In **Scoped recovery**, enter its `previewSha256`, inspect the selected scope and impact, and enter a reason, administrator password and email code. This authorizes only that target, manifest and preview; it does not replace any data.
+
+The protected Worker entry point also accepts `--apply-version BACKUP_MOUNT CURRENT_UPLOAD_ROOT ISOLATED_UPLOAD_ROOT` after the three preview paths. It accepts a trusted caller's exact `command`, `authorizationId` and active `sessionToken` on standard input. Use the current application's verified upload volume, the fenced source's restored upload volume, the separate NFS backup mount and the current private Redis endpoint. Keep the proof out of command arguments, files and logs. The Worker supports replacement of an existing, untrashed version with the same ID and number; Super Admin does not yet submit the apply request. Account, site and absent-version replacement are still pending.
+
+The version action stores the prior scoped metadata and its verified, compressed file objects under `scoped-versions` on the independent backup mount. It rechecks the evidence and consumes the grant in the same PostgreSQL transaction as replacing file references, revoking the version preview link and recording success. The current publication selection and allocation counter are preserved. Scoped backup files remain independent of full-point retention.
+
 ### Cutover and switch-back
 
 Set `CODOMAIN_RESTORE_OPERATOR` to the recorded operator ID. Set `CODOMAIN_VERIFY_RESTORED_RELEASE` to a reviewed absolute executable that receives the project name and release environment. It must verify representative delivery while public ports are closed. An occupied source must have the previously recorded `active.env`. By default cutover takes a verified backup with the latest recovery point as parent, or creates a full backup when no point exists. Set `CODOMAIN_BACKUP_FAILURE_ALERT` as for scheduled backups. An existing trusted `CODOMAIN_VERIFY_DEPLOYMENT_BACKUP` hook may supply the same verified backup guarantee instead. For an empty source, supply the expected project name and release environment so the tool can prove its resources are absent.

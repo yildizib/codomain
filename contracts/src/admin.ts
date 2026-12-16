@@ -18,6 +18,62 @@ export const adminSupportRoutes = {
   end: "admin/support/end",
 } as const;
 export const adminSuspensionsRoute = "admin/suspensions";
+export const scopedRestoreTargetSchema = z.discriminatedUnion("scope", [
+  z.strictObject({ scope: z.literal("account"), accountId: z.uuid() }),
+  z.strictObject({
+    scope: z.literal("site"),
+    accountId: z.uuid(),
+    siteId: z.uuid(),
+  }),
+  z.strictObject({
+    scope: z.literal("version"),
+    accountId: z.uuid(),
+    siteId: z.uuid(),
+    versionId: z.uuid(),
+  }),
+]);
+export type ScopedRestoreTarget = z.infer<typeof scopedRestoreTargetSchema>;
+const restoreDigest = z.string().regex(/^[a-f0-9]{64}$/);
+const scopedFileImpact = z.strictObject({
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  replaced: z.array(z.string()),
+});
+const restoreSiteState = z.enum(["online", "offline", "trash", "purging"]);
+export const adminRestorePreviewRoute = "admin/recovery/preview";
+export const adminRestorePreviewRequestSchema = z.strictObject({
+  previewSha256: restoreDigest,
+});
+export const adminRestorePreviewSchema = z.strictObject({
+  target: scopedRestoreTargetSchema,
+  point: z.uuid(),
+  backupManifestSha256: restoreDigest,
+  previewSha256: restoreDigest,
+  currentAccountPresent: z.boolean().nullable(),
+  sites: z.array(
+    z.strictObject({
+      siteId: z.uuid(),
+      currentHostname: z.string().nullable(),
+      archivedHostname: z.string().nullable(),
+      currentSiteState: restoreSiteState.nullable(),
+      archivedSiteState: restoreSiteState.nullable(),
+      currentLiveVersionId: z.uuid().nullable(),
+      archivedLiveVersionId: z.uuid().nullable(),
+      minimumVersionFloor: z.number().int().min(0),
+      draftFiles: scopedFileImpact.nullable(),
+      versions: z.array(
+        z.strictObject({
+          id: z.uuid(),
+          currentNumber: z.number().int().positive().nullable(),
+          archivedNumber: z.number().int().positive().nullable(),
+          files: scopedFileImpact,
+        }),
+      ),
+    }),
+  ),
+  expiresAt: z.iso.datetime(),
+});
+export type AdminRestorePreview = z.infer<typeof adminRestorePreviewSchema>;
 const suspensionTarget = {
   accountId: z.uuid(),
   siteId: z.uuid().optional(),
@@ -140,6 +196,13 @@ const emergencyAction = {
   ]),
   reason: suspensionTarget.reason,
 };
+const scopedRestoreActionSchema = z.strictObject({
+  kind: z.literal("scoped-restore"),
+  target: scopedRestoreTargetSchema,
+  backupManifestSha256: restoreDigest,
+  previewSha256: restoreDigest,
+  reason: suspensionTarget.reason,
+});
 export const adminActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...deletionAction, kind: z.literal("account-deletion") }),
   z.strictObject({
@@ -153,28 +216,28 @@ export const adminActionSchema = z.discriminatedUnion("kind", [
     requirePasswordRenewal: z.boolean(),
   }),
   z.strictObject({ ...emergencyAction, kind: z.literal("revoke-mcp") }),
-  z.strictObject({
-    kind: z.literal("scoped-restore"),
-    target: z.discriminatedUnion("scope", [
-      z.strictObject({ scope: z.literal("account"), accountId: z.uuid() }),
-      z.strictObject({
-        scope: z.literal("site"),
-        accountId: z.uuid(),
-        siteId: z.uuid(),
-      }),
-      z.strictObject({
-        scope: z.literal("version"),
-        accountId: z.uuid(),
-        siteId: z.uuid(),
-        versionId: z.uuid(),
-      }),
-    ]),
-    backupManifestSha256: z.string().regex(/^[a-f0-9]{64}$/),
-    previewSha256: z.string().regex(/^[a-f0-9]{64}$/),
-    reason: suspensionTarget.reason,
-  }),
+  scopedRestoreActionSchema,
 ]);
 export type AdminAction = z.infer<typeof adminActionSchema>;
+export type ScopedRestoreAction = z.infer<typeof scopedRestoreActionSchema>;
+export const scopedVersionApplyInputSchema = z.strictObject({
+  command: scopedRestoreActionSchema,
+  authorizationId: z.uuid(),
+  sessionToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+export function serializeScopedRestoreAction(command: ScopedRestoreAction) {
+  const { target } = command;
+  return JSON.stringify([
+    command.kind,
+    target.scope,
+    target.accountId,
+    "siteId" in target ? target.siteId : null,
+    "versionId" in target ? target.versionId : null,
+    command.backupManifestSha256,
+    command.previewSha256,
+    command.reason,
+  ]);
+}
 export const adminActionBeginSchema = z.strictObject({
   command: adminActionSchema,
   password: z.string().min(1).max(1024),

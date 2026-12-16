@@ -49,6 +49,10 @@ export { readPublishingSite } from "./infrastructure/site-version.js";
 export { invalidateRestoredPrivateLinks } from "./infrastructure/restore-private-links.js";
 export { removeRestoredVersion } from "./infrastructure/restore-version-deletion.js";
 export {
+  readScopedRestoreVersion,
+  replaceScopedRestoreVersion,
+} from "./infrastructure/restore-selected-version.js";
+export {
   preserveVersionHighWaterMark,
   readVersionHighWaterMarks,
 } from "./infrastructure/restore-version-floor.js";

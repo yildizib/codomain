@@ -22,6 +22,11 @@ try {
       .update({ lastVersionNumber: 1 }, { lastVersionNumber: 7 });
     if (updated.affected !== 1)
       throw new Error("Missing fixture version floor.");
+    const renamed = await database
+      .getRepository("FileReference")
+      .update({ path: "index.html" }, { path: "current-only.html" });
+    if (renamed.affected !== 1)
+      throw new Error("Missing fixture file reference.");
   } else if (process.argv[2] === "check-floor") {
     const sites = await database.getRepository("PublishingSite").find();
     if (sites.length !== 1 || sites[0]?.lastVersionNumber !== 7) {
@@ -88,6 +93,7 @@ try {
         path: "index.html",
       });
     });
+    console.log(JSON.stringify({ accountId, siteId, versionId }));
   }
 } finally {
   await database.destroy();
