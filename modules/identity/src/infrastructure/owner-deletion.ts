@@ -1,6 +1,7 @@
 import { LessThanOrEqual, Not, IsNull, type EntityManager } from "typeorm";
 import { passwordAccount } from "./account-schema.js";
 import { mcpCredentialLimits, mcpCredentials } from "./mcp-credential.js";
+import { savePanelSessionLimit } from "./panel-session-limit.js";
 
 const ownerDeletionDelayMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -9,6 +10,7 @@ export async function changeOwnerDeletion(
   owner: { id: string; sessionVersion: number },
   action: "schedule" | "cancel",
   clock: () => Date = () => new Date(),
+  initiator: "owner" | "administrator" = "owner",
 ) {
   const accounts = transaction.getRepository(passwordAccount);
   const account = await accounts.findOne({
@@ -17,7 +19,12 @@ export async function changeOwnerDeletion(
       sessionVersion: owner.sessionVersion,
       verifiedAt: Not(IsNull()),
     },
-    select: { id: true, deletionDueAt: true, deletionStartedAt: true },
+    select: {
+      id: true,
+      deletionDueAt: true,
+      deletionStartedAt: true,
+      administratorDeletion: true,
+    },
     lock: { mode: "pessimistic_write" },
   });
   if (!account) return { status: "not-found" } as const;
@@ -35,11 +42,22 @@ export async function changeOwnerDeletion(
         dueAt: account.deletionDueAt,
       } as const;
     const dueAt = new Date(at.getTime() + ownerDeletionDelayMs);
-    await accounts.update(account.id, { deletionDueAt: dueAt });
+    await accounts.update(account.id, {
+      deletionDueAt: dueAt,
+      administratorDeletion: initiator === "administrator",
+    });
     return { status: "scheduled", dueAt, at } as const;
   }
   if (!account.deletionDueAt) return { status: "not-pending" } as const;
-  await accounts.update(account.id, { deletionDueAt: null });
+  if (
+    Boolean(account.administratorDeletion) !==
+    (initiator === "administrator")
+  )
+    return { status: "wrong-initiator" } as const;
+  await accounts.update(account.id, {
+    deletionDueAt: null,
+    administratorDeletion: false,
+  });
   return { status: "cancelled", at } as const;
 }
 
@@ -111,6 +129,7 @@ export async function purgeOwnerIdentity(
   await transaction
     .getRepository(mcpCredentialLimits)
     .delete({ scope: accountId });
+  await savePanelSessionLimit(transaction, accountId, null);
   await accounts.delete(accountId);
 }
 

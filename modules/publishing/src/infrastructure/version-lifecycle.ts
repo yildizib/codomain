@@ -21,6 +21,7 @@ export async function changeVersionLifecycle(
     | { action: "purge"; versionIds: string[]; expiredOnly?: boolean },
   now: Date,
   releaseFiles: (versionIds: string[]) => Promise<void>,
+  configuredLimit?: number,
 ) {
   const versions = manager.getRepository(siteVersions);
   const ids =
@@ -56,7 +57,7 @@ export async function changeVersionLifecycle(
     return { status: "not-in-trash" } as const;
   if (
     (await versions.countBy({ siteId, trashExpiresAt: IsNull() })) >=
-    state.versionLimit
+    (configuredLimit ?? state.versionLimit)
   )
     return { status: "version-limit" } as const;
   await versions.update(

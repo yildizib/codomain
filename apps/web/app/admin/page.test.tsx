@@ -4,6 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AdminSignInPage from "./page";
 import AdminSetupPage from "./setup/page";
+import { AdministrativeActions } from "./administrative-actions";
+import { OperatorHealth } from "./operator-health";
+import { Suspensions } from "./suspensions";
+import { Limits } from "./limits";
+import { Maintenance } from "./maintenance";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -70,6 +75,132 @@ async function submit(fields: Record<string, string> = {}) {
 }
 
 const credential = { email: "admin@example.test", password: "Fixture123" };
+
+it("saves a platform default when the account field is blank", async () => {
+  fetchReply.mockImplementationOnce(async (request) => {
+    expect(await (request as Request).json()).toEqual({
+      resource: "panel-sessions",
+      accountId: null,
+      value: 4,
+      reason: "Adjust capacity",
+    });
+    return Response.json({ accepted: true });
+  });
+  await mount(<Limits language="en" />);
+  document.querySelector<HTMLTextAreaElement>("textarea")!.value =
+    "Adjust capacity";
+  await submit({ value: "4" });
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "Limit saved.",
+  );
+});
+
+it("schedules one maintenance surface and keeps both descriptions", async () => {
+  fetchReply.mockImplementationOnce(async (request) => {
+    expect(await (request as Request).json()).toMatchObject({
+      surface: "publishing",
+      window: {
+        description: { en: "Publishing paused", tr: "Yayınlama duraklatıldı" },
+      },
+    });
+    return Response.json({ accepted: true });
+  });
+  await mount(<Maintenance language="en" />);
+  document.querySelector<HTMLSelectElement>("select")!.value = "publishing";
+  document.querySelector<HTMLTextAreaElement>('textarea[name="en"]')!.value =
+    "Publishing paused";
+  document.querySelector<HTMLTextAreaElement>('textarea[name="tr"]')!.value =
+    "Yayınlama duraklatıldı";
+  await submit({ end: "2099-01-01T14:00" });
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "Maintenance settings saved.",
+  );
+});
+
+it("submits a scoped suspension and reports acceptance", async () => {
+  const accountId = crypto.randomUUID();
+  const siteId = crypto.randomUUID();
+  fetchReply.mockImplementationOnce(async (request) => {
+    expect(await (request as Request).json()).toEqual({
+      accountId,
+      siteId,
+      action: "suspend",
+      reason: "Verify administration",
+      endsAt: null,
+    });
+    return Response.json({ accepted: true });
+  });
+  await mount(<Suspensions language="en" />);
+  document.querySelector<HTMLTextAreaElement>("textarea")!.value =
+    "Verify administration";
+  await submit({ accountId, siteId });
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "Suspension change accepted.",
+  );
+});
+
+it("confirms the exact administrative deletion intent after requesting an email code", async () => {
+  const accountId = crypto.randomUUID();
+  const challengeId = crypto.randomUUID();
+  const command = {
+    kind: "account-deletion",
+    action: "schedule",
+    accountId,
+    reason: "Verify administrative approval",
+  };
+  fetchReply
+    .mockImplementationOnce(async (request) => {
+      expect(await (request as Request).json()).toEqual({
+        command,
+        password: credential.password,
+      });
+      return Response.json({
+        challengeId,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      });
+    })
+    .mockImplementationOnce(async (request) => {
+      expect(await (request as Request).json()).toEqual({
+        command,
+        challengeId,
+        code: "123456",
+      });
+      return Response.json({ accepted: true });
+    });
+  await mount(<AdministrativeActions language="en" />);
+  document.querySelector<HTMLTextAreaElement>("textarea")!.value =
+    command.reason;
+  await submit({ accountId, password: credential.password });
+  expect(
+    document.querySelector<HTMLInputElement>("input[name=password]"),
+  ).toBeNull();
+  expect(document.body.textContent).toContain(accountId);
+  await submit({ code: "123456" });
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "The action was applied.",
+  );
+});
+
+it("presents unavailable services and the critical job backlog to operators", async () => {
+  fetchReply.mockResolvedValueOnce(
+    Response.json({
+      observedAt: new Date().toISOString(),
+      cpuLoad: [1, 2, 3],
+      memory: { freeBytes: 1024, totalBytes: 2048 },
+      disk: null,
+      database: { status: "available", durationMs: 1 },
+      redis: { status: "unavailable", durationMs: 8 },
+      smtpConfiguration: { status: "unconfigured", durationMs: null },
+      jobs: { pendingDispatches: 3, processing: 2, uncertain: 1 },
+    }),
+  );
+  await mount(<OperatorHealth language="tr" />);
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>("button")!.click(),
+  );
+  expect(document.body.textContent).toContain("Kullanılamıyor");
+  expect(document.body.textContent).toContain("Kontrol gerektiren işler");
+});
 it("opens scoped support with a fresh email code, displays file attachments and returns to administration", async () => {
   fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
   const id = crypto.randomUUID();

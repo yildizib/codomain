@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import {
   createAdminSmtpMail,
   sendWithAdminSmtp,
+  verifyConfiguredSmtp,
 } from "../src/infrastructure/admin-smtp-mail.js";
 
 vi.mock("nodemailer", () => ({ default: { createTransport: vi.fn() } }));
@@ -64,4 +65,21 @@ it("uses the configured TLS transport and masks SMTP failure without falling bac
     expect.objectContaining({ host: "smtp", port: 25 }),
   );
   expect(close).toHaveBeenCalledTimes(3);
+
+  const verify = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockRejectedValueOnce(new Error("SMTP unavailable"));
+  vi.mocked(nodemailer.createTransport).mockReturnValue({
+    close,
+    sendMail,
+    verify,
+  } as unknown as ReturnType<typeof nodemailer.createTransport>);
+  await expect(verifyConfiguredSmtp(settings)).resolves.toBeUndefined();
+  expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
+    expect.objectContaining({ requireTLS: true, connectionTimeout: 2000 }),
+  );
+  await expect(verifyConfiguredSmtp(local)).rejects.toThrow("SMTP unavailable");
+  expect(sendMail).toHaveBeenCalledTimes(3);
+  expect(close).toHaveBeenCalledTimes(5);
 });

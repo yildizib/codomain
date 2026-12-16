@@ -5,7 +5,7 @@ import {
   readSiteDraft,
 } from "@codomain/content/composition";
 import { versionSettingsSchema } from "@codomain/contracts/mcp-sites";
-import { lockVerifiedSiteOwner } from "@codomain/identity/composition";
+import { lockSiteOwnerAccess } from "@codomain/identity/composition";
 import type { createLocalDataSource } from "@codomain/operations/composition";
 import {
   draftPathCandidates,
@@ -18,7 +18,7 @@ import {
   publicPagePath,
 } from "@codomain/publishing/composition";
 import {
-  lockDraftLinkSite,
+  lockDeliverySite,
   readDraftDeliverySite,
 } from "@codomain/sites/composition";
 import { admitTraffic } from "@codomain/usage/composition";
@@ -85,15 +85,16 @@ export function createDraftDelivery(
 
     return database.transaction(async (manager) => {
       const site = await readDraftDeliverySite(manager, siteLabel);
-      if (!site || !(await lockVerifiedSiteOwner(manager, site.accountId)))
-        return undefined;
-      const current = await lockDraftLinkSite(
-        manager,
-        site.accountId,
-        site.id,
-        "pessimistic_read",
-      );
+      if (!site) return undefined;
+      const ownerAccess = await lockSiteOwnerAccess(manager, site.accountId);
+      if (ownerAccess === "missing") return undefined;
+      const current = await lockDeliverySite(manager, site.accountId, site.id);
       if (current?.label !== siteLabel) return undefined;
+      const unavailable = { kind: "unavailable" as const };
+      if (ownerAccess === "deletion-pending")
+        return !host && current.onlineBeforeOwnerDeletion
+          ? unavailable
+          : undefined;
       let snapshotId: string;
       let capturedSettings: object | undefined;
       if (!host) {
@@ -127,6 +128,8 @@ export function createDraftDelivery(
         snapshotId = draft.id;
         capturedSettings = draft.settings;
       }
+      if (current.restricted || ownerAccess === "restricted")
+        return unavailable;
       const settings = versionSettingsSchema.parse(capturedSettings ?? {});
       const scope = { accountId: site.accountId, siteId: site.id, snapshotId };
       const deliver = async <T extends object | undefined>(
@@ -143,8 +146,7 @@ export function createDraftDelivery(
           new Date(),
           meterBody,
         );
-        if (admission.status === "exhausted")
-          return { kind: "exhausted" as const };
+        if (admission.status === "exhausted") return unavailable;
         if (result && admission.transferId)
           return { ...result, transferId: admission.transferId };
         return result;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 
 const run = process.env.CODOMAIN_VERIFICATION_RUN;
 const origin = process.env.CODOMAIN_PANEL_ORIGIN;
@@ -89,7 +91,10 @@ assert.equal(prepared.status, 200);
 assert.deepEqual(await prepared.json(), { status: "code-sent" });
 
 const seen = new Set<string>();
-async function codeFromMail(recipient = email) {
+async function codeFromMail(
+  recipient = email,
+  subject = "Codomain administrator verification code",
+) {
   const search = await fetch(
     `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}`,
     { signal: AbortSignal.timeout(5000) },
@@ -99,8 +104,7 @@ async function codeFromMail(recipient = email) {
     messages: { ID: string; Subject: string }[];
   };
   const message = messages.find(
-    ({ ID, Subject }) =>
-      !seen.has(ID) && Subject === "Codomain administrator verification code",
+    ({ ID, Subject }) => !seen.has(ID) && Subject === subject,
   );
   assert.ok(message);
   seen.add(message.ID);
@@ -232,6 +236,260 @@ assert.deepEqual(await (await owner.call(retention)).json(), { days: 180 });
 assert.deepEqual(await (await owner.call(retention, { days: 90 })).json(), {
   days: 90,
 });
+assert.equal((await browser().call("admin/health")).status, 401);
+const healthResponse = await owner.call("admin/health");
+assert.equal(healthResponse.status, 200);
+const health = await healthResponse.json();
+assert.equal(health.database.status, "available");
+assert.equal(health.redis.status, "available");
+assert.equal(health.api.status, "available");
+assert.equal(health.mcp.status, "available");
+assert.equal(health.smtpConfiguration.status, "available");
+for (const service of ["web", "gateway", "worker", "scanner"])
+  assert.equal(health[service].status, "available", service);
+
+const window = {
+  startsAt: new Date(Date.now() - 1000).toISOString(),
+  endsAt: new Date(Date.now() + 60_000).toISOString(),
+  description: { en: "Maintenance fixture", tr: "Bakım testi" },
+};
+for (const surface of ["landing", "registration", "dashboard"] as const) {
+  assert.equal(
+    (await owner.call("admin/maintenance", { surface, window })).status,
+    200,
+  );
+  try {
+    const response: Response =
+      surface === "landing"
+        ? await fetch(origin, { headers: { "Accept-Language": "tr" } })
+        : surface === "registration"
+          ? await owner.call("account/register", {})
+          : await fetch(`${origin}/account`, {
+              headers: { "Accept-Language": "tr" },
+            });
+    assert.equal(response.status, 503);
+    assert.match(response.headers.get("Retry-After") ?? "", /^[1-9]\d*$/);
+    assert.match(
+      await response.text(),
+      surface === "registration" ? /Maintenance fixture/ : /Bakım testi/,
+    );
+    assert.equal((await owner.call("admin/session")).status, 200);
+  } finally {
+    assert.equal(
+      (await owner.call("admin/maintenance", { surface, window: null })).status,
+      200,
+    );
+  }
+}
+
+function probe(url: URL, method: string, host?: string, body?: string) {
+  return new Promise<{
+    status: number | undefined;
+    retryAfter: string | undefined;
+    text: string;
+  }>((resolve, reject) => {
+    const request = url.protocol === "https:" ? httpsRequest : httpRequest;
+    const call = request(
+      url,
+      {
+        method,
+        ca: process.env.CODOMAIN_MCP_CA,
+        headers: {
+          "Accept-Language": "tr",
+          ...(host && { Host: host }),
+          ...(body && { "Content-Type": "application/json" }),
+        },
+      },
+      (response) => {
+        response.setEncoding("utf8");
+        let text = "";
+        response.on("data", (chunk: string) => {
+          text += chunk;
+        });
+        response.once("end", () =>
+          resolve({
+            status: response.statusCode,
+            retryAfter: response.headers["retry-after"],
+            text,
+          }),
+        );
+        response.once("error", reject);
+      },
+    );
+    call.setTimeout(5000, () =>
+      call.destroy(new Error("Maintenance probe timed out.")),
+    );
+    call.once("error", reject);
+    call.end(body);
+  });
+}
+
+const mcpOrigin = process.env.CODOMAIN_MCP_ORIGIN;
+assert.ok(mcpOrigin?.startsWith("https://localhost:"));
+assert.ok(process.env.CODOMAIN_MCP_CA);
+const mcpUrl = new URL("/mcp", mcpOrigin);
+const fixtureSite = randomUUID();
+const suffix = process.env.CODOMAIN_SITE_SUFFIX ?? "codomain.test";
+const liveHost = `maintenance.${suffix}`;
+const draftHost = `draft-${"a".repeat(48)}.${liveHost}`;
+const previewHost = `pr-${"b".repeat(48)}.${liveHost}`;
+const landing = new URL("/", origin);
+const uploadUrl = new URL(
+  `/mcp/upload/${fixtureSite}/${randomUUID()}/${"0".repeat(64)}`,
+  mcpOrigin,
+);
+const publish = JSON.stringify({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "tools/call",
+  params: { name: "version_publish", arguments: {} },
+});
+const checks = [
+  ["live", () => probe(landing, "GET", liveHost)],
+  [
+    "draft-preview",
+    () => probe(landing, "GET", draftHost),
+    () => probe(landing, "GET", previewHost),
+  ],
+  ["mcp", () => probe(mcpUrl, "POST", undefined, publish)],
+  ["uploads", () => probe(uploadUrl, "PUT")],
+  [
+    "publishing",
+    () => probe(mcpUrl, "POST", undefined, publish),
+    () =>
+      probe(
+        new URL(`/api/v1/sites/${fixtureSite}/publication`, origin),
+        "POST",
+        undefined,
+        "{}",
+      ),
+  ],
+] as const;
+for (const [surface, ...requests] of checks) {
+  assert.equal(
+    (await owner.call("admin/maintenance", { surface, window })).status,
+    200,
+  );
+  try {
+    for (const request of requests) {
+      const response = await request();
+      assert.equal(response.status, 503, surface);
+      assert.match(response.retryAfter ?? "", /^[1-9]\d*$/);
+      assert.match(response.text, /Bakım testi/);
+    }
+    const unaffectedHost = surface === "live" ? draftHost : liveHost;
+    assert.equal((await probe(landing, "GET", unaffectedHost)).status, 404);
+    assert.equal((await owner.call("admin/session")).status, 200);
+  } finally {
+    assert.equal(
+      (await owner.call("admin/maintenance", { surface, window: null })).status,
+      200,
+    );
+  }
+}
+
+const fixtureAccountId = randomUUID();
+const fixtureEmail = `restricted-${randomUUID()}@example.test`;
+ctl([
+  ...cli,
+  "--input-type=module",
+  "-e",
+  `
+import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const [id, email] = process.argv.slice(1);
+  await database.getRepository("PasswordAccount").insert({
+    id, email, sessionVersion: 0, language: "tr", termsVersion: "fixture",
+    privacyVersion: "fixture", acceptedAt: new Date(), verifiedAt: new Date(),
+  });
+} finally {
+  await database.destroy();
+}
+`,
+  fixtureAccountId,
+  fixtureEmail,
+]);
+const restricted = {
+  accountId: fixtureAccountId,
+  reason: "Verify local administrative enforcement",
+};
+assert.equal(
+  (
+    await owner.call("admin/suspensions", {
+      ...restricted,
+      action: "suspend",
+      endsAt: null,
+    })
+  ).status,
+  200,
+);
+let noticeFound = false;
+for (let attempt = 0; attempt < 20 && !noticeFound; attempt++) {
+  const response: Response = await fetch(
+    `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${fixtureEmail}`)}`,
+    {
+      signal: AbortSignal.timeout(5000),
+    },
+  );
+  assert.equal(response.status, 200);
+  const inbox = (await response.json()) as { messages: { Subject: string }[] };
+  noticeFound = inbox.messages.some(
+    ({ Subject }) => Subject === "Codomain askıya alma bildirimi",
+  );
+  if (!noticeFound) await new Promise((resolve) => setTimeout(resolve, 250));
+}
+assert.ok(
+  noticeFound,
+  "The Worker should deliver the localized suspension notice.",
+);
+let alerts = 0;
+for (let attempt = 0; attempt < 40 && alerts === 0; attempt++) {
+  const response: Response = await fetch(
+    `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+    { signal: AbortSignal.timeout(5000) },
+  );
+  assert.equal(response.status, 200);
+  const inbox = (await response.json()) as { messages: { Subject: string }[] };
+  alerts = inbox.messages.filter(
+    ({ Subject }) => Subject === "Codomain critical job alert",
+  ).length;
+  if (alerts === 0) await new Promise((resolve) => setTimeout(resolve, 500));
+}
+assert.equal(
+  alerts,
+  1,
+  "The Worker should email an operator about uncertain critical jobs.",
+);
+assert.equal(
+  (await owner.call("admin/suspensions", { ...restricted, action: "lift" }))
+    .status,
+  200,
+);
+const command = { ...restricted, kind: "account-deletion", action: "schedule" };
+const begin = await owner.call("admin/actions/begin", { command, password });
+assert.equal(begin.status, 200);
+const { challengeId } = await begin.json();
+const actionCode = await codeFromMail(
+  email,
+  "Codomain administrative action confirmation code",
+);
+const proof = { command, challengeId, code: actionCode };
+assert.equal(
+  (
+    await owner.call("admin/actions/confirm", {
+      ...proof,
+      command: { ...command, accountId: randomUUID() },
+    })
+  ).status,
+  401,
+);
+assert.equal((await owner.call("admin/actions/confirm", proof)).status, 200);
+assert.equal((await owner.call("admin/actions/confirm", proof)).status, 401);
+console.log(
+  "Administrator operating controls: independent maintenance, authenticated health, localized suspension mail and one-use deletion proof passed.",
+);
 assert.equal((await owner.call("admin/logout", {})).status, 200);
 assert.equal((await owner.call("admin/session")).status, 401);
 

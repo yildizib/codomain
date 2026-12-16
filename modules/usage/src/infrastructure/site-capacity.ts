@@ -68,3 +68,19 @@ export async function lockSiteCapacity(
     },
   };
 }
+
+export async function saveSiteCapacityLimit(
+  manager: EntityManager,
+  accountId: string | null,
+  value: number | null,
+) {
+  if (accountId) {
+    await manager
+      .getRepository(siteCapacity)
+      .upsert({ accountId, override: value }, ["accountId"]);
+  } else {
+    await manager
+      .getRepository(siteLimit)
+      .update(1, { defaultLimit: value ?? 5 });
+  }
+}

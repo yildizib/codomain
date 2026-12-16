@@ -26,11 +26,13 @@ import {
   readSiteAddressChangeLimit,
 } from "@codomain/usage/composition";
 import { createWorkerDatabase } from "../src/database.ts";
-import { sweepSiteDeletions } from "../src/site-deletion.ts";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable")
   throw new Error("Run only against disposable integration services.");
 
+const { sweepSiteDeletions } = (await import(
+  new URL("../dist/site-deletion.js", import.meta.url).href
+)) as typeof import("../src/site-deletion.ts");
 const first = createWorkerDatabase(process.env);
 const second = createWorkerDatabase(process.env);
 await first.initialize();

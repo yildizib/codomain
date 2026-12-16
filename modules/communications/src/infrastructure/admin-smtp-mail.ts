@@ -12,11 +12,11 @@ export async function sendWithAdminSmtp(
   return outcome === "sent";
 }
 
-export async function submitConfiguredMail(
+function configuredTransport(
   settings: AdminSmtpSettings,
-  message: { to: string; subject: string; text: string; messageId?: string },
-): Promise<"sent" | "failed" | "transient"> {
-  const { connection, connectionTimeoutMs, sender, replyTo } = settings;
+  connectionTimeoutMs = settings.connectionTimeoutMs,
+) {
+  const { connection } = settings;
   const options =
     connection.kind === "local"
       ? { host: "smtp", port: 25, ignoreTLS: true }
@@ -32,7 +32,7 @@ export async function submitConfiguredMail(
               }
             : undefined,
         };
-  const mail = nodemailer.createTransport({
+  return nodemailer.createTransport({
     ...options,
     disableFileAccess: true,
     disableUrlAccess: true,
@@ -40,6 +40,26 @@ export async function submitConfiguredMail(
     greetingTimeout: connectionTimeoutMs,
     socketTimeout: connectionTimeoutMs,
   });
+}
+
+export async function verifyConfiguredSmtp(settings: AdminSmtpSettings) {
+  const mail = configuredTransport(
+    settings,
+    Math.min(settings.connectionTimeoutMs, 2000),
+  );
+  try {
+    await mail.verify();
+  } finally {
+    mail.close();
+  }
+}
+
+export async function submitConfiguredMail(
+  settings: AdminSmtpSettings,
+  message: { to: string; subject: string; text: string; messageId?: string },
+): Promise<"sent" | "failed" | "transient"> {
+  const { sender, replyTo } = settings;
+  const mail = configuredTransport(settings);
   try {
     const result = await mail.sendMail({ ...message, from: sender, replyTo });
     return result.accepted.length === 1 ? "sent" : "failed";
@@ -97,7 +117,7 @@ export function createAdminSmtpMail(key: Buffer) {
       email: string,
       language: "en" | "tr",
       code: string,
-      purpose: "sign-in" | "support" = "sign-in",
+      purpose: "sign-in" | "support" | "action" = "sign-in",
     ) =>
       language === "tr"
         ? send(
@@ -105,7 +125,9 @@ export function createAdminSmtpMail(key: Buffer) {
             email,
             purpose === "support"
               ? "Codomain destek oturumu kodu"
-              : "Codomain yönetici doğrulama kodu",
+              : purpose === "action"
+                ? "Codomain yönetici işlemi onay kodu"
+                : "Codomain yönetici doğrulama kodu",
             `Doğrulama kodunuz: ${code}. Kod 5 dakika geçerlidir.`,
           )
         : send(
@@ -113,7 +135,9 @@ export function createAdminSmtpMail(key: Buffer) {
             email,
             purpose === "support"
               ? "Codomain support session code"
-              : "Codomain administrator verification code",
+              : purpose === "action"
+                ? "Codomain administrative action confirmation code"
+                : "Codomain administrator verification code",
             `Your verification code is ${code}. It expires in 5 minutes.`,
           ),
   };

@@ -186,6 +186,7 @@ export async function captureSiteVersion(
   >,
   promote: (versionId: string) => Promise<void>,
   protectedResetTarget?: string,
+  configuredLimit?: number,
 ) {
   const versions = manager.getRepository(siteVersions);
   const existing = await versions.findOne({
@@ -199,13 +200,14 @@ export async function captureSiteVersion(
   if (existing) return { status: "reused" as const, version: existing };
 
   const state = await readPublishingSite(manager, input.siteId);
+  const effectiveLimit = configuredLimit ?? state.versionLimit;
   const retained = await versions.findBy({
     siteId: input.siteId,
     trashExpiresAt: IsNull(),
   });
   const retention = planVersionRetention(
     retained,
-    state.versionLimit,
+    effectiveLimit,
     state.liveVersionId,
     protectedResetTarget,
     state.appliedVersionLimit,
@@ -225,7 +227,7 @@ export async function captureSiteVersion(
     {
       ...state,
       lastVersionNumber: version.number,
-      appliedVersionLimit: state.versionLimit,
+      appliedVersionLimit: effectiveLimit,
     },
     ["siteId"],
   );

@@ -17,6 +17,171 @@ export const adminSupportRoutes = {
   file: "admin/support/sites/:siteId/file",
   end: "admin/support/end",
 } as const;
+export const adminSuspensionsRoute = "admin/suspensions";
+const suspensionTarget = {
+  accountId: z.uuid(),
+  siteId: z.uuid().optional(),
+  reason: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .regex(/^[^\p{Cc}]+$/u),
+};
+export const adminSuspensionSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    ...suspensionTarget,
+    action: z.literal("suspend"),
+    endsAt: z.iso.datetime().nullable(),
+  }),
+  z.strictObject({ ...suspensionTarget, action: z.literal("lift") }),
+]);
+export type AdminSuspension = z.infer<typeof adminSuspensionSchema>;
+export const adminLimitRoute = "admin/limits";
+const limitTarget = {
+  accountId: z.uuid().nullable(),
+  reason: suspensionTarget.reason,
+};
+const countLimit = z.int().min(0).max(2_147_483_647).nullable();
+const positiveLimit = z.int().min(1).max(2_147_483_647).nullable();
+export const adminLimitSchema = z.discriminatedUnion("resource", [
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("panel-sessions"),
+    value: positiveLimit,
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("mcp-tokens"),
+    value: countLimit,
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("site-slots"),
+    value: countLimit,
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("subdomain-changes"),
+    value: countLimit,
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("account-storage-bytes"),
+    value: z.int().min(0).nullable(),
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("export-cooldown-hours"),
+    value: positiveLimit,
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.enum([
+      "upload-file-bytes",
+      "upload-batch-bytes",
+      "upload-files-per-batch",
+    ]),
+    value: positiveLimit,
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.enum(["upload-processing-seconds", "draft-lease-seconds"]),
+    value: z.int().min(1).max(86_400).nullable(),
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("versions-per-site"),
+    value: z.int().min(2).max(2_147_483_647).nullable(),
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("redirects-per-site"),
+    value: z.int().min(0).max(100).nullable(),
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.literal("monthly-site-traffic-bytes"),
+    value: z.int().min(0).nullable(),
+  }),
+  z.strictObject({
+    ...limitTarget,
+    resource: z.enum([
+      "mcp-account-requests",
+      "mcp-token-requests",
+      "mcp-site-creations",
+      "mcp-active-operations",
+    ]),
+    value: positiveLimit,
+  }),
+]);
+export type AdminLimit = z.infer<typeof adminLimitSchema>;
+export const adminActionRoutes = {
+  begin: "admin/actions/begin",
+  confirm: "admin/actions/confirm",
+} as const;
+const deletionAction = {
+  action: z.enum(["schedule", "cancel"]),
+  accountId: suspensionTarget.accountId,
+  reason: suspensionTarget.reason,
+};
+const emergencyAction = {
+  target: z.discriminatedUnion("scope", [
+    z.strictObject({ scope: z.literal("account"), accountId: z.uuid() }),
+    z.strictObject({ scope: z.literal("platform") }),
+  ]),
+  reason: suspensionTarget.reason,
+};
+export const adminActionSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ ...deletionAction, kind: z.literal("account-deletion") }),
+  z.strictObject({
+    ...deletionAction,
+    kind: z.literal("site-deletion"),
+    siteId: z.uuid(),
+  }),
+  z.strictObject({
+    ...emergencyAction,
+    kind: z.literal("end-sessions"),
+    requirePasswordRenewal: z.boolean(),
+  }),
+  z.strictObject({ ...emergencyAction, kind: z.literal("revoke-mcp") }),
+  z.strictObject({
+    kind: z.literal("scoped-restore"),
+    target: z.discriminatedUnion("scope", [
+      z.strictObject({ scope: z.literal("account"), accountId: z.uuid() }),
+      z.strictObject({
+        scope: z.literal("site"),
+        accountId: z.uuid(),
+        siteId: z.uuid(),
+      }),
+      z.strictObject({
+        scope: z.literal("version"),
+        accountId: z.uuid(),
+        siteId: z.uuid(),
+        versionId: z.uuid(),
+      }),
+    ]),
+    backupManifestSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    previewSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    reason: suspensionTarget.reason,
+  }),
+]);
+export type AdminAction = z.infer<typeof adminActionSchema>;
+export const adminActionBeginSchema = z.strictObject({
+  command: adminActionSchema,
+  password: z.string().min(1).max(1024),
+});
+export const adminActionConfirmSchema = z.strictObject({
+  command: adminActionSchema,
+  challengeId: z.uuid(),
+  code: z.string().regex(/^\d{6}$/),
+});
+export const adminActionResultSchema = z.strictObject({
+  accepted: z.literal(true),
+  restoreAuthorization: z
+    .strictObject({ id: z.uuid(), expiresAt: z.iso.datetime() })
+    .optional(),
+});
 
 export const adminSetupCookie = "__Host-codomain-admin-setup";
 export const adminSessionCookie = "__Host-codomain-admin-session";

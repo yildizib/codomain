@@ -217,6 +217,35 @@ function validateTrafficBytes(bytes: bigint) {
   if (bytes < 0n || bytes > maxTrafficBytes)
     throw new RangeError("Traffic bytes are outside the supported range.");
 }
+export async function scheduleSiteTrafficLimit(
+  manager: EntityManager,
+  accountId: string | null,
+  bytes: number | null,
+  now = new Date(),
+) {
+  const month = nextUtcTrafficMonth(now);
+  const scope = accountId ? "account" : "global";
+  const ownerId = accountId ?? globalTrafficOwner;
+  const policies = manager.getRepository(trafficPolicies);
+  const current = await policies.findOne({
+    where: { scope, ownerId, month: LessThanOrEqual(month) },
+    order: { month: "DESC" },
+  });
+  const limit = bytes === null ? null : BigInt(bytes);
+  if (limit !== null) validateTrafficBytes(limit);
+  await policies.upsert(
+    {
+      scope,
+      ownerId,
+      month,
+      model: current?.model ?? null,
+      poolLimit: current?.poolLimit ?? null,
+      siteLimit: limit?.toString() ?? null,
+    },
+    ["scope", "ownerId", "month"],
+  );
+  return month;
+}
 
 export function scheduleTrafficPolicy(
   manager: EntityManager,

@@ -1,12 +1,14 @@
 import { readFile, realpath } from "node:fs/promises";
 import {
   deleteOwnerBlobRecords,
+  deleteOwnerUploadPolicy,
   deleteSiteDraft,
   readSiteDraft,
   releaseSnapshotFiles,
 } from "@codomain/content/composition";
 import {
   lockVerifiedSiteOwner,
+  lockVerifiedOwnerForSuspension,
   purgeOwnerIdentity,
   startDueOwnerDeletions,
 } from "@codomain/identity/composition";
@@ -16,6 +18,7 @@ import {
   markSiteDeletionProtected,
   protectPendingMcpChanges,
   protectPendingOwnerDeletionChanges,
+  protectPendingSuspensionChanges,
   purgeProtectedOwnerDeletions,
   protectSiteDeletion,
   recordPendingSiteDeletion,
@@ -32,12 +35,16 @@ import {
   changeVersionLifecycle,
   deleteSiteDraftLinks,
   listExpiredVersions,
+  saveVersionLimit,
 } from "@codomain/publishing/composition";
 import {
   deleteOwnerUsage,
+  deleteOwnerMcpAdmissionPolicy,
   lockAccountCapacity,
+  lockSiteCapacity,
 } from "@codomain/usage/composition";
 import type { createWorkerDatabase } from "./database.js";
+import { sweepSuspensionCleanup } from "./suspension-cleanup.js";
 
 export function purgeOwnerAccounts(
   manager: Parameters<typeof purgeProtectedOwnerDeletions>[0],
@@ -57,7 +64,10 @@ export function purgeOwnerAccounts(
       const historicalSites = await deleteOwnerActivity(transaction, accountId);
       const siteIds = [...new Set([...ownedSites, ...historicalSites])];
       await deleteOwnerUsage(transaction, accountId, siteIds, tokenIds);
+      await deleteOwnerMcpAdmissionPolicy(transaction, accountId);
       await deleteOwnerBlobRecords(transaction, accountId);
+      await deleteOwnerUploadPolicy(transaction, accountId);
+      await saveVersionLimit(transaction, accountId, null);
       await discardOwnerFiles(accountId);
     }),
   );
@@ -86,6 +96,7 @@ export async function sweepRecoveryRecords(
   ledgerDirectory: string | undefined,
   discardOwnerFiles: (accountId: string) => Promise<void>,
 ) {
+  await sweepSuspensionCleanup(database);
   await sweepSiteDeletions(
     database,
     ledgerDirectory,
@@ -142,6 +153,11 @@ export async function sweepRecoveryRecords(
       ledgerDirectory,
       verifyRecoveryLedgerMount,
     );
+    await protectPendingSuspensionChanges(
+      database.manager,
+      ledgerDirectory,
+      verifyRecoveryLedgerMount,
+    );
   }
 }
 
@@ -155,6 +171,15 @@ export async function sweepSiteDeletions(
     recordPending: recordPendingSiteDeletion,
   });
   await purge.expire(new Date());
+  await purge.expireAdministratorDeletions(
+    new Date(),
+    async (manager, accountId) => {
+      const capacity = await lockSiteCapacity(manager, accountId);
+      if (!(await lockVerifiedOwnerForSuspension(manager, accountId)))
+        return undefined;
+      return capacity.release;
+    },
+  );
   if (!ledgerDirectory) return;
   const pending = await listPendingSiteDeletions(database.manager);
   if (!pending.length) return;

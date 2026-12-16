@@ -30,3 +30,14 @@ export async function readSiteAddressChangeLimit(
     defaultAddressChanges
   );
 }
+
+export async function saveSiteAddressChangeLimit(
+  manager: EntityManager,
+  accountId: string | null,
+  value: number | null,
+) {
+  const scope = accountId ?? globalSetting;
+  const repository = manager.getRepository(siteAddressLimits);
+  if (value === null) await repository.delete({ scope });
+  else await repository.upsert({ scope, limit: value }, ["scope"]);
+}

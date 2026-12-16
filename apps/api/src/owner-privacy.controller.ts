@@ -29,6 +29,7 @@ import {
   ownerPrivacyStatusSchema,
 } from "@codomain/contracts/privacy";
 import { restPrefix } from "@codomain/contracts/rest";
+import { isOwnerSuspended } from "@codomain/identity/composition";
 import { z } from "zod";
 import type { AccountRuntime } from "./account-runtime.js";
 import { accountRuntimeToken } from "./account.controller.js";
@@ -74,6 +75,8 @@ export class OwnerPrivacyController {
     const active = await requireVerifiedPanelOwner(this.runtime, request);
     return ownerPrivacyStatusSchema.parse({
       deletionDueAt: active.owner.deletionDueAt?.toISOString() ?? null,
+      suspended: isOwnerSuspended(active.owner),
+      administratorDeletion: active.owner.administratorDeletion === true,
       reauthentication: reauthentication(active),
     });
   }
@@ -90,6 +93,8 @@ export class OwnerPrivacyController {
     const input = beginOwnerDeletionSchema.safeParse(body);
     if (!input.success) throw new BadRequestException();
     const { session, owner, runtime, token } = active;
+    if (input.data.purpose === "cancel-deletion" && owner.administratorDeletion)
+      throw new ForbiddenException();
     const method = owner.passwordHash ? "password" : "google";
     const details = loginDetails(
       request,
@@ -163,6 +168,8 @@ export class OwnerPrivacyController {
     return ownerPrivacyStatusSchema.parse({
       deletionDueAt:
         deletion.status === "scheduled" ? deletion.dueAt.toISOString() : null,
+      suspended: isOwnerSuspended(active.owner),
+      administratorDeletion: false,
       reauthentication: reauthentication(active),
     });
   }

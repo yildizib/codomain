@@ -180,6 +180,42 @@ it("validates first, reserves missing bytes, and starts processing only for the 
   });
 });
 
+it("enforces account upload limits and retains the processing timeout chosen at preflight", async () => {
+  const { manager, lockCapacity, authorize, insert } = fixture();
+  const policy = {
+    fileBytes: 20,
+    batchBytes: 40,
+    batchFiles: 2,
+    processingSeconds: 45,
+  };
+  const readPolicy = vi.fn().mockImplementation(async () => ({ ...policy }));
+  const store = new PostgresUploadAdmission(
+    manager,
+    900,
+    { lockCapacity, authorize, readPolicy },
+    () => now,
+  );
+  expect(
+    await store.admit(actor, siteId, guard, [{ ...file, size: 21 }]),
+  ).toMatchObject({
+    status: "invalid-manifest",
+  });
+  expect(lockCapacity).not.toHaveBeenCalled();
+  const admitted = await store.admit(actor, siteId, guard, [file]);
+  if (admitted.status !== "admitted") throw new Error("Expected admission.");
+  expect(insert).toHaveBeenCalledWith(
+    expect.objectContaining({ processingSeconds: 45 }),
+  );
+  policy.processingSeconds = 5;
+  policy.fileBytes = 5;
+  expect(
+    await store.start(actor, siteId, admitted.uploadId, "transfer"),
+  ).toEqual({
+    status: "processing",
+    deadline: new Date(now.getTime() + 45_000),
+  });
+});
+
 it("counts current and retained references, rejects conflicting known sizes, and pins deduplicated blobs", async () => {
   const { store, refs, blobRead, pins, insert, lockCapacity } = fixture();
   const existing = {

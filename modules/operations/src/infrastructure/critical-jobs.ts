@@ -5,6 +5,32 @@ import type {
 import { IsNull, LessThan, type DataSource, type EntityManager } from "typeorm";
 import { criticalDispatch, criticalOperation } from "./critical-job-schema.js";
 
+export const workerDispatchHeartbeat = "codomain:worker:critical-dispatch";
+
+export async function criticalJobsNeedAttention(
+  manager: EntityManager,
+  now: Date,
+) {
+  const [uncertain, stalled] = await Promise.all([
+    manager.getRepository(criticalOperation).existsBy({ status: "uncertain" }),
+    manager.getRepository(criticalDispatch).existsBy({
+      dispatchedAt: IsNull(),
+      createdAt: LessThan(new Date(now.getTime() - 15 * 60_000)),
+    }),
+  ]);
+  return uncertain || stalled;
+}
+
+export async function readCriticalJobHealth(manager: EntityManager) {
+  const operations = manager.getRepository(criticalOperation);
+  const [pendingDispatches, processing, uncertain] = await Promise.all([
+    manager.getRepository(criticalDispatch).countBy({ dispatchedAt: IsNull() }),
+    operations.countBy({ status: "running" }),
+    operations.countBy({ status: "uncertain" }),
+  ]);
+  return { pendingDispatches, processing, uncertain };
+}
+
 export async function recordCriticalIntent(
   transaction: EntityManager,
   operationId: string,

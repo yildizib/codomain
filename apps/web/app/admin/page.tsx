@@ -6,6 +6,11 @@ import { createPanelApi } from "../../src/api-client";
 import { NotificationRetention } from "./notification-retention";
 import { Administrators } from "./administrators";
 import { AdminSupport } from "./support";
+import { Suspensions } from "./suspensions";
+import { AdministrativeActions } from "./administrative-actions";
+import { OperatorHealth } from "./operator-health";
+import { Maintenance } from "./maintenance";
+import { Limits } from "./limits";
 
 const api = createPanelApi();
 const copy = {
@@ -274,6 +279,11 @@ export default function AdminSignInPage() {
           {!supportActive && (
             <>
               <Administrators language={language} />
+              <Suspensions language={language} />
+              <AdministrativeActions language={language} />
+              <OperatorHealth language={language} />
+              <Maintenance language={language} />
+              <Limits language={language} />
               <NotificationRetention language={language} />
             </>
           )}

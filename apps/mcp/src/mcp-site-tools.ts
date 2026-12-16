@@ -11,6 +11,7 @@ import {
   mcpSiteTools,
   queuedUploadSchema,
   versionSettingsSchema,
+  maximumRedirectRules,
 } from "@codomain/contracts/mcp-sites";
 import {
   createEmptySiteDraft,
@@ -19,6 +20,8 @@ import {
   listSnapshotPaths,
   PostgresDraftLeases,
   PostgresUploadAdmission,
+  readUploadPolicy,
+  readContentLimit,
   type UploadTransfer,
   readDraftLeaseSeconds,
   readSiteDraft,
@@ -46,6 +49,7 @@ import {
   issueVersionPreview,
   listSiteVersions,
   readPublishingSite,
+  readVersionLimit,
   readSeoReport,
   readSeoVersion,
   scheduleSeoReport,
@@ -350,6 +354,14 @@ export function createMcpSiteTools(
               );
               if (!site) return { status: "not-found" };
               const draft = await readSiteDraft(transaction, siteId);
+              const redirectLimit = await readContentLimit(
+                transaction,
+                actor.accountId,
+                "redirects",
+                maximumRedirectRules,
+              );
+              if (settings.redirects.length > redirectLimit)
+                return { status: "invalid-redirects", limit: redirectLimit };
               const result = await saveDraftRouting(
                 transaction,
                 siteId,
@@ -536,6 +548,8 @@ export function createMcpSiteTools(
                       {
                         snapshot: readDraftSnapshot,
                         reset: resetSiteDraft,
+                        versionLimit: () =>
+                          readVersionLimit(transaction, actor.accountId),
                         validateSitemap: (manager, reference) =>
                           sitemapCheck(
                             manager,
@@ -681,6 +695,8 @@ export function createMcpSiteTools(
                 {
                   snapshot: readDraftSnapshot,
                   reset: resetSiteDraft,
+                  versionLimit: () =>
+                    readVersionLimit(transaction, actor.accountId),
                   validateSitemap: (manager, reference) =>
                     sitemapCheck(
                       manager,
@@ -728,6 +744,16 @@ export function createMcpSiteTools(
               const settings =
                 parsed.data.settings ??
                 versionSettingsSchema.parse(draft?.settings ?? {});
+              if (parsed.data.settings) {
+                const redirectLimit = await readContentLimit(
+                  transaction,
+                  actor.accountId,
+                  "redirects",
+                  maximumRedirectRules,
+                );
+                if (settings.redirects.length > redirectLimit)
+                  return { status: "invalid-redirects", limit: redirectLimit };
+              }
               const snapshot = await readDraftSnapshot(
                 transaction,
                 {
@@ -763,6 +789,8 @@ export function createMcpSiteTools(
                   draftId = await snapshot.promote(versionId, now);
                   await revokeDraftLink(transaction, siteId);
                 },
+                undefined,
+                await readVersionLimit(transaction, actor.accountId),
               );
               if (!("version" in captured)) return captured;
               const { status, version } = captured;
@@ -900,6 +928,7 @@ export function createMcpSiteTools(
             manager,
             inactivitySeconds,
             {
+              readPolicy: readUploadPolicy,
               lockCapacity: lockStorageCapacity,
               authorize: (transaction, _actor, id) =>
                 authorizeDraft(transaction, id),
@@ -928,13 +957,16 @@ export function createMcpSiteTools(
         const parsed = mcpSiteTools[name].input.safeParse(input);
         if (!parsed.success) return { status: "invalid-input" };
         const command = parsed.data;
-        return draftMutation(command, (manager) =>
-          new PostgresDraftLeases(manager, inactivitySeconds).acquire(
-            command.siteId,
-            actor.tokenId,
-            command,
-            authorizeDraft,
-          ),
+        return draftMutation(command, async (manager) =>
+          new PostgresDraftLeases(
+            manager,
+            await readContentLimit(
+              manager,
+              actor.accountId,
+              "draftLeaseSeconds",
+              inactivitySeconds,
+            ),
+          ).acquire(command.siteId, actor.tokenId, command, authorizeDraft),
         );
       }
       case "draft_lease_heartbeat":

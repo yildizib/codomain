@@ -50,6 +50,7 @@ const redirectSource = z
     (path) =>
       sitePath.safeParse(path.endsWith("*") ? path.slice(0, -1) : path).success,
   );
+export const maximumRedirectRules = 100;
 export const versionSettingsSchema = z
   .strictObject({
     spa: z.boolean().default(false),
@@ -62,7 +63,7 @@ export const versionSettingsSchema = z
           preserveQuery: z.boolean().default(false),
         }),
       )
-      .max(100)
+      .max(maximumRedirectRules)
       .default([]),
     sitemapRoutes: z.array(sitePath).max(5000).default([]),
   })

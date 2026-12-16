@@ -27,6 +27,9 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     language: "en",
     passwordHash: "fixture-hash" as string | null,
     deletionDueAt: null as Date | null,
+    administratorDeletion: false,
+    suspendedAt: null as Date | null,
+    suspensionEndsAt: null as Date | null,
   };
   const session = {
     sessionVersion: 4,
@@ -341,6 +344,8 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     expect((await fetch(privacy)).status).toBe(401);
     expect(await (await privacyRead()).json()).toEqual({
       deletionDueAt: null,
+      suspended: false,
+      administratorDeletion: false,
       reauthentication: "password",
     });
     expect(
@@ -391,6 +396,14 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     });
     expect((await post(progress)).status).toBe(403);
     expect((await privacyPost("begin", requestDeletion)).status).toBe(409);
+    owner.administratorDeletion = true;
+    expect(await (await privacyRead()).json()).toMatchObject({
+      administratorDeletion: true,
+    });
+    expect(
+      (await privacyPost("begin", { purpose: "cancel-deletion" })).status,
+    ).toBe(403);
+    owner.administratorDeletion = false;
     expect(
       (await privacyPost("begin", { purpose: "cancel-deletion" })).status,
     ).toBe(200);
@@ -411,7 +424,6 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     expect(
       (await privacyPost("begin", { purpose: "schedule-deletion" })).status,
     ).toBe(200);
-    owner.deletionDueAt = deadline;
     const exportPath = `${privacy.href}/exports`;
     const exportPost = (
       action: "begin" | "confirm",
@@ -428,6 +440,21 @@ it("reads and saves onboarding only for the verified session owner", async () =>
         },
         body: JSON.stringify(body),
       });
+    owner.suspendedAt = now;
+    expect(await (await privacyRead()).json()).toMatchObject({
+      suspended: true,
+    });
+    expect((await updateInbox({ action: "read-all" })).status).toBe(403);
+    expect((await fetch(inbox, { headers: { Cookie: cookie } })).status).toBe(
+      200,
+    );
+    expect((await exportPost("begin", {})).status).toBe(200);
+    owner.suspensionEndsAt = new Date(0);
+    expect(await (await privacyRead()).json()).toMatchObject({
+      suspended: false,
+    });
+    expect((await updateInbox({ action: "read-all" })).status).toBe(200);
+    owner.deletionDueAt = deadline;
     expect((await exportPost("begin", {}, "wrong")).status).toBe(403);
     expect(
       (await exportPost("begin", { password: "not accepted" })).status,

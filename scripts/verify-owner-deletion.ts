@@ -4,10 +4,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { applyOwnerDeletion } from "../apps/api/src/owner-deletion.ts";
-import { createWorkerDatabase } from "../apps/worker/src/database.ts";
-import { prepareOwnerArchive } from "../apps/worker/src/owner-export.ts";
-import { purgeOwnerAccounts } from "../apps/worker/src/site-deletion.ts";
 import {
   createEmptySiteDraft,
   PrivateUploadFiles,
@@ -38,6 +34,30 @@ if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
   throw new Error("Run only against a disposable database.");
 }
 
+// Match application entry points: Node runs emitted JavaScript in Compose.
+const [
+  { applyOwnerDeletion },
+  { createDraftDelivery },
+  { createWorkerDatabase },
+  { prepareOwnerArchive },
+  { purgeOwnerAccounts },
+] = await Promise.all([
+  import(
+    new URL("../apps/api/dist/owner-deletion.js", import.meta.url).href
+  ) as Promise<typeof import("../apps/api/src/owner-deletion.ts")>,
+  import(
+    new URL("../apps/api/dist/draft-delivery.js", import.meta.url).href
+  ) as Promise<typeof import("../apps/api/src/draft-delivery.ts")>,
+  import(
+    new URL("../apps/worker/dist/database.js", import.meta.url).href
+  ) as Promise<typeof import("../apps/worker/src/database.ts")>,
+  import(
+    new URL("../apps/worker/dist/owner-export.js", import.meta.url).href
+  ) as Promise<typeof import("../apps/worker/src/owner-export.ts")>,
+  import(
+    new URL("../apps/worker/dist/site-deletion.js", import.meta.url).href
+  ) as Promise<typeof import("../apps/worker/src/site-deletion.ts")>,
+]);
 const database = createWorkerDatabase(process.env);
 await database.initialize();
 const owner = { id: randomUUID(), sessionVersion: 0 };
@@ -184,6 +204,16 @@ try {
     { status: "unavailable" },
   );
   assert.equal(await credentials.authenticate(issued.secret), undefined);
+  const resolveDelivery = createDraftDelivery(database, "codomain.test");
+  const hostname =
+    (
+      await manager.getRepository("HostnameClaim").findOneByOrFail({
+        siteId,
+      })
+    ).label + ".codomain.test";
+  assert.deepEqual(await resolveDelivery(hostname, "/"), {
+    kind: "unavailable",
+  });
   assert.equal(
     (
       await database.transaction((transaction) =>
@@ -195,6 +225,7 @@ try {
   const offline = await sites.findOneByOrFail({ id: siteId });
   assert.equal(offline.state, "offline");
   assert.equal(offline.linkGeneration, 1);
+  assert.equal(await resolveDelivery(hostname, "/"), undefined);
   assert.equal(
     (await manager.getRepository("PublishingSite").findOneByOrFail({ siteId }))
       .liveVersionId,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { mcpAdmissionDefaults } from "./mcp-admission-policy.js";
 
 interface RedisAdmission {
   eval(
@@ -35,24 +36,42 @@ return {1, 0, remaining - 1}
 `;
 
 export class RedisMcpAdmission {
-  constructor(private readonly redis: RedisAdmission) {}
+  constructor(
+    private readonly redis: RedisAdmission,
+    private readonly limits?: (
+      accountId: string,
+    ) => Promise<typeof mcpAdmissionDefaults>,
+  ) {}
 
-  request(actor: { accountId: string; tokenId: string }) {
+  async request(actor: { accountId: string; tokenId: string }) {
     const scope = `mcp:{${actor.accountId}}`;
+    const { accountRequests, tokenRequests } =
+      (await this.limits?.(actor.accountId)) ?? mcpAdmissionDefaults;
     return this.admit(
       [`${scope}:requests`, `${scope}:token:${actor.tokenId}`],
-      ["600", "60000", "300", "60000"],
+      [String(accountRequests), "60000", String(tokenRequests), "60000"],
     );
   }
 
-  creation(accountId: string) {
-    return this.admit([`mcp:{${accountId}}:creations`], ["10", "3600000"]);
+  async creation(accountId: string) {
+    const { siteCreations } =
+      (await this.limits?.(accountId)) ?? mcpAdmissionDefaults;
+    return this.admit(
+      [`mcp:{${accountId}}:creations`],
+      [String(siteCreations), "3600000"],
+    );
   }
 
   async operation(accountId: string) {
     const key = `mcp:{${accountId}}:active`;
     const lease = randomUUID();
-    const admitted = await this.admit([key], ["10", "120000"], lease);
+    const { activeOperations } =
+      (await this.limits?.(accountId)) ?? mcpAdmissionDefaults;
+    const admitted = await this.admit(
+      [key],
+      [String(activeOperations), "120000"],
+      lease,
+    );
     return admitted.allowed
       ? { ...admitted, release: () => this.redis.zrem(key, lease) }
       : admitted;

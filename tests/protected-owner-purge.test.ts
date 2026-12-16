@@ -9,6 +9,7 @@ import { OwnerDeletionPurge1765756806810 } from "../modules/operations/src/infra
 vi.mock("../modules/content/dist/composition.js", async () => ({
   ...(await import("../modules/content/src/infrastructure/upload-schema")),
   ...(await import("../modules/content/src/infrastructure/site-draft")),
+  ...(await import("../modules/content/src/infrastructure/upload-policy")),
 }));
 vi.mock(
   "../modules/identity/dist/composition.js",
@@ -18,18 +19,18 @@ vi.mock("../modules/operations/dist/composition.js", async () => ({
   ...(await import("../modules/operations/src/infrastructure/owner-deletion-ledger")),
   ...(await import("../modules/operations/src/infrastructure/delete-owner-activity")),
 }));
-vi.mock(
-  "../modules/publishing/dist/composition.js",
-  async () => import("../modules/publishing/src/infrastructure/draft-links"),
-);
+vi.mock("../modules/publishing/dist/composition.js", async () => ({
+  ...(await import("../modules/publishing/src/infrastructure/draft-links")),
+  ...(await import("../modules/publishing/src/infrastructure/version-limit")),
+}));
 vi.mock(
   "../modules/sites/dist/composition.js",
   async () => import("../modules/sites/src/infrastructure/postgres-site-purge"),
 );
-vi.mock(
-  "../modules/usage/dist/composition.js",
-  async () => import("../modules/usage/src/infrastructure/delete-owner-usage"),
-);
+vi.mock("../modules/usage/dist/composition.js", async () => ({
+  ...(await import("../modules/usage/src/infrastructure/delete-owner-usage")),
+  ...(await import("../modules/usage/src/infrastructure/mcp-admission-policy")),
+}));
 
 it("only purges a protected account claim and records success after scoped file and database cleanup", async () => {
   const accountId = crypto.randomUUID();
@@ -107,6 +108,13 @@ it("only purges a protected account claim and records success after scoped file 
     await purgeOwnerAccounts(database, discard);
     expect(erase).toHaveBeenCalledWith("Site", { id: siteId });
     expect(erase).toHaveBeenCalledWith("VerifiedBlob", { accountId });
+    for (const name of [
+      "UploadPolicy",
+      "VersionLimit",
+      "PanelSessionLimit",
+      "McpAdmissionPolicy",
+    ])
+      expect(erase).toHaveBeenCalledWith(name, { scope: accountId });
     expect(erase).toHaveBeenCalledWith("DraftLink", [
       { activeSiteId: siteId },
       { draftId },

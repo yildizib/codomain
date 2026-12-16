@@ -39,6 +39,8 @@ export class CustomerLogin {
     account: PanelAccount,
     request: Omit<LoginDetails, "accountId" | "credentialVersion">,
   ) {
+    if (account.passwordRenewalRequired)
+      return { status: "invalid-admission" } as const;
     const details = {
       ...request,
       accountId: account.id,
@@ -81,7 +83,11 @@ export class CustomerLogin {
 
   private async complete(details: LoginDetails, replacement?: string) {
     const account = await this.accounts.findById(details.accountId);
-    if (!account || account.sessionVersion !== details.credentialVersion) {
+    if (
+      !account ||
+      account.passwordRenewalRequired ||
+      account.sessionVersion !== details.credentialVersion
+    ) {
       return { status: "invalid-admission" } as const;
     }
     const admitted = await this.admit(details, replacement);

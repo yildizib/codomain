@@ -1,6 +1,11 @@
-import { LessThanOrEqual, type EntityManager } from "typeorm";
+import { In, IsNull, LessThanOrEqual, type EntityManager } from "typeorm";
 import type { SiteOwner } from "../application/allocate-site.js";
-import { hostnameClaims, siteAddressChanges, sites } from "./site-schema.js";
+import {
+  hostnameClaims,
+  isSiteSuspended,
+  siteAddressChanges,
+  sites,
+} from "./site-schema.js";
 
 interface SitePurgePorts {
   lockEligibleOwner(
@@ -28,7 +33,11 @@ export class PostgresSitePurge {
         where: { id: siteId, accountId: owner.accountId },
         lock: { mode: "pessimistic_write" },
       });
-      if (!site || (site.state !== "trash" && site.state !== "purging"))
+      if (
+        !site ||
+        isSiteSuspended(site) ||
+        (site.state !== "trash" && site.state !== "purging")
+      )
         return { status: "not-found" } as const;
       const address = await manager
         .getRepository(hostnameClaims)
@@ -44,6 +53,7 @@ export class PostgresSitePurge {
     const expired = {
       state: "trash" as const,
       trashExpiresAt: LessThanOrEqual(now),
+      administratorDeletionDueAt: IsNull(),
     };
     const candidates = await this.database.getRepository(sites).find({
       where: expired,
@@ -58,6 +68,37 @@ export class PostgresSitePurge {
           lock: { mode: "pessimistic_write" },
         });
         if (site) await this.begin(manager, id, now);
+      });
+    }
+  }
+  async expireAdministratorDeletions(
+    now: Date,
+    lockScope: (
+      manager: EntityManager,
+      accountId: string,
+    ) => Promise<(() => Promise<void>) | undefined>,
+  ) {
+    const expired = {
+      state: In(["online", "offline", "trash"]),
+      administratorDeletionDueAt: LessThanOrEqual(now),
+    };
+    const candidates = await this.database.getRepository(sites).find({
+      where: expired,
+      select: { id: true, accountId: true },
+      order: { administratorDeletionDueAt: "ASC", id: "ASC" },
+      take: 20,
+    });
+    for (const { id, accountId } of candidates) {
+      await this.database.transaction(async (manager) => {
+        const release = await lockScope(manager, accountId);
+        if (!release) return;
+        const site = await manager.getRepository(sites).findOne({
+          where: { id, accountId, ...expired },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (!site) return;
+        if (site.state !== "trash") await release();
+        await this.begin(manager, id, now);
       });
     }
   }

@@ -21,12 +21,15 @@ import {
   PostgresSignInActivity,
   readIdentityRuntime,
   readCustomerAlertRecipient,
+  panelRevocationsChannel,
 } from "@codomain/identity/composition";
 import {
   createAdminSmtpSettingsCipher,
   completeQuotaMail,
   notificationUpdatesChannel,
   readSupportStartedRecipient,
+  readSuspensionRecipient,
+  readAdministrativeRecipient,
   PostgresSmtpSettings,
   pruneNotifications,
   pruneQuotaMail,
@@ -58,6 +61,7 @@ import {
   PrivateExportFiles,
   readUploadAlert,
   readOwnerExportMail,
+  workerDispatchHeartbeat,
   type CriticalJobPayload,
 } from "@codomain/operations/composition";
 import { deliverAccountLink } from "./account-link-mail.js";
@@ -74,6 +78,7 @@ import { createSeoWorker } from "./seo-worker.js";
 import { UsageReportSweep } from "./usage-report-sweep.js";
 import { deliverNextDashboardTrafficNotice } from "./traffic-notification-delivery.js";
 import { submitTrafficQuotaMail } from "./traffic-quota-mail.js";
+import { deliverOperatorAlerts } from "./operator-alerts.js";
 import { PrivateUploadFiles } from "@codomain/content/composition";
 import { readPlatformAddresses } from "@codomain/sites/composition";
 
@@ -277,13 +282,21 @@ class IdentityDeliveryProcessor extends WorkerHost {
       }
       const id = job.data.operationId;
       const manager = this.context.database.manager;
-      const supportNotice = await readSupportStartedRecipient(manager, id);
-      if (supportNotice) {
+      const administrativeNotice = await readAdministrativeRecipient(
+        manager,
+        id,
+      );
+      const suspensionNotice = await readSuspensionRecipient(manager, id);
+      const ownerNotice =
+        administrativeNotice ??
+        suspensionNotice ??
+        (await readSupportStartedRecipient(manager, id));
+      if (ownerNotice) {
         return await executeClaimed(
           operations,
           id,
           async () => {
-            const { accountId } = supportNotice;
+            const { accountId } = ownerNotice;
             const recipient = await readCustomerAlertRecipient(
               manager,
               accountId,
@@ -292,18 +305,82 @@ class IdentityDeliveryProcessor extends WorkerHost {
             await this.context.notificationPublisher
               .publish(notificationUpdatesChannel, accountId)
               .catch(() => {
-                console.error("Unable to signal a support notification.");
+                console.error(
+                  "Unable to signal an administrative notification.",
+                );
               });
             const turkish = recipient.language === "tr";
-            await send({
-              to: recipient.email,
-              subject: turkish
-                ? "Codomain destek oturumu başladı"
-                : "Codomain support session started",
-              text: turkish
-                ? "Bir yönetici hesabınız için salt okunur destek oturumu başlattı."
-                : "An administrator started a read-only support session for your account.",
-            });
+            if (administrativeNotice?.administrativeKind) {
+              const { administrativeKind } = administrativeNotice;
+              if (
+                administrativeKind === "sessions-ended" ||
+                administrativeKind === "password-renewal-required"
+              ) {
+                await this.context.notificationPublisher.publish(
+                  panelRevocationsChannel,
+                  `account:${accountId}`,
+                );
+              }
+              const bodies = {
+                "account-deletion-scheduled": turkish
+                  ? "Bir yönetici hesabınızın silinmesini planladı. Silme tarihini görmek ve verilerinizi dışa aktarmak için kontrol panelinize girin."
+                  : "An administrator scheduled your account for deletion. Open your Dashboard to see the deadline and export your data.",
+                "account-deletion-cancelled": turkish
+                  ? "Bir yönetici hesabınızın silinmesini iptal etti."
+                  : "An administrator cancelled your account deletion.",
+                "site-deletion-scheduled": turkish
+                  ? "Bir yönetici sitelerinizden birinin yedi gün içinde silinmesini planladı."
+                  : "An administrator scheduled one of your sites for deletion in seven days.",
+                "site-deletion-cancelled": turkish
+                  ? "Bir yönetici sitelerinizden birinin silinmesini iptal etti."
+                  : "An administrator cancelled the deletion of one of your sites.",
+                "sessions-ended": turkish
+                  ? "Bir yönetici Codomain oturumlarınızı sonlandırdı. Devam etmek için yeniden giriş yapın."
+                  : "An administrator ended your Codomain sessions. Sign in again to continue.",
+                "password-renewal-required": turkish
+                  ? "Bir yönetici oturumlarınızı sonlandırdı. Yeniden giriş yapmadan önce Codomain parolanızı sıfırlayın."
+                  : "An administrator ended your sessions. Reset your Codomain password before signing in again.",
+                "mcp-tokens-revoked": turkish
+                  ? "Bir yönetici MCP anahtarlarınızı kalıcı olarak iptal etti."
+                  : "An administrator permanently revoked your MCP tokens.",
+              };
+              await send({
+                to: recipient.email,
+                subject: turkish
+                  ? "Codomain yönetici işlemi bildirimi"
+                  : "Codomain administrative action notice",
+                text: bodies[administrativeKind],
+              });
+              return;
+            }
+            const scope = suspensionNotice?.suspensionScope;
+            const suspensionText =
+              scope === "site"
+                ? turkish
+                  ? "Sitelerinizden biri askıya alındı."
+                  : "One of your sites was suspended."
+                : turkish
+                  ? "Hesabınız askıya alındı."
+                  : "Your account was suspended.";
+            await send(
+              scope
+                ? {
+                    to: recipient.email,
+                    subject: turkish
+                      ? "Codomain askıya alma bildirimi"
+                      : "Codomain suspension notice",
+                    text: suspensionText,
+                  }
+                : {
+                    to: recipient.email,
+                    subject: turkish
+                      ? "Codomain destek oturumu başladı"
+                      : "Codomain support session started",
+                    text: turkish
+                      ? "Bir yönetici hesabınız için salt okunur destek oturumu başlattı."
+                      : "An administrator started a read-only support session for your account.",
+                  },
+            );
           },
           new Date(),
         );
@@ -527,6 +604,8 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
   private stopping = false;
   private nextPruneAt = 0;
   private nextActivityPruneAt = 0;
+  private nextHeartbeatAt = 0;
+  private nextAlertAt = 0;
 
   constructor(@Inject(workerContext) private readonly context: WorkerContext) {}
 
@@ -554,6 +633,32 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
     try {
       await dispatchPending(operations, queue, 20);
       const now = new Date();
+      if (now.getTime() >= this.nextHeartbeatAt) {
+        await notificationPublisher.set(
+          workerDispatchHeartbeat,
+          "ready",
+          "EX",
+          30,
+        );
+        this.nextHeartbeatAt = now.getTime() + 5000;
+      }
+      if (now.getTime() >= this.nextAlertAt) {
+        this.nextAlertAt = now.getTime() + 15_000;
+        await deliverOperatorAlerts(
+          database.manager,
+          notificationPublisher,
+          async () => {
+            const envelope = await this.context.smtpSettings.active();
+            return envelope
+              ? this.context.smtpCipher.open(envelope)
+              : undefined;
+          },
+          now,
+          this.context.panelOrigin,
+        ).catch(() => {
+          console.error("Operator alert delivery failed.");
+        });
+      }
       for (let i = 0; i < 20; i++) {
         if (
           !(await deliverNextDashboardTrafficNotice(

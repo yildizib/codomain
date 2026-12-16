@@ -1976,7 +1976,13 @@ const { deletionDueAt } = (await scheduledDeletion.json()) as {
 assert.ok(
   Math.abs(Date.parse(deletionDueAt) - Date.now() - 7 * 86_400_000) < 15_000,
 );
-assert.equal((await readDraftDelivery(liveHostname)).status, 404);
+const pendingLive = await readDraftDelivery(liveHostname, "/", {
+  "Accept-Language": "tr",
+});
+assert.equal(pendingLive.status, 503);
+assert.equal(pendingLive.headers.get("Cache-Control"), "no-store");
+assert.equal(pendingLive.headers.get("Content-Language"), "tr");
+assert.equal(await pendingLive.text(), "Site geçici olarak kullanılamıyor\n");
 assert.equal((await mcp("tools/list", authorization)).status, 401);
 assert.equal(
   (await request("account/session", undefined, renewed)).status,

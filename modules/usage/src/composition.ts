@@ -43,15 +43,30 @@ export {
   grantTrafficTopUp,
   pruneIdleTrafficTransfers,
   scheduleTrafficPolicy,
+  scheduleSiteTrafficLimit,
 } from "./infrastructure/traffic-accounting.js";
 
 export {
   lockAccountCapacity,
   lockSiteCapacity,
+  saveSiteCapacityLimit,
 } from "./infrastructure/site-capacity.js";
-export { readSiteAddressChangeLimit } from "./infrastructure/site-address-limit.js";
+export {
+  readSiteAddressChangeLimit,
+  saveSiteAddressChangeLimit,
+} from "./infrastructure/site-address-limit.js";
 export { RedisMcpAdmission } from "./infrastructure/mcp-admission.js";
-export { lockStorageCapacity } from "./infrastructure/storage-capacity.js";
+import { mcpAdmissionPolicies } from "./infrastructure/mcp-admission-policy.js";
+import { McpAdmissionPolicy1765756807050 } from "./infrastructure/1765756807050-mcp-admission-policy.js";
+export {
+  deleteOwnerMcpAdmissionPolicy,
+  readMcpAdmissionLimits,
+  saveMcpAdmissionLimit,
+} from "./infrastructure/mcp-admission-policy.js";
+export {
+  lockStorageCapacity,
+  saveAccountStorageLimit,
+} from "./infrastructure/storage-capacity.js";
 export { usageRefreshIntervalMs } from "./domain/usage-report.js";
 export {
   readAuthorizedCustomerUsage,
@@ -62,6 +77,7 @@ export {
 
 export const usagePersistence = {
   entities: [
+    mcpAdmissionPolicies,
     siteCapacity,
     siteLimit,
     siteAddressLimits,
@@ -77,6 +93,7 @@ export const usagePersistence = {
     storageNotices,
   ],
   migrations: [
+    McpAdmissionPolicy1765756807050,
     SiteCapacity1765756806000,
     SiteAddressLimit1765756806510,
     StorageLimits1765756806580,

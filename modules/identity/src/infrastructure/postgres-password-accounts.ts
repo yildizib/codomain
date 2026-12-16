@@ -155,7 +155,10 @@ export class PostgresPasswordAccounts
       now,
       async (manager, accountId) => {
         const accounts = manager.getRepository(passwordAccount);
-        await accounts.update({ id: accountId }, { passwordHash });
+        await accounts.update(
+          { id: accountId },
+          { passwordHash, passwordRenewalRequired: false },
+        );
         await accounts.increment({ id: accountId }, "sessionVersion", 1);
       },
     );

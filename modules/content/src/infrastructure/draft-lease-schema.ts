@@ -3,6 +3,7 @@ import type { DraftLeaseState } from "../domain/draft-lease.js";
 
 export interface DraftLeaseRow extends DraftLeaseState {
   draftId: string;
+  inactivitySeconds?: number | null;
 }
 
 export const draftLeases = new EntitySchema<DraftLeaseRow>({
@@ -15,6 +16,11 @@ export const draftLeases = new EntitySchema<DraftLeaseRow>({
     tokenId: { name: "token_id", type: "uuid" },
     activityExpiresAt: { name: "activity_expires_at", type: "timestamptz" },
     released: { type: "boolean" },
+    inactivitySeconds: {
+      name: "inactivity_seconds",
+      type: "integer",
+      nullable: true,
+    },
     processingOperationId: {
       name: "processing_operation_id",
       type: "uuid",
