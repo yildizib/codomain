@@ -73,6 +73,10 @@ export const notificationInboxSchema = z.strictObject({
     z.union([
       z.strictObject({ ...notificationFields, quota: quotaNotificationSchema }),
       z.strictObject({ ...notificationFields, archiveId: z.uuid() }),
+      z.strictObject({
+        ...notificationFields,
+        supportStarted: z.literal(true),
+      }),
     ]),
   ),
 });

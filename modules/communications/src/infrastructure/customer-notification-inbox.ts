@@ -21,6 +21,7 @@ export const customerNotifications = new EntitySchema<{
   sourceKey: string;
   quota: QuotaNotification | null;
   archiveId: string | null;
+  supportId: string | null;
   occurredAt: Date;
   expiresAt: Date;
   readAt: Date | null;
@@ -34,6 +35,7 @@ export const customerNotifications = new EntitySchema<{
     sourceKey: { name: "source_key", type: "varchar" },
     quota: { type: "jsonb", nullable: true },
     archiveId: { name: "archive_id", type: "uuid", nullable: true },
+    supportId: { name: "support_id", type: "uuid", nullable: true },
     occurredAt: { name: "occurred_at", type: "timestamptz" },
     expiresAt: { name: "expires_at", type: "timestamptz" },
     readAt: { name: "read_at", type: "timestamptz", nullable: true },
@@ -75,16 +77,16 @@ export async function readNotificationInbox(
     return {
       unread,
       notifications: rows.map(
-        ({ id, quota, archiveId, occurredAt, readAt }) => {
+        ({ id, quota, archiveId, supportId, occurredAt, readAt }) => {
           const entry = {
             id,
             occurredAt: occurredAt.toISOString(),
             readAt: readAt?.toISOString() ?? null,
           };
           if (quota) return { ...entry, quota };
-          if (!archiveId)
-            throw new Error("Customer notification has no payload.");
-          return { ...entry, archiveId };
+          if (archiveId) return { ...entry, archiveId };
+          if (supportId) return { ...entry, supportStarted: true as const };
+          throw new Error("Customer notification has no payload.");
         },
       ),
     };
@@ -137,13 +139,35 @@ export function recordArchiveReadyNotification(
   });
 }
 
+export function recordSupportStartedNotification(
+  manager: EntityManager,
+  entry: { accountId: string; supportId: string; occurredAt: Date },
+) {
+  return recordNotification(manager, {
+    ...entry,
+    sourceKey: `support:${entry.supportId}`,
+  });
+}
+
+export function readSupportStartedRecipient(
+  manager: EntityManager,
+  supportId: string,
+) {
+  return manager.getRepository(customerNotifications).findOne({
+    where: { supportId },
+    select: { accountId: true },
+  });
+}
+
 async function recordNotification(
   manager: EntityManager,
   entry: {
     accountId: string;
     sourceKey: string;
     occurredAt: Date;
-  } & ({ quota: QuotaNotification } | { archiveId: string }),
+  } & (
+    { quota: QuotaNotification } | { archiveId: string } | { supportId: string }
+  ),
   lifetimeMs?: number,
 ) {
   const retentionMs =

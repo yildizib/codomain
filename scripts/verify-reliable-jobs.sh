@@ -88,6 +88,7 @@ docker exec "$scanner" sh -ec '
   } | nc -w 2 127.0.0.1 3310 | tr "\000" "\n" | grep -Eq "^stream: Codomain[.]Fixture[.]Blocked([.]UNOFFICIAL)? FOUND$"
 '
 "${compose[@]}" --profile tools up -d --wait --wait-timeout 45 --no-build api web worker mcp
+export CODOMAIN_VERIFY_SUPPORT_ADMIN_EMAIL="support-$(openssl rand -hex 12)@example.test"
 node scripts/verify-admin-access.ts
 node scripts/verify-customer-access.ts
 CODOMAIN_VERIFY_USAGE_REPORTS=1 node scripts/verify-password-journey.ts

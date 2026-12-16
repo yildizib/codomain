@@ -80,10 +80,14 @@ async function mailLink(
   throw new Error("Expected localized account link was not delivered.");
 }
 
-async function privacyMail(subject: string, instruction: string) {
+async function privacyMail(
+  subject: string,
+  instruction: string,
+  recipient = email,
+) {
   for (let attempt = 0; attempt < 50; attempt++) {
     const search = await fetch(
-      `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+      `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}`,
       { signal: AbortSignal.timeout(3_000) },
     );
     assert.equal(search.status, 200);
@@ -1791,6 +1795,147 @@ assert.deepEqual(await ownerPublication.json(), {
   versionId: liveBeforeDeletion.versionId,
 });
 assert.equal((await readDraftDelivery(liveHostname)).status, 200);
+const supportAdmin = process.env.CODOMAIN_VERIFY_SUPPORT_ADMIN_EMAIL;
+if (supportAdmin) {
+  const cookieFrom = (response: Response, prefix: string) => {
+    const cookie = response.headers
+      .getSetCookie()
+      .find((header) => header.startsWith(`${prefix}=`))
+      ?.split(";")[0];
+    assert.ok(cookie);
+    return { Cookie: cookie };
+  };
+  const adminLogin = await request("admin/login", {
+    email: supportAdmin,
+    password: "FixtureAdmin123",
+  });
+  assert.equal(adminLogin.status, 200);
+  const loginMail = await privacyMail(
+    "Codomain administrator verification code",
+    "Your verification code",
+    supportAdmin,
+  );
+  const loginCode = loginMail.match(/\b[0-9]{6}\b/)?.[0];
+  assert.ok(loginCode);
+  const adminVerification = await request(
+    "admin/login/verify",
+    { code: loginCode },
+    cookieFrom(adminLogin, "__Host-codomain-admin-otp"),
+  );
+  assert.equal(adminVerification.status, 200);
+  const admin = cookieFrom(adminVerification, "__Host-codomain-admin-session");
+  assert.equal(
+    (await request("admin/support", undefined, renewed)).status,
+    401,
+  );
+  assert.equal((await request("admin/support", undefined, admin)).status, 404);
+  assert.equal(
+    (await request("admin/support/begin", { email, reason: "" }, admin)).status,
+    400,
+  );
+  const start = await request(
+    "admin/support/begin",
+    { email, reason: "Inspect the published fixture" },
+    admin,
+  );
+  assert.equal(start.status, 200);
+  const { challengeId } = (await start.json()) as { challengeId: string };
+  const supportMail = await privacyMail(
+    "Codomain support session code",
+    "Your verification code",
+    supportAdmin,
+  );
+  const code = supportMail.match(/\b[0-9]{6}\b/)?.[0];
+  assert.ok(code);
+  assert.equal(
+    (await request("admin/support/confirm", { challengeId, code }, renewed))
+      .status,
+    401,
+  );
+  assert.equal((await request("admin/support", undefined, admin)).status, 404);
+  assert.equal(
+    (await request("admin/support/confirm", { challengeId, code }, admin))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await request("admin/support/confirm", { challengeId, code }, admin))
+      .status,
+    401,
+  );
+  const support = await request("admin/support", undefined, admin);
+  assert.equal(support.status, 200);
+  const view = (await support.json()) as {
+    expiresAt: string;
+    sites: { id: string }[];
+  };
+  assert.ok(view.sites.some(({ id }) => id === siteId));
+  assert.ok(
+    Math.abs(Date.parse(view.expiresAt) - Date.now() - 30 * 60_000) < 15_000,
+  );
+  const supportSite = `admin/support/sites/${siteId}`;
+  const details = await request(supportSite, undefined, admin);
+  assert.equal(details.status, 200);
+  const overview = await details.text();
+  assert.doesNotMatch(
+    overview,
+    /"(passwordHash|credentialDigest|previewToken|draftUrl|previewUrl|sha256|csrfToken)"\s*:/,
+  );
+  const { versions } = JSON.parse(overview) as {
+    versions: { number: number; files: { path: string }[] }[];
+  };
+  const retained = versions.find(({ files }) =>
+    files.some(({ path }) => path === "index.html"),
+  );
+  assert.ok(retained);
+  const attachment = await request(
+    `${supportSite}/file?path=index.html&version=${retained.number}`,
+    undefined,
+    admin,
+  );
+  assert.equal(attachment.status, 200);
+  assert.match(
+    attachment.headers.get("content-disposition") ?? "",
+    /^attachment;/,
+  );
+  assert.equal(attachment.headers.get("x-content-type-options"), "nosniff");
+  assert.match(await attachment.text(), /<html/i);
+  assert.equal(
+    (await request(`admin/support/sites/${randomUUID()}`, undefined, admin))
+      .status,
+    404,
+  );
+  assert.equal((await request(supportSite, { id: siteId }, admin)).status, 404);
+  assert.equal(
+    (await request(`sites/${siteId}/publication`, { kind: "unpublish" }, admin))
+      .status,
+    401,
+  );
+  assert.equal(
+    (await request("account/session", undefined, admin)).status,
+    401,
+  );
+  assert.equal((await readDraftDelivery(liveHostname)).status, 200);
+  assert.equal((await request("admin/support/end", {}, admin)).status, 200);
+  assert.equal((await request(supportSite, undefined, admin)).status, 404);
+  assert.equal((await request("admin/session", undefined, admin)).status, 200);
+  await privacyMail(
+    "Codomain destek oturumu başladı",
+    "salt okunur destek oturumu",
+  );
+  const inbox = await request("account/notifications", undefined, renewed);
+  assert.equal(inbox.status, 200);
+  const { notifications } = (await inbox.json()) as {
+    notifications: { supportStarted?: boolean }[];
+  };
+  assert.ok(
+    notifications.some(({ supportStarted }) => supportStarted === true),
+  );
+  assert.equal((await request("admin/logout", {}, admin)).status, 200);
+  console.log(
+    "PASS: fresh support OTP, read-only scoped inspection, private file attachment, owner notices and explicit return to administration.",
+  );
+}
 const deletionRoute = "account/privacy/deletion";
 const schedule = { purpose: "schedule-deletion", password: newPassword };
 assert.equal(

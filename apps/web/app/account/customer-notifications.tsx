@@ -21,6 +21,8 @@ const copy = {
     traffic: "Traffic quota",
     storage: "Storage quota",
     archive: "Your data export is ready",
+    support:
+      "An administrator started a read-only support session for your account.",
     pool: "Account pool",
     site: "Site",
     new: "New notification",
@@ -38,6 +40,7 @@ const copy = {
     traffic: "Trafik kotası",
     storage: "Depolama kotası",
     archive: "Veri arşiviniz hazır",
+    support: "Bir yönetici hesabınız için salt okunur destek oturumu başlattı.",
     pool: "Hesap havuzu",
     site: "Site",
     new: "Yeni bildirim",
@@ -49,10 +52,12 @@ export function CustomerNotifications({
   language,
   csrfToken,
   refresh,
+  readOnly = false,
 }: {
   language: keyof typeof copy;
   csrfToken: string;
   refresh: number;
+  readOnly?: boolean;
 }) {
   const text = copy[language];
   const [inbox, setInbox] = useState<Inbox | null>();
@@ -130,7 +135,7 @@ export function CustomerNotifications({
         {inbox && (
           <>
             {inbox.notifications.length === 0 && <p>{text.empty}</p>}
-            {inbox.unread > 0 && (
+            {!readOnly && inbox.unread > 0 && (
               <button
                 type="button"
                 disabled={busy}
@@ -153,6 +158,8 @@ export function CustomerNotifications({
                         {formatBytes.format(BigInt(quota.usedBytes))} /{" "}
                         {formatBytes.format(BigInt(quota.limitBytes))})
                       </p>
+                    ) : "supportStarted" in entry ? (
+                      <p>{text.support}</p>
                     ) : (
                       <p>
                         <a href="#owner-exports">{text.archive}</a>
@@ -161,7 +168,7 @@ export function CustomerNotifications({
                     <time dateTime={occurredAt}>
                       {new Date(occurredAt).toLocaleString(language)}
                     </time>{" "}
-                    {!readAt && (
+                    {!readOnly && !readAt && (
                       <button
                         type="button"
                         disabled={busy}
@@ -170,13 +177,15 @@ export function CustomerNotifications({
                         {text.read}
                       </button>
                     )}{" "}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void update({ action: "delete", id })}
-                    >
-                      {text.delete}
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void update({ action: "delete", id })}
+                      >
+                        {text.delete}
+                      </button>
+                    )}
                   </li>
                 );
               })}

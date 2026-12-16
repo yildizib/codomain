@@ -7,3 +7,5 @@
 3. Add a separate administrator support view and read endpoints for the granted customer's sites, drafts, files and versions. Apply the grant on every read, show a persistent support warning, and return to the administrator panel after expiry or exit. Do not issue a customer session or expose credentials, secrets or public draft/preview links.
 4. Notify the customer through Dashboard and email. Audit the actual administrator, reason, start, expiry or exit, and inspection actions. Reuse the two-year administrative audit retention.
 5. Verify concurrent last-admin protection, support OTP and session binding, read-only direct HTTP authorization, credentials and link exclusion, expiry, notifications and attributed audit using disposable local infrastructure.
+
+The local API reads `CODOMAIN_SUPPORT_DURATION_MINUTES` (default 30, up to the administrator session lifetime). A grant remains subject to the lifetime and current authority of the specific administrator session that opened it.

@@ -370,6 +370,19 @@ it("schedules and cancels owner deletion through email verification and hides wr
   fetchReply.mockImplementation(async (input) => {
     const request = input as Request;
     const path = new URL(request.url).pathname;
+    if (path.endsWith("/account/notifications")) {
+      return Response.json({
+        unread: 1,
+        notifications: [
+          {
+            id,
+            occurredAt: new Date().toISOString(),
+            readAt: null,
+            supportStarted: true,
+          },
+        ],
+      });
+    }
     if (!path.includes("/privacy/deletion/")) return reply(request);
     expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
     const body = await request.json();
@@ -405,6 +418,9 @@ it("schedules and cancels owner deletion through email verification and hides wr
   await submit("code", "123456");
   expect(privacy.querySelector("time")?.dateTime).toBe(due);
   expect(privacy.textContent).toContain("read-only");
+  const notices = element("#customer-notifications");
+  expect(notices.textContent).toContain("started a read-only support session");
+  expect(notices.querySelector("button")).toBeNull();
   expect(document.querySelector("#notification-preferences")).toBeNull();
   await submit();
   await submit("code", "123456");

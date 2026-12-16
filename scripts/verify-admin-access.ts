@@ -30,7 +30,9 @@ function ctl(command: string[], input?: string) {
 const cli = ["exec", "-T", "worker", "node"];
 const token = ctl([...cli, "apps/worker/dist/admin-bootstrap.js"]);
 assert.match(token, /^[A-Za-z0-9_-]{43}$/);
-const email = `admin-${randomUUID()}@example.test`;
+const email =
+  process.env.CODOMAIN_VERIFY_SUPPORT_ADMIN_EMAIL ??
+  `admin-${randomUUID()}@example.test`;
 const password = "FixtureAdmin123";
 const smtp = {
   connection: { kind: "local" },

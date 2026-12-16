@@ -20,7 +20,11 @@ import {
   adminSetupId,
 } from "./admin-schema.js";
 
-export function lockActiveAdmin(manager: EntityManager, session: AdminSession) {
+export function lockActiveAdmin(
+  manager: EntityManager,
+  session: AdminSession,
+  mode: "pessimistic_read" | "pessimistic_write" = "pessimistic_read",
+) {
   return manager.getRepository(adminAccount).findOne({
     where: {
       id: session.adminId,
@@ -28,7 +32,7 @@ export function lockActiveAdmin(manager: EntityManager, session: AdminSession) {
       verifiedAt: Not(IsNull()),
       disabledAt: IsNull(),
     },
-    lock: { mode: "pessimistic_read" },
+    lock: { mode },
   });
 }
 

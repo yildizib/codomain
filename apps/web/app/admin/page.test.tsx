@@ -8,6 +8,7 @@ import AdminSetupPage from "./setup/page";
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
 const accountsReply = vi.fn<typeof fetch>();
+const supportReply = vi.fn<typeof fetch>();
 vi.mock("../../src/api-client", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("../../src/api-client")>();
@@ -20,7 +21,11 @@ vi.mock("../../src/api-client", async (importOriginal) => {
             ? retentionReply(request)
             : new URL(request.url).pathname.startsWith("/api/v1/admin/accounts")
               ? accountsReply(request)
-              : fetchReply(request),
+              : new URL(request.url).pathname.startsWith(
+                    "/api/v1/admin/support",
+                  )
+                ? supportReply(request)
+                : fetchReply(request),
       });
       return client;
     },
@@ -40,6 +45,9 @@ beforeEach(() => {
   fetchReply.mockReset();
   retentionReply.mockReset().mockResolvedValue(Response.json({ days: 90 }));
   accountsReply.mockReset().mockImplementation(async () => Response.json([]));
+  supportReply
+    .mockReset()
+    .mockImplementation(async () => Response.json({}, { status: 404 }));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -62,6 +70,85 @@ async function submit(fields: Record<string, string> = {}) {
 }
 
 const credential = { email: "admin@example.test", password: "Fixture123" };
+it("opens scoped support with a fresh email code, displays file attachments and returns to administration", async () => {
+  fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+  const site = { id, name: "Owner site", state: "online" };
+  let open = false;
+  let codeSent = false;
+  supportReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    if (path.endsWith("/begin")) {
+      expect(await request.json()).toEqual({
+        email: "owner@example.test",
+        reason: "Inspect a file",
+      });
+      if (!codeSent) {
+        codeSent = true;
+        return Response.json({}, { status: 429 });
+      }
+      return Response.json({ challengeId: id, expiresAt });
+    }
+    if (path.endsWith("/confirm")) {
+      expect(await request.json()).toEqual({ challengeId: id, code: "123456" });
+      open = true;
+      return Response.json({ expiresAt });
+    }
+    if (path.endsWith("/end")) {
+      open = false;
+      return Response.json({ accepted: true });
+    }
+    if (!open) return Response.json({}, { status: 404 });
+    if (path.endsWith(id))
+      return Response.json({
+        expiresAt,
+        site,
+        draft: { revision: 3, files: [{ path: "index.html", size: 25 }] },
+        versions: [{ number: 1, description: "Saved", files: [] }],
+      });
+    return Response.json({ expiresAt, sites: [site] });
+  });
+  await mount(<AdminSignInPage />);
+  const section = document.querySelector(
+    "section[aria-labelledby=admin-support]",
+  )!;
+  const form = section.querySelector<HTMLFormElement>("form")!;
+  await act(async () => {
+    form.querySelector<HTMLInputElement>("input[name=email]")!.value =
+      "owner@example.test";
+    form.querySelector<HTMLTextAreaElement>("textarea")!.value =
+      "Inspect a file";
+    form.requestSubmit();
+  });
+  expect(section.textContent).toContain("recently requested");
+  await act(async () => form.requestSubmit());
+  expect(section.textContent).toContain("Check your administrator email");
+  await act(async () => {
+    form.querySelector<HTMLInputElement>("input[name=code]")!.value = "123456";
+    form.requestSubmit();
+  });
+  expect(section.querySelector("[role=alert]")?.textContent).toContain(
+    "Read-only support",
+  );
+  expect(document.querySelector("#administrators")).toBeNull();
+  const click = async (name: string) =>
+    act(async () => {
+      [...section.querySelectorAll("button")]
+        .find((button) => button.textContent === name)
+        ?.click();
+    });
+  await click(site.name);
+  expect(section.textContent).toContain("Draft — Revision 3");
+  expect(section.querySelector("a[download]")?.getAttribute("href")).toBe(
+    `/api/v1/admin/support/sites/${id}/file?path=index.html`,
+  );
+  await click("End support");
+  expect(section.querySelector("[role=alert]")).toBeNull();
+  expect(document.querySelector("#administrators")).toBeTruthy();
+});
+
 it("adds an independent administrator and surfaces when last-admin protection blocks a change", async () => {
   fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
   const id = crypto.randomUUID();

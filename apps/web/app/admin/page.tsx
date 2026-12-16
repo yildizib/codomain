@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
 import { NotificationRetention } from "./notification-retention";
 import { Administrators } from "./administrators";
+import { AdminSupport } from "./support";
 
 const api = createPanelApi();
 const copy = {
@@ -57,6 +58,7 @@ export default function AdminSignInPage() {
   const [step, setStep] = useState<"login" | "otp" | "active">("login");
   const [recovery, setRecovery] = useState(false);
   const [newRecoveryCodes, setNewRecoveryCodes] = useState<string[]>();
+  const [supportActive, setSupportActive] = useState(false);
   const [status, setStatus] = useState<"failed" | "unavailable">();
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -117,6 +119,7 @@ export default function AdminSignInPage() {
         if (data?.accepted) {
           setRecovery(false);
           setNewRecoveryCodes(undefined);
+          setSupportActive(false);
           setStep("login");
         } else setStatus("failed");
       }
@@ -267,8 +270,13 @@ export default function AdminSignInPage() {
               </button>
             </section>
           )}
-          <Administrators language={language} />
-          <NotificationRetention language={language} />
+          <AdminSupport language={language} onActive={setSupportActive} />
+          {!supportActive && (
+            <>
+              <Administrators language={language} />
+              <NotificationRetention language={language} />
+            </>
+          )}
         </>
       )}
     </main>
