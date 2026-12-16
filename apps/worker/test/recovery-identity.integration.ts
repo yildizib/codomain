@@ -1,11 +1,26 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { createEmptySiteDraft } from "@codomain/content/composition";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createEmptySiteDraft,
+  PrivateUploadFiles,
+  removeUnreferencedRestoredFiles,
+  verifyRestoredContent,
+} from "@codomain/content/composition";
 import { reconcileRestoredIdentity } from "@codomain/identity/composition";
 import {
+  holdRestoredOperations,
+  recordCriticalIntent,
   recordPendingSiteDeletion,
   verifyRestoredLedgerContinuity,
 } from "@codomain/operations/composition";
+import { holdRestoredMail } from "@codomain/communications/composition";
+import {
+  rescheduleRestoredSeoReports,
+  scheduleSeoReport,
+} from "@codomain/publishing/composition";
 import { createWorkerDatabase } from "../src/database.ts";
 import { reconcileRestoredRestrictions } from "../src/restore-restrictions.ts";
 import { reconcileRestoredSiteDeletions } from "../src/restore-site-deletions.ts";
@@ -15,9 +30,13 @@ import { lockSiteCapacity } from "@codomain/usage/composition";
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable") {
   throw new Error("Run only against disposable integration services.");
 }
+const { reconcileRestoredOwnerDeletions } = (await import(
+  new URL("../dist/restore-owner-deletions.js", import.meta.url).href
+)) as typeof import("../src/restore-owner-deletions.ts");
 
 const database = createWorkerDatabase(process.env);
 await database.initialize();
+const storage = await mkdtemp(join(tmpdir(), "codomain-recovery-fixture-"));
 try {
   const fixtureVerified = new Error(
     "Roll back the disposable recovery fixtures.",
@@ -25,7 +44,15 @@ try {
   await assert.rejects(
     database.transaction(async (manager) => {
       const accountId = randomUUID();
+      const folder = join(storage, "verified", accountId);
+      await mkdir(folder, { recursive: true });
+      const body = "retained";
+      const sha256 = createHash("sha256").update(body).digest("hex");
+      await writeFile(join(folder, sha256), body);
+      await writeFile(join(folder, "a".repeat(64)), "obsolete");
       const administratorId = randomUUID();
+      const permanentAccountId = randomUUID();
+      const cancelledAccountId = randomUUID();
       const removedSiteId = randomUUID();
       const siteId = randomUUID();
       const codes = manager.getRepository("AdminRecoveryCode");
@@ -64,8 +91,34 @@ try {
         sessionVersion: 1,
         loginOtpEnabled: false,
       });
+      await accounts.insert(
+        [permanentAccountId, cancelledAccountId].map((id) => ({
+          id,
+          email: `${id}@example.test`,
+          language: "en",
+          termsVersion: "fixture",
+          privacyVersion: "fixture",
+          acceptedAt: now,
+          verifiedAt: now,
+          sessionVersion: 1,
+        })),
+      );
       const mcp = manager.getRepository("McpCredential");
       const sites = manager.getRepository("Site");
+      const permanentSite = randomUUID();
+      const cancelledSite = randomUUID();
+      await sites.insert(
+        [
+          { id: permanentSite, accountId: permanentAccountId },
+          { id: cancelledSite, accountId: cancelledAccountId },
+        ].map((site) => ({
+          ...site,
+          name: "Account deletion fixture",
+          nameKey: site.id,
+          createdAt: now,
+          state: "online",
+        })),
+      );
       await sites.insert({
         id: siteId,
         accountId,
@@ -91,6 +144,8 @@ try {
         now,
       );
       const dueAt = new Date(now.getTime() + 7 * 86_400_000);
+      const scheduledAt = new Date(now.getTime() - 8 * 86_400_000);
+      const permanentDueAt = new Date(now.getTime() - 86_400_000);
       const versionId = randomUUID();
       const retainedVersionId = randomUUID();
       const versionTemplate = {
@@ -129,8 +184,8 @@ try {
       await manager.getRepository("VerifiedBlob").insert({
         id: blobId,
         accountId,
-        sha256: "f".repeat(64),
-        size: 8,
+        sha256,
+        size: body.length,
       });
       const references = manager.getRepository("FileReference");
       await references.insert(
@@ -176,6 +231,33 @@ try {
       });
       const codeId = "8115f21d-71ca-8115-8cdd-ac1bdf223417";
       const changes = [
+        ...[
+          {
+            accountId: permanentAccountId,
+            state: "scheduled",
+            sequence: "1",
+            at: scheduledAt.toISOString(),
+            dueAt: permanentDueAt.toISOString(),
+          },
+          {
+            accountId: permanentAccountId,
+            state: "permanent",
+            sequence: "2",
+            at: now.toISOString(),
+            dueAt: permanentDueAt.toISOString(),
+          },
+          {
+            accountId: cancelledAccountId,
+            state: "cancelled",
+            sequence: "3",
+            at: now.toISOString(),
+            dueAt: null,
+            administrator: true,
+          },
+        ].map((change) => ({
+          name: `owner-deletion-${randomUUID()}.json`,
+          data: { kind: "owner-deletion", ...change },
+        })),
         ...[
           { versionId, versionNumber: 4 },
           { versionId: randomUUID(), versionNumber: 9 },
@@ -249,6 +331,7 @@ try {
           await reconcileRestoredRestrictions(transaction, changes);
           await reconcileRestoredSiteDeletions(transaction, changes);
           await reconcileRestoredVersionDeletions(transaction, changes);
+          await reconcileRestoredOwnerDeletions(transaction, changes);
         });
         const account = await accounts.findOneByOrFail({ id: accountId });
         assert.equal(account.sessionVersion, 3);
@@ -293,7 +376,67 @@ try {
         const publication = await publishing.findOneByOrFail({ siteId });
         assert.equal(publication.lastVersionNumber, 9);
         assert.equal(publication.liveVersionId, null);
+        assert.equal(
+          await accounts.existsBy({ id: permanentAccountId }),
+          false,
+        );
+        assert.equal(await sites.existsBy({ id: permanentSite }), false);
+        assert.equal(
+          (await sites.findOneByOrFail({ id: cancelledSite })).state,
+          "offline",
+        );
+        const restoredOwner = await accounts.findOneByOrFail({
+          id: cancelledAccountId,
+        });
+        assert.equal(restoredOwner.deletionDueAt, null);
+        assert.equal(restoredOwner.administratorDeletion, false);
       }
+      const files = new PrivateUploadFiles(storage);
+      const retained = await verifyRestoredContent(
+        manager,
+        files,
+        async (snapshot) => {
+          assert.equal(snapshot.siteId, siteId);
+          assert.equal(snapshot.snapshotId, retainedVersionId);
+        },
+      );
+      await removeUnreferencedRestoredFiles(files, retained);
+      assert.deepEqual(await files.verifiedHashes(accountId), [sha256]);
+      const operationId = randomUUID();
+      await recordCriticalIntent(manager, operationId, now);
+      await scheduleSeoReport(manager, retainedVersionId, now);
+      const reports = manager.getRepository("SeoReport");
+      await reports.update(
+        { versionId: retainedVersionId },
+        {
+          status: "running",
+          claimId: randomUUID(),
+          attempts: 2,
+        },
+      );
+      await holdRestoredOperations(manager, now);
+      await holdRestoredMail(manager, now);
+      await rescheduleRestoredSeoReports(manager, now);
+      assert.equal(
+        (
+          await manager
+            .getRepository("CriticalOperation")
+            .findOneByOrFail({ id: operationId })
+        ).status,
+        "uncertain",
+      );
+      assert.equal(
+        await manager
+          .getRepository("CriticalDispatch")
+          .existsBy({ operationId }),
+        false,
+      );
+      const report = await reports.findOneByOrFail({
+        versionId: retainedVersionId,
+      });
+      assert.equal(report.status, "pending");
+      assert.equal(report.attempts, 0);
+      assert.equal(report.claimId, null);
       throw fixtureVerified;
     }),
     (error) => error === fixtureVerified,
@@ -304,4 +447,5 @@ try {
   );
 } finally {
   await database.destroy();
+  await rm(storage, { recursive: true, force: true });
 }

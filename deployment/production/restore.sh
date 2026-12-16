@@ -72,9 +72,16 @@ if [[ $1 == load ]]; then
   receipt=$(stage_point "$4")
   staged=$(jq -er '.directory' <<<"$receipt")
   schema=$(jq -er '.schema | select(test("^[a-f0-9]{64}$"))' <<<"$receipt")
+  caddy_config=$(jq -er '.services.caddy.volumes[] | select(.target == "/etc/caddy/Caddyfile" and .read_only) | .source' <<<"$config")
   if [[ ${staged%/*} != "$parent" || -L $staged || -L $staged/database.dump || -L $staged/content ||
-      ! -f "$staged/database.dump" || ! -r "$staged/database.dump" || ! -d "$staged/content" ]]; then
+      -L $staged/tls || -L $staged/configuration || -L $staged/configuration/Caddyfile ||
+      ! -f "$staged/database.dump" || ! -r "$staged/database.dump" ||
+      ! -d "$staged/content" || ! -d "$staged/tls" || ! -s "$staged/configuration/Caddyfile" ]]; then
     echo 'The staged recovery data cannot be read.' >&2
+    exit 1
+  fi
+  if ! cmp -s -- "$staged/configuration/Caddyfile" "$caddy_config"; then
+    echo 'The reviewed Caddy configuration does not match the recovery point.' >&2
     exit 1
   fi
   umask 077
@@ -88,16 +95,24 @@ if [[ $1 == load ]]; then
   jq -er '.ledgerSha256 | select(test("^[a-f0-9]{64}$"))' <<<"$reconciled" > "$state/reconciled-ledger"
   compose run -T --rm --no-deps restore-content node --input-type=module -e '
     import { cp } from "node:fs/promises";
-    const staging = process.argv[1];
-    await cp(`/var/lib/codomain-restore-stage/${staging}/content`, "/var/lib/codomain/uploads/verified",
-      { recursive: true, force: false, errorOnExist: true });
+    const staged = `/var/lib/codomain-restore-stage/${process.argv[1]}`;
+    const options = { recursive: true, force: false, errorOnExist: true };
+    await cp(`${staged}/content`, "/var/lib/codomain/uploads/verified", options);
+    await cp(`${staged}/tls`, "/var/lib/codomain-tls", options);
   ' "${staged##*/}"
+  compose run -T --rm --no-deps migrate node apps/worker/dist/verify-restored-content.js
+  configuration_sha=$(jq -cS . <<<"$config" | openssl dgst -sha256 -r | awk '{print $1}')
+  jq -n --arg point "$4" --arg config "$configuration_sha" \
+    --arg ledger "$(cat "$state/reconciled-ledger")" \
+    '{point: $point, configurationSha256: $config, ledgerSha256: $ledger}' > "$state/.load-complete"
+  mv -- "$state/.load-complete" "$state/load-complete"
   printf '%s\n' 'loaded; ingress remains closed'
   exit 0
 fi
 data_names=$(jq -er '
-  [.volumes["postgres-data"].name, .volumes["file-data"].name, .volumes["redis-data"].name]
-  | if all(.[]; type == "string" and length > 0) and (unique | length == 3)
+  [.volumes["postgres-data"].name, .volumes["file-data"].name, .volumes["redis-data"].name,
+   .volumes["caddy-data"].name, .volumes["caddy-config"].name]
+  | if all(.[]; type == "string" and length > 0) and (unique | length == 5)
     then .[] else error("Cannot identify distinct restore target volumes.") end
 ' <<<"$config")
 containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project")

@@ -15,6 +15,7 @@ export {
   finishSeoReport,
   readSeoReport,
   scheduleSeoReport,
+  rescheduleRestoredSeoReports,
 } from "./infrastructure/seo-report.js";
 export { analyzeSeoPage } from "./infrastructure/analyze-html.js";
 export { resolveCustomerRoute } from "./domain/customer-routes.js";

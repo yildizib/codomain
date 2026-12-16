@@ -30,13 +30,17 @@ services:
         bind:
           create_host_path: false
   migrate:
-    volumes: [*restore-ledger, *restore-witness]
+    volumes:
+      - *restore-ledger
+      - *restore-witness
+      - file-data:/var/lib/codomain
   restore-content:
     profiles: [tools]
     image: ${CODOMAIN_WORKER_IMAGE:?Set the verified recovery Worker image digest}
     network_mode: none
     volumes:
       - file-data:/var/lib/codomain
+      - caddy-data:/var/lib/codomain-tls
       - type: bind
         source: ${CODOMAIN_RESTORE_STAGE_DIRECTORY:?Set the protected staging directory}
         target: /var/lib/codomain-restore-stage

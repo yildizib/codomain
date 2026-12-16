@@ -133,6 +133,31 @@ export async function purgeOwnerIdentity(
   await accounts.delete(accountId);
 }
 
+export async function restoreOwnerDeletionState(
+  manager: EntityManager,
+  accountId: string,
+  state: { dueAt: Date | null; startedAt: Date | null; administrator: boolean },
+) {
+  const accounts = manager.getRepository(passwordAccount);
+  const account = await accounts.findOne({
+    where: { id: accountId },
+    select: { id: true, deletionStartedAt: true },
+    lock: { mode: "pessimistic_write" },
+  });
+  if (!account) return false;
+  if (account.deletionStartedAt && !state.startedAt) {
+    throw new Error(
+      "Protected evidence would undo a permanent account deletion.",
+    );
+  }
+  await accounts.update(accountId, {
+    deletionDueAt: state.dueAt,
+    deletionStartedAt: state.startedAt,
+    administratorDeletion: state.administrator,
+  });
+  return true;
+}
+
 export async function readOwnerExportProfile(
   manager: EntityManager,
   accountId: string,

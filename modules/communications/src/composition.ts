@@ -150,3 +150,4 @@ export {
   previewAccountLinkTemplate,
   renderAccountLinkTemplate,
 } from "./infrastructure/account-link-template.js";
+export { holdRestoredMail } from "./infrastructure/restore-delivery.js";

@@ -8,6 +8,7 @@ export PATH="$root:$PATH"
 mkdir "$CODOMAIN_DEPLOYMENT_STATE"
 export RESTORE_FIXTURE=$root
 export POINT_ID=70b86131-6ff2-48e0-99d9-3ebc358143ef
+printf 'fixture Caddy configuration\n' > "$root/Caddyfile"
 
 cat > "$root/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -20,8 +21,14 @@ case "$1" in
         echo '{"verified":true}' ;;
       *stage-recovery-point.js*)
         touch "$RESTORE_FIXTURE/materialized"
-        mkdir -p "$RESTORE_FIXTURE/staging/codomain-restore-fixture/content"
-        printf 'fixture dump\n' > "$RESTORE_FIXTURE/staging/codomain-restore-fixture/database.dump"
+        directory="$RESTORE_FIXTURE/staging/codomain-restore-fixture"
+        mkdir -p "$directory"/{content,configuration,tls}
+        printf 'fixture dump\n' > "$directory/database.dump"
+        if [[ $SCENARIO == mismatched_config ]]; then
+          printf 'different configuration\n' > "$directory/configuration/Caddyfile"
+        else
+          cp "$RESTORE_FIXTURE/Caddyfile" "$directory/configuration/Caddyfile"
+        fi
         printf '{"id":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture","schema":"%064d"}\n' "$POINT_ID" 0 ;;
       *"up -d --wait --wait-timeout 90 postgres redis"*)
         touch "$RESTORE_FIXTURE/isolated-dependencies" ;;
@@ -35,8 +42,25 @@ case "$1" in
       *"restore-content node --input-type=module"*)
         test -f "$RESTORE_FIXTURE/links-invalidated"
         touch "$RESTORE_FIXTURE/content-loaded" ;;
+      *verify-restored-content.js*)
+        test -f "$RESTORE_FIXTURE/content-loaded"
+        if [[ $SCENARIO == content_failure ]]; then exit 1; fi
+        touch "$RESTORE_FIXTURE/content-verified" ;;
       *)
-        printf '{"volumes":{"postgres-data":{"name":"fixture-project-postgres"},"file-data":{"name":"fixture-project-content"},"redis-data":{"name":"fixture-project-redis"}},"services":{"restore-stage":{"volumes":[{"target":"/var/lib/codomain-restore-stage","source":"%s/staging"}]},"restore-content":{"volumes":[{"target":"/var/lib/codomain-restore-stage","source":"%s/staging"}]}}}\n' "$RESTORE_FIXTURE" "$RESTORE_FIXTURE" ;;
+        jq -n --arg root "$RESTORE_FIXTURE" '{
+          volumes: {
+            "postgres-data": {name: "fixture-project-postgres"},
+            "file-data": {name: "fixture-project-content"},
+            "redis-data": {name: "fixture-project-redis"},
+            "caddy-data": {name: "fixture-project-tls"},
+            "caddy-config": {name: "fixture-project-caddy-config"}
+          },
+          services: {
+            caddy: {volumes: [{target: "/etc/caddy/Caddyfile", source: ($root + "/Caddyfile"), read_only: true}]},
+            "restore-stage": {volumes: [{target: "/var/lib/codomain-restore-stage", source: ($root + "/staging")}]},
+            "restore-content": {volumes: [{target: "/var/lib/codomain-restore-stage", source: ($root + "/staging")}]}
+          }
+        }' ;;
     esac
     ;;
   ps)
@@ -45,6 +69,7 @@ case "$1" in
     ;;
   volume)
     if [[ $SCENARIO == unlabelled && $# -eq 3 ]]; then echo fixture-project-content; fi
+    if [[ $SCENARIO == unlabelled_tls && $# -eq 3 ]]; then echo fixture-project-tls; fi
     if [[ $SCENARIO == labelled && $# -gt 3 ]]; then echo fixture-prior-volume; fi
     ;;
   *) exit 2 ;;
@@ -56,7 +81,7 @@ inspect() {
 }
 
 [[ $(SCENARIO=empty inspect) == empty ]]
-for scenario in container labelled unlabelled; do
+for scenario in container labelled unlabelled unlabelled_tls; do
   [[ $(SCENARIO=$scenario inspect) == occupied ]]
 done
 mkdir "$CODOMAIN_DEPLOYMENT_STATE/fixture-project"
@@ -86,13 +111,23 @@ if SCENARIO=empty bash deployment/production/restore.sh load arbitrary-fixture "
 test ! -e "$root/materialized"
 test ! -e "$root/isolated-dependencies"
 test ! -e "$CODOMAIN_DEPLOYMENT_STATE/unverified-fixture"
+if SCENARIO=mismatched_config load mismatched-fixture; then exit 1; fi
+test ! -e "$root/isolated-dependencies"
+test ! -e "$CODOMAIN_DEPLOYMENT_STATE/mismatched-fixture"
 if SCENARIO=restore_failure load failed-fixture; then exit 1; fi
 test -f "$CODOMAIN_DEPLOYMENT_STATE/failed-fixture/restore-in-progress"
 test ! -e "$root/links-invalidated"
 if SCENARIO=links_failure load incompatible-fixture; then exit 1; fi
 test -f "$CODOMAIN_DEPLOYMENT_STATE/incompatible-fixture/restore-in-progress"
 test ! -e "$root/content-loaded"
+if SCENARIO=content_failure load corrupt-content-fixture; then exit 1; fi
+test -f "$CODOMAIN_DEPLOYMENT_STATE/corrupt-content-fixture/restore-in-progress"
+test ! -e "$CODOMAIN_DEPLOYMENT_STATE/corrupt-content-fixture/load-complete"
+test ! -e "$root/content-verified"
 [[ $(SCENARIO=empty load isolated-fixture) == 'loaded; ingress remains closed' ]]
 test -f "$root/content-loaded"
+test -f "$root/content-verified"
 jq -e --arg point "$POINT_ID" '.id == $point' "$CODOMAIN_DEPLOYMENT_STATE/isolated-fixture/restore-in-progress" >/dev/null
+jq -e --arg point "$POINT_ID" '.point == $point and (.configurationSha256 | test("^[a-f0-9]{64}$"))' \
+  "$CODOMAIN_DEPLOYMENT_STATE/isolated-fixture/load-complete" >/dev/null
 echo 'PASS: load requires verified emptiness and stages a verified point; PostgreSQL failure leaves the target fenced; success keeps ingress closed.'

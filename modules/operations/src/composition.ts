@@ -46,6 +46,7 @@ export {
   protectPendingOwnerDeletionChanges,
   purgeProtectedOwnerDeletions,
   recordOwnerDeletionChange,
+  hasArchivedOwnerDeletion,
 } from "./infrastructure/owner-deletion-ledger.js";
 export { deleteOwnerActivity } from "./infrastructure/delete-owner-activity.js";
 export { hasMcpSiteActivity } from "./infrastructure/site-activity.js";
@@ -86,6 +87,7 @@ export { readReleaseSchema } from "./infrastructure/release-schema.js";
 export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
 export { stageRecoveryPoint } from "./infrastructure/stage-recovery-point.js";
 export { verifyRestoredLedgerContinuity } from "./infrastructure/restore-ledger-continuity.js";
+export { holdRestoredOperations } from "./infrastructure/restore-jobs.js";
 export {
   defaultRecoveryRetention,
   pruneRecoveryPoints,

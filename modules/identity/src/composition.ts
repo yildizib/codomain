@@ -72,6 +72,7 @@ export {
 export {
   changeOwnerDeletion,
   purgeOwnerIdentity,
+  restoreOwnerDeletionState,
   readOwnerExportProfile,
   startDueOwnerDeletions,
 } from "./infrastructure/owner-deletion.js";
