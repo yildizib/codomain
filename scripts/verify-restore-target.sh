@@ -22,7 +22,7 @@ case "$1" in
         touch "$RESTORE_FIXTURE/materialized"
         mkdir -p "$RESTORE_FIXTURE/staging/codomain-restore-fixture/content"
         printf 'fixture dump\n' > "$RESTORE_FIXTURE/staging/codomain-restore-fixture/database.dump"
-        printf '{"id":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture"}\n' "$POINT_ID" ;;
+        printf '{"id":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture","schema":"%064d"}\n' "$POINT_ID" 0 ;;
       *"up -d --wait --wait-timeout 90 postgres redis"*)
         touch "$RESTORE_FIXTURE/isolated-dependencies" ;;
       *"exec -T postgres pg_restore"*)

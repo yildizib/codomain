@@ -71,6 +71,7 @@ if [[ $1 == load ]]; then
   parent=$(jq -er '.services["restore-content"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
   receipt=$(stage_point "$4")
   staged=$(jq -er '.directory' <<<"$receipt")
+  schema=$(jq -er '.schema | select(test("^[a-f0-9]{64}$"))' <<<"$receipt")
   if [[ ${staged%/*} != "$parent" || -L $staged || -L $staged/database.dump || -L $staged/content ||
       ! -f "$staged/database.dump" || ! -r "$staged/database.dump" || ! -d "$staged/content" ]]; then
     echo 'The staged recovery data cannot be read.' >&2
@@ -83,7 +84,7 @@ if [[ $1 == load ]]; then
   compose exec -T postgres pg_restore --exit-on-error --single-transaction \
     --no-owner --no-privileges --username=codomain --dbname=codomain < "$staged/database.dump"
   reconciled=$(compose run -T --rm --no-deps migrate node apps/worker/dist/reconcile-restored-access.js \
-    /var/lib/codomain-recovery /var/lib/codomain-recovery-witness)
+    /var/lib/codomain-recovery /var/lib/codomain-recovery-witness "$schema")
   jq -er '.ledgerSha256 | select(test("^[a-f0-9]{64}$"))' <<<"$reconciled" > "$state/reconciled-ledger"
   compose run -T --rm --no-deps restore-content node --input-type=module -e '
     import { cp } from "node:fs/promises";

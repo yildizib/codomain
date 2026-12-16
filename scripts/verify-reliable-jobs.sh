@@ -24,6 +24,8 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
 "${compose[@]}" run --rm --no-deps migrate node apps/worker/dist/release-schema.js |
   jq -e '.status == "current" and .actual == .required' >/dev/null
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  --entrypoint node migrate apps/worker/test/recovery-identity.integration.ts
+"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --volume "$PWD/scripts/verify-owner-deletion.ts:/workspace/scripts/verify-owner-deletion.ts:ro" \
   --entrypoint node migrate scripts/verify-owner-deletion.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
@@ -36,8 +38,6 @@ docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" 
   --entrypoint node migrate apps/worker/test/reliable-jobs.integration.ts --after-restart
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/password-identity.integration.ts
-"${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
-  --entrypoint node migrate apps/worker/test/recovery-identity.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
   --entrypoint node migrate apps/worker/test/site-allocation.integration.ts
 "${compose[@]}" run --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \

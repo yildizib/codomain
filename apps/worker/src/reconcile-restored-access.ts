@@ -2,14 +2,18 @@ import { reconcileRestoredIdentity } from "@codomain/identity/composition";
 import {
   readReleaseSchema,
   readVerifiedRecoveryRecords,
+  verifyRestoredLedgerContinuity,
 } from "@codomain/operations/composition";
 import { invalidateRestoredPrivateLinks } from "@codomain/publishing/composition";
 import { createWorkerDatabase } from "./database.js";
+import { reconcileRestoredRestrictions } from "./restore-restrictions.js";
 
 async function run() {
-  const [directory, witness] = process.argv.slice(2);
-  if (!directory || !witness)
-    throw new Error("Supply the ledger and witness directories.");
+  const [directory, witness, schema] = process.argv.slice(2);
+  if (!directory || !witness || !schema || !/^[a-f0-9]{64}$/.test(schema))
+    throw new Error(
+      "Supply the ledger, witness and archived schema fingerprint.",
+    );
   const { checkpoint, records } = await readVerifiedRecoveryRecords(
     directory,
     witness,
@@ -17,11 +21,16 @@ async function run() {
   const database = createWorkerDatabase(process.env);
   await database.initialize();
   try {
-    if ((await readReleaseSchema(database)).status !== "current") {
-      throw new Error("The restored schema does not match the recovery image.");
+    const restored = await readReleaseSchema(database);
+    if (restored.status !== "current" || restored.actual !== schema) {
+      throw new Error(
+        "The restored schema does not match the recovery point and image.",
+      );
     }
     await database.transaction(async (manager) => {
+      await verifyRestoredLedgerContinuity(manager, records);
       await reconcileRestoredIdentity(manager, records);
+      await reconcileRestoredRestrictions(manager, records);
       await invalidateRestoredPrivateLinks(manager);
     });
     console.log(JSON.stringify({ ledgerSha256: checkpoint.sha256 }));
