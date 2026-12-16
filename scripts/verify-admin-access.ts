@@ -87,9 +87,9 @@ assert.equal(prepared.status, 200);
 assert.deepEqual(await prepared.json(), { status: "code-sent" });
 
 const seen = new Set<string>();
-async function codeFromMail() {
+async function codeFromMail(recipient = email) {
   const search = await fetch(
-    `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+    `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}`,
     { signal: AbortSignal.timeout(5000) },
   );
   assert.equal(search.status, 200);
@@ -140,6 +140,84 @@ assert.equal(
 );
 assert.equal((await owner.call("admin/session")).status, 200);
 assert.equal((await owner.call("account/session")).status, 401);
+const accountsRoute = "admin/accounts";
+const changeRoute = "admin/accounts/change";
+const listAdministrators = async () => {
+  const response = await owner.call(accountsRoute);
+  assert.equal(response.status, 200);
+  return (await response.json()) as {
+    id: string;
+    email: string;
+    verifiedAt: string | null;
+  }[];
+};
+assert.equal((await browser().call(accountsRoute)).status, 401);
+const primary = (await listAdministrators()).find(
+  (account) => account.email === email,
+);
+assert.ok(primary);
+assert.equal(
+  (await owner.call(changeRoute, { id: primary.id, action: "disable" })).status,
+  409,
+);
+const secondEmail = `admin-${randomUUID()}@example.test`;
+assert.equal(
+  (
+    await owner.call(accountsRoute, {
+      email: secondEmail,
+      password,
+      language: "en",
+    })
+  ).status,
+  200,
+);
+const pending = (await listAdministrators()).find(
+  (account) => account.email === secondEmail,
+);
+assert.ok(pending && pending.verifiedAt === null);
+assert.equal(
+  (await owner.call(changeRoute, { id: primary.id, action: "delete" })).status,
+  409,
+);
+const second = browser();
+assert.equal(
+  (await second.call("admin/login", { email: secondEmail, password })).status,
+  200,
+);
+assert.equal((await second.call("admin/session")).status, 401);
+const secondCode = await codeFromMail(secondEmail);
+const activation = await second.call("admin/login/verify", {
+  code: secondCode,
+});
+assert.equal(activation.status, 200);
+const activated = (await activation.json()) as { recoveryCodes: string[] };
+assert.equal(new Set(activated.recoveryCodes).size, 10);
+assert.equal(
+  (await second.call("admin/login/verify", { code: secondCode })).status,
+  401,
+);
+assert.equal((await second.call("admin/session")).status, 200);
+assert.equal(
+  (await owner.call(changeRoute, { id: pending.id, action: "disable" })).status,
+  200,
+);
+assert.equal((await second.call("admin/session")).status, 401);
+assert.equal(
+  (await owner.call(changeRoute, { id: pending.id, action: "enable" })).status,
+  200,
+);
+assert.equal((await second.call("admin/session")).status, 401);
+assert.equal(
+  (await owner.call(changeRoute, { id: pending.id, action: "delete" })).status,
+  200,
+);
+assert.equal(
+  (await listAdministrators()).some((account) => account.id === pending.id),
+  false,
+);
+console.log(
+  "PASS: independent administrators, first email verification, one-time recovery codes, last-admin protection, and session invalidation.",
+);
 const retention = "admin/notification-retention";
 assert.equal((await browser().call(retention)).status, 401);
 assert.equal((await browser().call(retention, { days: 180 })).status, 401);

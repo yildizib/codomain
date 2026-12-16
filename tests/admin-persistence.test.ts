@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { PostgresAdminAccess } from "../modules/identity/src/infrastructure/postgres-admin-access";
+import { PostgresAdminManagement } from "../modules/identity/src/infrastructure/postgres-admin-management";
+import { AdminLifecycle1765756806860 } from "../modules/identity/src/infrastructure/migrations/1765756806860-admin-lifecycle";
+import { AdminAuditDetails1765756806870 } from "../modules/operations/src/infrastructure/migrations/1765756806870-admin-audit-details";
 import { PostgresAdminBootstrap } from "../modules/identity/src/infrastructure/postgres-admin-bootstrap";
 import { RedisAdminSessions } from "../modules/identity/src/infrastructure/redis-admin-sessions";
 import {
@@ -25,8 +28,47 @@ const admin = {
   email: "operator@example.test",
   language: "en",
   passwordHash: "password-hash",
+  sessionVersion: 0,
+  verifiedAt: new Date(),
 };
 const activeSmtp = "encrypted-active";
+
+it("preserves administrator access state and retained audit details across rollback attempts", async () => {
+  const lifecycle = new AdminLifecycle1765756806860();
+  const details = new AdminAuditDetails1765756806870();
+  const active = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+  const recorded = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+  const runner = {
+    manager: {
+      getRepository: (entity: unknown) => ({
+        existsBy: entity === adminAudit ? recorded : active,
+      }),
+    },
+    addColumn: vi.fn(),
+    addColumns: vi.fn(),
+    changeColumn: vi.fn(),
+    dropColumn: vi.fn(),
+    dropColumns: vi.fn(),
+  } as unknown as Parameters<typeof lifecycle.up>[0];
+  await lifecycle.up(runner);
+  await details.up(runner);
+  expect(runner.addColumns).toHaveBeenCalledWith(
+    "identity_admin_account",
+    expect.arrayContaining([
+      expect.objectContaining({ name: "session_version", default: 0 }),
+    ]),
+  );
+  await expect(lifecycle.down(runner)).rejects.toThrow(
+    "administrator access state",
+  );
+  await expect(details.down(runner)).rejects.toThrow("retained audit details");
+  await lifecycle.down(runner);
+  await details.down(runner);
+  expect(runner.dropColumn).toHaveBeenCalledWith(
+    "operations_admin_audit",
+    "details",
+  );
+});
 
 function fixture() {
   const setup = {
@@ -35,9 +77,14 @@ function fixture() {
     update: vi.fn(),
   };
   const account = {
+    findOne: vi.fn(),
     findOneBy: vi.fn(),
     findOneByOrFail: vi.fn(),
     insert: vi.fn(),
+    countBy: vi.fn(),
+    find: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
   };
   const recovery = { insert: vi.fn(), delete: vi.fn() };
   const audit = { insert: vi.fn(), delete: vi.fn() };
@@ -47,6 +94,7 @@ function fixture() {
     update: vi.fn().mockResolvedValue({ affected: 1 }),
   };
   const login = {
+    findOneBy: vi.fn(),
     insert: vi.fn(),
     findOne: vi.fn(),
     update: vi.fn(),
@@ -168,16 +216,94 @@ it("limits the bootstrap grant to draft changes and activates SMTP only with an 
   );
 });
 
+it("protects the last verified administrator and invalidates the disabled account generation", async () => {
+  const f = fixture();
+  const passwordSecurity = {
+    hashPassword: vi.fn().mockResolvedValue("digest"),
+  };
+  const management = new PostgresAdminManagement(
+    f.database,
+    recordAdminAudit,
+    passwordSecurity,
+  );
+  const actor = { adminId: admin.id, version: 0 };
+  const target = {
+    ...admin,
+    id: crypto.randomUUID(),
+    disabledAt: null,
+    sessionVersion: 4,
+  };
+  f.account.findOne.mockResolvedValueOnce(undefined);
+  expect(await management.list(actor)).toBeUndefined();
+  f.account.findOne.mockResolvedValue(admin);
+  f.account.find.mockResolvedValue([]);
+  expect(await management.list(actor)).toEqual([]);
+  expect(f.account.find).toHaveBeenCalledWith(
+    expect.objectContaining({
+      select: {
+        id: true,
+        email: true,
+        language: true,
+        verifiedAt: true,
+        disabledAt: true,
+      },
+    }),
+  );
+  expect(
+    await management.create(actor, {
+      email: "invalid",
+      language: "en",
+      password: "Weak",
+    }),
+  ).toBe("invalid");
+  expect(passwordSecurity.hashPassword).not.toHaveBeenCalled();
+
+  f.account.findOne.mockResolvedValueOnce(admin).mockResolvedValueOnce(target);
+  f.account.countBy.mockResolvedValueOnce(1);
+  expect(await management.change(actor, target.id, "delete")).toBe(
+    "last-active",
+  );
+  expect(f.account.delete).not.toHaveBeenCalled();
+
+  f.account.findOne.mockResolvedValueOnce(admin).mockResolvedValueOnce(target);
+  f.account.countBy.mockResolvedValueOnce(2);
+  expect(await management.change(actor, target.id, "disable")).toBe("changed");
+  expect(f.account.update).toHaveBeenCalledWith(target.id, {
+    disabledAt: expect.any(Date),
+    sessionVersion: 5,
+  });
+  expect(f.audit.insert).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      actor: admin.id,
+      action: "administrator.disable",
+      outcome: "succeeded",
+      details: { adminId: target.id, previous: "active", next: "disabled" },
+    }),
+  );
+  f.account.findOne.mockResolvedValueOnce(admin).mockResolvedValueOnce({
+    ...target,
+    disabledAt: new Date(),
+    sessionVersion: 5,
+  });
+  expect(await management.change(actor, target.id, "enable")).toBe("changed");
+  expect(f.account.update).toHaveBeenLastCalledWith(target.id, {
+    disabledAt: null,
+    sessionVersion: 6,
+  });
+});
+
 it("preserves OTP failures on resend, consumes challenges and recovery codes, and audits SMTP replacement", async () => {
   const f = fixture();
   const store = new PostgresAdminAccess(f.database, recordAdminAudit);
   const challenge = {
     digest: "pending",
     adminId: admin.id,
+    adminVersion: 0,
     codeDigest: "old-code",
     otp: { ...beginLoginOtp(Date.now() - 10), failures: 2 },
   };
   f.account.findOneBy.mockResolvedValue(admin);
+  f.account.findOne.mockResolvedValue(admin);
   f.account.findOneByOrFail.mockResolvedValue(admin);
   expect(await store.findAdmin(admin.email)).toEqual(admin);
   await store.createChallenge(challenge);
@@ -186,10 +312,13 @@ it("preserves OTP failures on resend, consumes challenges and recovery codes, an
     expiresAt: new Date(challenge.otp.codeExpiresAt),
   });
   f.login.findOne.mockResolvedValue(challenge);
+  f.login.findOneBy.mockResolvedValue(challenge);
   expect(await store.resendChallenge("pending", "new-code")).toMatchObject({
     status: "rate-limited",
   });
-  expect(await store.verifyChallenge("pending", () => false)).toBeUndefined();
+  expect(
+    await store.verifyChallenge("pending", () => false, []),
+  ).toBeUndefined();
   expect(f.login.update).toHaveBeenLastCalledWith("pending", {
     otp: { ...challenge.otp, failures: 3 },
   });
@@ -208,19 +337,29 @@ it("preserves OTP failures on resend, consumes challenges and recovery codes, an
       otp: expect.objectContaining({ failures: 2, resends: 1 }),
     }),
   );
-  expect(await store.verifyChallenge("pending", () => true)).toBe(admin.id);
+  expect(await store.verifyChallenge("pending", () => true, [])).toEqual({
+    adminId: admin.id,
+    version: 0,
+    newlyVerified: false,
+  });
   expect(f.login.delete).toHaveBeenLastCalledWith("pending");
   f.login.findOne.mockResolvedValue(null);
   expect(await store.resendChallenge("pending", "x")).toEqual({
     status: "denied",
   });
-  expect(await store.verifyChallenge("pending", () => true)).toBeUndefined();
+  expect(
+    await store.verifyChallenge("pending", () => true, []),
+  ).toBeUndefined();
 
   f.recovery.delete
     .mockResolvedValueOnce({ affected: 1 })
     .mockResolvedValue({ affected: 0 });
-  expect(await store.useRecoveryCode(admin.id, "recovery-digest")).toBe(true);
-  expect(await store.useRecoveryCode(admin.id, "recovery-digest")).toBe(false);
+  expect(await store.useRecoveryCode(admin.id, 0, "recovery-digest")).toBe(
+    true,
+  );
+  expect(await store.useRecoveryCode(admin.id, 0, "recovery-digest")).toBe(
+    false,
+  );
   expect(f.recovery.delete).toHaveBeenCalledWith({
     digest: "recovery-digest",
     adminId: admin.id,
@@ -288,10 +427,10 @@ it("uses an independent Redis key and absolute expiry for admin sessions", async
   const sessions = new RedisAdminSessions(
     redis as unknown as ConstructorParameters<typeof RedisAdminSessions>[0],
   );
-  const token = await sessions.issue(admin.id);
+  const token = await sessions.issue({ adminId: admin.id, version: 3 });
   expect(redis.set).toHaveBeenCalledWith(
     expect.stringMatching(/^identity:admin-session:[a-f0-9]{64}$/),
-    admin.id,
+    `${admin.id}:3`,
     "EX",
     86_400,
     "NX",
@@ -299,11 +438,13 @@ it("uses an independent Redis key and absolute expiry for admin sessions", async
   const key = redis.set.mock.calls[0]?.[0];
   expect(key).not.toContain(token);
   expect(await sessions.read("invalid")).toBeUndefined();
-  expect(await sessions.read(token)).toBe(admin.id);
+  expect(await sessions.read(token)).toEqual({ adminId: admin.id, version: 0 });
   expect(redis.get).toHaveBeenCalledWith(key);
   await sessions.revoke(token);
   await sessions.revoke("invalid");
   expect(redis.del).toHaveBeenCalledExactlyOnceWith(key);
   expect(await sessions.read(token)).toBeUndefined();
-  await expect(sessions.issue(admin.id)).rejects.toThrow("Unable to issue");
+  await expect(
+    sessions.issue({ adminId: admin.id, version: 3 }),
+  ).rejects.toThrow("Unable to issue");
 });

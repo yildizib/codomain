@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
 import { NotificationRetention } from "./notification-retention";
+import { Administrators } from "./administrators";
 
 const api = createPanelApi();
 const copy = {
@@ -21,6 +22,8 @@ const copy = {
     restart: "Start again",
     active: "Administrator access is active.",
     logout: "Sign out",
+    saveCodes: "Save these recovery codes now. They are shown only once.",
+    saved: "I saved my recovery codes",
     failed: "Sign-in could not continue. Check your credentials or try again.",
     unavailable:
       "Email is unavailable. You can use a recovery code to sign in.",
@@ -39,6 +42,9 @@ const copy = {
     restart: "Baştan başla",
     active: "Yönetici erişimi açık.",
     logout: "Çıkış yap",
+    saveCodes:
+      "Kurtarma kodlarını şimdi kaydedin. Kodlar yalnızca bir kez gösterilir.",
+    saved: "Kurtarma kodlarımı kaydettim",
     failed:
       "Giriş tamamlanamadı. Bilgilerinizi kontrol edin veya yeniden deneyin.",
     unavailable:
@@ -50,6 +56,7 @@ export default function AdminSignInPage() {
   const [language, setLanguage] = useState<"en" | "tr">("en");
   const [step, setStep] = useState<"login" | "otp" | "active">("login");
   const [recovery, setRecovery] = useState(false);
+  const [newRecoveryCodes, setNewRecoveryCodes] = useState<string[]>();
   const [status, setStatus] = useState<"failed" | "unavailable">();
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -101,12 +108,15 @@ export default function AdminSignInPage() {
         const { data } = await api.POST("/api/v1/admin/login/verify", {
           body: { code: read("code") },
         });
-        if (data?.accepted) setStep("active");
-        else setStatus("failed");
+        if (data?.accepted) {
+          setNewRecoveryCodes(data.recoveryCodes);
+          setStep("active");
+        } else setStatus("failed");
       } else {
         const { data } = await api.POST("/api/v1/admin/logout");
         if (data?.accepted) {
           setRecovery(false);
+          setNewRecoveryCodes(undefined);
           setStep("login");
         } else setStatus("failed");
       }
@@ -237,7 +247,30 @@ export default function AdminSignInPage() {
           )}
         </fieldset>
       </form>
-      {step === "active" && <NotificationRetention language={language} />}
+      {step === "active" && (
+        <>
+          {newRecoveryCodes && (
+            <section aria-labelledby="admin-recovery-codes">
+              <h2 id="admin-recovery-codes">{text.saveCodes}</h2>
+              <ul>
+                {newRecoveryCodes.map((code) => (
+                  <li key={code}>
+                    <code>{code}</code>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => setNewRecoveryCodes(undefined)}
+              >
+                {text.saved}
+              </button>
+            </section>
+          )}
+          <Administrators language={language} />
+          <NotificationRetention language={language} />
+        </>
+      )}
     </main>
   );
 }

@@ -39,7 +39,18 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const code = vi
     .fn()
     .mockResolvedValueOnce(undefined)
-    .mockResolvedValueOnce(session);
+    .mockResolvedValueOnce({ token: session });
+  const actor = { adminId: crypto.randomUUID(), version: 0 };
+  const target = {
+    id: actor.adminId,
+    email: "operator@example.test",
+    language: "en",
+    verifiedAt: new Date(),
+    disabledAt: null,
+  };
+  const list = vi.fn().mockResolvedValue([target]);
+  const create = vi.fn().mockResolvedValue("created");
+  const change = vi.fn().mockResolvedValue("last-active");
   const logout = vi.fn();
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin: origin,
@@ -52,7 +63,10 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
       resend,
       active: vi.fn().mockImplementation((candidate) => candidate === session),
       logout,
+      authenticatedSession: async (candidate: string) =>
+        candidate === session ? actor : undefined,
     },
+    adminManagement: { list, create, change },
   } as unknown as Awaited<ReturnType<typeof createAccountRuntime>>);
 
   const app = await createApiApplication();
@@ -188,6 +202,49 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     expect(
       (await request("admin/session", undefined, sessionCookie)).status,
     ).toBe(200);
+    const accounts = "admin/accounts";
+    const changeRoute = `${accounts}/change`;
+    expect((await request(accounts, undefined, setupCookie)).status).toBe(401);
+    const listReply = await request(accounts, undefined, sessionCookie);
+    expect(await listReply.json()).toEqual([
+      { ...target, verifiedAt: target.verifiedAt.toISOString() },
+    ]);
+    expect(list).toHaveBeenCalledExactlyOnceWith(actor);
+    const add = { ...credential, language: "en" };
+    expect(
+      (
+        await request(
+          accounts,
+          add,
+          sessionCookie,
+          "https://foreign.example.test",
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await request(accounts, { ...add, email: "invalid" }, sessionCookie))
+        .status,
+    ).toBe(400);
+    expect((await request(accounts, add, sessionCookie)).status).toBe(200);
+    expect(create).toHaveBeenCalledExactlyOnceWith(actor, add);
+    create.mockResolvedValueOnce("duplicate");
+    expect((await request(accounts, add, sessionCookie)).status).toBe(409);
+    const disable = { id: target.id, action: "disable" };
+    expect(
+      (await request(changeRoute, { ...disable, id: "invalid" }, sessionCookie))
+        .status,
+    ).toBe(400);
+    expect((await request(changeRoute, disable, sessionCookie)).status).toBe(
+      409,
+    );
+    expect(change).toHaveBeenCalledExactlyOnceWith(actor, target.id, "disable");
+    change.mockResolvedValueOnce("missing").mockResolvedValueOnce("changed");
+    expect((await request(changeRoute, disable, sessionCookie)).status).toBe(
+      404,
+    );
+    expect((await request(changeRoute, disable, sessionCookie)).status).toBe(
+      200,
+    );
     expect(await (await request("admin/login", credential)).json()).toEqual({
       status: "mail-unavailable",
     });

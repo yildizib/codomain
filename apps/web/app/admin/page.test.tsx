@@ -7,6 +7,7 @@ import AdminSetupPage from "./setup/page";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
+const accountsReply = vi.fn<typeof fetch>();
 vi.mock("../../src/api-client", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("../../src/api-client")>();
@@ -17,7 +18,9 @@ vi.mock("../../src/api-client", async (importOriginal) => {
         onRequest: ({ request }) =>
           request.url.endsWith("/admin/notification-retention")
             ? retentionReply(request)
-            : fetchReply(request),
+            : new URL(request.url).pathname.startsWith("/api/v1/admin/accounts")
+              ? accountsReply(request)
+              : fetchReply(request),
       });
       return client;
     },
@@ -36,6 +39,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   fetchReply.mockReset();
   retentionReply.mockReset().mockResolvedValue(Response.json({ days: 90 }));
+  accountsReply.mockReset().mockImplementation(async () => Response.json([]));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -58,6 +62,57 @@ async function submit(fields: Record<string, string> = {}) {
 }
 
 const credential = { email: "admin@example.test", password: "Fixture123" };
+it("adds an independent administrator and surfaces when last-admin protection blocks a change", async () => {
+  fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
+  const id = crypto.randomUUID();
+  let added = false;
+  accountsReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method === "GET") {
+      return Response.json(
+        added
+          ? [
+              {
+                id,
+                email: credential.email,
+                language: "en",
+                verifiedAt: null,
+                disabledAt: null,
+              },
+            ]
+          : [],
+      );
+    }
+    if (request.url.endsWith("/change")) {
+      expect(await request.json()).toEqual({ id, action: "disable" });
+      return Response.json({}, { status: 409 });
+    }
+    expect(await request.json()).toEqual({ ...credential, language: "en" });
+    added = true;
+    return Response.json({ accepted: true });
+  });
+  await mount(<AdminSignInPage />);
+  const section = document.querySelector(
+    "section[aria-labelledby=administrators]",
+  )!;
+  await act(async () => {
+    for (const [name, value] of Object.entries(credential))
+      section.querySelector<HTMLInputElement>(`input[name=${name}]`)!.value =
+        value;
+    section.querySelector<HTMLFormElement>("form")!.requestSubmit();
+  });
+  expect(section.textContent).toContain(
+    `${credential.email} — Awaiting email verification`,
+  );
+  const disable = [...section.querySelectorAll("button")].find(
+    (button) => button.textContent === "Disable",
+  );
+  await act(async () => disable?.click());
+  expect(section.querySelector("[role=alert]")?.textContent).toContain(
+    "last active administrator",
+  );
+});
+
 it("loads and saves the retention of new notifications after administrator sign-in", async () => {
   fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
   retentionReply

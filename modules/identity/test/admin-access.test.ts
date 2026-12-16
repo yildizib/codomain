@@ -15,6 +15,7 @@ const admin = {
   email: "operator@example.test",
   language: "tr",
   passwordHash: "hashed",
+  sessionVersion: 0,
 } as const;
 const credentials = {
   email: admin.email,
@@ -57,7 +58,7 @@ it("requires a valid email challenge for normal access but can consume a recover
     ) {
       if (!pending || pending.digest !== digest || !matches(pending)) return;
       pending = undefined;
-      return admin.id;
+      return { adminId: admin.id, version: 0, newlyVerified: true };
     },
     resendChallenge: vi
       .fn<AdminAccessStore["resendChallenge"]>()
@@ -68,10 +69,14 @@ it("requires a valid email challenge for normal access but can consume a recover
       .fn()
       .mockResolvedValueOnce(true)
       .mockResolvedValue(false),
+    isActive: vi.fn().mockResolvedValue(true),
   } satisfies AdminAccessStore;
   const sessions = {
     issue: vi.fn().mockResolvedValue("administrator-session"),
-    read: vi.fn().mockResolvedValueOnce(admin.id).mockResolvedValue(undefined),
+    read: vi
+      .fn()
+      .mockResolvedValueOnce({ adminId: admin.id, version: 0 })
+      .mockResolvedValue(undefined),
     revoke: vi.fn(),
   };
   const attempts = {
@@ -128,7 +133,9 @@ it("requires a valid email challenge for normal access but can consume a recover
   expect(await access.resend("token-2")).toEqual({ status: "otp-required" });
   expect(await access.code("token-2", "000000")).toBeUndefined();
   expect(await access.code("not-a-token", "123456")).toBeUndefined();
-  expect(await access.code("token-2", "123456")).toBe("administrator-session");
+  const verified = await access.code("token-2", "123456");
+  expect(verified?.token).toBe("administrator-session");
+  expect(verified?.recoveryCodes).toHaveLength(10);
   expect(await access.code("token-2", "123456")).toBeUndefined();
   expect(
     await access.password({ ...credentials, recoveryCode: "bad" }),

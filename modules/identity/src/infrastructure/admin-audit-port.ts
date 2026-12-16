@@ -7,5 +7,13 @@ export type RecordAdminAudit = (
     actor: string;
     action: string;
     outcome: "succeeded" | "denied" | "failed";
+    details?: {
+      accountId?: string;
+      siteId?: string;
+      adminId?: string;
+      reason?: string;
+      previous?: string;
+      next?: string;
+    };
   },
 ) => Promise<void>;

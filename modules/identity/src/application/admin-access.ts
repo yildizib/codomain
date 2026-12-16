@@ -12,11 +12,13 @@ export interface AdminIdentity {
   email: string;
   language: AccountLanguage;
   passwordHash: string;
+  sessionVersion: number;
 }
 
 export interface AdminLoginChallenge {
   digest: string;
   adminId: string;
+  adminVersion: number;
   otp: LoginOtp;
   codeDigest: string;
 }
@@ -27,7 +29,8 @@ export interface AdminAccessStore {
   verifyChallenge(
     digest: string,
     matches: (challenge: AdminLoginChallenge) => boolean,
-  ): Promise<string | undefined>;
+    recoveryDigests: string[],
+  ): Promise<(AdminSession & { newlyVerified: boolean }) | undefined>;
   resendChallenge(
     digest: string,
     codeDigest: string,
@@ -36,12 +39,22 @@ export interface AdminAccessStore {
     | { status: "rate-limited"; retryAfter: number }
     | { status: "denied" }
   >;
-  useRecoveryCode(adminId: string, digest: string): Promise<boolean>;
+  useRecoveryCode(
+    adminId: string,
+    version: number,
+    digest: string,
+  ): Promise<boolean>;
+  isActive(session: AdminSession): Promise<boolean>;
+}
+
+export interface AdminSession {
+  adminId: string;
+  version: number;
 }
 
 export interface AdminSessions {
-  issue(adminId: string): Promise<string>;
-  read(token: string): Promise<string | undefined>;
+  issue(session: AdminSession): Promise<string>;
+  read(token: string): Promise<AdminSession | undefined>;
   revoke(token: string): Promise<void>;
 }
 
@@ -93,12 +106,22 @@ export class AdminAccess {
     }
     if (input.recoveryCode !== undefined) {
       const digest = this.security.digestLinkToken(input.recoveryCode);
-      if (!digest || !(await this.store.useRecoveryCode(admin.id, digest)))
+      if (
+        !digest ||
+        !(await this.store.useRecoveryCode(
+          admin.id,
+          admin.sessionVersion,
+          digest,
+        ))
+      )
         return { status: "denied" } as const;
       await this.attempts.succeeded(admin.email);
       return {
         status: "signed-in",
-        token: await this.sessions.issue(admin.id),
+        token: await this.sessions.issue({
+          adminId: admin.id,
+          version: admin.sessionVersion,
+        }),
       } as const;
     }
     const challenge = this.security.newLinkToken();
@@ -106,6 +129,7 @@ export class AdminAccess {
     await this.store.createChallenge({
       digest: challenge.digest,
       adminId: admin.id,
+      adminVersion: admin.sessionVersion,
       otp: beginLoginOtp(Date.now()),
       codeDigest: this.otp.digest(challenge.digest, code),
     });
@@ -115,13 +139,28 @@ export class AdminAccess {
     return { status: "otp-required", token: challenge.secret } as const;
   }
 
-  async code(token: string, code: string): Promise<string | undefined> {
+  async code(token: string, code: string) {
     const digest = this.security.digestLinkToken(token);
     if (!digest || !/^\d{6}$/.test(code)) return undefined;
-    const adminId = await this.store.verifyChallenge(digest, (challenge) =>
-      this.otp.matches(challenge.codeDigest, this.otp.digest(digest, code)),
+    const recoveryCodes = Array.from({ length: 10 }, () =>
+      this.security.newLinkToken(),
     );
-    return adminId ? this.sessions.issue(adminId) : undefined;
+    const verified = await this.store.verifyChallenge(
+      digest,
+      (challenge) =>
+        this.otp.matches(challenge.codeDigest, this.otp.digest(digest, code)),
+      recoveryCodes.map(({ digest }) => digest),
+    );
+    if (!verified) return undefined;
+    return {
+      token: await this.sessions.issue({
+        adminId: verified.adminId,
+        version: verified.version,
+      }),
+      ...(verified.newlyVerified && {
+        recoveryCodes: recoveryCodes.map(({ secret }) => secret),
+      }),
+    };
   }
 
   async resend(token: string) {
@@ -138,11 +177,18 @@ export class AdminAccess {
   }
 
   async active(token: string): Promise<boolean> {
-    return (await this.sessions.read(token)) !== undefined;
+    return (await this.authenticatedAdmin(token)) !== undefined;
   }
 
-  authenticatedAdmin(token: string) {
-    return this.sessions.read(token);
+  async authenticatedAdmin(token: string) {
+    return (await this.authenticatedSession(token))?.adminId;
+  }
+
+  async authenticatedSession(token: string) {
+    const session = await this.sessions.read(token);
+    return session && (await this.store.isActive(session))
+      ? session
+      : undefined;
   }
 
   logout(token: string): Promise<void> {

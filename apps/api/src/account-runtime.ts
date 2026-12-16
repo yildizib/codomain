@@ -122,6 +122,7 @@ import {
   PostgresLoginChallenges,
   PostgresAdminBootstrap,
   PostgresAdminAccess,
+  PostgresAdminManagement,
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
   PostgresSignInActivity,
@@ -1029,6 +1030,11 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     return {
       adminBootstrap,
       adminAccess,
+      adminManagement: new PostgresAdminManagement(
+        database,
+        recordAdminAudit,
+        passwordIdentitySecurity,
+      ),
       adminSetup,
       customerAccessOpen: () => adminAccessStore.customerAccessOpen(),
       draftDelivery: createDraftDelivery(database, platformAddresses.suffix),

@@ -2,12 +2,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
   Header,
   HttpCode,
   Inject,
+  NotFoundException,
   Post,
   Req,
   Res,
@@ -16,6 +18,10 @@ import {
 } from "@nestjs/common";
 import {
   adminAccessRoutes,
+  adminAccountsSchema,
+  adminChangeAccountSchema,
+  adminCreateAccountSchema,
+  adminManagementRoutes,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginSchema,
@@ -94,8 +100,11 @@ export class AdminController {
     const session =
       otp && (await runtime.adminAccess.code(otp, parsed.data.code));
     if (!session) throw new UnauthorizedException();
-    this.setSession(response, session);
-    return { accepted: true };
+    this.setSession(response, session.token);
+    return {
+      accepted: true,
+      ...(session.recoveryCodes && { recoveryCodes: session.recoveryCodes }),
+    };
   }
 
   @Get(adminAccessRoutes.session)
@@ -105,6 +114,66 @@ export class AdminController {
     if (!token || !(await this.runtime?.adminAccess.active(token)))
       throw new UnauthorizedException();
     return { accepted: true };
+  }
+  @Get(adminManagementRoutes.accounts)
+  @Header("Cache-Control", "no-store")
+  async listAdministrators(@Req() request: IncomingMessage) {
+    const { runtime, actor } = await this.administrator(request);
+    const accounts = await runtime.adminManagement.list(actor);
+    if (!accounts) throw new UnauthorizedException();
+    return adminAccountsSchema.parse(
+      accounts.map(({ verifiedAt, disabledAt, ...account }) => ({
+        ...account,
+        verifiedAt: verifiedAt?.toISOString() ?? null,
+        disabledAt: disabledAt?.toISOString() ?? null,
+      })),
+    );
+  }
+  @Post(adminManagementRoutes.accounts)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async addAdministrator(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminCreateAccountSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.adminManagement.create(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "invalid") throw new BadRequestException();
+    if (result === "duplicate") throw new ConflictException();
+    return { accepted: true };
+  }
+  @Post(adminManagementRoutes.change)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeAdministrator(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminChangeAccountSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.adminManagement.change(
+      actor,
+      input.data.id,
+      input.data.action,
+    );
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "missing") throw new NotFoundException();
+    if (result === "last-active") throw new ConflictException();
+    return { accepted: true };
+  }
+
+  private async administrator(request: IncomingMessage, mutation = false) {
+    const runtime = mutation ? this.fromPanel(request) : this.runtime;
+    if (!runtime) throw new ServiceUnavailableException();
+    const token = readCookieToken(request.headers.cookie, adminSessionCookie);
+    const actor =
+      token && (await runtime.adminAccess.authenticatedSession(token));
+    if (!actor) throw new UnauthorizedException();
+    return { runtime, actor, token };
   }
 
   @Get(notificationRetentionRoute)

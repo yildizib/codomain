@@ -5,6 +5,10 @@ export const adminSetupRoutes = {
   prepare: "admin/setup/prepare",
   finish: "admin/setup/finish",
 } as const;
+export const adminManagementRoutes = {
+  accounts: "admin/accounts",
+  change: "admin/accounts/change",
+} as const;
 
 export const adminSetupCookie = "__Host-codomain-admin-setup";
 export const adminSessionCookie = "__Host-codomain-admin-session";
@@ -66,6 +70,32 @@ export const adminFinishSchema = z.strictObject({
 export const adminRecoveryResultSchema = z.strictObject({
   recoveryCodes: z.array(setupToken).length(10),
 });
+export const adminVerifyResultSchema = z.strictObject({
+  accepted: z.literal(true),
+  recoveryCodes: z.array(setupToken).length(10).optional(),
+});
+export const adminCreateAccountSchema = z.strictObject({
+  email: address,
+  language: z.enum(["en", "tr"]),
+  password: z.string().min(8).max(128),
+});
+export const adminChangeAccountSchema = z.strictObject({
+  id: z.uuid(),
+  action: z.enum(["disable", "enable", "delete"]),
+});
+export const adminAccountsSchema = z.array(
+  z.strictObject({
+    id: z.uuid(),
+    email: address,
+    language: z.enum(["en", "tr"]),
+    verifiedAt: z.iso.datetime().nullable(),
+    disabledAt: z.iso.datetime().nullable(),
+  }),
+);
+export type AdminAccounts = z.infer<typeof adminAccountsSchema>;
+export type AdminAccountAction = z.infer<
+  typeof adminChangeAccountSchema
+>["action"];
 export const adminLoginSchema = z.strictObject({
   email: address,
   password: z.string().min(1).max(128),

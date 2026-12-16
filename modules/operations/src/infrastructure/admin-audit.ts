@@ -11,6 +11,14 @@ export interface AdminAuditEvent {
   action: string;
   outcome: "succeeded" | "denied" | "failed";
   occurredAt: Date;
+  details?: {
+    accountId?: string;
+    siteId?: string;
+    adminId?: string;
+    reason?: string;
+    previous?: string;
+    next?: string;
+  };
 }
 
 export const adminAudit = new EntitySchema<AdminAuditEvent & { id: string }>({
@@ -22,6 +30,7 @@ export const adminAudit = new EntitySchema<AdminAuditEvent & { id: string }>({
     actor: { type: "varchar" },
     action: { type: "varchar" },
     outcome: { type: "varchar" },
+    details: { type: "jsonb", nullable: true },
   },
   indices: [
     { name: "ix_operations_admin_audit_time", columns: ["occurredAt"] },

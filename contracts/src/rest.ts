@@ -37,6 +37,10 @@ import {
 } from "./mcp-credentials.ts";
 import {
   adminAccessRoutes,
+  adminAccountsSchema,
+  adminChangeAccountSchema,
+  adminCreateAccountSchema,
+  adminManagementRoutes,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginResultSchema,
@@ -44,6 +48,7 @@ import {
   adminPrepareResultSchema,
   adminPrepareSchema,
   adminRecoveryResultSchema,
+  adminVerifyResultSchema,
   adminSetupRoutes,
 } from "./admin.ts";
 import {
@@ -223,7 +228,7 @@ export const openApiDocument = {
       post: accountOperation(
         "verifyAdminLogin",
         "Complete administrator sign-in with an email code",
-        acceptedSchema,
+        adminVerifyResultSchema,
         adminFinishSchema,
       ),
     },
@@ -246,6 +251,27 @@ export const openApiDocument = {
         "logoutAdmin",
         "End the administrator session",
         acceptedSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminManagementRoutes.accounts}`]: {
+      get: accountOperation(
+        "listAdministrators",
+        "List administrator accounts",
+        adminAccountsSchema,
+      ),
+      post: accountOperation(
+        "addAdministrator",
+        "Create an independent administrator account",
+        acceptedSchema,
+        adminCreateAccountSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminManagementRoutes.change}`]: {
+      post: accountOperation(
+        "changeAdministrator",
+        "Enable, disable or delete an administrator",
+        acceptedSchema,
+        adminChangeAccountSchema,
       ),
     },
     [`/${restPrefix}/${adminSetupRoutes.claim}`]: {
