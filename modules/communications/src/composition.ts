@@ -29,11 +29,20 @@ export {
   type AnnouncementAudienceReaders,
 } from "./infrastructure/announcement-audience.js";
 import { AnnouncementDelivery1765756807100 } from "./infrastructure/1765756807100-announcement-delivery.js";
+import { AnnouncementHistory1765756807110 } from "./infrastructure/1765756807110-announcement-history.js";
 import {
   announcementRecipient,
   announcementRelease,
 } from "./infrastructure/announcement-schedule.js";
 export { scheduleAnnouncement } from "./infrastructure/announcement-schedule.js";
+export {
+  dashboardAnnouncementRecipients,
+  manageAnnouncement,
+} from "./infrastructure/announcement-management.js";
+export {
+  openAnnouncementCsv,
+  readAnnouncementReport,
+} from "./infrastructure/announcement-report.js";
 export {
   listCustomerAnnouncements,
   updateCustomerAnnouncement,
@@ -134,6 +143,7 @@ export const communicationsPersistence = {
     MailSubmission1765756807080,
     AnnouncementDrafts1765756807090,
     AnnouncementDelivery1765756807100,
+    AnnouncementHistory1765756807110,
   ],
 };
 export {

@@ -14,6 +14,8 @@ import { readAnnouncementContent } from "./announcement-drafts.js";
 import {
   announcementRecipient,
   announcementRelease,
+  type AnnouncementEngagement,
+  type AnnouncementRecipientRow,
 } from "./announcement-schedule.js";
 import { readNotificationPreference } from "./customer-notification-preferences.js";
 
@@ -70,6 +72,7 @@ export async function listCustomerAnnouncements(
         endsAt: release.endsAt.toISOString(),
         readAt: target.readAt?.toISOString() ?? null,
         dismissedPlacements: target.dismissedPlacements,
+        resurfaced: release.resurfaced,
       };
     }),
   );
@@ -80,6 +83,7 @@ export function updateCustomerAnnouncement(
   accountId: string,
   command: CustomerAnnouncementCommand,
   now: Date,
+  language: "en" | "tr",
 ) {
   return manager.transaction(async (transaction) => {
     if (
@@ -112,6 +116,7 @@ export function updateCustomerAnnouncement(
       lock: { mode: "pessimistic_write" },
     });
     if (!target) return false;
+    const updated: Partial<AnnouncementRecipientRow> = {};
     if (command.action === "dismiss") {
       const { placement } = command;
       if (!release.settings.placements.includes(placement)) return false;
@@ -121,17 +126,43 @@ export function updateCustomerAnnouncement(
       )
         return false;
       if (!target.dismissedPlacements.includes(placement)) {
-        await targets.update(key, {
-          viewAt: target.viewAt ?? now,
-          dismissedAt: target.dismissedAt ?? now,
-          dismissedPlacements: [...target.dismissedPlacements, placement],
-        });
+        updated.dismissedAt = target.dismissedAt ?? now;
+        updated.dismissedPlacements = [
+          ...target.dismissedPlacements,
+          placement,
+        ];
       }
     } else if (command.action === "read" && !target.readAt) {
-      await targets.update(key, { viewAt: target.viewAt ?? now, readAt: now });
-    } else if (command.action === "view" && !target.viewAt) {
-      await targets.update(key, { viewAt: now });
+      updated.readAt = now;
     }
+    if (!target.viewAt) updated.viewAt = now;
+    const history = target.engagementHistory;
+    const prior = history.find(
+      (entry) =>
+        entry.version === command.version && entry.language === language,
+    );
+    if (
+      !prior ||
+      (command.action === "read" && !prior.readAt) ||
+      (command.action === "dismiss" && !prior.dismissedAt)
+    ) {
+      const at = now.toISOString();
+      const engagement: AnnouncementEngagement = {
+        version: command.version,
+        language,
+        viewAt: at,
+        ...prior,
+        ...(command.action === "read" && { readAt: prior?.readAt ?? at }),
+        ...(command.action === "dismiss" && {
+          dismissedAt: prior?.dismissedAt ?? at,
+        }),
+      };
+      updated.engagementHistory = [
+        ...history.filter((entry) => entry !== prior),
+        engagement,
+      ];
+    }
+    if (Object.keys(updated).length) await targets.update(key, updated);
     return true;
   });
 }

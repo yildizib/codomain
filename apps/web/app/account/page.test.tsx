@@ -218,6 +218,7 @@ it("displays announcement placements and keeps read and dismiss actions separate
     endsAt: new Date(Date.now() + 120_000).toISOString(),
     readAt: null as string | null,
     dismissedPlacements: [] as string[],
+    resurfaced: 0,
   };
   fetchReply.mockImplementation(async (input) => {
     const request = input as Request;

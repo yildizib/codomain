@@ -292,6 +292,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/announcements/manage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Apply a Dashboard revision, resurface, mark unread or resend email */
+    post: operations["manageAnnouncement"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/announcements/report": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read audience, delivery and engagement metrics */
+    post: operations["readAnnouncementReport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/announcements/report.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download announcement recipient history as CSV */
+    get: operations["downloadAnnouncementReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/mail/templates/preview": {
     parameters: {
       query?: never;
@@ -2553,6 +2604,142 @@ export interface operations {
         };
       };
       /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  manageAnnouncement: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          id: string;
+          version: number;
+          /** @enum {string} */
+          action:
+            "apply-version" | "resurface" | "mark-unread" | "resend-email";
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            affected: number;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readAnnouncementReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          id: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            targets: number;
+            dashboardDelivered: number;
+            dashboardVersion: number;
+            emailEnabled: boolean;
+            /** Format: date-time */
+            endsAt: string;
+            readRate: number;
+            views: number;
+            reads: number;
+            dismissals: number;
+            emailSent: number;
+            emailFailed: number;
+            emailSkipped: number;
+            emailPending: number;
+            breakdown: {
+              version: number;
+              /** @enum {string} */
+              language: "en" | "tr";
+              views: number;
+              reads: number;
+              dismissals: number;
+              emailSent: number;
+              emailFailed: number;
+              emailSkipped: number;
+              emailPending: number;
+            }[];
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  downloadAnnouncementReport: {
+    parameters: {
+      query: {
+        id: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Announcement recipient report */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": string;
+        };
+      };
+      /** @description The announcement report could not be downloaded */
       default: {
         headers: {
           [name: string]: unknown;
@@ -5492,6 +5679,7 @@ export interface operations {
             dismissedPlacements: (
               "notification" | "banner" | "modal" | "toast"
             )[];
+            resurfaced: number;
           }[];
         };
       };

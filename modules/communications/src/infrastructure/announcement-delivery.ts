@@ -103,6 +103,8 @@ export function prepareDueAnnouncement(
         language,
         emailOperationId,
         emailStatus: emailOperationId ? ("queued" as const) : null,
+        emailVersion: emailOperationId ? release.version : null,
+        emailLanguage: emailOperationId ? language : null,
       };
       if (release.settings.targeting === "static")
         await recipients.update(
@@ -175,9 +177,10 @@ export async function renderQueuedAnnouncementEmail(
   const { translations } = await readAnnouncementContent(
     manager,
     release.id,
-    release.version,
+    queued.emailVersion ?? release.version,
   );
-  const content = translations[recipient.language] ?? translations.en;
+  const language = translations[recipient.language] ? recipient.language : "en";
+  const content = translations[language] ?? translations.en;
   const mail = renderMailTemplate(
     {
       subject: "{{title}}",
@@ -186,18 +189,19 @@ export async function renderQueuedAnnouncementEmail(
     },
     content,
   );
-  return { ...recipient, mail: { to: recipient.email, ...mail } };
+  return { ...recipient, language, mail: { to: recipient.email, ...mail } };
 }
 
 export async function finishAnnouncementEmail(
   manager: EntityManager,
   operationId: string,
   status: "sent" | "failed" | "skipped",
+  language?: "en" | "tr",
 ) {
   await manager
     .getRepository(announcementRecipient)
     .update(
       { emailOperationId: operationId, emailStatus: "queued" },
-      { emailStatus: status },
+      { emailStatus: status, ...(language && { emailLanguage: language }) },
     );
 }

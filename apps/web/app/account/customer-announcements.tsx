@@ -198,13 +198,19 @@ export function CustomerAnnouncements({
         row.placements.includes(placement) &&
         !row.dismissedPlacements.includes(placement),
     );
+  const presentationKey = (row: CustomerAnnouncement) =>
+    `${row.id}:${row.resurfaced}`;
   const modal = visibleAt("modal").find(
-    (row) => !row.readAt && !closed.includes(row.id),
+    (row) =>
+      (!row.readAt || row.resurfaced > 0) &&
+      !closed.includes(presentationKey(row)),
   );
   const banners = visibleAt("banner");
   const notices = visibleAt("notification");
   const toasts = visibleAt("toast").filter(
-    (row) => !row.readAt && !closed.includes(row.id),
+    (row) =>
+      (!row.readAt || row.resurfaced > 0) &&
+      !closed.includes(presentationKey(row)),
   );
 
   function content(
@@ -222,7 +228,11 @@ export function CustomerAnnouncements({
           <button
             type="button"
             disabled={busy}
-            onClick={() => void update({ id, version, action: "read" })}
+            onClick={() => {
+              if (placement === "modal" || placement === "toast")
+                setClosed((ids) => [...ids, presentationKey(row)]);
+              void update({ id, version, action: "read" });
+            }}
           >
             {text.read}
           </button>
@@ -265,14 +275,14 @@ export function CustomerAnnouncements({
       ))}
       {modal && (
         <ModalAnnouncement
-          key={modal.id}
+          key={presentationKey(modal)}
           label={modal.title}
-          close={() => setClosed((ids) => [...ids, modal.id])}
+          close={() => setClosed((ids) => [...ids, presentationKey(modal)])}
         >
           {content(modal, "modal", modal.dismissible.modal)}
           <button
             type="button"
-            onClick={() => setClosed((ids) => [...ids, modal.id])}
+            onClick={() => setClosed((ids) => [...ids, presentationKey(modal)])}
           >
             {text.close}
           </button>

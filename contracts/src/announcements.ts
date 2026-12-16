@@ -5,6 +5,9 @@ export const adminAnnouncementRoutes = {
   versions: "admin/announcements/versions",
   audience: "admin/announcements/audience",
   schedule: "admin/announcements/schedule",
+  manage: "admin/announcements/manage",
+  report: "admin/announcements/report",
+  csv: "admin/announcements/report.csv",
 } as const;
 
 const announcementTranslationSchema = z.strictObject({
@@ -159,6 +162,7 @@ export const customerAnnouncementsSchema = z.array(
     endsAt: z.iso.datetime(),
     readAt: z.iso.datetime().nullable(),
     dismissedPlacements: z.array(announcementPlacementSchema),
+    resurfaced: z.int().nonnegative(),
   }),
 );
 export type AnnouncementPlacement = z.infer<typeof announcementPlacementSchema>;
@@ -184,3 +188,43 @@ export const customerAnnouncementCommandSchema = z.discriminatedUnion(
 export type CustomerAnnouncementCommand = z.infer<
   typeof customerAnnouncementCommandSchema
 >;
+
+export const announcementManagementSchema = z.strictObject({
+  id: z.uuid(),
+  version: revision,
+  action: z.enum(["apply-version", "resurface", "mark-unread", "resend-email"]),
+});
+export type AnnouncementManagement = z.infer<
+  typeof announcementManagementSchema
+>;
+export const announcementManagementResultSchema = z.strictObject({
+  affected: z.int().nonnegative(),
+});
+export const announcementReportInputSchema = z.strictObject({ id: z.uuid() });
+const count = z.int().nonnegative();
+const metrics = {
+  views: count,
+  reads: count,
+  dismissals: count,
+  emailSent: count,
+  emailFailed: count,
+  emailSkipped: count,
+  emailPending: count,
+};
+export const announcementReportSchema = z.strictObject({
+  targets: count,
+  dashboardDelivered: count,
+  dashboardVersion: revision,
+  emailEnabled: z.boolean(),
+  endsAt: z.iso.datetime(),
+  readRate: z.number().min(0).max(1),
+  ...metrics,
+  breakdown: z.array(
+    z.strictObject({
+      version: revision,
+      language: z.enum(["en", "tr"]),
+      ...metrics,
+    }),
+  ),
+});
+export type AnnouncementReport = z.infer<typeof announcementReportSchema>;

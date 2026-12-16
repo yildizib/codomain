@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { addAbortSignal } from "node:stream";
+import { addAbortSignal, Readable } from "node:stream";
 import {
   BadRequestException,
   Body,
@@ -55,6 +55,8 @@ import {
   adminAnnouncementRoutes,
   announcementAudienceSchema,
   announcementDraftCommandSchema,
+  announcementManagementSchema,
+  announcementReportInputSchema,
   announcementScheduleSchema,
   announcementVersionsInputSchema,
 } from "@codomain/contracts/announcements";
@@ -335,6 +337,52 @@ export class AdminController {
     if (result.status === "conflict") throw new ConflictException();
     if (result.status === "expired") throw new BadRequestException();
     return result.schedule;
+  }
+  @Post(adminAnnouncementRoutes.manage)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async manageAnnouncement(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = announcementManagementSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.manageAnnouncement(actor, input.data);
+    if (!result) throw new UnauthorizedException();
+    if (result.status === "missing") throw new NotFoundException();
+    if (result.status === "conflict") throw new ConflictException();
+    return { affected: result.affected };
+  }
+  @Post(adminAnnouncementRoutes.report)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async readAnnouncementReport(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime } = await this.administrator(request, true);
+    const input = announcementReportInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const report = await runtime.announcementReport(input.data.id);
+    if (!report) throw new NotFoundException();
+    return report;
+  }
+  @Get(adminAnnouncementRoutes.csv)
+  @Header("Cache-Control", "no-store")
+  async downloadAnnouncementCsv(
+    @Req() request: IncomingMessage,
+    @Query("id") id: unknown,
+  ) {
+    const { runtime } = await this.administrator(request);
+    const input = announcementReportInputSchema.safeParse({ id });
+    if (!input.success) throw new BadRequestException();
+    const csv = await runtime.announcementCsv(input.data.id);
+    if (!csv) throw new NotFoundException();
+    return new StreamableFile(Readable.from(csv), {
+      type: "text/csv; charset=utf-8",
+      disposition: `attachment; filename="announcement-${input.data.id}.csv"`,
+    });
   }
   @Post(mailTemplateRoutes.preview)
   @HttpCode(200)

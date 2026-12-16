@@ -25,8 +25,21 @@ export interface AnnouncementReleaseRow {
   settings: AnnouncementSchedule;
   preparedAt: Date | null;
   frozenRecipients: number | null;
+  resurfaced: number;
 }
 
+export interface AnnouncementEngagement {
+  version: number;
+  language: "en" | "tr";
+  viewAt: string;
+  readAt?: string;
+  dismissedAt?: string;
+}
+export interface AnnouncementEmailResult {
+  version: number;
+  language: "en" | "tr";
+  status: "queued" | "sent" | "failed" | "skipped";
+}
 export interface AnnouncementRecipientRow {
   announcementId: string;
   accountId: string;
@@ -38,6 +51,10 @@ export interface AnnouncementRecipientRow {
   language: "en" | "tr" | null;
   emailOperationId: string | null;
   emailStatus: "queued" | "sent" | "failed" | "skipped" | null;
+  emailVersion: number | null;
+  emailLanguage: "en" | "tr" | null;
+  emailHistory: AnnouncementEmailResult[];
+  engagementHistory: AnnouncementEngagement[];
 }
 
 export const announcementRelease = new EntitySchema<AnnouncementReleaseRow>({
@@ -56,6 +73,7 @@ export const announcementRelease = new EntitySchema<AnnouncementReleaseRow>({
       type: "integer",
       nullable: true,
     },
+    resurfaced: { type: "integer", default: 0 },
   },
 });
 
@@ -91,6 +109,19 @@ export const announcementRecipient = new EntitySchema<AnnouncementRecipientRow>(
         unique: true,
       },
       emailStatus: { name: "email_status", type: "varchar", nullable: true },
+      emailVersion: { name: "email_version", type: "integer", nullable: true },
+      emailLanguage: {
+        name: "email_language",
+        type: "varchar",
+        length: 2,
+        nullable: true,
+      },
+      emailHistory: { name: "email_history", type: "jsonb", default: [] },
+      engagementHistory: {
+        name: "engagement_history",
+        type: "jsonb",
+        default: [],
+      },
     },
     indices: [
       {

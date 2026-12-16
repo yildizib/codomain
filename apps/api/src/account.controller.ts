@@ -332,6 +332,7 @@ export class AccountController {
       !(await runtime.updateCustomerAnnouncement(
         owner.id,
         parse(customerAnnouncementCommandSchema, body),
+        owner.language,
       ))
     ) {
       throw new NotFoundException();

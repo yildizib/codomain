@@ -571,6 +571,7 @@ class IdentityDeliveryProcessor extends WorkerHost {
               manager,
               id,
               receipt?.outcome === "sent" ? "sent" : "failed",
+              recipient.language,
             );
           },
           new Date(),

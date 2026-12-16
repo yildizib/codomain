@@ -825,6 +825,134 @@ for (let attempt = 0; attempt < 40; attempt++) {
 console.log(
   "PASS: scheduled static announcement keeps the frozen audience, uses the current language, and delivers matching Dashboard and email content.",
 );
+const managePath = `${draftsPath}/manage`;
+const reportPath = `${draftsPath}/report`;
+const csvPath = `${draftsPath}/report.csv?id=${draft.id}`;
+const revision4 = {
+  ...content,
+  translations: {
+    en: { title: "Maintenance revised", body: "Updated timing." },
+    tr: null,
+  },
+};
+assert.equal(
+  (
+    await owner.call(draftsPath, {
+      action: "edit",
+      id: draft.id,
+      expectedVersion: 3,
+      content: revision4,
+    })
+  ).status,
+  200,
+);
+assert.equal(
+  (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "apply-version",
+    })
+  ).status,
+  200,
+);
+const revised = await waitForAnnouncement(draft.id);
+assert.equal(revised.title, revision4.translations.en.title);
+assert.deepEqual(revised.dismissedPlacements, ["banner"]);
+assert.ok(revised.readAt);
+assert.equal(
+  (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "resurface",
+    })
+  ).status,
+  200,
+);
+const resurfaced = await waitForAnnouncement(draft.id);
+assert.deepEqual(resurfaced.dismissedPlacements, []);
+assert.ok(resurfaced.readAt);
+assert.equal(
+  (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "mark-unread",
+    })
+  ).status,
+  200,
+);
+assert.equal((await waitForAnnouncement(draft.id)).readAt, null);
+assert.equal((await browser().call(reportPath, { id: draft.id })).status, 401);
+type Report = {
+  targets: number;
+  dashboardDelivered: number;
+  readRate: number;
+  emailSent: number;
+  emailPending: number;
+  breakdown: {
+    version: number;
+    language: string;
+    reads: number;
+    emailSent: number;
+  }[];
+};
+async function reportFor(id: string): Promise<Report> {
+  const response = await owner.call(reportPath, { id });
+  assert.equal(response.status, 200);
+  return (await response.json()) as Report;
+}
+const beforeResend = await reportFor(draft.id);
+assert.equal(beforeResend.targets, 1);
+assert.equal(beforeResend.dashboardDelivered, 1);
+assert.equal(beforeResend.readRate, 1);
+assert.equal(beforeResend.emailSent + beforeResend.emailPending, 1);
+assert.deepEqual(
+  await (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "resend-email",
+    })
+  ).json(),
+  { affected: 1 },
+);
+let afterResend = await reportFor(draft.id);
+for (let attempt = 0; afterResend.emailSent !== 2 && attempt < 40; attempt++) {
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  afterResend = await reportFor(draft.id);
+}
+assert.equal(afterResend.emailSent, 2);
+assert.match(
+  (await readMail(fixtureEmail, revision4.translations.en.title)).Text,
+  /Updated timing\./,
+);
+assert.ok(
+  afterResend.breakdown.some(
+    ({ version, language, reads, emailSent }) =>
+      version === 3 && language === "en" && reads === 1 && emailSent === 1,
+  ),
+);
+assert.ok(
+  afterResend.breakdown.some(
+    ({ version, language, emailSent }) =>
+      version === 4 && language === "en" && emailSent === 1,
+  ),
+);
+assert.equal((await customer.call(csvPath)).status, 401);
+const csv = await owner.call(csvPath);
+assert.equal(csv.status, 200);
+assert.match(csv.headers.get("Content-Type") ?? "", /text\/csv/);
+const recipientCsv = await csv.text();
+assert.ok(
+  recipientCsv.includes(`${fixtureAccountId},dashboard,3,en,available,`),
+);
+assert.ok(recipientCsv.includes(`${fixtureAccountId},email,4,en,sent,,,`));
+assert.ok(!recipientCsv.includes("Updated timing"));
+console.log(
+  "PASS: Dashboard revision, resurface and unread actions preserve history without sending email; explicit resend and CSV report both versions.",
+);
 const dynamicDraft = await owner.call(draftsPath, {
   action: "create",
   content: {

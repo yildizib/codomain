@@ -46,6 +46,7 @@ import {
 import type {
   AnnouncementAudience,
   AnnouncementDraftCommand,
+  AnnouncementManagement,
   AnnouncementSchedule,
   CustomerAnnouncementCommand,
 } from "@codomain/contracts/announcements";
@@ -72,6 +73,10 @@ import {
   saveAnnouncementDraft,
   previewAnnouncementAudience,
   scheduleAnnouncement,
+  manageAnnouncement,
+  dashboardAnnouncementRecipients,
+  openAnnouncementCsv,
+  readAnnouncementReport,
   listCustomerAnnouncements,
   updateCustomerAnnouncement,
   saveNotificationPreference,
@@ -1228,6 +1233,60 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       quotaMailHistory: () => readQuotaMailHistory(database.manager),
       mailSubmissionHistory: () => readMailSubmissionHistory(database.manager),
       announcementDrafts: () => listAnnouncementDrafts(database.manager),
+      manageAnnouncement: async (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        command: AnnouncementManagement,
+      ) => {
+        const outcome = await database.transaction(async (manager) => {
+          if (!(await lockActiveAdmin(manager, actor))) return undefined;
+          const now = new Date();
+          const result = await manageAnnouncement(
+            manager,
+            announcementReaders,
+            recordCriticalIntent,
+            command,
+            now,
+          );
+          if (result.status === "changed") {
+            await recordAdminAudit(manager, {
+              action: `announcement.${command.action}`,
+              actor: actor.adminId,
+              outcome: "succeeded",
+              occurredAt: now,
+              details: {
+                announcementId: command.id,
+                announcementVersion: command.version,
+                affectedAccounts: result.affected,
+              },
+            });
+          }
+          return result;
+        });
+        if (
+          outcome?.status === "changed" &&
+          command.action !== "resend-email"
+        ) {
+          try {
+            for await (const recipients of dashboardAnnouncementRecipients(
+              database.manager,
+              command.id,
+            )) {
+              await Promise.all(
+                recipients.map((accountId) =>
+                  redis.publish(notificationUpdatesChannel, accountId),
+                ),
+              );
+            }
+          } catch {
+            console.error("Unable to signal a committed announcement change.");
+          }
+        }
+        return outcome;
+      },
+      announcementReport: (id: string) =>
+        readAnnouncementReport(database.manager, id),
+      announcementCsv: (id: string) =>
+        openAnnouncementCsv(database.manager, id),
       announcementVersions: (id: string, before?: number) =>
         listAnnouncementVersions(database.manager, id, before),
       announcementAudience: (filter: AnnouncementAudience) =>
@@ -1508,8 +1567,15 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       updateCustomerAnnouncement: (
         id: string,
         command: CustomerAnnouncementCommand,
+        language: "en" | "tr",
       ) =>
-        updateCustomerAnnouncement(database.manager, id, command, new Date()),
+        updateCustomerAnnouncement(
+          database.manager,
+          id,
+          command,
+          new Date(),
+          language,
+        ),
       async updateNotificationInbox(
         id: string,
         command: NotificationInboxCommand,

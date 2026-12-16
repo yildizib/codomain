@@ -6,6 +6,10 @@ import {
   announcementDraftCommandSchema,
   announcementDraftListSchema,
   announcementDraftSchema,
+  announcementManagementResultSchema,
+  announcementManagementSchema,
+  announcementReportInputSchema,
+  announcementReportSchema,
   announcementScheduleSchema,
   announcementScheduledSchema,
   announcementVersionsInputSchema,
@@ -413,6 +417,45 @@ export const openApiDocument = {
         announcementScheduledSchema,
         announcementScheduleSchema,
       ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.manage}`]: {
+      post: accountOperation(
+        "manageAnnouncement",
+        "Apply a Dashboard revision, resurface, mark unread or resend email",
+        announcementManagementResultSchema,
+        announcementManagementSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.report}`]: {
+      post: accountOperation(
+        "readAnnouncementReport",
+        "Read audience, delivery and engagement metrics",
+        announcementReportSchema,
+        announcementReportInputSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.csv}`]: {
+      get: {
+        operationId: "downloadAnnouncementReport",
+        summary: "Download announcement recipient history as CSV",
+        parameters: [
+          {
+            name: "id",
+            in: "query",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Announcement recipient report",
+            content: { "text/csv": { schema: { type: "string" } } },
+          },
+          default: errorResponse(
+            "The announcement report could not be downloaded",
+          ),
+        },
+      },
     },
     [`/${restPrefix}/${mailTemplateRoutes.preview}`]: {
       post: accountOperation(

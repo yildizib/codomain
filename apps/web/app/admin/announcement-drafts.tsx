@@ -8,6 +8,7 @@ import {
 } from "@codomain/contracts/announcements";
 import { createPanelApi } from "../../src/api-client";
 import { AnnouncementAudience } from "./announcement-audience";
+import { AnnouncementReport } from "./announcement-report";
 
 const api = createPanelApi();
 const route = "/api/v1/admin/announcements";
@@ -324,6 +325,13 @@ export function AnnouncementDrafts({ language }: { language: "en" | "tr" }) {
         language={language}
         draft={current}
       />
+      {current && (
+        <AnnouncementReport
+          key={current.id}
+          draft={current}
+          language={language}
+        />
+      )}
     </section>
   );
 }

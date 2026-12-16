@@ -51,6 +51,10 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const sendMailTemplateTest = vi.fn().mockResolvedValue("sent");
   const saveAnnouncementDraft = vi.fn();
   const announcementVersions = vi.fn().mockResolvedValue([]);
+  const scheduleAnnouncement = vi.fn();
+  const manageAnnouncement = vi.fn();
+  const announcementReport = vi.fn();
+  const announcementCsv = vi.fn();
   const announcementAudience = vi
     .fn()
     .mockResolvedValue({ matched: 0, dashboard: 0, email: 0, sample: [] });
@@ -151,6 +155,10 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     sendMailTemplateTest,
     announcementDrafts: async () => [],
     announcementVersions,
+    scheduleAnnouncement,
+    manageAnnouncement,
+    announcementReport,
+    announcementCsv,
     announcementAudience,
     saveAnnouncementDraft,
     resendQuotaMail,
@@ -507,6 +515,102 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
       ).json(),
     ).toEqual([]);
     expect(announcementVersions).toHaveBeenCalledWith(draft.id, 2);
+    const scheduleRoute = `${draftRoute}/schedule`;
+    const startsAt = new Date().toISOString();
+    const endsAt = new Date(Date.now() + 60_000).toISOString();
+    const schedule = {
+      id: draft.id,
+      version: 1,
+      startsAt,
+      endsAt,
+      targeting: "dynamic",
+      audience: {},
+      channels: ["dashboard"],
+      placements: ["notification"],
+      dismissible: { banner: true, modal: false },
+    };
+    expect(
+      (
+        await request(
+          scheduleRoute,
+          { ...schedule, endsAt: startsAt },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    scheduleAnnouncement
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ status: "missing" })
+      .mockResolvedValueOnce({ status: "conflict" })
+      .mockResolvedValueOnce({ status: "expired" })
+      .mockResolvedValueOnce({
+        status: "scheduled",
+        schedule: {
+          id: draft.id,
+          version: 1,
+          startsAt,
+          endsAt,
+          frozenRecipients: null,
+        },
+      });
+    for (const status of [401, 404, 409, 400, 200]) {
+      expect(
+        (await request(scheduleRoute, schedule, sessionCookie)).status,
+      ).toBe(status);
+    }
+    const manageRoute = `${draftRoute}/manage`;
+    const manage = { action: "resurface", id: draft.id, version: 1 };
+    expect(
+      (
+        await request(
+          manageRoute,
+          { ...manage, action: "unknown" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    manageAnnouncement
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ status: "missing" })
+      .mockResolvedValueOnce({ status: "conflict" })
+      .mockResolvedValueOnce({ status: "changed", affected: 1 });
+    for (const status of [401, 404, 409]) {
+      expect((await request(manageRoute, manage, sessionCookie)).status).toBe(
+        status,
+      );
+    }
+    expect(
+      await (await request(manageRoute, manage, sessionCookie)).json(),
+    ).toEqual({ affected: 1 });
+    const reportRoute = `${draftRoute}/report`;
+    expect(
+      (await request(reportRoute, { id: "invalid" }, sessionCookie)).status,
+    ).toBe(400);
+    expect(
+      (await request(reportRoute, { id: draft.id }, sessionCookie)).status,
+    ).toBe(404);
+    announcementReport.mockResolvedValueOnce({ targets: 2 });
+    expect(
+      await (
+        await request(reportRoute, { id: draft.id }, sessionCookie)
+      ).json(),
+    ).toEqual({ targets: 2 });
+    const csvRoute = `${reportRoute}.csv`;
+    expect((await request(csvRoute, undefined, sessionCookie)).status).toBe(
+      400,
+    );
+    expect(
+      (await request(`${csvRoute}?id=${draft.id}`, undefined, sessionCookie))
+        .status,
+    ).toBe(404);
+    announcementCsv.mockResolvedValueOnce(["account_id,channel\r\n"]);
+    const csv = await request(
+      `${csvRoute}?id=${draft.id}`,
+      undefined,
+      sessionCookie,
+    );
+    expect(csv.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(await csv.text()).toBe("account_id,channel\r\n");
     const audienceRoute = `${draftRoute}/audience`;
     expect((await request(audienceRoute, {}, otpCookie)).status).toBe(401);
     expect(

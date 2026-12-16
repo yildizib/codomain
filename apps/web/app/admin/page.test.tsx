@@ -14,6 +14,7 @@ import { MailDelivery } from "./mail-delivery";
 import { MailTemplates } from "./mail-templates";
 import { AnnouncementDrafts } from "./announcement-drafts";
 import { AnnouncementAudience } from "./announcement-audience";
+import { AnnouncementReport } from "./announcement-report";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -88,6 +89,74 @@ async function clickButton(name: string) {
   expect(button).toBeDefined();
   await act(async () => button?.click());
 }
+
+it("shows announcement metrics and keeps publishing a Dashboard revision independent from email resend", async () => {
+  const id = crypto.randomUUID();
+  const endsAt = new Date(Date.now() + 60_000).toISOString();
+  let version = 2;
+  const requests: unknown[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const body = (await request.json()) as {
+      version?: number;
+      action?: string;
+    };
+    if (request.url.endsWith("/manage")) {
+      requests.push(body);
+      if (body.action === "apply-version") version = body.version!;
+      return Response.json({ affected: 1 });
+    }
+    const counts = {
+      views: 3,
+      reads: 2,
+      dismissals: 1,
+      emailSent: 1,
+      emailFailed: 0,
+      emailPending: 0,
+      emailSkipped: 1,
+    };
+    return Response.json({
+      ...counts,
+      endsAt,
+      targets: 5,
+      dashboardDelivered: 4,
+      dashboardVersion: version,
+      emailEnabled: true,
+      readRate: 0.5,
+      breakdown: [{ ...counts, version: 2, language: "tr" }],
+    });
+  });
+  await mount(
+    <AnnouncementReport
+      language="en"
+      draft={{
+        id,
+        version: 3,
+        updatedAt: endsAt,
+        content: {
+          severity: "warning",
+          translations: {
+            en: { title: "Notice", body: "Maintenance." },
+            tr: null,
+          },
+        },
+      }}
+    />,
+  );
+  await clickButton("Load delivery report");
+  expect(document.body.textContent).toContain("Read rate50%");
+  expect(document.querySelector("tbody")?.textContent).toContain("Turkish");
+  expect(document.querySelector("a")?.getAttribute("href")).toBe(
+    `/api/v1/admin/announcements/report.csv?id=${id}`,
+  );
+  await clickButton("Apply this draft to the Dashboard");
+  expect(requests).toEqual([{ id, action: "apply-version", version: 3 }]);
+  await clickButton("Resend email to eligible recipients");
+  expect(requests.at(-1)).toEqual({ id, action: "resend-email", version: 3 });
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Affected records: 1",
+  );
+});
 
 it("validates audience filters and displays exact per-channel counts with a bounded sample", async () => {
   const requests: unknown[] = [];
