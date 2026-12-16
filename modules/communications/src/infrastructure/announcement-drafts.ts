@@ -44,6 +44,18 @@ function view(draft: AnnouncementDraftRow) {
     updatedAt: draft.updatedAt.toISOString(),
   };
 }
+export async function readAnnouncementContent(
+  manager: EntityManager,
+  id: string,
+  version: number,
+) {
+  const key = { id, version };
+  const row =
+    (await manager.getRepository(announcementDraft).findOneBy(key)) ??
+    (await manager.getRepository(announcementVersion).findOneBy(key));
+  if (!row) throw new Error("Announcement revision is unavailable.");
+  return announcementContentSchema.parse(row.content);
+}
 
 export async function listAnnouncementDrafts(manager: EntityManager) {
   const rows = await manager.getRepository(announcementDraft).find({

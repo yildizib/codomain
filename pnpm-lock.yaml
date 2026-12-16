@@ -244,24 +244,9 @@ importers:
 
   modules/communications:
     dependencies:
-      '@codomain/content':
-        specifier: workspace:*
-        version: link:../content
       '@codomain/contracts':
         specifier: workspace:*
         version: link:../../contracts
-      '@codomain/identity':
-        specifier: workspace:*
-        version: link:../identity
-      '@codomain/operations':
-        specifier: workspace:*
-        version: link:../operations
-      '@codomain/sites':
-        specifier: workspace:*
-        version: link:../sites
-      '@codomain/usage':
-        specifier: workspace:*
-        version: link:../usage
       nodemailer:
         specifier: 10.6.7
         version: 10.6.7

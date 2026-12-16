@@ -32,9 +32,22 @@ import type {
   NotificationPreferenceChange,
 } from "@codomain/contracts/notifications";
 import type { MailTemplateInput } from "@codomain/contracts/mail-delivery";
+import { readRetainedStorageUsage } from "@codomain/content/composition";
+import {
+  lastAnnouncementSignIn,
+  listAnnouncementCandidates,
+} from "@codomain/identity/composition";
+import { hasMcpSiteActivity } from "@codomain/operations/composition";
+import { readAnnouncementSiteCounts } from "@codomain/sites/composition";
+import {
+  currentTrafficQuota,
+  readStorageLimits,
+} from "@codomain/usage/composition";
 import type {
   AnnouncementAudience,
   AnnouncementDraftCommand,
+  AnnouncementSchedule,
+  CustomerAnnouncementCommand,
 } from "@codomain/contracts/announcements";
 import {
   activateSmtpForSetup,
@@ -58,6 +71,9 @@ import {
   listAnnouncementVersions,
   saveAnnouncementDraft,
   previewAnnouncementAudience,
+  scheduleAnnouncement,
+  listCustomerAnnouncements,
+  updateCustomerAnnouncement,
   saveNotificationPreference,
   saveNotificationRetention,
   updateNotificationInbox,
@@ -260,6 +276,15 @@ function revocationWatcher(subscriber: Redis) {
 }
 
 export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
+  const announcementReaders = {
+    listAnnouncementCandidates,
+    lastAnnouncementSignIn,
+    hasMcpSiteActivity,
+    readAnnouncementSiteCounts,
+    readRetainedStorageUsage,
+    readStorageLimits,
+    currentTrafficQuota,
+  };
   const runtime = readIdentityRuntime(env);
   if (!runtime) return null;
   const policies = policyVersionsSchema.parse({
@@ -1206,7 +1231,38 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       announcementVersions: (id: string, before?: number) =>
         listAnnouncementVersions(database.manager, id, before),
       announcementAudience: (filter: AnnouncementAudience) =>
-        previewAnnouncementAudience(database.manager, filter),
+        previewAnnouncementAudience(
+          database.manager,
+          announcementReaders,
+          filter,
+        ),
+      scheduleAnnouncement: (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        input: AnnouncementSchedule,
+      ) =>
+        database.transaction(async (manager) => {
+          if (!(await lockActiveAdmin(manager, actor))) return undefined;
+          const now = new Date();
+          const result = await scheduleAnnouncement(
+            manager,
+            announcementReaders,
+            input,
+            now,
+          );
+          if (result.status === "scheduled") {
+            await recordAdminAudit(manager, {
+              action: "announcement.schedule",
+              actor: actor.adminId,
+              outcome: "succeeded",
+              occurredAt: now,
+              details: {
+                announcementId: input.id,
+                announcementVersion: input.version,
+              },
+            });
+          }
+          return result;
+        }),
       saveAnnouncementDraft: (
         actor: Parameters<typeof lockActiveAdmin>[1],
         command: AnnouncementDraftCommand,
@@ -1447,6 +1503,13 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         }),
       notificationInbox: (id: string) =>
         readNotificationInbox(database.manager, id, new Date()),
+      customerAnnouncements: (id: string, language: "en" | "tr") =>
+        listCustomerAnnouncements(database.manager, id, language, new Date()),
+      updateCustomerAnnouncement: (
+        id: string,
+        command: CustomerAnnouncementCommand,
+      ) =>
+        updateCustomerAnnouncement(database.manager, id, command, new Date()),
       async updateNotificationInbox(
         id: string,
         command: NotificationInboxCommand,

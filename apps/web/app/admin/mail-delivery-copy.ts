@@ -1,6 +1,7 @@
 import type { SubmittedMailTemplate } from "@codomain/contracts/mail-delivery";
 
 export const mailTemplates = {
+  announcement: { en: "Announcement", tr: "Duyuru" },
   "verify-email": { en: "Email verification", tr: "E-posta doğrulama" },
   "reset-password": { en: "Password reset", tr: "Parola sıfırlama" },
   "customer-sign-in-code": {

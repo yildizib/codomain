@@ -24,7 +24,26 @@ export {
   listAnnouncementVersions,
   saveAnnouncementDraft,
 } from "./infrastructure/announcement-drafts.js";
-export { previewAnnouncementAudience } from "./infrastructure/announcement-audience.js";
+export {
+  previewAnnouncementAudience,
+  type AnnouncementAudienceReaders,
+} from "./infrastructure/announcement-audience.js";
+import { AnnouncementDelivery1765756807100 } from "./infrastructure/1765756807100-announcement-delivery.js";
+import {
+  announcementRecipient,
+  announcementRelease,
+} from "./infrastructure/announcement-schedule.js";
+export { scheduleAnnouncement } from "./infrastructure/announcement-schedule.js";
+export {
+  listCustomerAnnouncements,
+  updateCustomerAnnouncement,
+} from "./infrastructure/customer-announcements.js";
+export {
+  prepareDueAnnouncement,
+  readQueuedAnnouncementEmail,
+  renderQueuedAnnouncementEmail,
+  finishAnnouncementEmail,
+} from "./infrastructure/announcement-delivery.js";
 export {
   trackMailSubmission,
   readMailSubmissionHistory,
@@ -98,6 +117,8 @@ export const communicationsPersistence = {
     mailSubmission,
     announcementDraft,
     announcementVersion,
+    announcementRelease,
+    announcementRecipient,
   ],
   migrations: [
     SmtpSettings1765756805200,
@@ -112,6 +133,7 @@ export const communicationsPersistence = {
     MailDelivery1765756807070,
     MailSubmission1765756807080,
     AnnouncementDrafts1765756807090,
+    AnnouncementDelivery1765756807100,
   ],
 };
 export {

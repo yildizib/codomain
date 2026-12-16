@@ -45,7 +45,7 @@ const smtp = {
 function browser() {
   const jar = new Map<string, string>();
   return {
-    async call(path: string, body?: object) {
+    async call(path: string, body?: object, csrfToken?: string) {
       const response = await fetch(`${origin}/api/v1/${path}`, {
         method: body ? "POST" : "GET",
         headers: {
@@ -54,6 +54,7 @@ function browser() {
             "; ",
           ),
           ...(body ? { "Content-Type": "application/json" } : {}),
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         },
         body: body ? JSON.stringify(body) : null,
         signal: AbortSignal.timeout(15_000),
@@ -571,6 +572,7 @@ ctl([
   `
 import { createWorkerDatabase } from "./apps/worker/dist/database.js";
 import { randomUUID } from "node:crypto";
+import { passwordIdentitySecurity } from "./modules/identity/dist/composition.js";
 const database = createWorkerDatabase(process.env);
 await database.initialize();
 try {
@@ -579,6 +581,7 @@ try {
   const month = now.toISOString().slice(0, 7);
   await database.getRepository("PasswordAccount").insert({
     id, email, sessionVersion: 0, language: "tr", termsVersion: "fixture",
+    passwordHash: await passwordIdentitySecurity.hashPassword("FixtureCustomer123"),
     privacyVersion: "fixture", acceptedAt: new Date(), verifiedAt: new Date(),
   });
   await database.getRepository("TrafficPolicy").insert({
@@ -700,6 +703,192 @@ assert.deepEqual(await audienceMismatch.json(), {
 });
 console.log(
   "PASS: announcement audience combines identity, usage and activity filters and counts each channel independently.",
+);
+const customer = browser();
+const customerLogin = await customer.call("account/login", {
+  email: fixtureEmail,
+  password: "FixtureCustomer123",
+});
+assert.equal(customerLogin.status, 200);
+const { csrfToken } = (await customerLogin.json()) as { csrfToken: string };
+assert.ok(csrfToken);
+const dashboard = "account/announcements";
+assert.deepEqual(await (await customer.call(dashboard)).json(), []);
+assert.equal(
+  (
+    await customer.call(
+      "account/notification-preferences",
+      { type: "announcement", channel: "dashboard", enabled: true },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+const scheduledInput = {
+  id: draft.id,
+  version: 3,
+  startsAt: new Date(Date.now() + 6000).toISOString(),
+  endsAt: new Date(Date.now() + 60_000).toISOString(),
+  targeting: "static",
+  audience: { accounts: [fixtureAccountId], languages: ["tr"] },
+  channels: ["dashboard", "email"],
+  placements: ["notification", "banner", "modal"],
+  dismissible: { banner: true, modal: false },
+};
+const schedulePath = `${draftsPath}/schedule`;
+assert.equal((await browser().call(schedulePath, scheduledInput)).status, 401);
+const scheduled = await owner.call(schedulePath, scheduledInput);
+assert.equal(scheduled.status, 200);
+assert.equal(
+  ((await scheduled.json()) as { frozenRecipients: number }).frozenRecipients,
+  1,
+);
+assert.equal((await owner.call(schedulePath, scheduledInput)).status, 409);
+assert.deepEqual(await (await customer.call(dashboard)).json(), []);
+assert.equal(
+  (await customer.call("account/profile", { language: "en" }, csrfToken))
+    .status,
+  200,
+);
+async function waitForAnnouncement(id: string) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const response = await customer.call(dashboard);
+    assert.equal(response.status, 200);
+    const rows = (await response.json()) as {
+      id: string;
+      title: string;
+      readAt: string | null;
+      dismissedPlacements: string[];
+    }[];
+    const row = rows.find((entry) => entry.id === id);
+    if (row) return row;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.fail("The announcement did not appear in the customer Dashboard.");
+}
+assert.equal(
+  (await waitForAnnouncement(draft.id)).title,
+  content.translations.en.title,
+);
+const interaction = { id: draft.id, version: 3 };
+assert.equal(
+  (await customer.call(dashboard, { ...interaction, action: "view" })).status,
+  403,
+);
+assert.equal(
+  (
+    await customer.call(
+      dashboard,
+      { ...interaction, action: "dismiss", placement: "modal" },
+      csrfToken,
+    )
+  ).status,
+  404,
+);
+assert.equal(
+  (
+    await customer.call(
+      dashboard,
+      { ...interaction, action: "read" },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+assert.equal(
+  (
+    await customer.call(
+      dashboard,
+      { ...interaction, action: "dismiss", placement: "banner" },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+const viewed = await waitForAnnouncement(draft.id);
+assert.ok(viewed.readAt);
+assert.deepEqual(viewed.dismissedPlacements, ["banner"]);
+for (let attempt = 0; attempt < 40; attempt++) {
+  try {
+    const delivered = await readMail(
+      fixtureEmail,
+      content.translations.en.title,
+    );
+    assert.match(delivered.Text, /Brief interruption\./);
+    assert.match(delivered.HTML, /Brief interruption\./);
+    break;
+  } catch (error) {
+    if (attempt === 39) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+console.log(
+  "PASS: scheduled static announcement keeps the frozen audience, uses the current language, and delivers matching Dashboard and email content.",
+);
+const dynamicDraft = await owner.call(draftsPath, {
+  action: "create",
+  content: {
+    ...content,
+    translations: {
+      en: { title: "Dynamic notice", body: "Only opted-in channels." },
+      tr: null,
+    },
+  },
+});
+assert.equal(dynamicDraft.status, 200);
+const { id: dynamicId } = (await dynamicDraft.json()) as { id: string };
+const dynamicSchedule = await owner.call(schedulePath, {
+  ...scheduledInput,
+  id: dynamicId,
+  version: 1,
+  targeting: "dynamic",
+  startsAt: new Date(Date.now() + 5000).toISOString(),
+  endsAt: new Date(Date.now() + 60_000).toISOString(),
+});
+assert.equal(dynamicSchedule.status, 200);
+assert.equal(
+  ((await dynamicSchedule.json()) as { frozenRecipients: number | null })
+    .frozenRecipients,
+  null,
+);
+assert.equal(
+  (
+    await customer.call(
+      "account/notification-preferences",
+      { type: "announcement", channel: "email", enabled: false },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+assert.equal(
+  (await customer.call("account/profile", { language: "tr" }, csrfToken))
+    .status,
+  200,
+);
+assert.equal((await waitForAnnouncement(dynamicId)).title, "Dynamic notice");
+const dynamicDelivery = ctl([
+  ...cli,
+  "--input-type=module",
+  "-e",
+  `
+import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const [announcementId, accountId] = process.argv.slice(1);
+  const recipient = await database.getRepository("AnnouncementRecipient").findOneByOrFail({ announcementId, accountId });
+  console.log(JSON.stringify({ dashboard: Boolean(recipient.dashboardAt), email: recipient.emailOperationId }));
+} finally {
+  await database.destroy();
+}
+`,
+  dynamicId,
+  fixtureAccountId,
+]);
+assert.deepEqual(JSON.parse(dynamicDelivery), { dashboard: true, email: null });
+console.log(
+  "PASS: dynamic scheduling uses send-time targeting and respects an email opt-out added after scheduling.",
 );
 async function trafficResendFlags() {
   const response = await owner.call("admin/mail/quota");

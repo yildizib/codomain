@@ -137,6 +137,69 @@ it("validates audience filters and displays exact per-channel counts with a boun
   expect(document.querySelector("li")).toBeNull();
 });
 
+it("schedules the reviewed announcement revision with the same filters as preview", async () => {
+  const id = crypto.randomUUID();
+  const updatedAt = new Date().toISOString();
+  const requests: { path: string; body: unknown }[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    requests.push({ path, body: await request.json() });
+    return Response.json({
+      id,
+      version: 2,
+      startsAt: updatedAt,
+      endsAt: updatedAt,
+      frozenRecipients: null,
+    });
+  });
+  await mount(
+    <AnnouncementAudience
+      language="en"
+      draft={{
+        id,
+        version: 2,
+        updatedAt,
+        content: {
+          severity: "warning",
+          translations: {
+            en: { title: "Notice", body: "Maintenance." },
+            tr: null,
+          },
+        },
+      }}
+    />,
+  );
+  await clickButton("Schedule announcement");
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Enter an end time",
+  );
+  expect(requests).toEqual([]);
+  await act(async () => {
+    document.querySelector<HTMLInputElement>('input[name="endsAt"]')!.value =
+      "2099-01-01T00:00";
+    document.querySelector<HTMLInputElement>('input[name="emails"]')!.value =
+      "owner@example.test";
+  });
+  await clickButton("Schedule announcement");
+  expect(requests).toEqual([
+    {
+      path: "/api/v1/admin/announcements/schedule",
+      body: expect.objectContaining({
+        id,
+        version: 2,
+        targeting: "dynamic",
+        audience: { emails: ["owner@example.test"] },
+        channels: ["dashboard"],
+        placements: ["notification"],
+      }),
+    },
+  ]);
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "Announcement scheduled.",
+  );
+});
+
 it("previews English fallback in the Turkish panel and restores a previous draft version", async () => {
   const id = crypto.randomUUID();
   const updatedAt = "2026-12-16T00:00:00Z";

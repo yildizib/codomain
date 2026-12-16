@@ -11,11 +11,6 @@
   },
   "dependencies": {
     "@codomain/contracts": "workspace:*",
-    "@codomain/content": "workspace:*",
-    "@codomain/identity": "workspace:*",
-    "@codomain/operations": "workspace:*",
-    "@codomain/sites": "workspace:*",
-    "@codomain/usage": "workspace:*",
     "nodemailer": "10.6.7",
     "typeorm": "1.1.4"
   },

@@ -4,6 +4,7 @@ import {
   type AnnouncementAudience,
 } from "../contracts/src/announcements";
 import { previewAnnouncementAudience } from "../modules/communications/src/infrastructure/announcement-audience";
+import { announcementReaders } from "./fixtures/announcement-audience-readers";
 
 const now = new Date("2026-12-16T12:00:00Z");
 const accountId = "ad17f943-25d6-4a45-80f8-5ad47bdc61fc";
@@ -80,7 +81,12 @@ it("combines account, usage and activity filters while keeping opt-in channels s
     minimumStoragePercent: 80,
     minimumTrafficPercent: 83,
   };
-  const preview = await previewAnnouncementAudience(manager, filter, now);
+  const preview = await previewAnnouncementAudience(
+    manager,
+    announcementReaders,
+    filter,
+    now,
+  );
   expect(preview).toEqual({
     matched: 1,
     dashboard: 0,
@@ -117,6 +123,7 @@ it("combines account, usage and activity filters while keeping opt-in channels s
     expect(
       await previewAnnouncementAudience(
         manager,
+        announcementReaders,
         { ...filter, ...mismatch },
         now,
       ),
@@ -129,7 +136,14 @@ it("combines account, usage and activity filters while keeping opt-in channels s
   }
   findMcp.mockResolvedValueOnce(false);
   expect(
-    (await previewAnnouncementAudience(manager, filter, now)).matched,
+    (
+      await previewAnnouncementAudience(
+        manager,
+        announcementReaders,
+        filter,
+        now,
+      )
+    ).matched,
   ).toBe(0);
 });
 
@@ -151,7 +165,7 @@ it("counts beyond the result sample and walks recipient batches without inflatin
     dashboard,
     email: enabled,
     sample,
-  } = await previewAnnouncementAudience(manager, {}, now);
+  } = await previewAnnouncementAudience(manager, announcementReaders, {}, now);
   expect({ matched, dashboard, enabled }).toEqual({
     matched: 101,
     dashboard: 0,

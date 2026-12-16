@@ -6,7 +6,12 @@ import {
   announcementDraftCommandSchema,
   announcementDraftListSchema,
   announcementDraftSchema,
+  announcementScheduleSchema,
+  announcementScheduledSchema,
   announcementVersionsInputSchema,
+  customerAnnouncementCommandSchema,
+  customerAnnouncementsRoute,
+  customerAnnouncementsSchema,
 } from "./announcements.ts";
 import { maintenanceCommandSchema, maintenanceRoute } from "./maintenance.ts";
 import {
@@ -399,6 +404,14 @@ export const openApiDocument = {
         "Preview matching recipients and enabled delivery channels",
         announcementAudiencePreviewSchema,
         announcementAudienceSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.schedule}`]: {
+      post: accountOperation(
+        "scheduleAnnouncement",
+        "Schedule the selected announcement revision",
+        announcementScheduledSchema,
+        announcementScheduleSchema,
       ),
     },
     [`/${restPrefix}/${mailTemplateRoutes.preview}`]: {
@@ -979,6 +992,19 @@ export const openApiDocument = {
         "getCustomerActivity",
         "Read the verified owner's recent site activity",
         customerActivitySchema,
+      ),
+    },
+    [`/${restPrefix}/${customerAnnouncementsRoute}`]: {
+      get: accountOperation(
+        "listCustomerAnnouncements",
+        "List active Dashboard announcements for this customer",
+        customerAnnouncementsSchema,
+      ),
+      post: accountOperation(
+        "updateCustomerAnnouncement",
+        "Record a view, read or dismissal of an announcement",
+        z.strictObject({ updated: z.literal(true) }),
+        customerAnnouncementCommandSchema,
       ),
     },
     [`/${restPrefix}/${notificationInboxRoute}`]: {

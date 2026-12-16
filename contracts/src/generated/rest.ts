@@ -275,6 +275,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/announcements/schedule": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Schedule the selected announcement revision */
+    post: operations["scheduleAnnouncement"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/mail/templates/preview": {
     parameters: {
       query?: never;
@@ -1092,6 +1109,24 @@ export interface paths {
     get: operations["getCustomerActivity"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/announcements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List active Dashboard announcements for this customer */
+    get: operations["listCustomerAnnouncements"];
+    put?: never;
+    /** Record a view, read or dismissal of an announcement */
+    post: operations["updateCustomerAnnouncement"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2440,6 +2475,94 @@ export interface operations {
       };
     };
   };
+  scheduleAnnouncement: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          id: string;
+          version: number;
+          /** Format: date-time */
+          startsAt: string;
+          /** Format: date-time */
+          endsAt: string;
+          /** @enum {string} */
+          targeting: "dynamic" | "static";
+          audience: {
+            accounts?: string[];
+            emails?: string[];
+            statuses?: ("active" | "suspended" | "pending-deletion")[];
+            languages?: ("en" | "tr")[];
+            registered?: {
+              /** Format: date-time */
+              from: string;
+              /** Format: date-time */
+              through: string;
+            };
+            lastSignIn?: {
+              /** Format: date-time */
+              from: string;
+              /** Format: date-time */
+              through: string;
+            };
+            sites?: {
+              min: number;
+              max: number;
+            };
+            activeSites?: {
+              min: number;
+              max: number;
+            };
+            minimumStoragePercent?: number;
+            minimumTrafficPercent?: number;
+            /** Format: date-time */
+            usedMcpSince?: string;
+          };
+          channels: ("dashboard" | "email")[];
+          placements: ("notification" | "banner" | "modal" | "toast")[];
+          dismissible: {
+            banner: boolean;
+            modal: boolean;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            frozenRecipients: number | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
   previewMailTemplate: {
     parameters: {
       query?: never;
@@ -2615,7 +2738,8 @@ export interface operations {
               | "smtp-test"
               | "admin-sign-in-code"
               | "admin-support-code"
-              | "admin-action-code";
+              | "admin-action-code"
+              | "announcement";
             /** @enum {string} */
             status: "processing" | "sent" | "failed";
             error: ("smtp-rejected" | "smtp-temporary" | "smtp-unknown") | null;
@@ -5321,6 +5445,106 @@ export interface operations {
             /** Format: date-time */
             occurredAt: string;
           }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listCustomerAnnouncements: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** @enum {string} */
+            severity: "informational" | "maintenance" | "warning" | "critical";
+            title: string;
+            body: string;
+            placements: ("notification" | "banner" | "modal" | "toast")[];
+            dismissible: {
+              banner: boolean;
+              modal: boolean;
+            };
+            /** Format: date-time */
+            endsAt: string;
+            readAt: string | null;
+            dismissedPlacements: (
+              "notification" | "banner" | "modal" | "toast"
+            )[];
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  updateCustomerAnnouncement: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** Format: uuid */
+              id: string;
+              version: number;
+              /** @enum {string} */
+              action: "view" | "read";
+            }
+          | {
+              /** Format: uuid */
+              id: string;
+              version: number;
+              /** @constant */
+              action: "dismiss";
+              /** @enum {string} */
+              placement: "notification" | "banner" | "modal" | "toast";
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            updated: true;
+          };
         };
       };
       /** @description The account operation could not be completed */

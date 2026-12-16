@@ -63,6 +63,8 @@ function reply(request: Request) {
       return Response.json([]);
     case "notifications":
       return Response.json({ unread: 0, notifications: [] });
+    case "announcements":
+      return Response.json([]);
     case "activity":
       return Response.json([]);
     case "notification-preferences":
@@ -199,6 +201,68 @@ it("locks required notification channels and saves optional channels", async () 
   expect(optional?.checked).toBe(true);
   await act(async () => optional?.click());
   expect(optional?.checked).toBe(false);
+});
+
+it("displays announcement placements and keeps read and dismiss actions separate", async () => {
+  loggedIn = { ...session, verified: true };
+  const id = crypto.randomUUID();
+  const commands: unknown[] = [];
+  const entry = {
+    id,
+    version: 2,
+    severity: "warning",
+    title: "Planned service update",
+    body: "Some requests may be delayed.",
+    placements: ["notification", "banner", "modal", "toast"],
+    dismissible: { banner: true, modal: false },
+    endsAt: new Date(Date.now() + 120_000).toISOString(),
+    readAt: null as string | null,
+    dismissedPlacements: [] as string[],
+  };
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (!request.url.endsWith("/account/announcements")) return reply(request);
+    if (request.method === "GET") return Response.json([entry]);
+    expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+    const command = (await request.json()) as {
+      action: string;
+      placement: string;
+    };
+    commands.push(command);
+    if (command.action === "read") entry.readAt = new Date().toISOString();
+    if (command.action === "dismiss")
+      entry.dismissedPlacements.push(command.placement);
+    return Response.json({ updated: true });
+  });
+  await mount();
+  expect(document.querySelector("dialog[open]")?.textContent).toContain(
+    entry.title,
+  );
+  expect(document.querySelector('aside[role="status"]')?.textContent).toContain(
+    entry.title,
+  );
+  const banner = element('aside[aria-label="Announcement banner"]');
+  const dismiss = [...banner.querySelectorAll("button")].find(
+    (button) => button.textContent === "Dismiss",
+  );
+  expect(dismiss).toBeDefined();
+  await act(async () => dismiss?.click());
+  expect(
+    document.querySelector('aside[aria-label="Announcement banner"]'),
+  ).toBeNull();
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>("dialog button")?.click(),
+  );
+  expect(document.querySelector("dialog")).toBeNull();
+  expect(document.querySelector('aside[role="status"]')).toBeNull();
+  expect(commands).toEqual([
+    { action: "dismiss", id, version: 2, placement: "banner" },
+    { action: "read", id, version: 2 },
+  ]);
+  expect(
+    document.querySelector('section[aria-labelledby="customer-announcements"]')
+      ?.textContent,
+  ).toContain(entry.title);
 });
 
 it("shows unread notifications, reads and deletes them, and renders private activity", async () => {

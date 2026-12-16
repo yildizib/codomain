@@ -40,6 +40,10 @@ import {
   startQuotaMailAttempt,
   trackMailSubmission,
   pruneMailSubmissions,
+  prepareDueAnnouncement,
+  readQueuedAnnouncementEmail,
+  renderQueuedAnnouncementEmail,
+  finishAnnouncementEmail,
   type MailSubmissionContext,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
@@ -83,8 +87,23 @@ import { UsageReportSweep } from "./usage-report-sweep.js";
 import { deliverNextDashboardTrafficNotice } from "./traffic-notification-delivery.js";
 import { submitTrafficQuotaMail } from "./traffic-quota-mail.js";
 import { deliverOperatorAlerts } from "./operator-alerts.js";
-import { PrivateUploadFiles } from "@codomain/content/composition";
-import { readPlatformAddresses } from "@codomain/sites/composition";
+import {
+  PrivateUploadFiles,
+  readRetainedStorageUsage,
+} from "@codomain/content/composition";
+import {
+  readPlatformAddresses,
+  readAnnouncementSiteCounts,
+} from "@codomain/sites/composition";
+import {
+  lastAnnouncementSignIn,
+  listAnnouncementCandidates,
+} from "@codomain/identity/composition";
+import { hasMcpSiteActivity } from "@codomain/operations/composition";
+import {
+  currentTrafficQuota,
+  readStorageLimits,
+} from "@codomain/usage/composition";
 
 const workerContext = Symbol("Identity worker context");
 const ownerExportsQueueName = "owner-exports";
@@ -159,6 +178,15 @@ async function createWorkerContext(
 }
 
 type WorkerContext = Awaited<ReturnType<typeof createWorkerContext>>;
+const announcementReaders = {
+  listAnnouncementCandidates,
+  lastAnnouncementSignIn,
+  hasMcpSiteActivity,
+  readAnnouncementSiteCounts,
+  readRetainedStorageUsage,
+  readStorageLimits,
+  currentTrafficQuota,
+};
 
 @Processor(ownerExportsQueueName)
 class OwnerExportProcessor
@@ -507,6 +535,47 @@ class IdentityDeliveryProcessor extends WorkerHost {
           new Date(),
         );
       }
+      if (await readQueuedAnnouncementEmail(manager, id)) {
+        return await executeClaimed(
+          operations,
+          id,
+          async () => {
+            const recipient = await renderQueuedAnnouncementEmail(
+              manager,
+              announcementReaders,
+              id,
+              new Date(),
+            );
+            if (!recipient) {
+              await finishAnnouncementEmail(manager, id, "skipped");
+              return;
+            }
+            const active = await smtpSettings.active();
+            const receipt = active
+              ? await trackMailSubmission(
+                  manager,
+                  recipient.email,
+                  {
+                    accountId: recipient.accountId,
+                    template: "announcement",
+                    language: recipient.language,
+                  },
+                  (messageId) =>
+                    submitConfiguredMailWithReceipt(smtpCipher.open(active), {
+                      ...recipient.mail,
+                      messageId,
+                    }),
+                )
+              : undefined;
+            await finishAnnouncementEmail(
+              manager,
+              id,
+              receipt?.outcome === "sent" ? "sent" : "failed",
+            );
+          },
+          new Date(),
+        );
+      }
       const uploadAlert = await readUploadAlert(
         this.context.database.manager,
         id,
@@ -767,6 +836,19 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
           ))
         )
           break;
+      }
+      const dashboardUpdates = await prepareDueAnnouncement(
+        database.manager,
+        announcementReaders,
+        now,
+        recordCriticalIntent,
+      );
+      for (const accountId of dashboardUpdates ?? []) {
+        await notificationPublisher
+          .publish(notificationUpdatesChannel, accountId)
+          .catch(() => {
+            console.error("Unable to signal a committed announcement.");
+          });
       }
       if (now.getTime() >= this.nextPruneAt) {
         await loginCodes.discardExpired(now);

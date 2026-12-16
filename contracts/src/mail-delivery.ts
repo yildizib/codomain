@@ -42,6 +42,7 @@ export const submittedMailTemplateSchema = z.enum([
   "admin-sign-in-code",
   "admin-support-code",
   "admin-action-code",
+  "announcement",
 ]);
 export type SubmittedMailTemplate = z.infer<typeof submittedMailTemplateSchema>;
 export const mailSubmissionHistorySchema = z.array(

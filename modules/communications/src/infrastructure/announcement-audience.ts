@@ -2,17 +2,6 @@ import type {
   AnnouncementAudience,
   AnnouncementAudiencePreview,
 } from "@codomain/contracts/announcements";
-import { readRetainedStorageUsage } from "@codomain/content/composition";
-import {
-  lastAnnouncementSignIn,
-  listAnnouncementCandidates,
-} from "@codomain/identity/composition";
-import { hasMcpSiteActivity } from "@codomain/operations/composition";
-import { readAnnouncementSiteCounts } from "@codomain/sites/composition";
-import {
-  currentTrafficQuota,
-  readStorageLimits,
-} from "@codomain/usage/composition";
 import type { EntityManager } from "typeorm";
 import { readNotificationPreference } from "./customer-notification-preferences.js";
 
@@ -24,15 +13,65 @@ function meetsPercent(used: bigint, limit: bigint, minimum: number) {
   return limit > 0n && used * 100n >= limit * BigInt(minimum);
 }
 
+type AnnouncementCandidate = Pick<
+  AnnouncementAudiencePreview["sample"][number],
+  "accountId" | "email" | "language" | "status"
+>;
+export interface AnnouncementAudienceReaders {
+  listAnnouncementCandidates(
+    manager: EntityManager,
+    filter: AnnouncementAudience,
+    now: Date,
+    after?: string,
+  ): Promise<AnnouncementCandidate[]>;
+  lastAnnouncementSignIn(
+    manager: EntityManager,
+    accountId: string,
+  ): Promise<Date | undefined>;
+  hasMcpSiteActivity(
+    manager: EntityManager,
+    accountId: string,
+    since: Date,
+    now: Date,
+  ): Promise<boolean>;
+  readAnnouncementSiteCounts(
+    manager: EntityManager,
+    accountId: string,
+    now: Date,
+  ): Promise<{ siteIds: string[]; active: number }>;
+  readRetainedStorageUsage(
+    manager: EntityManager,
+    accountId: string,
+    siteId: string | null,
+  ): Promise<number>;
+  readStorageLimits(
+    manager: EntityManager,
+    accountId: string,
+    siteId: string | null,
+  ): Promise<{ accountBytes: number }>;
+  currentTrafficQuota(
+    manager: EntityManager,
+    accountId: string,
+    siteId: string | null,
+    now: Date,
+  ): Promise<{ usedBytes: string; limitBytes: string } | undefined>;
+}
+
 async function matchesTraffic(
   manager: EntityManager,
+  readers: AnnouncementAudienceReaders,
   accountId: string,
   siteIds: string[],
   minimum: number,
   now: Date,
 ) {
   for (const siteId of [null, ...siteIds]) {
-    const quota = await currentTrafficQuota(manager, accountId, siteId, now);
+    const quota = await readers.currentTrafficQuota(
+      manager,
+      accountId,
+      siteId,
+      now,
+    );
     if (
       quota &&
       meetsPercent(BigInt(quota.usedBytes), BigInt(quota.limitBytes), minimum)
@@ -44,12 +83,13 @@ async function matchesTraffic(
 
 async function matchesActivity(
   manager: EntityManager,
+  readers: AnnouncementAudienceReaders,
   accountId: string,
   filter: AnnouncementAudience,
   now: Date,
 ) {
   if (filter.lastSignIn) {
-    const last = await lastAnnouncementSignIn(manager, accountId);
+    const last = await readers.lastAnnouncementSignIn(manager, accountId);
     if (
       !last ||
       last < new Date(filter.lastSignIn.from) ||
@@ -59,7 +99,7 @@ async function matchesActivity(
   }
   if (
     filter.usedMcpSince &&
-    !(await hasMcpSiteActivity(
+    !(await readers.hasMcpSiteActivity(
       manager,
       accountId,
       new Date(filter.usedMcpSince),
@@ -70,8 +110,8 @@ async function matchesActivity(
   }
   if (filter.minimumStoragePercent !== undefined) {
     const [used, limit] = await Promise.all([
-      readRetainedStorageUsage(manager, accountId, null),
-      readStorageLimits(manager, accountId, null),
+      readers.readRetainedStorageUsage(manager, accountId, null),
+      readers.readStorageLimits(manager, accountId, null),
     ]);
     if (
       !meetsPercent(
@@ -87,7 +127,7 @@ async function matchesActivity(
     filter.activeSites ||
     filter.minimumTrafficPercent !== undefined
   ) {
-    const { siteIds, active } = await readAnnouncementSiteCounts(
+    const { siteIds, active } = await readers.readAnnouncementSiteCounts(
       manager,
       accountId,
       now,
@@ -101,6 +141,7 @@ async function matchesActivity(
       filter.minimumTrafficPercent !== undefined &&
       !(await matchesTraffic(
         manager,
+        readers,
         accountId,
         siteIds,
         filter.minimumTrafficPercent,
@@ -112,14 +153,15 @@ async function matchesActivity(
   return true;
 }
 
-async function* announcementRecipients(
+export async function* announcementCandidates(
   manager: EntityManager,
+  readers: AnnouncementAudienceReaders,
   filter: AnnouncementAudience,
   now: Date,
-) {
+): AsyncGenerator<AnnouncementCandidate> {
   let after: string | undefined;
   for (;;) {
-    const candidates = await listAnnouncementCandidates(
+    const candidates = await readers.listAnnouncementCandidates(
       manager,
       filter,
       now,
@@ -130,21 +172,9 @@ async function* announcementRecipients(
     for (const candidate of candidates) {
       const { accountId, status } = candidate;
       if (filter.statuses && !filter.statuses.includes(status)) continue;
-      if (!(await matchesActivity(manager, accountId, filter, now))) continue;
-      const [dashboard, email] = await Promise.all([
-        readNotificationPreference(
-          manager,
-          accountId,
-          "announcement",
-          "dashboard",
-        ),
-        readNotificationPreference(manager, accountId, "announcement", "email"),
-      ]);
-      yield {
-        ...candidate,
-        dashboardEnabled: dashboard.enabled,
-        emailEnabled: email.enabled,
-      };
+      if (!(await matchesActivity(manager, readers, accountId, filter, now)))
+        continue;
+      yield candidate;
     }
     if (candidates.length < 100) return;
     after = last.accountId;
@@ -153,6 +183,7 @@ async function* announcementRecipients(
 
 export async function previewAnnouncementAudience(
   manager: EntityManager,
+  readers: AnnouncementAudienceReaders,
   filter: AnnouncementAudience,
   now = new Date(),
 ) {
@@ -160,7 +191,27 @@ export async function previewAnnouncementAudience(
   let matched = 0;
   let dashboard = 0;
   let email = 0;
-  for await (const recipient of announcementRecipients(manager, filter, now)) {
+  for await (const candidate of announcementCandidates(
+    manager,
+    readers,
+    filter,
+    now,
+  )) {
+    const { accountId } = candidate;
+    const [dashboardPreference, emailPreference] = await Promise.all([
+      readNotificationPreference(
+        manager,
+        accountId,
+        "announcement",
+        "dashboard",
+      ),
+      readNotificationPreference(manager, accountId, "announcement", "email"),
+    ]);
+    const recipient = {
+      ...candidate,
+      dashboardEnabled: dashboardPreference.enabled,
+      emailEnabled: emailPreference.enabled,
+    };
     matched++;
     if (recipient.dashboardEnabled) dashboard++;
     if (recipient.emailEnabled) email++;

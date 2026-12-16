@@ -7,6 +7,7 @@ import {
   type AnnouncementDraftCommand,
 } from "@codomain/contracts/announcements";
 import { createPanelApi } from "../../src/api-client";
+import { AnnouncementAudience } from "./announcement-audience";
 
 const api = createPanelApi();
 const route = "/api/v1/admin/announcements";
@@ -318,6 +319,11 @@ export function AnnouncementDrafts({ language }: { language: "en" | "tr" }) {
         </>
       )}
       {status && <p role="status">{text[status]}</p>}
+      <AnnouncementAudience
+        key={current?.id}
+        language={language}
+        draft={current}
+      />
     </section>
   );
 }

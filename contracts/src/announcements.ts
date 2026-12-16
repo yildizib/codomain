@@ -4,10 +4,16 @@ export const adminAnnouncementRoutes = {
   drafts: "admin/announcements",
   versions: "admin/announcements/versions",
   audience: "admin/announcements/audience",
+  schedule: "admin/announcements/schedule",
 } as const;
 
 const announcementTranslationSchema = z.strictObject({
-  title: z.string().trim().min(1).max(160),
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(160)
+    .regex(/^[^\r\n]+$/),
   body: z.string().trim().min(1).max(12_000),
 });
 export const announcementContentSchema = z.strictObject({
@@ -102,4 +108,79 @@ export const announcementAudiencePreviewSchema = z.strictObject({
 });
 export type AnnouncementAudiencePreview = z.infer<
   typeof announcementAudiencePreviewSchema
+>;
+
+const announcementPlacementSchema = z.enum([
+  "notification",
+  "banner",
+  "modal",
+  "toast",
+]);
+export const announcementScheduleSchema = z
+  .strictObject({
+    id: z.uuid(),
+    version: revision,
+    startsAt: z.iso.datetime(),
+    endsAt: z.iso.datetime(),
+    targeting: z.enum(["dynamic", "static"]),
+    audience: announcementAudienceSchema,
+    channels: z
+      .array(z.enum(["dashboard", "email"]))
+      .min(1)
+      .max(2),
+    placements: z.array(announcementPlacementSchema).min(1).max(4),
+    dismissible: z.strictObject({ banner: z.boolean(), modal: z.boolean() }),
+  })
+  .refine(({ startsAt, endsAt }) => Date.parse(startsAt) < Date.parse(endsAt))
+  .refine(
+    ({ channels, placements }) =>
+      new Set(channels).size === channels.length &&
+      new Set(placements).size === placements.length,
+  );
+export type AnnouncementSchedule = z.infer<typeof announcementScheduleSchema>;
+export const announcementScheduledSchema = z.strictObject({
+  id: z.uuid(),
+  version: revision,
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+  frozenRecipients: z.int().nonnegative().nullable(),
+});
+
+export const customerAnnouncementsRoute = "account/announcements";
+export const customerAnnouncementsSchema = z.array(
+  z.strictObject({
+    id: z.uuid(),
+    version: revision,
+    severity: announcementContentSchema.shape.severity,
+    title: announcementTranslationSchema.shape.title,
+    body: announcementTranslationSchema.shape.body,
+    placements: z.array(announcementPlacementSchema),
+    dismissible: announcementScheduleSchema.shape.dismissible,
+    endsAt: z.iso.datetime(),
+    readAt: z.iso.datetime().nullable(),
+    dismissedPlacements: z.array(announcementPlacementSchema),
+  }),
+);
+export type AnnouncementPlacement = z.infer<typeof announcementPlacementSchema>;
+export type CustomerAnnouncement = z.infer<
+  typeof customerAnnouncementsSchema
+>[number];
+export const customerAnnouncementCommandSchema = z.discriminatedUnion(
+  "action",
+  [
+    z.strictObject({
+      id: z.uuid(),
+      version: revision,
+      action: z.literal(["view", "read"]),
+    }),
+    z.strictObject({
+      id: z.uuid(),
+      version: revision,
+      action: z.literal("dismiss"),
+      placement: announcementPlacementSchema,
+    }),
+  ],
+);
+export type CustomerAnnouncementCommand = z.infer<
+  typeof customerAnnouncementCommandSchema
 >;

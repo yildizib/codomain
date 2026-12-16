@@ -55,6 +55,7 @@ import {
   adminAnnouncementRoutes,
   announcementAudienceSchema,
   announcementDraftCommandSchema,
+  announcementScheduleSchema,
   announcementVersionsInputSchema,
 } from "@codomain/contracts/announcements";
 import {
@@ -317,6 +318,23 @@ export class AdminController {
     const input = announcementAudienceSchema.safeParse(body);
     if (!input.success) throw new BadRequestException();
     return runtime.announcementAudience(input.data);
+  }
+  @Post(adminAnnouncementRoutes.schedule)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async scheduleAnnouncement(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = announcementScheduleSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.scheduleAnnouncement(actor, input.data);
+    if (!result) throw new UnauthorizedException();
+    if (result.status === "missing") throw new NotFoundException();
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.status === "expired") throw new BadRequestException();
+    return result.schedule;
   }
   @Post(mailTemplateRoutes.preview)
   @HttpCode(200)

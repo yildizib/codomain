@@ -4,7 +4,9 @@ import { useState, type FormEvent } from "react";
 import {
   announcementAccountStatusSchema,
   announcementAudienceSchema,
+  announcementScheduleSchema,
   type AnnouncementAudiencePreview,
+  type AnnouncementDraft,
 } from "@codomain/contracts/announcements";
 import { createPanelApi } from "../../src/api-client";
 
@@ -35,6 +37,30 @@ const copy = {
     dashboard: "Dashboard enabled",
     email: "Email enabled",
     sample: "Sample of matching accounts (up to 50)",
+    schedule: "Schedule announcement",
+    scheduled: "Announcement scheduled.",
+    scheduleFailed:
+      "The announcement could not be scheduled. Check the dates and reload the draft.",
+    scheduleInvalid:
+      "Enter an end time after the start time, and choose a delivery channel and placement.",
+    scheduleSettings: "Delivery settings",
+    start: "Start time (blank to send now)",
+    end: "End time",
+    targeting: "Targeting",
+    dynamic: "Evaluate at send time",
+    static: "Freeze matching accounts now",
+    channels: { dashboard: "Dashboard", email: "Email" },
+    placements: {
+      notification: "Notification",
+      banner: "Banner",
+      modal: "Modal",
+      toast: "Toast",
+    },
+    presentation: "Dashboard placements",
+    dismissible: {
+      banner: "Allow banner dismissal",
+      modal: "Allow modal dismissal",
+    },
     states: {
       active: "Active",
       suspended: "Suspended",
@@ -68,6 +94,30 @@ const copy = {
     dashboard: "Kontrol paneli açık",
     email: "E-posta açık",
     sample: "Eşleşen hesaplardan örnekler (en fazla 50)",
+    schedule: "Duyuruyu zamanla",
+    scheduled: "Duyuru zamanlandı.",
+    scheduleFailed:
+      "Duyuru zamanlanamadı. Tarihleri kontrol edin ve taslağı yeniden yükleyin.",
+    scheduleInvalid:
+      "Başlangıçtan sonraki bir bitiş zamanı girin, teslimat kanalı ve gösterim yeri seçin.",
+    scheduleSettings: "Teslimat ayarları",
+    start: "Başlangıç (hemen göndermek için boş bırakın)",
+    end: "Bitiş zamanı",
+    targeting: "Hedefleme",
+    dynamic: "Gönderim sırasında değerlendir",
+    static: "Eşleşen hesapları şimdi sabitle",
+    channels: { dashboard: "Kontrol paneli", email: "E-posta" },
+    placements: {
+      notification: "Bildirim",
+      banner: "Bant",
+      modal: "Pencere",
+      toast: "Geçici bildirim",
+    },
+    presentation: "Kontrol panelinde gösterim yerleri",
+    dismissible: {
+      banner: "Bant kapatılabilsin",
+      modal: "Pencere kapatılabilsin",
+    },
     states: {
       active: "Etkin",
       suspended: "Askıya alınmış",
@@ -81,16 +131,26 @@ const languages = ["en", "tr"] as const;
 const dateRanges = ["registered", "lastSignIn"] as const;
 const counts = ["sites", "activeSites"] as const;
 const percents = ["minimumStoragePercent", "minimumTrafficPercent"] as const;
+const channels = ["dashboard", "email"] as const;
+const placements = ["notification", "banner", "modal", "toast"] as const;
 
 function localDateToIso(value: string) {
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : "";
 }
 
-export function AnnouncementAudience({ language }: { language: "en" | "tr" }) {
+export function AnnouncementAudience({
+  language,
+  draft,
+}: {
+  language: "en" | "tr";
+  draft?: AnnouncementDraft | undefined;
+}) {
   const text = copy[language];
   const [result, setResult] = useState<AnnouncementAudiencePreview>();
-  const [status, setStatus] = useState<"invalid" | "failed">();
+  const [status, setStatus] = useState<
+    "invalid" | "failed" | "scheduled" | "scheduleFailed" | "scheduleInvalid"
+  >();
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -164,15 +224,53 @@ export function AnnouncementAudience({ language }: { language: "en" | "tr" }) {
       setStatus("invalid");
       return;
     }
+    const button = (event.nativeEvent as SubmitEvent).submitter;
+    const scheduling = Boolean(
+      draft && button?.getAttribute("value") === "schedule",
+    );
     setBusy(true);
     try {
+      if (scheduling && draft) {
+        const parsed = announcementScheduleSchema.safeParse({
+          id: draft.id,
+          version: draft.version,
+          audience: body,
+          startsAt: field("startsAt")
+            ? localDateToIso(field("startsAt"))
+            : new Date().toISOString(),
+          endsAt: localDateToIso(field("endsAt")),
+          targeting: field("targeting"),
+          channels: channels.filter((value) =>
+            fields.getAll("channels").includes(value),
+          ),
+          placements: placements.filter((value) =>
+            fields.getAll("placements").includes(value),
+          ),
+          dismissible: {
+            banner: fields.has("dismissBanner"),
+            modal: fields.has("dismissModal"),
+          },
+        });
+        if (!parsed.success) {
+          setStatus("scheduleInvalid");
+          return;
+        }
+        const { data } = await api.POST(
+          "/api/v1/admin/announcements/schedule",
+          {
+            body: { ...parsed.data, audience: body },
+          },
+        );
+        setStatus(data ? "scheduled" : "scheduleFailed");
+        return;
+      }
       const { data } = await api.POST("/api/v1/admin/announcements/audience", {
         body,
       });
       if (data) setResult(data);
       else setStatus("failed");
     } catch {
-      setStatus("failed");
+      setStatus(scheduling ? "scheduleFailed" : "failed");
     } finally {
       setBusy(false);
     }
@@ -253,7 +351,69 @@ export function AnnouncementAudience({ language }: { language: "en" | "tr" }) {
             {text.usedMcpSince}
             <input type="datetime-local" name="usedMcpSince" />
           </label>
-          <button type="submit">{text.submit}</button>
+          <button type="submit" value="preview">
+            {text.submit}
+          </button>
+          {draft && (
+            <fieldset>
+              <legend>
+                {text.scheduleSettings}:{" "}
+                {draft.content.translations[language]?.title ??
+                  draft.content.translations.en.title}
+              </legend>
+              <label>
+                {text.start}
+                <input type="datetime-local" name="startsAt" />
+              </label>
+              <label>
+                {text.end}
+                <input type="datetime-local" name="endsAt" />
+              </label>
+              <label>
+                {text.targeting}
+                <select name="targeting">
+                  <option value="dynamic">{text.dynamic}</option>
+                  <option value="static">{text.static}</option>
+                </select>
+              </label>
+              {channels.map((channel) => (
+                <label key={channel}>
+                  <input
+                    type="checkbox"
+                    name="channels"
+                    value={channel}
+                    defaultChecked={channel === "dashboard"}
+                  />
+                  {text.channels[channel]}
+                </label>
+              ))}
+              <fieldset>
+                <legend>{text.presentation}</legend>
+                {placements.map((placement) => (
+                  <label key={placement}>
+                    <input
+                      type="checkbox"
+                      name="placements"
+                      value={placement}
+                      defaultChecked={placement === "notification"}
+                    />
+                    {text.placements[placement]}
+                  </label>
+                ))}
+                <label>
+                  <input type="checkbox" name="dismissBanner" defaultChecked />
+                  {text.dismissible.banner}
+                </label>
+                <label>
+                  <input type="checkbox" name="dismissModal" defaultChecked />
+                  {text.dismissible.modal}
+                </label>
+              </fieldset>
+              <button type="submit" value="schedule">
+                {text.schedule}
+              </button>
+            </fieldset>
+          )}
         </fieldset>
       </form>
       {status && <p role="status">{text[status]}</p>}

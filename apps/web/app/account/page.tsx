@@ -13,6 +13,7 @@ import { CustomerOnboarding } from "./customer-onboarding";
 import { CustomerOverview } from "./customer-overview";
 import { CustomerProfile } from "./customer-profile";
 import { CustomerNotifications } from "./customer-notifications";
+import { CustomerAnnouncements } from "./customer-announcements";
 import { CustomerActivity } from "./customer-activity";
 import { NotificationPreferences } from "./notification-preferences";
 import { OwnerPrivacy } from "./owner-privacy";
@@ -405,6 +406,13 @@ export default function AccountPage() {
           </button>
           {session.verified && (
             <>
+              <CustomerAnnouncements
+                key={`announcements:${session.csrfToken}`}
+                language={language}
+                csrfToken={session.csrfToken}
+                refresh={overviewVersion}
+                readOnly={dashboardReadOnly}
+              />
               <CustomerOverview
                 key={session.csrfToken}
                 language={language}
