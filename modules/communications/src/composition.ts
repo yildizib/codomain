@@ -14,6 +14,16 @@ import { notificationRetention } from "./infrastructure/notification-retention.j
 import { MailDelivery1765756807070 } from "./infrastructure/1765756807070-mail-delivery.js";
 import { MailSubmission1765756807080 } from "./infrastructure/1765756807080-mail-submission.js";
 import { mailSubmission } from "./infrastructure/mail-submission.js";
+import { AnnouncementDrafts1765756807090 } from "./infrastructure/1765756807090-announcement-drafts.js";
+import {
+  announcementDraft,
+  announcementVersion,
+} from "./infrastructure/announcement-drafts.js";
+export {
+  listAnnouncementDrafts,
+  listAnnouncementVersions,
+  saveAnnouncementDraft,
+} from "./infrastructure/announcement-drafts.js";
 export {
   trackMailSubmission,
   readMailSubmissionHistory,
@@ -85,6 +95,8 @@ export const communicationsPersistence = {
     quotaMailAttempt,
     mailDeliveryPolicy,
     mailSubmission,
+    announcementDraft,
+    announcementVersion,
   ],
   migrations: [
     SmtpSettings1765756805200,
@@ -98,6 +110,7 @@ export const communicationsPersistence = {
     AdministrativeNotification1765756806970,
     MailDelivery1765756807070,
     MailSubmission1765756807080,
+    AnnouncementDrafts1765756807090,
   ],
 };
 export {

@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  adminAnnouncementRoutes,
+  announcementDraftCommandSchema,
+  announcementDraftListSchema,
+  announcementDraftSchema,
+  announcementVersionsInputSchema,
+} from "./announcements.ts";
 import { maintenanceCommandSchema, maintenanceRoute } from "./maintenance.ts";
 import {
   mailDeliveryPolicyRoute,
@@ -361,6 +368,27 @@ export const openApiDocument = {
         "Update mail delivery policy",
         mailDeliveryPolicySchema,
         mailDeliveryPolicySchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.drafts}`]: {
+      get: accountOperation(
+        "listAnnouncementDrafts",
+        "List recent announcement drafts",
+        announcementDraftListSchema,
+      ),
+      post: accountOperation(
+        "saveAnnouncementDraft",
+        "Create, edit or roll back an announcement draft",
+        announcementDraftSchema,
+        announcementDraftCommandSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.versions}`]: {
+      post: accountOperation(
+        "listAnnouncementVersions",
+        "Read earlier announcement versions",
+        announcementDraftListSchema,
+        announcementVersionsInputSchema,
       ),
     },
     [`/${restPrefix}/${mailTemplateRoutes.preview}`]: {

@@ -12,6 +12,7 @@ import { Maintenance } from "./maintenance";
 import { SmtpSettings } from "./smtp-settings";
 import { MailDelivery } from "./mail-delivery";
 import { MailTemplates } from "./mail-templates";
+import { AnnouncementDrafts } from "./announcement-drafts";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -86,6 +87,56 @@ async function clickButton(name: string) {
   expect(button).toBeDefined();
   await act(async () => button?.click());
 }
+
+it("previews English fallback in the Turkish panel and restores a previous draft version", async () => {
+  const id = crypto.randomUUID();
+  const updatedAt = "2026-12-16T00:00:00Z";
+  const content = {
+    severity: "informational",
+    translations: {
+      en: { title: "Upcoming maintenance", body: "Brief interruption." },
+      tr: null,
+    },
+  };
+  const requests: unknown[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/versions"))
+      return Response.json([{ id, version: 1, updatedAt, content }]);
+    const body: unknown = await request.json();
+    requests.push(body);
+    return Response.json({
+      id,
+      version: requests.length + 1,
+      updatedAt,
+      content,
+    });
+  });
+  await mount(<AnnouncementDrafts language="tr" />);
+  await act(async () => {
+    document.querySelector<HTMLInputElement>('input[name="en-title"]')!.value =
+      content.translations.en.title;
+    document.querySelector<HTMLTextAreaElement>(
+      'textarea[name="en-body"]',
+    )!.value = content.translations.en.body;
+  });
+  await clickButton("Taslağı önizle");
+  expect(document.querySelector("article")?.textContent).toContain(
+    "Brief interruption.",
+  );
+  expect(requests).toEqual([]);
+  await clickButton("Duyuru taslağını kaydet");
+  expect(requests).toEqual([{ action: "create", content }]);
+  await clickButton("Önceki sürümler");
+  await clickButton("Yeni sürüm olarak geri yükle");
+  expect(requests.at(-1)).toEqual({
+    action: "rollback",
+    id,
+    expectedVersion: 2,
+    version: 1,
+  });
+  expect(document.body.textContent).toContain("Sürüm 3");
+});
 
 it("previews both template parts and requests a test without a caller-selected recipient", async () => {
   const requests: { path: string; body: unknown }[] = [];

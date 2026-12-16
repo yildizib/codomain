@@ -179,10 +179,74 @@ const testDelivery = await owner.call(templateTestPath, template);
 assert.equal(testDelivery.status, 200);
 assert.deepEqual(await testDelivery.json(), { status: "sent" });
 const testMessage = await readMail(email, `[Sınama] ${preview.subject}`);
-assert.equal(testMessage.Text.trim(), preview.text.trim());
-assert.equal(testMessage.HTML.trim(), preview.html.trim());
+const normalizedPart = (part: string) => part.replaceAll("\r\n", "\n").trim();
+assert.equal(normalizedPart(testMessage.Text), normalizedPart(preview.text));
+assert.equal(normalizedPart(testMessage.HTML), normalizedPart(preview.html));
 console.log(
   "PASS: Turkish template preview matches both SMTP test parts sent to the verified administrator.",
+);
+const draftsPath = "admin/announcements";
+const versionsPath = "admin/announcements/versions";
+const content = {
+  severity: "maintenance",
+  translations: {
+    en: { title: "Maintenance", body: "Brief interruption." },
+    tr: { title: "Bakım", body: "Kısa kesinti." },
+  },
+};
+assert.equal((await browser().call(draftsPath)).status, 401);
+assert.equal(
+  (await browser().call(draftsPath, { action: "create", content })).status,
+  401,
+);
+const createdDraft = await owner.call(draftsPath, {
+  action: "create",
+  content,
+});
+assert.equal(createdDraft.status, 200);
+const draft = (await createdDraft.json()) as { id: string; version: number };
+assert.equal(draft.version, 1);
+const commands = ["warning", "critical"].map((severity) => ({
+  action: "edit",
+  id: draft.id,
+  expectedVersion: 1,
+  content: { ...content, severity },
+}));
+const edits = await Promise.all(
+  commands.map((command) => owner.call(draftsPath, command)),
+);
+assert.deepEqual(edits.map(({ status }) => status).sort(), [200, 409]);
+const rollback = await owner.call(draftsPath, {
+  action: "rollback",
+  id: draft.id,
+  expectedVersion: 2,
+  version: 1,
+});
+assert.equal(rollback.status, 200);
+const rolledBack = (await rollback.json()) as {
+  version: number;
+  content: unknown;
+};
+assert.equal(rolledBack.version, 3);
+assert.deepEqual(rolledBack.content, content);
+const versions = await owner.call(versionsPath, { id: draft.id });
+assert.equal(versions.status, 200);
+assert.deepEqual(
+  ((await versions.json()) as { version: number }[]).map(
+    ({ version }) => version,
+  ),
+  [2, 1],
+);
+const drafts = await owner.call(draftsPath);
+assert.equal(drafts.status, 200);
+assert.deepEqual(
+  ((await drafts.json()) as { id: string; version: number }[]).find(
+    ({ id }) => id === draft.id,
+  ),
+  rolledBack,
+);
+console.log(
+  "PASS: announcement drafts enforce administrator access, reject stale concurrent edits and preserve revision history on rollback.",
 );
 const accountsRoute = "admin/accounts";
 const changeRoute = "admin/accounts/change";

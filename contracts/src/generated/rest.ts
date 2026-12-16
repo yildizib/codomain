@@ -223,6 +223,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/announcements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List recent announcement drafts */
+    get: operations["listAnnouncementDrafts"];
+    put?: never;
+    /** Create, edit or roll back an announcement draft */
+    post: operations["saveAnnouncementDraft"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/announcements/versions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read earlier announcement versions */
+    post: operations["listAnnouncementVersions"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/mail/templates/preview": {
     parameters: {
       query?: never;
@@ -2086,6 +2121,217 @@ export interface operations {
             retryMinutes: number[];
             retentionMonths: number;
           };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listAnnouncementDrafts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            content: {
+              /** @enum {string} */
+              severity:
+                "informational" | "maintenance" | "warning" | "critical";
+              translations: {
+                en: {
+                  title: string;
+                  body: string;
+                };
+                tr: {
+                  title: string;
+                  body: string;
+                } | null;
+              };
+            };
+            /** Format: date-time */
+            updatedAt: string;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  saveAnnouncementDraft: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | {
+              /** @constant */
+              action: "create";
+              content: {
+                /** @enum {string} */
+                severity:
+                  "informational" | "maintenance" | "warning" | "critical";
+                translations: {
+                  en: {
+                    title: string;
+                    body: string;
+                  };
+                  tr: {
+                    title: string;
+                    body: string;
+                  } | null;
+                };
+              };
+            }
+          | {
+              /** @constant */
+              action: "edit";
+              /** Format: uuid */
+              id: string;
+              expectedVersion: number;
+              content: {
+                /** @enum {string} */
+                severity:
+                  "informational" | "maintenance" | "warning" | "critical";
+                translations: {
+                  en: {
+                    title: string;
+                    body: string;
+                  };
+                  tr: {
+                    title: string;
+                    body: string;
+                  } | null;
+                };
+              };
+            }
+          | {
+              /** @constant */
+              action: "rollback";
+              /** Format: uuid */
+              id: string;
+              expectedVersion: number;
+              version: number;
+            };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            content: {
+              /** @enum {string} */
+              severity:
+                "informational" | "maintenance" | "warning" | "critical";
+              translations: {
+                en: {
+                  title: string;
+                  body: string;
+                };
+                tr: {
+                  title: string;
+                  body: string;
+                } | null;
+              };
+            };
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listAnnouncementVersions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          id: string;
+          before?: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            content: {
+              /** @enum {string} */
+              severity:
+                "informational" | "maintenance" | "warning" | "critical";
+              translations: {
+                en: {
+                  title: string;
+                  body: string;
+                };
+                tr: {
+                  title: string;
+                  body: string;
+                } | null;
+              };
+            };
+            /** Format: date-time */
+            updatedAt: string;
+          }[];
         };
       };
       /** @description The account operation could not be completed */

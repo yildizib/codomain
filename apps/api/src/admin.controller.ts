@@ -52,6 +52,11 @@ import {
 } from "@codomain/contracts/admin";
 import { restPrefix } from "@codomain/contracts/rest";
 import {
+  adminAnnouncementRoutes,
+  announcementDraftCommandSchema,
+  announcementVersionsInputSchema,
+} from "@codomain/contracts/announcements";
+import {
   mailDeliveryPolicyRoute,
   mailSubmissionHistoryRoute,
   mailDeliveryPolicySchema,
@@ -265,6 +270,40 @@ export class AdminController {
   async readMailSubmissionHistory(@Req() request: IncomingMessage) {
     const { runtime } = await this.administrator(request);
     return runtime.mailSubmissionHistory();
+  }
+  @Get(adminAnnouncementRoutes.drafts)
+  @Header("Cache-Control", "no-store")
+  async listAnnouncementDrafts(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.announcementDrafts();
+  }
+  @Post(adminAnnouncementRoutes.drafts)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async saveAnnouncementDraft(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = announcementDraftCommandSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.saveAnnouncementDraft(actor, input.data);
+    if (!result) throw new UnauthorizedException();
+    if (result.status === "missing") throw new NotFoundException();
+    if (result.status === "conflict") throw new ConflictException();
+    return result.draft;
+  }
+  @Post(adminAnnouncementRoutes.versions)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async listAnnouncementVersions(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime } = await this.administrator(request, true);
+    const input = announcementVersionsInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return runtime.announcementVersions(input.data.id, input.data.before);
   }
   @Post(mailTemplateRoutes.preview)
   @HttpCode(200)

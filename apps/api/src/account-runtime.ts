@@ -32,6 +32,7 @@ import type {
   NotificationPreferenceChange,
 } from "@codomain/contracts/notifications";
 import type { MailTemplateInput } from "@codomain/contracts/mail-delivery";
+import type { AnnouncementDraftCommand } from "@codomain/contracts/announcements";
 import {
   activateSmtpForSetup,
   communicationsPersistence,
@@ -50,6 +51,9 @@ import {
   previewAccountLinkTemplate,
   submitConfiguredMailWithReceipt,
   trackMailSubmission,
+  listAnnouncementDrafts,
+  listAnnouncementVersions,
+  saveAnnouncementDraft,
   saveNotificationPreference,
   saveNotificationRetention,
   updateNotificationInbox,
@@ -1194,6 +1198,31 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       ) => changeMailDeliveryPolicy(database, actor, settings),
       quotaMailHistory: () => readQuotaMailHistory(database.manager),
       mailSubmissionHistory: () => readMailSubmissionHistory(database.manager),
+      announcementDrafts: () => listAnnouncementDrafts(database.manager),
+      announcementVersions: (id: string, before?: number) =>
+        listAnnouncementVersions(database.manager, id, before),
+      saveAnnouncementDraft: (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        command: AnnouncementDraftCommand,
+      ) =>
+        database.transaction(async (manager) => {
+          if (!(await lockActiveAdmin(manager, actor))) return undefined;
+          const now = new Date();
+          const result = await saveAnnouncementDraft(manager, command, now);
+          if (result.status === "saved") {
+            await recordAdminAudit(manager, {
+              action: `announcement.${command.action}`,
+              actor: actor.adminId,
+              outcome: "succeeded",
+              occurredAt: now,
+              details: {
+                announcementId: result.draft.id,
+                announcementVersion: result.draft.version,
+              },
+            });
+          }
+          return result;
+        }),
       sendMailTemplateTest: async (
         actor: Parameters<typeof lockActiveAdmin>[1],
         input: MailTemplateInput,

@@ -29,6 +29,8 @@ export interface AdminAuditEvent {
     mailId?: string;
     mailTemplate?: string;
     language?: "en" | "tr";
+    announcementId?: string;
+    announcementVersion?: number;
   };
 }
 
