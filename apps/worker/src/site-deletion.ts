@@ -23,7 +23,8 @@ import {
   recordPendingSiteDeletion,
   recordOwnerDeletionChange,
   verifyRecoveryNfsMount,
-  withRecoveryNfsMount,
+  withRecoveryLedgerCopies,
+  type RecoveryRecordWriter,
 } from "@codomain/operations/composition";
 import {
   deleteOwnerSites,
@@ -78,6 +79,7 @@ export async function sweepRecoveryRecords(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string | undefined,
   discardOwnerFiles: (accountId: string) => Promise<void>,
+  witnessDirectory?: string,
 ) {
   await sweepSuspensionCleanup(database);
   const now = new Date();
@@ -121,29 +123,39 @@ export async function sweepRecoveryRecords(
     });
   }
   if (ledgerDirectory) {
-    await withRecoveryNfsMount(ledgerDirectory, async (mounted) => {
-      await protectPendingSiteDeletions(
-        database,
-        mounted,
-        verifyRecoveryNfsMount,
-      );
-      await protectPendingOwnerDeletionChanges(
-        database.manager,
-        mounted,
-        verifyRecoveryNfsMount,
-      );
-      await purgeOwnerAccounts(database.manager, discardOwnerFiles);
-      await protectPendingMcpChanges(
-        database.manager,
-        mounted,
-        verifyRecoveryNfsMount,
-      );
-      await protectPendingSuspensionChanges(
-        database.manager,
-        mounted,
-        verifyRecoveryNfsMount,
-      );
-    });
+    if (!witnessDirectory)
+      throw new Error("The independent recovery witness is unavailable.");
+    await withRecoveryLedgerCopies(
+      ledgerDirectory,
+      witnessDirectory,
+      async (mounted, _witness, write) => {
+        await protectPendingSiteDeletions(
+          database,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+        await protectPendingOwnerDeletionChanges(
+          database.manager,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+        await purgeOwnerAccounts(database.manager, discardOwnerFiles);
+        await protectPendingMcpChanges(
+          database.manager,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+        await protectPendingSuspensionChanges(
+          database.manager,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+      },
+    );
   }
 }
 
@@ -180,12 +192,13 @@ async function protectPendingSiteDeletions(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string,
   verifyMount: (directory: string) => Promise<void>,
+  write?: RecoveryRecordWriter,
 ) {
   const pending = await listPendingSiteDeletions(database.manager);
   if (!pending.length) return;
   await verifyMount(ledgerDirectory);
   for (const entry of pending) {
-    await protectSiteDeletion(ledgerDirectory, entry);
+    await protectSiteDeletion(ledgerDirectory, entry, write);
     await finalizeSiteDeletion(
       database.manager,
       entry.siteId,

@@ -77,6 +77,7 @@ export async function protectPendingOwnerDeletionChanges(
   manager: EntityManager,
   directory: string,
   verifyMount: (directory: string) => Promise<void>,
+  write: typeof appendRecoveryFile = appendRecoveryFile,
 ) {
   const ledger = manager.getRepository(ownerDeletionLedger);
   const pending = await ledger.find({
@@ -95,7 +96,7 @@ export async function protectPendingOwnerDeletionChanges(
     occurredAt,
     administrator,
   } of pending) {
-    await appendRecoveryFile(directory, `owner-deletion-${id}.json`, {
+    await write(directory, `owner-deletion-${id}.json`, {
       kind: "owner-deletion",
       sequence,
       accountId,

@@ -152,6 +152,7 @@ async function createWorkerContext(
   return {
     database,
     recoveryLedgerDirectory: env.CODOMAIN_RECOVERY_LEDGER_DIRECTORY,
+    recoveryWitnessDirectory: env.CODOMAIN_RECOVERY_WITNESS_DIRECTORY,
     adminAccess,
     smtpSettings,
     smtpCipher,
@@ -665,8 +666,13 @@ class RecoveryProtectionSweep implements OnModuleInit, OnModuleDestroy {
   private schedule() {
     if (this.stopped) return;
     this.timer = setTimeout(() => {
-      const { database, recoveryLedgerDirectory, uploadFiles, exportFiles } =
-        this.context;
+      const {
+        database,
+        recoveryLedgerDirectory,
+        recoveryWitnessDirectory,
+        uploadFiles,
+        exportFiles,
+      } = this.context;
       this.pending = sweepRecoveryRecords(
         database,
         recoveryLedgerDirectory,
@@ -674,6 +680,7 @@ class RecoveryProtectionSweep implements OnModuleInit, OnModuleDestroy {
           await exportFiles.discardAccount(id);
           await uploadFiles.discardVerifiedAccount(id);
         },
+        recoveryWitnessDirectory,
       )
         .catch(() =>
           console.error(

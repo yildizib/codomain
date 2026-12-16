@@ -203,6 +203,7 @@ import {
   recordAdminAudit,
   requestOwnerExport,
   recordCriticalIntent,
+  recordSuspensionChange,
   workerDispatchHeartbeat,
   recordSiteCreation,
   recordSiteActivity,
@@ -1007,6 +1008,17 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       database,
       cipher.seal,
       recordCriticalIntent,
+      (manager, accountId, sessionVersion, occurredAt) =>
+        recordSuspensionChange(manager, {
+          kind: "customer-session-revocation",
+          accountId,
+          siteId: null,
+          suspendedAt: null,
+          endsAt: null,
+          occurredAt,
+          sessionVersion,
+          passwordRenewalRequired: true,
+        }),
     );
     const accountLinks = new RedisAccountLinkLimiter(
       redis,

@@ -20,7 +20,7 @@ const stubs = vi.hoisted(() => ({
   discardLease: vi.fn(),
   finishOwnerCleanup: vi.fn(),
   finishSiteCleanup: vi.fn(),
-  withRecoveryNfsMount: vi.fn(),
+  withRecoveryLedgerCopies: vi.fn(),
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockVerifiedSiteOwner: stubs.lockOwner,
@@ -56,7 +56,7 @@ vi.mock("../modules/operations/dist/composition.js", async (original) => ({
   ...(await original<
     typeof import("../modules/operations/dist/composition.js")
   >()),
-  withRecoveryNfsMount: stubs.withRecoveryNfsMount,
+  withRecoveryLedgerCopies: stubs.withRecoveryLedgerCopies,
 }));
 
 it("keeps the write fence until cleanup succeeds and skips stale suspension candidates", async () => {
@@ -170,12 +170,12 @@ it("enforces the due owner deletion before trying unavailable independent storag
   const discard = vi.fn();
   stubs.startDueOwnerDeletions.mockClear();
   stubs.expiredVersions.mockResolvedValueOnce([]);
-  stubs.withRecoveryNfsMount.mockRejectedValueOnce(
+  stubs.withRecoveryLedgerCopies.mockRejectedValueOnce(
     new Error("NFS unavailable"),
   );
 
   await expect(
-    sweepRecoveryRecords(database, "/recovery", discard),
+    sweepRecoveryRecords(database, "/recovery", discard, "/witness"),
   ).rejects.toThrow("NFS unavailable");
   expect(stubs.startDueOwnerDeletions).toHaveBeenCalledExactlyOnceWith(
     manager,
@@ -183,7 +183,7 @@ it("enforces the due owner deletion before trying unavailable independent storag
     expect.any(Function),
   );
   expect(stubs.startDueOwnerDeletions).toHaveBeenCalledBefore(
-    stubs.withRecoveryNfsMount,
+    stubs.withRecoveryLedgerCopies,
   );
   expect(discard).not.toHaveBeenCalled();
 });

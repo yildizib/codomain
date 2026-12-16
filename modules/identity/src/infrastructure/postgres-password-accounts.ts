@@ -58,6 +58,12 @@ export class PostgresPasswordAccounts
       id: string,
       now: Date,
     ) => Promise<void>,
+    private readonly recordPasswordChange?: (
+      manager: EntityManager,
+      accountId: string,
+      sessionVersion: number,
+      occurredAt: Date,
+    ) => Promise<void>,
   ) {}
   async saveOnboarding(
     id: string,
@@ -153,13 +159,25 @@ export class PostgresPasswordAccounts
       "reset-password",
       digest,
       now,
-      async (manager, accountId) => {
+      async (manager, accountId, consumedAt) => {
         const accounts = manager.getRepository(passwordAccount);
         await accounts.update(
           { id: accountId },
           { passwordHash, passwordRenewalRequired: false },
         );
         await accounts.increment({ id: accountId }, "sessionVersion", 1);
+        if (this.recordPasswordChange) {
+          const account = await accounts.findOneOrFail({
+            where: { id: accountId },
+            select: { sessionVersion: true },
+          });
+          await this.recordPasswordChange(
+            manager,
+            accountId,
+            account.sessionVersion,
+            consumedAt,
+          );
+        }
       },
     );
   }

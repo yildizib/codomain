@@ -55,6 +55,7 @@ function fileExists(error: unknown) {
 export async function protectSiteDeletion(
   directory: string,
   entry: SiteDeletion,
+  write: typeof appendRecoveryFile = appendRecoveryFile,
 ) {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -63,7 +64,7 @@ export async function protectSiteDeletion(
   ) {
     throw new Error("Invalid deletion record site ID.");
   }
-  await appendRecoveryFile(directory, `site-${entry.siteId}.json`, {
+  await write(directory, `site-${entry.siteId}.json`, {
     kind: "site",
     id: entry.siteId,
     at: entry.requestedAt,

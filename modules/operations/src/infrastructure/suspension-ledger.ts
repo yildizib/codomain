@@ -62,6 +62,7 @@ export async function protectPendingSuspensionChanges(
   manager: EntityManager,
   directory: string,
   verifyMount: (directory: string) => Promise<void>,
+  write: typeof appendRecoveryFile = appendRecoveryFile,
 ) {
   const ledger = manager.getRepository(suspensionLedger);
   const pending = await ledger.find({
@@ -84,7 +85,7 @@ export async function protectPendingSuspensionChanges(
     passwordRenewalRequired,
   } of pending) {
     const target = { kind, sequence, accountId, siteId, at: occurredAt };
-    await appendRecoveryFile(
+    await write(
       directory,
       `${kind}-${id}.json`,
       kind === "suspension"
