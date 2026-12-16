@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(mktemp -d)
+trap 'rm -rf -- "$root"' EXIT
+export FIXTURE=$root
+export CODOMAIN_DEPLOYMENT_STATE="$root/state"
+mkdir "$root/bin" "$root/state"
+export PATH="$root/bin:$PATH"
+printf '%048d\n' 0 > "$root/database"
+printf '%064d\n' 0 > "$root/identity"
+touch "$root/Caddyfile"
+printf 'candidate\n' > "$root/current.env"
+
+node --input-type=module > "$root/model" <<'NODE'
+const root = process.env.FIXTURE;
+const digest = "a".repeat(64);
+const image = service => `ghcr.io/yildizib/codomain-${service}@sha256:${digest}`;
+const services = Object.fromEntries(["web", "api", "mcp", "worker", "migrate", "clamav", "clamav-signatures", "smtp", "caddy"].map(service => [service, { image: image(service) }]));
+services.migrate.image = services.worker.image;
+services["clamav-signatures"].image = services.clamav.image;
+services.api.environment = {
+  CODOMAIN_PANEL_ORIGIN: "https://panel.codomain.test",
+  CODOMAIN_MCP_ORIGIN: "https://mcp.codomain.test",
+  CODOMAIN_SITE_SUFFIX: "codomain.test",
+  CODOMAIN_TRUSTED_PROXY_IP: "172.31.0.2",
+};
+services.worker.volumes = [{ target: "/var/lib/codomain-recovery", source: root }];
+services.caddy.volumes = [{ target: "/etc/caddy/Caddyfile", source: `${root}/Caddyfile` }];
+const secrets = { database_password: { file: `${root}/database` }, identity_key: { file: `${root}/identity` } };
+console.log(JSON.stringify({ services, secrets }));
+NODE
+
+cat > "$root/bin/docker" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == ps || $1 == volume ]]; then
+  if [[ $SCENARIO == occupied ]]; then echo 'existing-resource'; fi
+  exit 0
+fi
+shift
+while [[ $1 == --* ]]; do
+  if [[ $1 == --env-file ]]; then settings=$(cat "$2"); fi
+  shift 2
+done
+printf '%s %s\n' "$settings" "$*" >> "$FIXTURE/calls"
+case $1 in
+  config) cat "$FIXTURE/model" ;;
+  run)
+    if [[ $* == *release-schema.js ]]; then
+      status=current
+      if [[ $settings == candidate ]]; then
+        if [[ $SCENARIO == install && ! -f $FIXTURE/migrated ]]; then status=empty; fi
+        if [[ $SCENARIO == incompatible ]]; then status=incompatible; fi
+      elif [[ $SCENARIO == recovery && -f $FIXTURE/migrated ]]; then
+        status=incompatible
+      fi
+      printf '{"status":"%s","actual":"fixture"}\n' "$status"
+    else
+      touch "$FIXTURE/migrated"
+    fi
+    ;;
+  up)
+    if [[ $* == *'web api mcp worker'* && $settings == candidate && $SCENARIO =~ ^(rollback|recovery)$ ]]; then exit 1; fi
+    ;;
+esac
+SH
+cat > "$root/bin/verify-backup" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' 'backup verified' >> "$FIXTURE/calls"
+[[ $SCENARIO != backup_failure ]]
+SH
+chmod +x "$root/bin/docker" "$root/bin/verify-backup"
+export CODOMAIN_VERIFY_DEPLOYMENT_BACKUP="$root/bin/verify-backup"
+
+deploy() {
+  bash deployment/production/deploy.sh "$@"
+}
+start_case() {
+  export SCENARIO=$1
+  rm -f "$root/migrated"
+  : > "$root/calls"
+  if [[ ${2:-} == upgrade ]]; then
+    mkdir "$root/state/$SCENARIO"
+    printf 'previous\n' > "$root/state/$SCENARIO/active.env"
+  fi
+}
+expect_failure() {
+  if deploy "$@"; then echo 'Unexpected deployment success.' >&2; exit 1; fi
+}
+
+start_case install
+expect_failure install install "$root/current.env"
+test ! -s "$root/calls"
+deploy --owner-approved install install "$root/current.env"
+grep -Fx candidate "$root/state/install/active.env"
+test "$(grep -c 'candidate run -T --rm --no-deps migrate$' "$root/calls")" -eq 1
+if grep -Eq 'up .*caddy' "$root/calls"; then exit 1; fi
+
+start_case occupied
+expect_failure --owner-approved install occupied "$root/current.env"
+test ! -f "$root/migrated"
+
+start_case upgrade upgrade
+deploy --owner-approved upgrade upgrade "$root/current.env"
+grep -Fx candidate "$root/state/upgrade/active.env"
+awk '/^backup verified$/ { verified=1 } /candidate run -T --rm --no-deps migrate$/ { if (!verified) exit 1; migrated=1 } END { if (!migrated) exit 1 }' "$root/calls"
+
+start_case incompatible upgrade
+expect_failure --owner-approved upgrade incompatible "$root/current.env"
+test ! -f "$root/migrated"
+if grep -Eq 'stop|backup verified' "$root/calls"; then exit 1; fi
+
+start_case backup_failure upgrade
+expect_failure --owner-approved upgrade backup_failure "$root/current.env"
+test ! -f "$root/migrated"
+
+start_case rollback upgrade
+expect_failure --owner-approved upgrade rollback "$root/current.env"
+grep -Fx previous "$root/state/rollback/active.env"
+grep -Fx candidate "$root/state/rollback/rejected.env"
+grep -E '^previous up .*web api mcp worker$' "$root/calls"
+
+start_case recovery upgrade
+expect_failure --owner-approved upgrade recovery "$root/current.env"
+test -f "$root/state/recovery/candidate.env"
+if grep -Eq '^previous up|up .*caddy' "$root/calls"; then exit 1; fi
+
+echo 'PASS: owner approval, empty target, verified backup, incompatible schema, failed readiness and safe rollback gates.'

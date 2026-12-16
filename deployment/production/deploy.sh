@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 4 || ${1:-} != --owner-approved || ! ${2:-} =~ ^(install|upgrade)$ ]]; then
+  echo 'Usage: deploy.sh --owner-approved install|upgrade PROJECT RELEASE_ENV' >&2
+  exit 2
+fi
+mode=$2
+project=$3
+candidate=$4
+[[ $project =~ ^[a-z][a-z0-9-]+$ ]] || exit 2
+directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+: "${CODOMAIN_DEPLOYMENT_STATE:?Set the protected deployment state directory}"
+[[ $CODOMAIN_DEPLOYMENT_STATE == /* && -d $CODOMAIN_DEPLOYMENT_STATE ]]
+umask 077
+state="$CODOMAIN_DEPLOYMENT_STATE/$project"
+mkdir -p "$state"
+mkdir "$state/lock" || { echo 'A deployment is already active or requires operator recovery.' >&2; exit 1; }
+trap 'rmdir "$state/lock"' EXIT
+
+active="$state/active.env"
+next="$state/candidate.env"
+compose() (
+  local settings=$1
+  shift
+  local setting
+  while IFS= read -r setting; do
+    unset "$setting"
+  done < <(grep -oE '\$\{CODOMAIN_[A-Z_]+:' "$directory/compose.yml" | cut -c3- | tr -d : | sort -u)
+  docker compose --project-name "$project" --env-file "$settings" \
+    --file "$directory/compose.yml" --profile tools --profile ingress "$@"
+)
+inspect_schema() {
+  compose "$1" run -T --rm --no-deps migrate node apps/worker/dist/release-schema.js
+}
+check_model() {
+  compose "$1" config --format json | node "$directory/check-config.mjs"
+}
+target_model() {
+  compose "$1" config --format json | jq -cS \
+    'del(.services.web.image, .services.api.image, .services.mcp.image,
+         .services.worker.image, .services.migrate.image,
+         .services.clamav.image, .services["clamav-signatures"].image)'
+}
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+
+[[ ! -e "$next" ]] || fail 'A previous candidate requires operator recovery.'
+check_model "$candidate"
+cp -- "$candidate" "$next"
+
+if [[ $mode == install ]]; then
+  [[ ! -e "$active" ]] || fail 'An active release already exists.'
+  containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
+  volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$project")
+  [[ -z $containers && -z $volumes ]] || fail 'Existing deployment resources require an upgrade or recovery.'
+  compose "$next" up -d --wait --wait-timeout 90 postgres redis
+  before=$(inspect_schema "$next")
+  jq -e '.status == "empty"' <<<"$before" >/dev/null || fail 'Installation requires a verified empty schema.'
+else
+  [[ -f $active ]] || fail 'An upgrade requires the recorded active release.'
+  check_model "$active"
+  old_target=$(target_model "$active")
+  new_target=$(target_model "$next")
+  [[ $old_target == "$new_target" ]] ||
+    fail 'An image upgrade cannot change target configuration or storage bindings.'
+  before=$(inspect_schema "$next")
+  previous=$(inspect_schema "$active")
+  jq -e '.status == "pending" or .status == "current"' <<<"$before" >/dev/null ||
+    fail 'Candidate migration history is incompatible.'
+  jq -e '.status == "current"' <<<"$previous" >/dev/null ||
+    fail 'The active release is incompatible with the target schema.'
+  : "${CODOMAIN_VERIFY_DEPLOYMENT_BACKUP:?Set an executable that performs and verifies the pre-deployment backup}"
+  [[ $CODOMAIN_VERIFY_DEPLOYMENT_BACKUP == /* && -x $CODOMAIN_VERIFY_DEPLOYMENT_BACKUP ]] ||
+    fail 'The backup verifier must be an absolute executable path.'
+  # Pause public mutations and drain the Worker before taking the verified backup.
+  compose "$active" stop caddy worker
+  "$CODOMAIN_VERIFY_DEPLOYMENT_BACKUP" "$project" "$active" "$(jq -er '.actual' <<<"$before")" ||
+    fail 'Backup verification failed; ingress remains closed for operator recovery.'
+fi
+
+compose "$next" run -T --rm --no-deps migrate
+after=$(inspect_schema "$next")
+jq -e '.status == "current"' <<<"$after" >/dev/null ||
+  fail 'Migration did not reach the candidate schema; ingress remains closed.'
+
+compose "$next" up -d --no-deps smtp clamav-signatures clamav
+application=(web api mcp worker)
+if compose "$next" up -d --no-deps --wait --wait-timeout 90 "${application[@]}"; then
+  mv -- "$next" "$active"
+  echo 'Candidate is ready. Ingress remains closed pending representative delivery and operator acceptance.'
+  exit 0
+fi
+
+compose "$next" stop "${application[@]}"
+if [[ $mode == upgrade ]]; then
+  previous=$(inspect_schema "$active")
+  if jq -e '.status == "current"' <<<"$previous" >/dev/null; then
+    compose "$active" up -d --no-deps --wait --wait-timeout 90 "${application[@]}"
+    mv -- "$next" "$state/rejected.env"
+    fail 'Candidate health checks failed. Compatible services were restored; ingress remains closed for verification.'
+  fi
+fi
+fail 'Candidate health checks failed and no compatible rollback was verified. Ingress remains closed.'

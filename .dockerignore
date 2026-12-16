@@ -31,6 +31,9 @@
 !templates/
 !templates/**/
 !templates/**/account-links.json
+!deployment/
+!deployment/production/
+!deployment/production/with-secrets.sh
 **/node_modules/
 **/.next/
 **/dist/

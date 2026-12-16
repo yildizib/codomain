@@ -24,6 +24,8 @@ jobs:
         with:
           node-version: "26.8.2"
           package-manager-cache: false
+      - name: Verify controlled deployment gates
+        run: bash scripts/verify-deployment-gates.sh
       - name: Verify durable dispatch with PostgreSQL and Redis
         run: |
           set -euo pipefail

@@ -1,0 +1,111 @@
+import { readFile, stat } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import { isIP } from "node:net";
+import { stdin } from "node:process";
+
+function requireValue(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function isHttpsOrigin(value) {
+  if (typeof value !== "string") return false;
+  const origin = URL.parse(value);
+  return origin?.protocol === "https:" && origin.origin === value;
+}
+
+try {
+  const chunks = await Array.fromAsync(stdin);
+  const { services, secrets } = JSON.parse(Buffer.concat(chunks).toString());
+  for (const service of ["web", "api", "mcp", "worker"]) {
+    const repository = `ghcr\\.io/[a-z0-9]+(?:-[a-z0-9]+)*/codomain-${service}`;
+    const digest = new RegExp(`^${repository}@sha256:[a-f0-9]{64}$`);
+    requireValue(
+      digest.test(services[service]?.image),
+      `Pin the ${service} release image by digest.`,
+    );
+  }
+  requireValue(
+    services.migrate?.image === services.worker.image,
+    "Run migrations with the candidate Worker image.",
+  );
+  const digest = /@sha256:[a-f0-9]{64}$/;
+  requireValue(
+    digest.test(services.clamav?.image) &&
+      services["clamav-signatures"]?.image === services.clamav.image,
+    "Pin the same scanner image digest for ClamAV and its updater.",
+  );
+  requireValue(
+    digest.test(services.smtp?.image),
+    "Pin the configured Postfix image by digest.",
+  );
+  const caddyfile = services.caddy?.volumes?.find(
+    ({ target }) => target === "/etc/caddy/Caddyfile",
+  )?.source;
+  requireValue(
+    typeof caddyfile === "string" &&
+      isAbsolute(caddyfile) &&
+      (await stat(caddyfile).catch(() => null))?.isFile(),
+    "Provide the reviewed production Caddyfile.",
+  );
+
+  const api = services.api.environment;
+  requireValue(
+    isHttpsOrigin(api.CODOMAIN_PANEL_ORIGIN),
+    "Set an exact HTTPS panel origin.",
+  );
+  requireValue(
+    isHttpsOrigin(api.CODOMAIN_MCP_ORIGIN),
+    "Set an exact HTTPS MCP origin.",
+  );
+  requireValue(
+    typeof api.CODOMAIN_SITE_SUFFIX === "string" &&
+      /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(
+        api.CODOMAIN_SITE_SUFFIX,
+      ) &&
+      api.CODOMAIN_SITE_SUFFIX.length <= 253,
+    "Set a valid lowercase DNS suffix.",
+  );
+  requireValue(
+    typeof api.CODOMAIN_TRUSTED_PROXY_IP === "string" &&
+      isIP(api.CODOMAIN_TRUSTED_PROXY_IP),
+    "Set the exact ingress proxy IP.",
+  );
+  const directory = services.worker.volumes.find(
+    ({ target }) => target === "/var/lib/codomain-recovery",
+  )?.source;
+  requireValue(
+    typeof directory === "string" &&
+      isAbsolute(directory) &&
+      (await stat(directory).catch(() => null))?.isDirectory(),
+    "Provide the existing independent recovery ledger directory.",
+  );
+  for (const name of ["database_password", "identity_key"]) {
+    const file = secrets[name]?.file;
+    const details =
+      typeof file === "string" && isAbsolute(file)
+        ? await stat(file).catch(() => null)
+        : null;
+    requireValue(
+      details?.isFile() && details.size > 0 && details.size <= 4096,
+      `Provide a regular file for ${name}.`,
+    );
+    const value = await readFile(file, "utf8").catch(() => "");
+    requireValue(
+      name === "identity_key"
+        ? /^[0-9a-fA-F]{64}\n?$/.test(value)
+        : /^[^\s\0]{24,}\n?$/.test(value),
+      `Invalid ${name} secret file.`,
+    );
+  }
+  console.log(
+    "Release image references, public origins, proxy, ledger directory and secret files validated.",
+  );
+} catch (error) {
+  // File paths and parsed Compose data can contain sensitive settings.
+  if (error instanceof SyntaxError || error instanceof TypeError) {
+    console.error("Invalid production Compose configuration.");
+  } else if (error instanceof Error) {
+    console.error(error.message);
+  }
+  process.exitCode = 1;
+}
