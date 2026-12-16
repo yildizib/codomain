@@ -33,7 +33,7 @@ export {
   readQuotaMail,
   quotaMailExpired,
   recordQuotaMail,
-  resendFailedTrafficMail,
+  resendFailedQuotaMail,
 } from "./infrastructure/quota-notification-mail.js";
 export {
   notificationUpdatesChannel,

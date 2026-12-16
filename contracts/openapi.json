@@ -1761,7 +1761,7 @@
     "/api/v1/admin/mail/quota/resend": {
       "post": {
         "operationId": "resendQuotaMail",
-        "summary": "Resend eligible failed traffic quota emails",
+        "summary": "Resend eligible failed traffic or storage quota emails",
         "requestBody": {
           "required": true,
           "content": {

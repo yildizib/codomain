@@ -1,9 +1,10 @@
 import type { MailDeliveryPolicy } from "@codomain/contracts/mail-delivery";
 import {
   readNotificationPreference,
-  resendFailedTrafficMail,
+  resendFailedQuotaMail,
   saveMailDeliveryPolicy,
 } from "@codomain/communications/composition";
+import { readRetainedStorageUsage } from "@codomain/content/composition";
 import {
   existsVerifiedOwner,
   lockActiveAdmin,
@@ -13,7 +14,10 @@ import {
   type createLocalDataSource,
 } from "@codomain/operations/composition";
 import { readActiveSiteAddress } from "@codomain/sites/composition";
-import { currentTrafficQuota } from "@codomain/usage/composition";
+import {
+  currentTrafficQuota,
+  readStorageLimits,
+} from "@codomain/usage/composition";
 
 type Database = ReturnType<typeof createLocalDataSource>;
 type Administrator = Parameters<typeof lockActiveAdmin>[1];
@@ -47,7 +51,7 @@ export function resendQuotaMail(
     const now = new Date();
     const queued: string[] = [];
     for (const id of [...new Set(ids)].sort()) {
-      const accepted = await resendFailedTrafficMail(
+      const accepted = await resendFailedQuotaMail(
         manager,
         id,
         now,
@@ -68,7 +72,22 @@ export function resendQuotaMail(
             "email",
           );
           if (!preference.enabled) return undefined;
-          return currentTrafficQuota(manager, mail.accountId, siteId, now);
+          if (mail.quota.resource === "traffic")
+            return currentTrafficQuota(manager, mail.accountId, siteId, now);
+
+          const limits = await readStorageLimits(
+            manager,
+            mail.accountId,
+            siteId,
+          );
+          const limit = siteId ? limits.siteBytes : limits.accountBytes;
+          if (limit === null) return undefined;
+          const used = await readRetainedStorageUsage(
+            manager,
+            mail.accountId,
+            siteId,
+          );
+          return { usedBytes: String(used), limitBytes: String(limit) };
         },
       );
       if (accepted) queued.push(id);

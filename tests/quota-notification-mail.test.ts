@@ -4,7 +4,7 @@ import {
   pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
-  resendFailedTrafficMail,
+  resendFailedQuotaMail,
   type QuotaMail,
 } from "../modules/communications/src/infrastructure/quota-notification-mail";
 import { submitTrafficQuotaMail } from "../apps/worker/src/traffic-quota-mail";
@@ -196,17 +196,17 @@ it("resends a currently relevant failed traffic message once, preserving the ori
     update: vi.fn(),
   };
   const manager = { getRepository: () => repository } as unknown as Parameters<
-    typeof resendFailedTrafficMail
+    typeof resendFailedQuotaMail
   >[0];
   const current = vi
     .fn()
     .mockResolvedValue({ usedBytes: "190", limitBytes: "200" });
-  expect(await resendFailedTrafficMail(manager, mail.id, now, current)).toBe(
+  expect(await resendFailedQuotaMail(manager, mail.id, now, current)).toBe(
     false,
   );
   expect(repository.insert).not.toHaveBeenCalled();
   current.mockResolvedValue({ usedBytes: "220", limitBytes: "200" });
-  expect(await resendFailedTrafficMail(manager, mail.id, now, current)).toBe(
+  expect(await resendFailedQuotaMail(manager, mail.id, now, current)).toBe(
     true,
   );
   expect(repository.findOne).toHaveBeenLastCalledWith({
@@ -227,11 +227,11 @@ it("resends a currently relevant failed traffic message once, preserving the ori
     updatedAt: now,
   });
   repository.findOne.mockResolvedValueOnce(null);
-  expect(await resendFailedTrafficMail(manager, mail.id, now, current)).toBe(
+  expect(await resendFailedQuotaMail(manager, mail.id, now, current)).toBe(
     false,
   );
   expect(
-    await resendFailedTrafficMail(
+    await resendFailedQuotaMail(
       manager,
       mail.id,
       new Date("2027-01-01T00:00:00Z"),

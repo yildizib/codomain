@@ -367,7 +367,7 @@ export const openApiDocument = {
     [`/${restPrefix}/${quotaMailResendRoute}`]: {
       post: accountOperation(
         "resendQuotaMail",
-        "Resend eligible failed traffic quota emails",
+        "Resend eligible failed traffic or storage quota emails",
         quotaMailResendResultSchema,
         quotaMailResendSchema,
       ),

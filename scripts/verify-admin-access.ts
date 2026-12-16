@@ -458,16 +458,19 @@ for (const [surface, ...requests] of checks) {
 const fixtureAccountId = randomUUID();
 const fixtureEmail = `restricted-${randomUUID()}@example.test`;
 const failedMailId = randomUUID();
+const failedStorageMailId = randomUUID();
+const removedLimitMailId = randomUUID();
 ctl([
   ...cli,
   "--input-type=module",
   "-e",
   `
 import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+import { randomUUID } from "node:crypto";
 const database = createWorkerDatabase(process.env);
 await database.initialize();
 try {
-  const [id, email, mailId] = process.argv.slice(1);
+  const [id, email, mailId, storageMailId, siteMailId] = process.argv.slice(1);
   const now = new Date();
   const month = now.toISOString().slice(0, 7);
   await database.getRepository("PasswordAccount").insert({
@@ -485,6 +488,32 @@ try {
     quota: { resource: "traffic", scope: "pool", siteId: null, threshold: 100, usedBytes: "1000", limitBytes: "1000" },
     createdAt: now, nextAttemptAt: now, updatedAt: now,
   });
+  const siteId = randomUUID();
+  const blobId = randomUUID();
+  await database.getRepository("Site").insert({
+    id: siteId, accountId: id, name: "Storage fixture", nameKey: "storage fixture",
+    createdAt: now, state: "offline",
+  });
+  await database.getRepository("HostnameClaim").insert({ label: "storage-resend-fixture", siteId, reserved: false });
+  await database.getRepository("VerifiedBlob").insert({
+    id: blobId, accountId: id, sha256: "d".repeat(64), size: 85,
+  });
+  await database.getRepository("FileReference").insert(["first.txt", "second.txt"].map(path => ({
+    snapshotId: randomUUID(), path, siteId, accountId: id, blobId,
+  })));
+  await database.getRepository("StorageLimit").insert({ scope: "account", ownerId: id, bytes: 110 });
+  await database.getRepository("CustomerNotificationPreference").insert({
+    accountId: id, type: "quota-warning", channel: "email", enabled: false,
+  });
+  await database.getRepository("QuotaNotificationMail").insert([storageMailId, siteMailId].map((idOfMail) => ({
+    id: idOfMail, accountId: id, state: "failed", attempt: 1,
+    quota: {
+      resource: "storage", scope: idOfMail === storageMailId ? "pool" : "site",
+      siteId: idOfMail === storageMailId ? null : siteId,
+      threshold: 80, usedBytes: "500", limitBytes: "100",
+    },
+    createdAt: now, nextAttemptAt: now, updatedAt: now,
+  })));
 } finally {
   await database.destroy();
 }
@@ -492,6 +521,8 @@ try {
   fixtureAccountId,
   fixtureEmail,
   failedMailId,
+  failedStorageMailId,
+  removedLimitMailId,
 ]);
 const resendPath = "admin/mail/quota/resend";
 const resends = await Promise.all([
@@ -529,6 +560,79 @@ try {
   email,
 ]);
 assert.deepEqual(JSON.parse(outcomes), ["denied", "succeeded"]);
+async function resendStorage(ids: string[]) {
+  const response = await owner.call(resendPath, { ids });
+  assert.equal(response.status, 200);
+  return (await response.json()) as { queued: string[] };
+}
+assert.deepEqual(await resendStorage([failedStorageMailId]), { queued: [] });
+function updateStorageFixture(
+  action: "enable-email" | "lower-limit" | "inspect",
+) {
+  return ctl([
+    ...cli,
+    "--input-type=module",
+    "-e",
+    `
+import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const [action, accountId, mailId, email] = process.argv.slice(1);
+  if (action === "enable-email")
+    await database.getRepository("CustomerNotificationPreference").update(
+      { accountId, type: "quota-warning", channel: "email" }, { enabled: true },
+    );
+  else if (action === "lower-limit")
+    await database.getRepository("StorageLimit").update({ scope: "account", ownerId: accountId }, { bytes: 100 });
+  else {
+    const admin = await database.getRepository("AdminAccount").findOneByOrFail({ email });
+    const audit = await database.getRepository("AdminAudit").findBy({ actor: admin.id, action: "mail.quota.resend" });
+    const deliveries = await database.getRepository("QuotaNotificationMail").findBy({ accountId });
+    console.log(JSON.stringify({
+      outcomes: audit.filter(row => row.details?.mailId === mailId).map(row => row.outcome).sort(),
+      originalState: deliveries.find(row => row.id === mailId).state,
+      replacements: deliveries.filter(row => row.id !== mailId && row.quota.resource === "storage" && row.quota.scope === "pool").map(row => row.quota),
+    }));
+  }
+} finally {
+  await database.destroy();
+}
+`,
+    action,
+    fixtureAccountId,
+    failedStorageMailId,
+    email,
+  ]);
+}
+updateStorageFixture("enable-email");
+assert.deepEqual(await resendStorage([failedStorageMailId]), { queued: [] });
+updateStorageFixture("lower-limit");
+const storageResends = await Promise.all([
+  resendStorage([failedStorageMailId, removedLimitMailId]),
+  resendStorage([failedStorageMailId]),
+]);
+assert.deepEqual(
+  storageResends.flatMap(({ queued }) => queued),
+  [failedStorageMailId],
+);
+assert.deepEqual(JSON.parse(updateStorageFixture("inspect")), {
+  outcomes: ["denied", "denied", "denied", "succeeded"],
+  originalState: "resent",
+  replacements: [
+    {
+      resource: "storage",
+      scope: "pool",
+      siteId: null,
+      threshold: 80,
+      usedBytes: "85",
+      limitBytes: "100",
+    },
+  ],
+});
+console.log(
+  "PASS: audited storage quota resends recheck current deduplicated usage, scope limits and email preferences.",
+);
 const restricted = {
   accountId: fixtureAccountId,
   reason: "Verify local administrative enforcement",

@@ -74,6 +74,7 @@ export {
   verifySnapshotAvailability,
 } from "./infrastructure/draft-snapshot.js";
 export { scanWithClamAv } from "./infrastructure/clamav.js";
+export { readRetainedStorageUsage } from "./infrastructure/upload-storage-quote.js";
 export { UploadTransfer } from "./infrastructure/upload-transfer.js";
 export { verifyUploadFile } from "./infrastructure/verify-upload-file.js";
 export {

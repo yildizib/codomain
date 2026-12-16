@@ -66,6 +66,7 @@ export {
 } from "./infrastructure/mcp-admission-policy.js";
 export {
   lockStorageCapacity,
+  readStorageLimits,
   saveAccountStorageLimit,
 } from "./infrastructure/storage-capacity.js";
 export { usageRefreshIntervalMs } from "./domain/usage-report.js";

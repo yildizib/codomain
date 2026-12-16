@@ -9,10 +9,48 @@ export async function quoteUploadStorage(
   files: ManifestFile[],
 ) {
   const { accountId, siteId, draftId } = scope;
+  const { entries, references, hashes, accountUsed, siteUsed } =
+    await readRetainedStorage(manager, accountId, siteId);
+  const draft = entries.filter(({ snapshotId }) => snapshotId === draftId);
+  const replaced = new Map(
+    draft.map(({ path, blobId }) => {
+      const hash = hashes.get(blobId);
+      if (!hash) throw new Error("Draft references an unavailable blob.");
+      return [path, hash] as const;
+    }),
+  );
+  const growth = measureStorageGrowth(files, replaced, references);
+  const afterCount = new Set([...draft, ...files].map(({ path }) => path)).size;
+  return {
+    growth,
+    accountUsed,
+    siteUsed,
+    beforeCount: draft.length,
+    afterCount,
+  };
+}
+
+export async function readRetainedStorageUsage(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string | null,
+) {
+  const { accountUsed, siteUsed } = await readRetainedStorage(
+    manager,
+    accountId,
+    siteId,
+  );
+  return siteId ? siteUsed : accountUsed;
+}
+
+async function readRetainedStorage(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string | null,
+) {
   const entries = await manager
     .getRepository(fileReferences)
     .findBy({ accountId });
-  const draft = entries.filter(({ snapshotId }) => snapshotId === draftId);
   const referenceCounts = new Map<string, { account: number; site: number }>();
   for (const entry of entries) {
     const counts = referenceCounts.get(entry.blobId) ?? { account: 0, site: 0 };
@@ -42,20 +80,5 @@ export async function quoteUploadStorage(
     accountUsed += blob.size;
     if (counts.site) siteUsed += blob.size;
   }
-  const replaced = new Map(
-    draft.map(({ path, blobId }) => {
-      const hash = hashes.get(blobId);
-      if (!hash) throw new Error("Draft references an unavailable blob.");
-      return [path, hash] as const;
-    }),
-  );
-  const growth = measureStorageGrowth(files, replaced, references);
-  const afterCount = new Set([...draft, ...files].map(({ path }) => path)).size;
-  return {
-    growth,
-    accountUsed,
-    siteUsed,
-    beforeCount: draft.length,
-    afterCount,
-  };
+  return { entries, references, hashes, accountUsed, siteUsed };
 }

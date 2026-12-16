@@ -249,7 +249,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Resend eligible failed traffic quota emails */
+    /** Resend eligible failed traffic or storage quota emails */
     post: operations["resendQuotaMail"];
     delete?: never;
     options?: never;

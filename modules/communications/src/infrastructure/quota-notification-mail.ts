@@ -103,7 +103,7 @@ export function quotaMailExpired(mail: QuotaMail, now: Date) {
   );
 }
 
-export async function resendFailedTrafficMail(
+export async function resendFailedQuotaMail(
   manager: EntityManager,
   id: string,
   now: Date,
@@ -116,8 +116,7 @@ export async function resendFailedTrafficMail(
     where: { id, state: "failed" },
     lock: { mode: "pessimistic_write" },
   });
-  if (!mail || mail.quota.resource !== "traffic" || quotaMailExpired(mail, now))
-    return false;
+  if (!mail || quotaMailExpired(mail, now)) return false;
   const current = await currentQuota(mail);
   if (
     !current ||
