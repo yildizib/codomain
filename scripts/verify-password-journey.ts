@@ -1760,9 +1760,14 @@ assert.equal(
 assert.equal((await mcp("tools/list", authorization)).status, 200);
 const renewed = await login(newPassword, true);
 const independentRenewed = await login(newPassword, true);
+const liveBeforeDeletion = {
+  kind: "publish",
+  versionId: directResult.result?.versionId,
+};
+assert.ok(liveBeforeDeletion.versionId);
 const ownerPublication = await request(
   `sites/${siteId}/publication`,
-  firstPublish,
+  liveBeforeDeletion,
   {
     ...renewed,
     "Idempotency-Key": randomUUID(),
@@ -1770,7 +1775,7 @@ const ownerPublication = await request(
 );
 assert.deepEqual(await ownerPublication.json(), {
   status: "published",
-  versionId: savedForPublication.id,
+  versionId: liveBeforeDeletion.versionId,
 });
 assert.equal((await readDraftDelivery(liveHostname)).status, 200);
 const deletionRoute = "account/privacy/deletion";
@@ -1848,11 +1853,11 @@ console.log(
 );
 const restoredPublication = await request(
   `sites/${siteId}/publication`,
-  firstPublish,
+  liveBeforeDeletion,
   { ...renewed, "Idempotency-Key": randomUUID() },
 );
 assert.equal(restoredPublication.status, 200);
-assert.equal((await readDraftDelivery(liveHostname)).status, 200);
+assert.equal(await (await readDraftDelivery(liveHostname)).text(), cleanHtml);
 const revoked = await request(
   mcpPath,
   { action: "revoke", id: issued.credential.id },
