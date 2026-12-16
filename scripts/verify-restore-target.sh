@@ -20,9 +20,18 @@ case "$1" in
         echo '{"verified":true}' ;;
       *stage-recovery-point.js*)
         touch "$RESTORE_FIXTURE/materialized"
+        mkdir -p "$RESTORE_FIXTURE/staging/codomain-restore-fixture/content"
+        printf 'fixture dump\n' > "$RESTORE_FIXTURE/staging/codomain-restore-fixture/database.dump"
         printf '{"id":"%s","directory":"/var/lib/codomain-restore-stage/codomain-restore-fixture"}\n' "$POINT_ID" ;;
+      *"up -d --wait --wait-timeout 90 postgres redis"*)
+        touch "$RESTORE_FIXTURE/isolated-dependencies" ;;
+      *"exec -T postgres pg_restore"*)
+        grep -Fxq 'fixture dump'
+        if [[ $SCENARIO == restore_failure ]]; then exit 1; fi ;;
+      *"restore-content node --input-type=module"*)
+        touch "$RESTORE_FIXTURE/content-loaded" ;;
       *)
-        printf '{"volumes":{"postgres-data":{"name":"fixture-project-postgres"},"file-data":{"name":"fixture-project-content"},"redis-data":{"name":"fixture-project-redis"}},"services":{"restore-stage":{"volumes":[{"target":"/var/lib/codomain-restore-stage","source":"%s/staging"}]}}}\n' "$RESTORE_FIXTURE" ;;
+        printf '{"volumes":{"postgres-data":{"name":"fixture-project-postgres"},"file-data":{"name":"fixture-project-content"},"redis-data":{"name":"fixture-project-redis"}},"services":{"restore-stage":{"volumes":[{"target":"/var/lib/codomain-restore-stage","source":"%s/staging"}]},"restore-content":{"volumes":[{"target":"/var/lib/codomain-restore-stage","source":"%s/staging"}]}}}\n' "$RESTORE_FIXTURE" "$RESTORE_FIXTURE" ;;
     esac
     ;;
   ps)
@@ -60,3 +69,22 @@ stage_path=$(SCENARIO=empty stage | jq -er '.directory')
 [[ $stage_path == "$root/staging/codomain-restore-fixture" ]]
 test -e "$root/materialized"
 echo 'PASS: stage requires a verified independent witness before materializing and reports the isolated host path.'
+
+load() {
+  bash deployment/production/restore.sh load "$1" "$root/fixture.env" "$POINT_ID"
+}
+rm "$root/materialized"
+if SCENARIO=empty load fixture-project; then exit 1; fi
+if SCENARIO=unavailable load unknown-fixture; then exit 1; fi
+if SCENARIO=incomplete load unverified-fixture; then exit 1; fi
+if SCENARIO=empty bash deployment/production/restore.sh load arbitrary-fixture "$root/fixture.env" codomain-restore-fixture; then exit 1; fi
+test ! -e "$root/materialized"
+test ! -e "$root/isolated-dependencies"
+test ! -e "$CODOMAIN_DEPLOYMENT_STATE/unverified-fixture"
+if SCENARIO=restore_failure load failed-fixture; then exit 1; fi
+test -f "$CODOMAIN_DEPLOYMENT_STATE/failed-fixture/restore-in-progress"
+test ! -e "$root/content-loaded"
+[[ $(SCENARIO=empty load isolated-fixture) == 'loaded; ingress remains closed' ]]
+test -f "$root/content-loaded"
+jq -e --arg point "$POINT_ID" '.id == $point' "$CODOMAIN_DEPLOYMENT_STATE/isolated-fixture/restore-in-progress" >/dev/null
+echo 'PASS: load requires verified emptiness and stages a verified point; PostgreSQL failure leaves the target fenced; success keeps ingress closed.'

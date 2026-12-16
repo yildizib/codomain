@@ -3,8 +3,8 @@ set -euo pipefail
 
 if [[ ! ${2:-} =~ ^[a-z][a-z0-9-]+$ ]] ||
   ! { [[ ${1:-} == inspect && $# -eq 3 ]] ||
-      [[ ${1:-} == stage && $# -eq 4 && ${4:-} =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; }; then
-  echo 'Usage: restore.sh inspect PROJECT RELEASE_ENV | stage PROJECT RELEASE_ENV POINT_ID' >&2
+      [[ ${1:-} =~ ^(stage|load)$ && $# -eq 4 && ${4:-} =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; }; then
+  echo 'Usage: restore.sh inspect PROJECT RELEASE_ENV | stage PROJECT RELEASE_ENV POINT_ID | load ISOLATED_PROJECT RELEASE_ENV POINT_ID' >&2
   exit 2
 fi
 project=$2
@@ -12,7 +12,7 @@ settings=$3
 directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 compose_files=(--file "$directory/compose.yml")
 files=("$directory/compose.yml")
-if [[ $1 == stage ]]; then
+if [[ $1 != inspect ]]; then
   compose_files+=(--file "$directory/compose.restore.yml")
   files+=("$directory/compose.restore.yml")
 fi
@@ -33,26 +33,63 @@ compose() (
 )
 
 config=$(compose config --format json)
-if [[ $1 == stage ]]; then
+stage_point() (
+  set -e
+  local point=$1 witness staged parent
   witness=$(compose run -T --rm --no-deps restore-stage \
     node apps/worker/dist/recovery-ledger-checkpoint.js \
     --directory /var/lib/codomain-recovery --witness /var/lib/codomain-recovery-witness)
   jq -e '.verified == true' <<<"$witness" >/dev/null
   staged=$(compose run -T --rm --no-deps restore-stage \
     node apps/worker/dist/stage-recovery-point.js \
-    --source /var/lib/codomain-backups --point "$4" \
+    --source /var/lib/codomain-backups --point "$point" \
     --destination /var/lib/codomain-restore-stage)
   parent=$(jq -er '.services["restore-stage"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
-  jq -e --arg parent "$parent" --arg id "$4" \
+  jq -e --arg parent "$parent" --arg id "$point" \
     'select(.id == $id and (.directory | test("^/var/lib/codomain-restore-stage/codomain-restore-[A-Za-z0-9]+$"))) |
      .directory = ($parent + "/" + (.directory | split("/") | last))' <<<"$staged"
-  exit 0
+)
+if [[ $1 == stage ]]; then
+  stage_point "$4"
+  exit
 fi
 : "${CODOMAIN_DEPLOYMENT_STATE:?Set the protected deployment state directory}"
 if [[ $CODOMAIN_DEPLOYMENT_STATE != /* || ! -d $CODOMAIN_DEPLOYMENT_STATE ||
       ! -r $CODOMAIN_DEPLOYMENT_STATE || ! -x $CODOMAIN_DEPLOYMENT_STATE ]]; then
   echo 'The deployment state directory cannot be inspected.' >&2
   exit 1
+fi
+state="$CODOMAIN_DEPLOYMENT_STATE/$project"
+if [[ $1 == load ]]; then
+  lock="$CODOMAIN_DEPLOYMENT_STATE/.operation-$project"
+  mkdir "$lock" || { echo 'The restore project is already in use.' >&2; exit 1; }
+  trap 'rmdir "$lock"' EXIT
+  if [[ $(bash "$directory/restore.sh" inspect "$project" "$settings") != empty ]]; then
+    echo 'The isolated restore project could not be verified empty.' >&2
+    exit 1
+  fi
+  parent=$(jq -er '.services["restore-content"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
+  receipt=$(stage_point "$4")
+  staged=$(jq -er '.directory' <<<"$receipt")
+  if [[ ${staged%/*} != "$parent" || -L $staged || -L $staged/database.dump || -L $staged/content ||
+      ! -f "$staged/database.dump" || ! -r "$staged/database.dump" || ! -d "$staged/content" ]]; then
+    echo 'The staged recovery data cannot be read.' >&2
+    exit 1
+  fi
+  umask 077
+  mkdir "$state"
+  printf '%s\n' "$receipt" > "$state/restore-in-progress"
+  compose up -d --wait --wait-timeout 90 postgres redis
+  compose exec -T postgres pg_restore --exit-on-error --single-transaction \
+    --no-owner --no-privileges --username=codomain --dbname=codomain < "$staged/database.dump"
+  compose run -T --rm --no-deps restore-content node --input-type=module -e '
+    import { cp } from "node:fs/promises";
+    const staging = process.argv[1];
+    await cp(`/var/lib/codomain-restore-stage/${staging}/content`, "/var/lib/codomain/uploads/verified",
+      { recursive: true, force: false, errorOnExist: true });
+  ' "${staged##*/}"
+  printf '%s\n' 'loaded; ingress remains closed'
+  exit 0
 fi
 data_names=$(jq -er '
   [.volumes["postgres-data"].name, .volumes["file-data"].name, .volumes["redis-data"].name]
@@ -62,7 +99,6 @@ data_names=$(jq -er '
 containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
 project_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$project")
 volumes=$(docker volume ls -q)
-state="$CODOMAIN_DEPLOYMENT_STATE/$project"
 
 if [[ -e $state || -L $state || -n $containers || -n $project_volumes ]]; then
   printf '%s\n' occupied

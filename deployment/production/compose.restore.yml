@@ -27,3 +27,15 @@ services:
         target: /var/lib/codomain-restore-stage
         bind:
           create_host_path: false
+  restore-content:
+    profiles: [tools]
+    image: ${CODOMAIN_WORKER_IMAGE:?Set the verified recovery Worker image digest}
+    network_mode: none
+    volumes:
+      - file-data:/var/lib/codomain
+      - type: bind
+        source: ${CODOMAIN_RESTORE_STAGE_DIRECTORY:?Set the protected staging directory}
+        target: /var/lib/codomain-restore-stage
+        read_only: true
+        bind:
+          create_host_path: false
