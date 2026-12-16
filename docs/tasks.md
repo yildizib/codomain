@@ -136,7 +136,7 @@ Start after phase 03, in parallel with product work. Only the integration checks
 
 - [x] **F-060 · T12.01 — Prepare controlled deployment with the owner (K14).** **Complete** · [#181](https://github.com/yildizib/codomain/issues/181) · [PR #182](https://github.com/yildizib/codomain/pull/182) · `codomain-0mb` · [Delivery record](features/F-060-controlled-deployment/delivery-record.md).
 - [x] **F-061 · T12.02 — Protect independent recovery state (K11).** **Complete** · [#183](https://github.com/yildizib/codomain/issues/183) · [PR #184](https://github.com/yildizib/codomain/pull/184) · `codomain-uqm` · [Delivery record](features/F-061-independent-recovery/delivery-record.md).
-- [ ] **F-062 · T12.03 — Demonstrate full recovery (K11, K14).** After phase 09, T12.01, T12.02, T10.03, T11.02.
+- [ ] **F-062 · T12.03 — Demonstrate full recovery (K11, K14).** **In progress** · [#185](https://github.com/yildizib/codomain/issues/185) · `codomain-z8u` · [Plan](features/F-062-full-recovery/plan.md) · [Checklist](features/F-062-full-recovery/tasks.md). After phase 09, T12.01, T12.02, T10.03, T11.02.
 - [ ] **F-063 · T12.04 — Verify scoped administrator recovery (K20).** After phase 09, T11.02, T12.02, T10.03.
 
 ### Phase 13 — Quality assurance and product acceptance
