@@ -20,12 +20,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: "26.8.2"
           package-manager-cache: false
       - name: Verify controlled deployment gates
         run: bash scripts/verify-deployment-gates.sh
+      - name: Rehearse release container readiness and rollback when deployment changes
+        env:
+          CODOMAIN_VERIFICATION_STATE: ${{ runner.temp }}/codomain-verification
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet HEAD^1 HEAD -- \
+              deployment/production deployment/local/Dockerfile \
+              scripts/verify-release-runtime.sh scripts/verification-run.ts; then
+            node scripts/verification-run.ts --docker -- bash scripts/verify-release-runtime.sh
+          fi
       - name: Verify durable dispatch with PostgreSQL and Redis
         run: |
           set -euo pipefail
