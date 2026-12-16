@@ -67,6 +67,10 @@ https://restored.codomain.test {
   }
 }
 EOF
+# Keep the HTTPS fixture on the same private resolver and file-serving route
+# used by the local deployment. Compose publishes only the TLS port.
+awk '/^\(customer_hosts\) \{|^:8081 \{/ { emit=1 } emit { print } /^}/ { emit=0 }' \
+  deployment/local/Caddyfile >> "$fixture/Caddyfile"
 record=site-70b86131-6ff2-48e0-99d9-3ebc358143ef.json
 printf '{"kind":"site","id":"70b86131-6ff2-48e0-99d9-3ebc358143ef","at":"2026-01-01T00:00:00.000Z"}\n' \
   > "$fixture/ledger/$record"

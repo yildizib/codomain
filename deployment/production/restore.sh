@@ -103,9 +103,15 @@ if [[ $1 == load ]]; then
     await cp(`${staged}/content`, "/var/lib/codomain/uploads/verified", options);
   ' "${staged##*/}"
   compose run -T --rm --no-deps restore-tls node --input-type=module -e '
-    import { cp } from "node:fs/promises";
+    import { cp, readdir } from "node:fs/promises";
     const staged = `/var/lib/codomain-restore-stage/${process.argv[1]}/tls`;
-    await cp(staged, "/var/lib/codomain-tls", { recursive: true, force: false, errorOnExist: true });
+    const target = "/var/lib/codomain-tls";
+    if ((await readdir(target)).length) throw new Error("The TLS volume is not empty.");
+    for (const name of await readdir(staged)) {
+      await cp(`${staged}/${name}`, `${target}/${name}`, {
+        recursive: true, force: false, errorOnExist: true,
+      });
+    }
   ' "${staged##*/}"
   compose run -T --rm --no-deps migrate node apps/worker/dist/verify-restored-content.js
   configuration_sha=$(jq -cS . <<<"$config" | openssl dgst -sha256 -r | awk '{print $1}')
