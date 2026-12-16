@@ -1796,6 +1796,8 @@ assert.deepEqual(await ownerPublication.json(), {
 });
 assert.equal((await readDraftDelivery(liveHostname)).status, 200);
 const supportAdmin = process.env.CODOMAIN_VERIFY_SUPPORT_ADMIN_EMAIL;
+let exportAdministrator: Record<string, string> | undefined;
+let permittedSiteId: string | undefined;
 if (supportAdmin) {
   const cookieFrom = (response: Response, prefix: string) => {
     const cookie = response.headers
@@ -1931,7 +1933,23 @@ if (supportAdmin) {
   assert.ok(
     notifications.some(({ supportStarted }) => supportStarted === true),
   );
-  assert.equal((await request("admin/logout", {}, admin)).status, 200);
+  exportAdministrator = admin;
+  const secondSite = await request(
+    "sites",
+    {
+      name: "Permitted export fixture",
+      label: `export-${randomUUID().slice(0, 12)}`,
+    },
+    { ...renewed, "Idempotency-Key": randomUUID() },
+  );
+  assert.equal(secondSite.status, 200);
+  const created = (await secondSite.json()) as {
+    status: string;
+    siteId?: string;
+  };
+  assert.equal(created.status, "created");
+  permittedSiteId = created.siteId;
+  assert.ok(permittedSiteId);
   console.log(
     "PASS: fresh support OTP, read-only scoped inspection, private file attachment, owner notices and explicit return to administration.",
   );
@@ -2026,6 +2044,7 @@ const ownerExports = (await (
   id: string;
   status: string;
   expiresAt: string;
+  requestedAt: string;
 }[];
 const readyExport = ownerExports.find(({ id }) => id === exportJob.id);
 assert.equal(readyExport?.status, "ready");
@@ -2045,6 +2064,7 @@ assert.equal(archive.headers.get("content-type"), "application/zip");
 const archiveDirectory = await mkdtemp(
   join(tmpdir(), "codomain-archive-fixture-"),
 );
+let exportAccountId: string;
 try {
   const zip = join(archiveDirectory, "archive.zip");
   await writeFile(zip, Buffer.from(await archive.arrayBuffer()));
@@ -2052,10 +2072,13 @@ try {
     execFileSync("unzip", ["-p", zip, entry], { encoding: "utf8" });
   const metadata = readZip("codomain.json");
   const exported = JSON.parse(metadata) as {
-    account: { email: string };
+    account: { id: string; email: string };
     sites: { id: string; versions: { id: string; number: number }[] }[];
   };
   assert.equal(exported.account.email, email);
+  exportAccountId = exported.account.id;
+  if (permittedSiteId)
+    assert.ok(exported.sites.some(({ id }) => id === permittedSiteId));
   assert.doesNotMatch(
     metadata,
     /"(passwordHash|previewToken|credentialDigest|sessionToken|csrfToken)"\s*:/,
@@ -2069,6 +2092,89 @@ try {
     readZip(`sites/${siteId}/versions/${exportedVersion.number}/index.html`),
     cleanHtml,
   );
+  if (exportAdministrator && permittedSiteId) {
+    assert.ok(readyExport);
+    const run = process.env.CODOMAIN_VERIFICATION_RUN;
+    assert.match(run ?? "", /^codomain-check-[a-f0-9]{32}$/);
+    const worker = execFileSync(
+      "docker",
+      [
+        "ps",
+        "-q",
+        "--filter",
+        `label=com.docker.compose.project=${run}`,
+        "--filter",
+        "label=com.docker.compose.service=worker",
+      ],
+      { encoding: "utf8", timeout: 5000 },
+    ).trim();
+    assert.match(worker, /^[a-f0-9]{12}$/);
+    const restrict = {
+      accountId: exportAccountId,
+      siteId,
+      action: "restrict",
+      reason: "Exclude the published fixture from owner exports",
+    };
+    assert.equal(
+      (await request("admin/export-restrictions", restrict, renewed)).status,
+      401,
+    );
+    execFileSync("docker", ["pause", worker], { timeout: 5000 });
+    try {
+      assert.equal(
+        (
+          await request(
+            "admin/export-restrictions",
+            restrict,
+            exportAdministrator,
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await request(downloadRoute, undefined, renewed)).status,
+        404,
+      );
+    } finally {
+      execFileSync("docker", ["unpause", worker], { timeout: 5000 });
+    }
+    let replacement: typeof readyExport | undefined;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const response = await request(exportRoute, undefined, renewed);
+      assert.equal(response.status, 200);
+      const rows = (await response.json()) as typeof ownerExports;
+      assert.equal(rows.length, ownerExports.length);
+      replacement = rows.find(
+        ({ id, status }) => id === exportJob.id && status === "ready",
+      );
+      if (replacement) break;
+      await delay(250);
+    }
+    assert.ok(replacement);
+    assert.equal(replacement.requestedAt, readyExport.requestedAt);
+    assert.equal(replacement.expiresAt, readyExport.expiresAt);
+    const narrowed = await request(downloadRoute, undefined, renewed);
+    assert.equal(narrowed.status, 200);
+    await writeFile(zip, Buffer.from(await narrowed.arrayBuffer()));
+    const entries = execFileSync("unzip", ["-Z1", zip], {
+      encoding: "utf8",
+    }).split("\n");
+    assert.ok(entries.includes(`sites/${permittedSiteId}/draft/`));
+    assert.ok(!entries.some((entry) => entry.startsWith(`sites/${siteId}/`)));
+    const filtered = readZip("codomain.json");
+    assert.ok(!filtered.includes(siteId));
+    assert.deepEqual(
+      (JSON.parse(filtered) as typeof exported).sites.map(({ id }) => id),
+      [permittedSiteId],
+    );
+    assert.equal(
+      (await request("admin/logout", {}, exportAdministrator)).status,
+      200,
+    );
+    console.log(
+      "PASS: site export restriction denies the old ZIP with the Worker paused and rebuilds filtered files and JSON under the original request and deadline.",
+    );
+  }
 } finally {
   await rm(archiveDirectory, { recursive: true });
 }
