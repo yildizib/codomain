@@ -19,6 +19,7 @@ import {
   verifyRecoveryPoint,
 } from "../src/infrastructure/recovery-manifests";
 import { pruneRecoveryPoints } from "../src/infrastructure/prune-recovery-points";
+import { stageRecoveryPoint } from "../src/infrastructure/stage-recovery-point";
 
 const { withRecoveryNfsMount } = vi.hoisted(() => ({
   withRecoveryNfsMount:
@@ -145,4 +146,46 @@ it("prunes only expired points and objects outside the retained dependency graph
   expect(await readFile(join(objects, "unrelated"), "utf8")).toBe(
     "leave untouched",
   );
+});
+
+it("stages verified database and site files into an isolated directory", async () => {
+  const id = await captureRecoveryPoint(input);
+  const intermediate = join(root, "staging");
+  await mkdir(intermediate);
+  const staged = await stageRecoveryPoint(input.destination, id, intermediate);
+  expect(staged).toMatchObject({
+    id,
+    release: input.release,
+    schema: input.schema,
+  });
+  expect(await readFile(join(staged.directory, "database.dump"), "utf8")).toBe(
+    "fixture database dump",
+  );
+  expect(
+    await readFile(join(staged.directory, "content", "page.html"), "utf8"),
+  ).toBe("site snapshot");
+  expect(
+    await readFile(
+      join(staged.directory, "tls", "certificates", "certificate"),
+      "utf8",
+    ),
+  ).toBe("TLS fixture");
+  expect(await readFile(join(input.content, "page.html"), "utf8")).toBe(
+    "site snapshot",
+  );
+});
+
+it("leaves the target untouched when a manifest requests an unexpected file scope", async () => {
+  const id = await captureRecoveryPoint(input);
+  const manifests = join(input.destination, "manifests");
+  const point = (await readRecoveryPoints(manifests)).get(id);
+  expect(point).toBeDefined();
+  const malicious = { ...point, files: { "outside/escape": point?.database } };
+  await writeFile(join(manifests, `${id}.json`), JSON.stringify(malicious));
+  const intermediate = join(root, "staging");
+  await mkdir(intermediate);
+  await expect(
+    stageRecoveryPoint(input.destination, id, intermediate),
+  ).rejects.toThrow("Unexpected restore file scope.");
+  expect(await readdir(intermediate)).toEqual([]);
 });

@@ -84,6 +84,7 @@ export {
 } from "./infrastructure/recovery-ledger-copies.js";
 export { readReleaseSchema } from "./infrastructure/release-schema.js";
 export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
+export { stageRecoveryPoint } from "./infrastructure/stage-recovery-point.js";
 export {
   defaultRecoveryRetention,
   pruneRecoveryPoints,

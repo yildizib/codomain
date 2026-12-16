@@ -44,6 +44,24 @@ export async function verifyRecoveryObject(
   }
 }
 
+export async function restoreRecoveryObject(
+  directory: string,
+  object: RecoveryObject,
+  destination: string,
+) {
+  const measured = measureObject();
+  await pipeline(
+    createReadStream(objectPath(directory, object.sha256)),
+    createGunzip(),
+    measured.stream,
+    createWriteStream(destination, { flags: "wx", mode: 0o600 }),
+  );
+  const actual = measured.result();
+  if (actual.sha256 !== object.sha256 || actual.bytes !== object.bytes) {
+    throw new Error("Restored object checksum or size mismatch.");
+  }
+}
+
 export async function storeRecoveryObject(directory: string, source: string) {
   const temporary = join(directory, `.pending-${randomUUID()}`);
   const measured = measureObject();
