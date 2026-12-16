@@ -262,7 +262,8 @@ try {
     size: 5,
   });
   const files = new PrivateUploadFiles(uploadRoot);
-  await purgeOwnerAccounts(manager, files);
+  const discard = (id: string) => files.discardVerifiedAccount(id);
+  await purgeOwnerAccounts(manager, discard);
   assert.ok(await sites.existsBy({ id: siteId }));
   assert.equal(await readFile(ownerBytes, "utf8"), "owner");
   await protectPendingOwnerDeletionChanges(
@@ -274,10 +275,8 @@ try {
   );
   const storageFailure = new Error("Disposable storage unavailable.");
   await assert.rejects(
-    purgeOwnerAccounts(manager, {
-      discardVerifiedAccount: async () => {
-        throw storageFailure;
-      },
+    purgeOwnerAccounts(manager, async () => {
+      throw storageFailure;
     }),
     (error) => error === storageFailure,
   );
@@ -291,8 +290,8 @@ try {
     ).purgedAt,
     null,
   );
-  await purgeOwnerAccounts(manager, files);
-  await purgeOwnerAccounts(manager, files);
+  await purgeOwnerAccounts(manager, discard);
+  await purgeOwnerAccounts(manager, discard);
   assert.equal(
     await manager.getRepository("PasswordAccount").existsBy({ id: owner.id }),
     false,

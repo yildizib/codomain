@@ -19,7 +19,8 @@ export const customerNotifications = new EntitySchema<{
   id: string;
   accountId: string;
   sourceKey: string;
-  quota: QuotaNotification;
+  quota: QuotaNotification | null;
+  archiveId: string | null;
   occurredAt: Date;
   expiresAt: Date;
   readAt: Date | null;
@@ -31,7 +32,8 @@ export const customerNotifications = new EntitySchema<{
     id: { type: "uuid", primary: true },
     accountId: { name: "account_id", type: "uuid" },
     sourceKey: { name: "source_key", type: "varchar" },
-    quota: { type: "jsonb" },
+    quota: { type: "jsonb", nullable: true },
+    archiveId: { name: "archive_id", type: "uuid", nullable: true },
     occurredAt: { name: "occurred_at", type: "timestamptz" },
     expiresAt: { name: "expires_at", type: "timestamptz" },
     readAt: { name: "read_at", type: "timestamptz", nullable: true },
@@ -72,12 +74,19 @@ export async function readNotificationInbox(
     });
     return {
       unread,
-      notifications: rows.map(({ id, quota, occurredAt, readAt }) => ({
-        id,
-        quota,
-        occurredAt: occurredAt.toISOString(),
-        readAt: readAt?.toISOString() ?? null,
-      })),
+      notifications: rows.map(
+        ({ id, quota, archiveId, occurredAt, readAt }) => {
+          const entry = {
+            id,
+            occurredAt: occurredAt.toISOString(),
+            readAt: readAt?.toISOString() ?? null,
+          };
+          if (quota) return { ...entry, quota };
+          if (!archiveId)
+            throw new Error("Customer notification has no payload.");
+          return { ...entry, archiveId };
+        },
+      ),
     };
   });
 }
@@ -105,7 +114,7 @@ export async function updateNotificationInbox(
   return (outcome.affected ?? 0) > 0;
 }
 
-export async function recordQuotaNotification(
+export function recordQuotaNotification(
   manager: EntityManager,
   entry: {
     accountId: string;
@@ -113,6 +122,28 @@ export async function recordQuotaNotification(
     quota: QuotaNotification;
     occurredAt: Date;
   },
+  lifetimeMs?: number,
+) {
+  return recordNotification(manager, entry, lifetimeMs);
+}
+
+export function recordArchiveReadyNotification(
+  manager: EntityManager,
+  entry: { accountId: string; archiveId: string; occurredAt: Date },
+) {
+  return recordNotification(manager, {
+    ...entry,
+    sourceKey: `export:${entry.archiveId}`,
+  });
+}
+
+async function recordNotification(
+  manager: EntityManager,
+  entry: {
+    accountId: string;
+    sourceKey: string;
+    occurredAt: Date;
+  } & ({ quota: QuotaNotification } | { archiveId: string }),
   lifetimeMs?: number,
 ) {
   const retentionMs =

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import {
   link,
   mkdir,
@@ -115,6 +115,12 @@ export class PrivateUploadFiles {
     return readFile(
       this.contentPath(this.directory("verified", accountId), sha256),
       { signal },
+    );
+  }
+
+  streamVerified(accountId: string, sha256: string) {
+    return createReadStream(
+      this.contentPath(this.directory("verified", accountId), sha256),
     );
   }
   async hasVerified(

@@ -4,7 +4,6 @@ import {
   deleteSiteDraft,
   readSiteDraft,
   releaseSnapshotFiles,
-  type PrivateUploadFiles,
 } from "@codomain/content/composition";
 import {
   lockVerifiedSiteOwner,
@@ -42,7 +41,7 @@ import type { createWorkerDatabase } from "./database.js";
 
 export function purgeOwnerAccounts(
   manager: Parameters<typeof purgeProtectedOwnerDeletions>[0],
-  files: Pick<PrivateUploadFiles, "discardVerifiedAccount">,
+  discardOwnerFiles: (accountId: string) => Promise<void>,
 ) {
   return purgeProtectedOwnerDeletions(manager, (transaction, accountId) =>
     purgeOwnerIdentity(transaction, accountId, async (tokenIds) => {
@@ -59,7 +58,7 @@ export function purgeOwnerAccounts(
       const siteIds = [...new Set([...ownedSites, ...historicalSites])];
       await deleteOwnerUsage(transaction, accountId, siteIds, tokenIds);
       await deleteOwnerBlobRecords(transaction, accountId);
-      await files.discardVerifiedAccount(accountId);
+      await discardOwnerFiles(accountId);
     }),
   );
 }
@@ -85,7 +84,7 @@ export async function verifyRecoveryLedgerMount(directory: string) {
 export async function sweepRecoveryRecords(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string | undefined,
-  files: Pick<PrivateUploadFiles, "discardVerifiedAccount">,
+  discardOwnerFiles: (accountId: string) => Promise<void>,
 ) {
   await sweepSiteDeletions(
     database,
@@ -137,7 +136,7 @@ export async function sweepRecoveryRecords(
       ledgerDirectory,
       verifyRecoveryLedgerMount,
     );
-    await purgeOwnerAccounts(database.manager, files);
+    await purgeOwnerAccounts(database.manager, discardOwnerFiles);
     await protectPendingMcpChanges(
       database.manager,
       ledgerDirectory,

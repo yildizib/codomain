@@ -4,6 +4,10 @@ export const ownerPrivacyRoutes = {
   status: "account/privacy",
   beginDeletion: "account/privacy/deletion/begin",
   confirmDeletion: "account/privacy/deletion/confirm",
+  exports: "account/privacy/exports",
+  beginExport: "account/privacy/exports/begin",
+  confirmExport: "account/privacy/exports/confirm",
+  downloadExport: "account/privacy/exports/:id/download",
 } as const;
 
 export const ownerPrivacyStatusSchema = z.strictObject({
@@ -29,5 +33,17 @@ export const ownerActionChallengeSchema = z.strictObject({
   id: z.uuid(),
   expiresAt: z.iso.datetime(),
 });
+export const ownerExportCodeSchema = confirmOwnerDeletionSchema.omit({
+  purpose: true,
+});
+export const ownerExportRequestSchema = z.strictObject({});
+export const ownerExportSchema = z.strictObject({
+  id: z.uuid(),
+  status: z.enum(["queued", "ready", "failed", "expired"]),
+  requestedAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime().nullable(),
+});
+export const ownerExportsSchema = z.array(ownerExportSchema);
 export type OwnerPrivacyStatus = z.infer<typeof ownerPrivacyStatusSchema>;
 export type OwnerActionChallenge = z.infer<typeof ownerActionChallengeSchema>;
+export type OwnerExport = z.infer<typeof ownerExportSchema>;

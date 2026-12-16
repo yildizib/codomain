@@ -9,19 +9,27 @@ import {
   Header,
   HttpCode,
   Inject,
+  NotFoundException,
+  Param,
   Post,
   Req,
   Res,
+  StreamableFile,
   UnauthorizedException,
 } from "@nestjs/common";
 import {
   beginOwnerDeletionSchema,
   confirmOwnerDeletionSchema,
   ownerActionChallengeSchema,
+  ownerExportCodeSchema,
+  ownerExportRequestSchema,
+  ownerExportSchema,
+  ownerExportsSchema,
   ownerPrivacyRoutes,
   ownerPrivacyStatusSchema,
 } from "@codomain/contracts/privacy";
 import { restPrefix } from "@codomain/contracts/rest";
+import { z } from "zod";
 import type { AccountRuntime } from "./account-runtime.js";
 import { accountRuntimeToken } from "./account.controller.js";
 import { loginDetails } from "./customer-login-http.js";
@@ -43,6 +51,14 @@ function reauthentication(
     now - authenticatedAt < 5 * 60_000
     ? "verified-google"
     : "google";
+}
+
+function rateLimited(response: ServerResponse, retryAt: Date): never {
+  response.setHeader(
+    "Retry-After",
+    String(Math.max(1, Math.ceil((retryAt.getTime() - Date.now()) / 1000))),
+  );
+  throw new PublicHttpException("RATE_LIMITED", 429);
 }
 
 @Controller(restPrefix)
@@ -107,7 +123,7 @@ export class OwnerPrivacyController {
         throw new ForbiddenException();
       }
     }
-    const challenge = await runtime.beginOwnerDeletion(
+    const challenge = await runtime.beginOwnerAction(
       {
         ...details,
         accountId: owner.id,
@@ -117,18 +133,8 @@ export class OwnerPrivacyController {
       token,
     );
     if (challenge.status === "unavailable") throw new ConflictException();
-    if (challenge.status === "cooldown") {
-      response.setHeader(
-        "Retry-After",
-        String(
-          Math.max(
-            1,
-            Math.ceil((challenge.retryAt.getTime() - Date.now()) / 1000),
-          ),
-        ),
-      );
-      throw new PublicHttpException("RATE_LIMITED", 429);
-    }
+    if (challenge.status === "cooldown")
+      rateLimited(response, challenge.retryAt);
     return ownerActionChallengeSchema.parse({
       id: challenge.id,
       expiresAt: challenge.expiresAt.toISOString(),
@@ -159,5 +165,118 @@ export class OwnerPrivacyController {
         deletion.status === "scheduled" ? deletion.dueAt.toISOString() : null,
       reauthentication: reauthentication(active),
     });
+  }
+
+  @Get(ownerPrivacyRoutes.exports)
+  @Header("Cache-Control", "no-store")
+  async exports(@Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    return ownerExportsSchema.parse(
+      await runtime.listOwnerExports(owner.id, owner.deletionDueAt),
+    );
+  }
+
+  @Post(ownerPrivacyRoutes.beginExport)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async beginExport(
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, session, token } = await requireVerifiedPanelCsrf(
+      this.runtime,
+      request,
+    );
+    if (!ownerExportRequestSchema.safeParse(body).success)
+      throw new BadRequestException();
+    const details = loginDetails(
+      request,
+      response,
+      runtime.trustedProxy,
+      owner.passwordHash ? "password" : "google",
+      false,
+    );
+    const challenge = await runtime.beginOwnerAction(
+      {
+        ...details,
+        accountId: owner.id,
+        credentialVersion: session.sessionVersion,
+      },
+      "export",
+      token,
+    );
+    if (challenge.status === "unavailable") throw new ConflictException();
+    if (challenge.status === "cooldown")
+      rateLimited(response, challenge.retryAt);
+    return ownerActionChallengeSchema.parse({
+      id: challenge.id,
+      expiresAt: challenge.expiresAt.toISOString(),
+    });
+  }
+
+  @Post(ownerPrivacyRoutes.confirmExport)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async confirmExport(
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner, session, token } = await requireVerifiedPanelCsrf(
+      this.runtime,
+      request,
+    );
+    const input = ownerExportCodeSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const confirmation = await runtime.confirmOwnerExport(
+      {
+        ...input.data,
+        accountId: owner.id,
+        credentialVersion: session.sessionVersion,
+      },
+      token,
+    );
+    if (confirmation.status !== "verified") throw new UnauthorizedException();
+    const result = confirmation.result;
+    if (result.status === "cooldown") rateLimited(response, result.retryAt);
+    return ownerExportSchema.parse({
+      ...result,
+      requestedAt: result.requestedAt.toISOString(),
+      expiresAt: null,
+    });
+  }
+
+  @Get(ownerPrivacyRoutes.downloadExport)
+  @Header("Cache-Control", "private, no-store")
+  @Header("X-Content-Type-Options", "nosniff")
+  async download(@Req() request: IncomingMessage, @Param("id") id: string) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    if (!z.uuid().safeParse(id).success) throw new NotFoundException();
+    const file = await runtime.openOwnerExport(
+      owner.id,
+      id,
+      owner.deletionDueAt,
+    );
+    if (!file) throw new NotFoundException();
+    const remaining = file.expiresAt.getTime() - Date.now();
+    if (remaining <= 0) {
+      await file.handle.close();
+      throw new NotFoundException();
+    }
+    return new StreamableFile(
+      file.handle.createReadStream({ signal: AbortSignal.timeout(remaining) }),
+      {
+        type: "application/zip",
+        disposition: 'attachment; filename="codomain-export.zip"',
+        length: file.size,
+      },
+    );
   }
 }

@@ -59,6 +59,8 @@ function reply(request: Request) {
         deletionDueAt: null,
         reauthentication: "password",
       });
+    case "privacy/exports":
+      return Response.json([]);
     case "notifications":
       return Response.json({ unread: 0, notifications: [] });
     case "activity":
@@ -304,6 +306,61 @@ it("shows owned site and job status in Turkish after verified sign-in", async ()
     "Siteleri yönet",
   );
   expect(window.localStorage.getItem("codomain-language")).toBe("tr");
+});
+it("requests an export using email verification and displays the owner download deadline", async () => {
+  loggedIn = { ...session, verified: true };
+  const id = crypto.randomUUID();
+  const requestedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
+  let ready = false;
+  let limited = true;
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    if (!path.includes("/privacy/exports")) return reply(request);
+    if (request.method === "GET")
+      return Response.json(
+        ready ? [{ id, requestedAt, expiresAt, status: "ready" }] : [],
+      );
+    expect(request.headers.get("X-CSRF-Token")).toBe(session.csrfToken);
+    if (path.endsWith("/begin")) {
+      expect(await request.json()).toEqual({});
+      if (limited) {
+        limited = false;
+        return Response.json({}, { status: 429 });
+      }
+      return Response.json({ id, expiresAt });
+    }
+    expect(await request.json()).toEqual({ id, code: "123456" });
+    ready = true;
+    return Response.json({
+      id,
+      requestedAt,
+      expiresAt: null,
+      status: "queued",
+    });
+  });
+  await mount();
+  const exports = element("section[aria-labelledby=owner-exports]");
+  const form = element<HTMLFormElement>(
+    "section[aria-labelledby=owner-exports] form",
+  );
+  await act(async () => form.requestSubmit());
+  expect(exports.textContent).toContain("recently requested");
+  await act(async () => form.requestSubmit());
+  expect(exports.textContent).toContain("Check your email");
+  await act(async () => {
+    element<HTMLInputElement>(
+      "section[aria-labelledby=owner-exports] input[name=code]",
+    ).value = "123456";
+    form.requestSubmit();
+  });
+  const link = exports.querySelector("a");
+  expect(link?.textContent).toBe("Download ZIP");
+  expect(link?.getAttribute("href")).toBe(
+    `/api/v1/account/privacy/exports/${id}/download`,
+  );
+  expect(exports.querySelector(`time[datetime="${expiresAt}"]`)).toBeTruthy();
 });
 it("schedules and cancels owner deletion through email verification and hides writes while pending", async () => {
   loggedIn = { ...session, verified: true };

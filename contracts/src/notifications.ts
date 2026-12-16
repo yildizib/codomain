@@ -62,14 +62,17 @@ export const quotaNotificationSchema = z.strictObject({
   limitBytes: z.string().regex(/^\d+$/),
 });
 export type QuotaNotification = z.infer<typeof quotaNotificationSchema>;
+const notificationFields = {
+  id: z.uuid(),
+  occurredAt: z.iso.datetime(),
+  readAt: z.iso.datetime().nullable(),
+};
 export const notificationInboxSchema = z.strictObject({
   unread: z.int().nonnegative(),
   notifications: z.array(
-    z.strictObject({
-      id: z.uuid(),
-      quota: quotaNotificationSchema,
-      occurredAt: z.iso.datetime(),
-      readAt: z.iso.datetime().nullable(),
-    }),
+    z.union([
+      z.strictObject({ ...notificationFields, quota: quotaNotificationSchema }),
+      z.strictObject({ ...notificationFields, archiveId: z.uuid() }),
+    ]),
   ),
 });

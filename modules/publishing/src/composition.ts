@@ -21,6 +21,7 @@ export { publicPagePath, sitemapRoutesAreValid } from "./domain/seo-paths.js";
 export {
   issueVersionPreview,
   readSeoVersion,
+  readExportVersions,
 } from "./infrastructure/site-version.js";
 export {
   changePublication,

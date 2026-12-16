@@ -113,3 +113,42 @@ export async function purgeOwnerIdentity(
     .delete({ scope: accountId });
   await accounts.delete(accountId);
 }
+
+export async function readOwnerExportProfile(
+  manager: EntityManager,
+  accountId: string,
+  now: Date,
+  lock?: "pessimistic_read",
+) {
+  const account = await manager.getRepository(passwordAccount).findOne({
+    where: { id: accountId, verifiedAt: Not(IsNull()) },
+    select: {
+      id: true,
+      email: true,
+      language: true,
+      acceptedAt: true,
+      termsVersion: true,
+      privacyVersion: true,
+      verifiedAt: true,
+      deletionDueAt: true,
+      deletionStartedAt: true,
+    },
+    ...(lock && { lock: { mode: lock } }),
+  });
+  if (
+    !account ||
+    account.deletionStartedAt ||
+    (account.deletionDueAt && account.deletionDueAt <= now)
+  )
+    return undefined;
+  return {
+    id: account.id,
+    email: account.email,
+    language: account.language,
+    acceptedAt: account.acceptedAt,
+    termsVersion: account.termsVersion,
+    privacyVersion: account.privacyVersion,
+    verifiedAt: account.verifiedAt,
+    deletionDueAt: account.deletionDueAt,
+  };
+}

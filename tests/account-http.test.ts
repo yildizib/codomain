@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { Readable } from "node:stream";
 import { createApiApplication } from "../apps/api/src/api.module";
 import { createAccountRuntime } from "../apps/api/src/account-runtime";
 import {
@@ -58,6 +59,16 @@ it("reads and saves onboarding only for the verified session owner", async () =>
       return { status: "verified", result: { status: "cancelled" } };
     },
   );
+  const confirmOwnerExport = vi.fn().mockResolvedValue({
+    status: "verified",
+    result: { id: challengeId, status: "queued", requestedAt: now },
+  });
+  const listOwnerExports = vi.fn().mockResolvedValue([]);
+  const openOwnerExport = vi.fn().mockResolvedValue({
+    expiresAt: deadline,
+    size: 3,
+    handle: { createReadStream: () => Readable.from(["ZIP"]) },
+  });
   const saveOnboarding = vi
     .fn()
     .mockResolvedValueOnce(true)
@@ -91,8 +102,11 @@ it("reads and saves onboarding only for the verified session owner", async () =>
       value === token ? { owner, session } : undefined,
     authentication: { verifyCredentials },
     recordPasswordFailure: vi.fn(),
-    beginOwnerDeletion,
+    beginOwnerAction: beginOwnerDeletion,
     confirmOwnerDeletion,
+    confirmOwnerExport,
+    listOwnerExports,
+    openOwnerExport,
     sessions: { matchesCsrf: (_: unknown, value: string) => value === proof },
     saveOnboarding,
     setProfileLanguage,
@@ -397,6 +411,72 @@ it("reads and saves onboarding only for the verified session owner", async () =>
     expect(
       (await privacyPost("begin", { purpose: "schedule-deletion" })).status,
     ).toBe(200);
+    owner.deletionDueAt = deadline;
+    const exportPath = `${privacy.href}/exports`;
+    const exportPost = (
+      action: "begin" | "confirm",
+      body: object,
+      csrf = proof,
+    ) =>
+      fetch(`${exportPath}/${action}`, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: panelOrigin,
+          "X-CSRF-Token": csrf,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    expect((await exportPost("begin", {}, "wrong")).status).toBe(403);
+    expect(
+      (await exportPost("begin", { password: "not accepted" })).status,
+    ).toBe(400);
+    expect((await exportPost("begin", {})).status).toBe(200);
+    expect(beginOwnerDeletion).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        accountId: owner.id,
+      }),
+      "export",
+      token,
+    );
+    const exportProof = { id: challengeId, code: "123456" };
+    expect(
+      (await exportPost("confirm", { ...exportProof, code: "bad" })).status,
+    ).toBe(400);
+    confirmOwnerExport.mockResolvedValueOnce({ status: "unavailable" });
+    expect((await exportPost("confirm", exportProof)).status).toBe(401);
+    confirmOwnerExport.mockResolvedValueOnce({
+      status: "verified",
+      result: { status: "cooldown", retryAt: deadline },
+    });
+    expect((await exportPost("confirm", exportProof)).status).toBe(429);
+    expect(
+      await (await exportPost("confirm", exportProof)).json(),
+    ).toMatchObject({ status: "queued" });
+    expect((await fetch(exportPath)).status).toBe(401);
+    expect(
+      await (await fetch(exportPath, { headers: { Cookie: cookie } })).json(),
+    ).toEqual([]);
+    expect(listOwnerExports).toHaveBeenCalledWith(owner.id, deadline);
+    const download = `${exportPath}/${challengeId}/download`;
+    expect((await fetch(download)).status).toBe(401);
+    expect(
+      (
+        await fetch(`${exportPath}/invalid/download`, {
+          headers: { Cookie: cookie },
+        })
+      ).status,
+    ).toBe(404);
+    openOwnerExport.mockResolvedValueOnce(undefined);
+    expect(
+      (await fetch(download, { headers: { Cookie: cookie } })).status,
+    ).toBe(404);
+    const archive = await fetch(download, { headers: { Cookie: cookie } });
+    expect(archive.headers.get("Content-Type")).toBe("application/zip");
+    expect(archive.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(archive.headers.get("Content-Disposition")).toContain("attachment");
+    expect(await archive.text()).toBe("ZIP");
   } finally {
     await app.close();
   }

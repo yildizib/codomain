@@ -86,8 +86,9 @@ it("only purges a protected account claim and records success after scoped file 
     await writeFile(ownerFile, "owner");
     await writeFile(neighborFile, "neighbor");
     const files = new PrivateUploadFiles(root);
-    await purgeOwnerAccounts(database, files);
-    await expect(purgeOwnerAccounts(database, files)).rejects.toThrow(
+    const discard = (id: string) => files.discardVerifiedAccount(id);
+    await purgeOwnerAccounts(database, discard);
+    await expect(purgeOwnerAccounts(database, discard)).rejects.toThrow(
       "irreversible deletion claim",
     );
     expect(claim).toHaveBeenCalledWith(
@@ -103,7 +104,7 @@ it("only purges a protected account claim and records success after scoped file 
     expect(ledgerUpdate).not.toHaveBeenCalled();
     expect(erase).not.toHaveBeenCalled();
     expect(await readFile(ownerFile, "utf8")).toBe("owner");
-    await purgeOwnerAccounts(database, files);
+    await purgeOwnerAccounts(database, discard);
     expect(erase).toHaveBeenCalledWith("Site", { id: siteId });
     expect(erase).toHaveBeenCalledWith("VerifiedBlob", { accountId });
     expect(erase).toHaveBeenCalledWith("DraftLink", [

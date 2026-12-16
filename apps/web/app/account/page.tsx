@@ -16,6 +16,7 @@ import { CustomerNotifications } from "./customer-notifications";
 import { CustomerActivity } from "./customer-activity";
 import { NotificationPreferences } from "./notification-preferences";
 import { OwnerPrivacy } from "./owner-privacy";
+import { OwnerExports } from "./owner-exports";
 import { LoginContinuation, type PendingLogin } from "./login-continuation";
 import { SecuritySettings } from "./security-settings";
 
@@ -423,6 +424,11 @@ export default function AccountPage() {
                   language={language}
                   csrfToken={session.csrfToken}
                   onPending={setPrivacyPending}
+                />
+                <OwnerExports
+                  key={session.csrfToken}
+                  language={language}
+                  csrfToken={session.csrfToken}
                 />
                 {!privacyPending && (
                   <>

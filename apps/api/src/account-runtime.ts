@@ -137,8 +137,12 @@ import {
 import {
   createLocalDataSource,
   mcpOperationUpdatesChannel,
+  listOwnerExports,
+  PrivateExportFiles,
   PostgresMcpOperations,
+  readOwnerExportDownload,
   recordAdminAudit,
+  requestOwnerExport,
   recordCriticalIntent,
   recordSiteCreation,
   recordSiteActivity,
@@ -904,6 +908,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       recordCriticalIntent,
     );
     const otpSecurity = loginOtpSecurity(runtime.key);
+    const exportFiles = new PrivateExportFiles(env.CODOMAIN_EXPORT_DIRECTORY);
     const challenges = new LoginChallenges(
       challengeStore,
       otpSecurity,
@@ -1080,9 +1085,9 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       notificationPreferences: (id: string) =>
         readNotificationPreferences(database.manager, id),
       customerActivity: (id: string) => readSiteActivity(database.manager, id),
-      beginOwnerDeletion: (
+      beginOwnerAction: (
         details: LoginDetails,
-        purpose: "schedule-deletion" | "cancel-deletion",
+        purpose: "schedule-deletion" | "cancel-deletion" | "export",
         token: string,
       ) =>
         challengeStore.beginOwnerAction(
@@ -1113,6 +1118,41 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
               input.purpose === "schedule-deletion" ? "schedule" : "cancel",
             ),
         ),
+      confirmOwnerExport: (
+        input: {
+          id: string;
+          code: string;
+          accountId: string;
+          credentialVersion: number;
+        },
+        token: string,
+      ) =>
+        challengeStore.confirmOwnerAction(
+          {
+            ...input,
+            purpose: "export",
+            sessionDigest: createHash("sha256").update(token).digest("hex"),
+          },
+          otpSecurity,
+          (manager, now) => requestOwnerExport(manager, input.accountId, now),
+        ),
+      listOwnerExports: (accountId: string, dueAt: Date | null) =>
+        listOwnerExports(database.manager, accountId, dueAt, new Date()),
+      async openOwnerExport(accountId: string, id: string, dueAt: Date | null) {
+        const archive = await readOwnerExportDownload(
+          database.manager,
+          accountId,
+          id,
+          dueAt,
+          new Date(),
+        );
+        if (!archive) return undefined;
+        const file = await exportFiles.openDownload(
+          accountId,
+          archive.archiveId,
+        );
+        return file && { ...file, expiresAt: archive.expiresAt };
+      },
       notificationRetention: () => readNotificationRetention(database.manager),
       saveNotificationRetention: (actor: string, days: number) =>
         database.transaction(async (manager) => {

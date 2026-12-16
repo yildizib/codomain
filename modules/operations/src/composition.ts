@@ -41,6 +41,18 @@ export {
 } from "./infrastructure/owner-deletion-ledger.js";
 export { deleteOwnerActivity } from "./infrastructure/delete-owner-activity.js";
 export {
+  expireOwnerExports,
+  failOwnerExport,
+  listOwnerExports,
+  listQueuedOwnerExports,
+  prepareOwnerExport,
+  readOwnerExportDownload,
+  readOwnerExportMail,
+  readQueuedOwnerExport,
+  requestOwnerExport,
+} from "./infrastructure/owner-export.js";
+export { PrivateExportFiles } from "./infrastructure/private-export-files.js";
+export {
   mcpOperationUpdatesChannel,
   PostgresMcpOperations,
   pruneMcpOperations,

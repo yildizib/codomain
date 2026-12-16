@@ -56,6 +56,7 @@ export { usageRefreshIntervalMs } from "./domain/usage-report.js";
 export {
   readAuthorizedCustomerUsage,
   readCustomerUsageReport,
+  readExportUsage,
   refreshCustomerUsage,
 } from "./infrastructure/customer-usage-report.js";
 

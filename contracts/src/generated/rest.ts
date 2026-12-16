@@ -602,6 +602,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/account/privacy/exports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the verified owner's data exports */
+    get: operations["listOwnerExports"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/privacy/exports/begin": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Request an email code to export your data */
+    post: operations["beginOwnerExport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/privacy/exports/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verify the export code and queue the archive */
+    post: operations["confirmOwnerExport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/privacy/exports/{id}/download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download an unexpired ZIP owned by the signed-in account */
+    get: operations["downloadOwnerExport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/activity": {
     parameters: {
       query?: never;
@@ -3042,6 +3110,161 @@ export interface operations {
       };
     };
   };
+  listOwnerExports: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "queued" | "ready" | "failed" | "expired";
+            /** Format: date-time */
+            requestedAt: string;
+            expiresAt: string | null;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  beginOwnerExport: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-CSRF-Token": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  confirmOwnerExport: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-CSRF-Token": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          id: string;
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "queued" | "ready" | "failed" | "expired";
+            /** Format: date-time */
+            requestedAt: string;
+            expiresAt: string | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  downloadOwnerExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private ZIP archive */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/zip": string;
+        };
+      };
+      /** @description The export is unavailable */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
   getCustomerActivity: {
     parameters: {
       query?: never;
@@ -3100,24 +3323,35 @@ export interface operations {
         content: {
           "application/json": {
             unread: number;
-            notifications: {
-              /** Format: uuid */
-              id: string;
-              quota: {
-                /** @enum {string} */
-                resource: "traffic" | "storage";
-                /** @enum {string} */
-                scope: "site" | "pool";
-                siteId: string | null;
-                /** @enum {number} */
-                threshold: 80 | 90 | 100;
-                usedBytes: string;
-                limitBytes: string;
-              };
-              /** Format: date-time */
-              occurredAt: string;
-              readAt: string | null;
-            }[];
+            notifications: (
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  quota: {
+                    /** @enum {string} */
+                    resource: "traffic" | "storage";
+                    /** @enum {string} */
+                    scope: "site" | "pool";
+                    siteId: string | null;
+                    /** @enum {number} */
+                    threshold: 80 | 90 | 100;
+                    usedBytes: string;
+                    limitBytes: string;
+                  };
+                }
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  /** Format: uuid */
+                  archiveId: string;
+                }
+            )[];
           };
         };
       };
@@ -3169,24 +3403,35 @@ export interface operations {
         content: {
           "application/json": {
             unread: number;
-            notifications: {
-              /** Format: uuid */
-              id: string;
-              quota: {
-                /** @enum {string} */
-                resource: "traffic" | "storage";
-                /** @enum {string} */
-                scope: "site" | "pool";
-                siteId: string | null;
-                /** @enum {number} */
-                threshold: 80 | 90 | 100;
-                usedBytes: string;
-                limitBytes: string;
-              };
-              /** Format: date-time */
-              occurredAt: string;
-              readAt: string | null;
-            }[];
+            notifications: (
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  quota: {
+                    /** @enum {string} */
+                    resource: "traffic" | "storage";
+                    /** @enum {string} */
+                    scope: "site" | "pool";
+                    siteId: string | null;
+                    /** @enum {number} */
+                    threshold: 80 | 90 | 100;
+                    usedBytes: string;
+                    limitBytes: string;
+                  };
+                }
+              | {
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  occurredAt: string;
+                  readAt: string | null;
+                  /** Format: uuid */
+                  archiveId: string;
+                }
+            )[];
           };
         };
       };
