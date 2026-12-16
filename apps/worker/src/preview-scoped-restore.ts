@@ -12,6 +12,7 @@ import { previewScopedRestore } from "./scoped-restore-preview.js";
 
 const digest = /^[a-f0-9]{64}$/;
 const pointId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+let verificationStep = "reading the scope and load receipt";
 
 async function run() {
   const [state, directory, witness, ...extra] = process.argv.slice(2);
@@ -81,6 +82,7 @@ async function run() {
       );
     }
   };
+  verificationStep = "checking the isolated restore fence";
   await checkFence();
   const checkLedger = async () => {
     const { checkpoint, records } = await readVerifiedRecoveryRecords(
@@ -93,7 +95,9 @@ async function run() {
       );
     return records;
   };
+  verificationStep = "checking the independent protection records";
   const records = await checkLedger();
+  verificationStep = "connecting to both PostgreSQL endpoints";
   const current = createWorkerDatabase(process.env);
   const sourceEnv = {
     CODOMAIN_DB_HOST: process.env.CODOMAIN_SCOPED_RESTORE_SOURCE_HOST,
@@ -114,6 +118,7 @@ async function run() {
   try {
     await source.initialize();
     try {
+      verificationStep = "checking both database schemas";
       if (
         (await readReleaseSchema(current)).status !== "current" ||
         (await readReleaseSchema(source)).status !== "current"
@@ -123,11 +128,14 @@ async function run() {
         );
       }
       const now = new Date();
+      verificationStep = "verifying the loaded scope";
       const preview = await current.transaction(
         "REPEATABLE READ",
         async (active) => {
           await verifyRestoredLedgerContinuity(active, records);
           return source.transaction("REPEATABLE READ", async (archive) => {
+            verificationStep =
+              "matching the isolated database to its load receipt";
             if (
               !(await hasVerifiedRestoreLoad(
                 archive,
@@ -147,6 +155,8 @@ async function run() {
               );
             }
             await verifyRestoredLedgerContinuity(archive, records);
+            verificationStep =
+              "comparing the selected account, site or version";
             return previewScopedRestore(
               active,
               archive,
@@ -157,6 +167,8 @@ async function run() {
           });
         },
       );
+      verificationStep =
+        "rechecking the independent protection records and fence";
       await checkLedger();
       await checkFence();
       console.log(JSON.stringify(preview));
@@ -169,6 +181,8 @@ async function run() {
 }
 
 await run().catch(() => {
-  console.error("Scoped restore preview could not be verified.");
+  console.error(
+    `Scoped restore preview could not be verified while ${verificationStep}.`,
+  );
   process.exitCode = 1;
 });

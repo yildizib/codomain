@@ -238,13 +238,19 @@ printf '%s\n' "$source" > "$CODOMAIN_DEPLOYMENT_STATE/active-project"
 fixture_data "$source" "$fixture/source.env" advance-floor
 compose_run "$source" "$fixture/source.env" up -d --no-deps --wait --wait-timeout 90 redis
 bash deployment/production/restore.sh load "$project" "$fixture/release.env" "$point"
+postgres_address() {
+  docker inspect "$1-postgres-1" |
+    jq -er --arg network "${1}_backend" '.[0].NetworkSettings.Networks[$network].IPAddress | select(length > 0)'
+}
+current_address=$(postgres_address "$source")
+archived_address=$(postgres_address "$project")
 scoped_preview() {
   jq -c --arg scope "$1" 'if $scope == "account" then del(.siteId, .versionId)
     elif $scope == "site" then del(.versionId) else . end | .scope = $scope' <<<"$scope_ids" |
     docker run --rm -i --user 0:0 --label "com.docker.compose.project=$project" \
       --network "${source}_backend" --network "${project}_backend" \
-      -e "CODOMAIN_DB_HOST=$source-postgres-1" \
-      -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$project-postgres-1" \
+      -e "CODOMAIN_DB_HOST=$current_address" \
+      -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$archived_address" \
       -e CODOMAIN_DB_PASSWORD_FILE=/fixture-password \
       -v "$fixture/database:/fixture-password:ro" \
       -v "$fixture/ledger:/fixture-ledger:ro" \

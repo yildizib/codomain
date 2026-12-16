@@ -137,6 +137,9 @@ it("rejects a mismatched fence before connecting", async () => {
   await execute();
   expect(fixtures.createWorkerDatabase).not.toHaveBeenCalled();
   expect(console.log).not.toHaveBeenCalled();
+  expect(console.error).toHaveBeenCalledWith(
+    "Scoped restore preview could not be verified while checking the isolated restore fence.",
+  );
   expect(process.exitCode).toBe(1);
 });
 
