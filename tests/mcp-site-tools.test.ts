@@ -18,6 +18,7 @@ const stubs = vi.hoisted(() => ({
   linkDraft: vi.fn(),
   issueLink: vi.fn(),
   revokeLink: vi.fn(),
+  recordLinkRevocation: vi.fn(),
   drafts: { read: vi.fn(), acquire: vi.fn(), touch: vi.fn(), write: vi.fn() },
   lockStorage: vi.fn(),
   snapshot: vi.fn(),
@@ -106,6 +107,7 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
   },
   recordSiteActivity: stubs.activity,
   recordSiteCreation: vi.fn(),
+  recordSiteLinkRevocation: stubs.recordLinkRevocation,
 }));
 it("requires a still-active credential on every usage read and an owned site when selected", async () => {
   const actor = {
@@ -663,6 +665,12 @@ it("shares only an eligible clean draft and rechecks ownership before replaying 
   expect(await call(actor, "draft_link_revoke", command)).toMatchObject({
     result: { status: "no-link" },
   });
+  expect(stubs.recordLinkRevocation).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    actor.accountId,
+    siteId,
+    expect.any(Date),
+  );
 });
 
 it("captures a guarded clean draft atomically and reuses a revoked version without resurrecting its preview", async () => {
@@ -822,6 +830,12 @@ it("captures a guarded clean draft atomically and reuses a revoked version witho
     manager,
     siteId,
     versionId,
+  );
+  expect(stubs.recordLinkRevocation).toHaveBeenLastCalledWith(
+    manager,
+    actor.accountId,
+    siteId,
+    expect.any(Date),
   );
   const resetRequest = {
     siteId,

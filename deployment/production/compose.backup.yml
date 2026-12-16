@@ -1,0 +1,19 @@
+services:
+  backup:
+    profiles: [tools]
+    image: ${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}
+    network_mode: none
+    volumes:
+      - file-data:/var/lib/codomain:ro
+      - caddy-data:/var/lib/codomain-tls:ro
+      - type: bind
+        source: ${CODOMAIN_CADDY_CONFIG:?Set the reviewed production Caddyfile path}
+        target: /var/lib/codomain-configuration/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CODOMAIN_BACKUP_DIRECTORY:?Set the independent NFS backup destination}
+        target: /var/lib/codomain-backups
+        bind:
+          create_host_path: false

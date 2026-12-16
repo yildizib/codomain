@@ -5,7 +5,7 @@ root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 export FIXTURE=$root
 export CODOMAIN_DEPLOYMENT_STATE="$root/state"
-mkdir "$root/bin" "$root/state"
+mkdir "$root/bin" "$root/state" "$root/ledger" "$root/witness"
 export PATH="$root/bin:$PATH"
 printf '%048d\n' 0 > "$root/database"
 printf '%064d\n' 0 > "$root/identity"
@@ -25,7 +25,10 @@ services.api.environment = {
   CODOMAIN_SITE_SUFFIX: "codomain.test",
   CODOMAIN_TRUSTED_PROXY_IP: "172.31.0.2",
 };
-services.worker.volumes = [{ target: "/var/lib/codomain-recovery", source: root }];
+services.worker.volumes = [
+  { target: "/var/lib/codomain-recovery", source: `${root}/ledger` },
+  { target: "/var/lib/codomain-recovery-witness", source: `${root}/witness` },
+];
 services.caddy.volumes = [{ target: "/etc/caddy/Caddyfile", source: `${root}/Caddyfile` }];
 const secrets = { database_password: { file: `${root}/database` }, identity_key: { file: `${root}/identity` } };
 console.log(JSON.stringify({ services, secrets }));

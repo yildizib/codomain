@@ -1,4 +1,3 @@
-import { readFile, realpath } from "node:fs/promises";
 import {
   deleteOwnerBlobRecords,
   deleteOwnerUploadPolicy,
@@ -19,10 +18,15 @@ import {
   protectPendingMcpChanges,
   protectPendingOwnerDeletionChanges,
   protectPendingSuspensionChanges,
+  protectPendingVersionDeletions,
   purgeProtectedOwnerDeletions,
   protectSiteDeletion,
   recordPendingSiteDeletion,
   recordOwnerDeletionChange,
+  recordPendingVersionDeletions,
+  verifyRecoveryNfsMount,
+  withRecoveryLedgerCopies,
+  type RecoveryRecordWriter,
 } from "@codomain/operations/composition";
 import {
   deleteOwnerSites,
@@ -41,6 +45,7 @@ import {
   deleteOwnerUsage,
   deleteOwnerMcpAdmissionPolicy,
   lockAccountCapacity,
+  lockExistingAccountCapacity,
   lockSiteCapacity,
 } from "@codomain/usage/composition";
 import type { createWorkerDatabase } from "./database.js";
@@ -73,41 +78,20 @@ export function purgeOwnerAccounts(
   );
 }
 
-export async function verifyRecoveryLedgerMount(directory: string) {
-  const target = await realpath(directory);
-  const mounts = await readFile("/proc/self/mountinfo", "utf8");
-  const mounted = mounts
-    .split("\n")
-    .some(
-      (line) =>
-        line
-          .split(" ")[4]
-          ?.replace(/\\([0-7]{3})/g, (_, code: string) =>
-            String.fromCharCode(Number.parseInt(code, 8)),
-          ) === target,
-    );
-  if (target === "/" || !mounted) {
-    throw new Error("The independent recovery ledger mount is unavailable.");
-  }
-}
-
 export async function sweepRecoveryRecords(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string | undefined,
   discardOwnerFiles: (accountId: string) => Promise<void>,
+  witnessDirectory?: string,
 ) {
   await sweepSuspensionCleanup(database);
-  await sweepSiteDeletions(
-    database,
-    ledgerDirectory,
-    verifyRecoveryLedgerMount,
-  );
   const now = new Date();
   await startDueOwnerDeletions(
     database.manager,
     now,
     recordOwnerDeletionChange,
   );
+  await expireSiteDeletions(database);
   for (const version of await listExpiredVersions(database.manager, now)) {
     const accountId = await readSiteAccountId(database.manager, version.siteId);
     if (!accountId) continue;
@@ -132,31 +116,61 @@ export async function sweepRecoveryRecords(
           expiredOnly: true,
         },
         now,
-        (ids) =>
-          releaseSnapshotFiles(
+        (_ids, versions) =>
+          recordPendingVersionDeletions(
             manager,
             { accountId, siteId: version.siteId },
-            ids,
+            versions,
+            now,
           ),
       );
     });
   }
   if (ledgerDirectory) {
-    await protectPendingOwnerDeletionChanges(
-      database.manager,
+    if (!witnessDirectory)
+      throw new Error("The independent recovery witness is unavailable.");
+    await withRecoveryLedgerCopies(
       ledgerDirectory,
-      verifyRecoveryLedgerMount,
-    );
-    await purgeOwnerAccounts(database.manager, discardOwnerFiles);
-    await protectPendingMcpChanges(
-      database.manager,
-      ledgerDirectory,
-      verifyRecoveryLedgerMount,
-    );
-    await protectPendingSuspensionChanges(
-      database.manager,
-      ledgerDirectory,
-      verifyRecoveryLedgerMount,
+      witnessDirectory,
+      async (mounted, _witness, write) => {
+        await protectPendingSiteDeletions(
+          database,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+        await protectPendingOwnerDeletionChanges(
+          database.manager,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+        await purgeOwnerAccounts(database.manager, discardOwnerFiles);
+        await protectPendingMcpChanges(
+          database.manager,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+        await protectPendingSuspensionChanges(
+          database.manager,
+          mounted,
+          verifyRecoveryNfsMount,
+          write,
+        );
+        await protectPendingVersionDeletions(
+          database.manager,
+          mounted,
+          write,
+          async (transaction, owner, id) => {
+            if (
+              await lockExistingAccountCapacity(transaction, owner.accountId)
+            ) {
+              await releaseSnapshotFiles(transaction, owner, [id]);
+            }
+          },
+        );
+      },
     );
   }
 }
@@ -165,6 +179,14 @@ export async function sweepSiteDeletions(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string | undefined,
   verifyMount: (directory: string) => Promise<void>,
+) {
+  await expireSiteDeletions(database);
+  if (ledgerDirectory)
+    await protectPendingSiteDeletions(database, ledgerDirectory, verifyMount);
+}
+
+async function expireSiteDeletions(
+  database: ReturnType<typeof createWorkerDatabase>,
 ) {
   const purge = new PostgresSitePurge(database.manager, {
     lockEligibleOwner: lockVerifiedSiteOwner,
@@ -180,12 +202,19 @@ export async function sweepSiteDeletions(
       return capacity.release;
     },
   );
-  if (!ledgerDirectory) return;
+}
+
+async function protectPendingSiteDeletions(
+  database: ReturnType<typeof createWorkerDatabase>,
+  ledgerDirectory: string,
+  verifyMount: (directory: string) => Promise<void>,
+  write?: RecoveryRecordWriter,
+) {
   const pending = await listPendingSiteDeletions(database.manager);
   if (!pending.length) return;
   await verifyMount(ledgerDirectory);
   for (const entry of pending) {
-    await protectSiteDeletion(ledgerDirectory, entry);
+    await protectSiteDeletion(ledgerDirectory, entry, write);
     await finalizeSiteDeletion(
       database.manager,
       entry.siteId,

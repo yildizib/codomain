@@ -135,7 +135,7 @@ Prerequisites: phase 09 and T04.03. Source: [administration](product.md#14-super
 Start after phase 03, in parallel with product work. Only the integration checks below wait for their listed product dependencies (K20). Source: [operations and recovery](architecture.md#9-deployment-and-operations).
 
 - [x] **F-060 · T12.01 — Prepare controlled deployment with the owner (K14).** **Complete** · [#181](https://github.com/yildizib/codomain/issues/181) · [PR #182](https://github.com/yildizib/codomain/pull/182) · `codomain-0mb` · [Delivery record](features/F-060-controlled-deployment/delivery-record.md).
-- [ ] **F-061 · T12.02 — Protect independent recovery state (K11).**
+- [x] **F-061 · T12.02 — Protect independent recovery state (K11).** **Complete** · [#183](https://github.com/yildizib/codomain/issues/183) · [PR #184](https://github.com/yildizib/codomain/pull/184) · `codomain-uqm` · [Delivery record](features/F-061-independent-recovery/delivery-record.md).
 - [ ] **F-062 · T12.03 — Demonstrate full recovery (K11, K14).** After phase 09, T12.01, T12.02, T10.03, T11.02.
 - [ ] **F-063 · T12.04 — Verify scoped administrator recovery (K20).** After phase 09, T11.02, T12.02, T10.03.
 

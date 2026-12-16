@@ -17,6 +17,7 @@ import {
 import {
   criticalOperation,
   recordCriticalIntent,
+  recordSuspensionChange,
 } from "@codomain/operations/composition";
 import { createWorkerDatabase } from "../src/database.ts";
 
@@ -41,6 +42,17 @@ const store = new PostgresPasswordAccounts(
   database,
   cipher.seal,
   recordCriticalIntent,
+  (manager, accountId, sessionVersion, occurredAt) =>
+    recordSuspensionChange(manager, {
+      kind: "customer-session-revocation",
+      accountId,
+      siteId: null,
+      suspendedAt: null,
+      endsAt: null,
+      sessionVersion,
+      occurredAt,
+      passwordRenewalRequired: true,
+    }),
 );
 const issued: string[] = [];
 const security: PasswordIdentitySecurity = {
@@ -163,6 +175,15 @@ try {
   const changed = await store.findByEmail(email);
   assert.ok(changed);
   assert.equal(changed.sessionVersion, 1);
+  const resetEvidence = await database
+    .getRepository("SuspensionLedger")
+    .findBy({
+      accountId: changed.id,
+      kind: "customer-session-revocation",
+    });
+  assert.equal(resetEvidence.length, 1);
+  assert.equal(resetEvidence[0]?.sessionVersion, changed.sessionVersion);
+  assert.equal(resetEvidence[0]?.passwordRenewalRequired, true);
   assert.ok(await verifyPassword("Fixture456", changed.passwordHash));
   assert.equal(
     await verifyPassword(input.password, changed.passwordHash),

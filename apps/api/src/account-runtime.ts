@@ -95,7 +95,6 @@ import {
   readDraftSnapshot,
   readSiteDraft,
   readStaticSnapshot,
-  releaseSnapshotFiles,
   resetSiteDraft,
   saveDraftRouting,
   verifySnapshotAvailability,
@@ -203,6 +202,9 @@ import {
   recordAdminAudit,
   requestOwnerExport,
   recordCriticalIntent,
+  recordSuspensionChange,
+  recordPendingVersionDeletions,
+  recordAdministratorRecoveryCodeUse,
   workerDispatchHeartbeat,
   recordSiteCreation,
   recordSiteActivity,
@@ -744,12 +746,19 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
                 }
               : preview;
           }
+          const now = new Date();
           return changeVersionLifecycle(
             manager,
             siteId,
             input,
-            new Date(),
-            (ids) => releaseSnapshotFiles(manager, { accountId, siteId }, ids),
+            now,
+            (_ids, versions) =>
+              recordPendingVersionDeletions(
+                manager,
+                { accountId, siteId },
+                versions,
+                now,
+              ),
             input.action === "restore"
               ? await readVersionLimit(manager, accountId)
               : undefined,
@@ -919,6 +928,14 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
     const adminAccessStore = new PostgresAdminAccess(
       database,
       recordAdminAudit,
+      async (manager, adminId, codeId, occurredAt) => {
+        await recordAdministratorRecoveryCodeUse(
+          manager,
+          adminId,
+          codeId,
+          occurredAt,
+        );
+      },
     );
     const smtpSettings = new PostgresSmtpSettings(database);
     const adminMail = createAdminSmtpMail(runtime.key, database.manager);
@@ -1007,6 +1024,17 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       database,
       cipher.seal,
       recordCriticalIntent,
+      (manager, accountId, sessionVersion, occurredAt) =>
+        recordSuspensionChange(manager, {
+          kind: "customer-session-revocation",
+          accountId,
+          siteId: null,
+          suspendedAt: null,
+          endsAt: null,
+          occurredAt,
+          sessionVersion,
+          passwordRenewalRequired: true,
+        }),
     );
     const accountLinks = new RedisAccountLinkLimiter(
       redis,

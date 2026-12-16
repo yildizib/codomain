@@ -222,7 +222,10 @@ it("protects live and retained versions, checks restore capacity and purges batc
   await expect(
     command({ action: "purge", versionIds: [target.id] }),
   ).resolves.toEqual({ status: "purged" });
-  expect(release).toHaveBeenCalledExactlyOnceWith([target.id]);
+  expect(release).toHaveBeenCalledExactlyOnceWith(
+    [target.id],
+    [{ id: target.id, number: target.number }],
+  );
   expect(sites.upsert).toHaveBeenCalledTimes(1);
   expect(versions.delete).toHaveBeenCalledTimes(1);
 });

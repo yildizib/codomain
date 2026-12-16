@@ -11,6 +11,8 @@ interface SuspensionChange {
   kind?:
     | "suspension"
     | "administrator-site-deletion"
+    | "administrator-recovery-code-use"
+    | "site-link-revocation"
     | "customer-session-revocation";
   sessionVersion?: number | null;
   passwordRenewalRequired?: boolean | null;
@@ -48,6 +50,39 @@ export const suspensionLedger = new EntitySchema<SuspensionEntry>({
   },
 });
 
+export function recordAdministratorRecoveryCodeUse(
+  manager: EntityManager,
+  administratorId: string,
+  codeId: string,
+  occurredAt: Date,
+) {
+  return manager.getRepository(suspensionLedger).insert({
+    id: codeId,
+    kind: "administrator-recovery-code-use",
+    accountId: administratorId,
+    siteId: null,
+    suspendedAt: null,
+    endsAt: null,
+    occurredAt,
+  });
+}
+
+export function recordSiteLinkRevocation(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string,
+  occurredAt: Date,
+) {
+  return recordSuspensionChange(manager, {
+    kind: "site-link-revocation",
+    accountId,
+    siteId,
+    suspendedAt: null,
+    endsAt: null,
+    occurredAt,
+  });
+}
+
 export async function recordSuspensionChange(
   manager: EntityManager,
   change: SuspensionChange,
@@ -62,6 +97,7 @@ export async function protectPendingSuspensionChanges(
   manager: EntityManager,
   directory: string,
   verifyMount: (directory: string) => Promise<void>,
+  write: typeof appendRecoveryFile = appendRecoveryFile,
 ) {
   const ledger = manager.getRepository(suspensionLedger);
   const pending = await ledger.find({
@@ -84,14 +120,24 @@ export async function protectPendingSuspensionChanges(
     passwordRenewalRequired,
   } of pending) {
     const target = { kind, sequence, accountId, siteId, at: occurredAt };
-    await appendRecoveryFile(
+    await write(
       directory,
       `${kind}-${id}.json`,
       kind === "suspension"
         ? { ...target, suspendedAt, endsAt }
         : kind === "administrator-site-deletion"
           ? { ...target, dueAt: endsAt }
-          : { ...target, sessionVersion, passwordRenewalRequired },
+          : kind === "administrator-recovery-code-use"
+            ? {
+                kind,
+                sequence,
+                administratorId: accountId,
+                codeId: id,
+                at: occurredAt,
+              }
+            : kind === "site-link-revocation"
+              ? target
+              : { ...target, sessionVersion, passwordRenewalRequired },
     );
     await ledger.update(
       { id, protectedAt: IsNull() },

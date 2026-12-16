@@ -12,6 +12,7 @@ const stubs = vi.hoisted(() => ({
   lockAccount: vi.fn(),
   purge: vi.fn(),
   release: vi.fn(),
+  recordVersionDeletion: vi.fn(),
   pendingOwners: vi.fn().mockResolvedValue([]),
   pendingSites: vi.fn().mockResolvedValue([]),
   lockSuspensionOwner: vi.fn(),
@@ -20,6 +21,7 @@ const stubs = vi.hoisted(() => ({
   discardLease: vi.fn(),
   finishOwnerCleanup: vi.fn(),
   finishSiteCleanup: vi.fn(),
+  withRecoveryLedgerCopies: vi.fn(),
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   lockVerifiedSiteOwner: stubs.lockOwner,
@@ -50,6 +52,13 @@ vi.mock("../modules/publishing/dist/composition.js", () => ({
 vi.mock("../modules/content/dist/composition.js", () => ({
   releaseSnapshotFiles: stubs.release,
   discardSiteDraftLease: stubs.discardLease,
+}));
+vi.mock("../modules/operations/dist/composition.js", async (original) => ({
+  ...(await original<
+    typeof import("../modules/operations/dist/composition.js")
+  >()),
+  withRecoveryLedgerCopies: stubs.withRecoveryLedgerCopies,
+  recordPendingVersionDeletions: stubs.recordVersionDeletion,
 }));
 
 it("keeps the write fence until cleanup succeeds and skips stale suspension candidates", async () => {
@@ -103,9 +112,9 @@ it("keeps the write fence until cleanup succeeds and skips stale suspension cand
   );
 });
 
-it("rechecks expiry under account and site locks before reclaiming references", async () => {
+it("rechecks expiry under account and site locks and queues protection before reclamation", async () => {
   const accountId = crypto.randomUUID();
-  const due = { siteId: "owned", id: "expired" };
+  const due = { siteId: "owned", id: "expired", number: 3 };
   const manager = {};
   const transaction = vi.fn(async (execute: (value: object) => Promise<void>) =>
     execute(manager),
@@ -124,7 +133,7 @@ it("rechecks expiry under account and site locks before reclaiming references", 
   stubs.lockSite.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   stubs.purge.mockImplementation(
     async (_manager, _site, command, _now, release) => {
-      await release(command.versionIds);
+      await release(command.versionIds, [due]);
     },
   );
   await sweepRecoveryRecords(database, undefined, vi.fn());
@@ -148,9 +157,37 @@ it("rechecks expiry under account and site locks before reclaiming references", 
     expect.any(Date),
     expect.any(Function),
   );
-  expect(stubs.release).toHaveBeenCalledExactlyOnceWith(
+  expect(stubs.recordVersionDeletion).toHaveBeenCalledExactlyOnceWith(
     manager,
     { accountId, siteId: due.siteId },
-    [due.id],
+    [due],
+    expect.any(Date),
   );
+  expect(stubs.release).not.toHaveBeenCalled();
+});
+
+it("enforces the due owner deletion before trying unavailable independent storage", async () => {
+  const manager = {};
+  const database = { manager } as unknown as Parameters<
+    typeof sweepRecoveryRecords
+  >[0];
+  const discard = vi.fn();
+  stubs.startDueOwnerDeletions.mockClear();
+  stubs.expiredVersions.mockResolvedValueOnce([]);
+  stubs.withRecoveryLedgerCopies.mockRejectedValueOnce(
+    new Error("NFS unavailable"),
+  );
+
+  await expect(
+    sweepRecoveryRecords(database, "/recovery", discard, "/witness"),
+  ).rejects.toThrow("NFS unavailable");
+  expect(stubs.startDueOwnerDeletions).toHaveBeenCalledExactlyOnceWith(
+    manager,
+    expect.any(Date),
+    expect.any(Function),
+  );
+  expect(stubs.startDueOwnerDeletions).toHaveBeenCalledBefore(
+    stubs.withRecoveryLedgerCopies,
+  );
+  expect(discard).not.toHaveBeenCalled();
 });

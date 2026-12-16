@@ -22,8 +22,8 @@ for service in web api mcp worker; do
     --tag "$project-$service:local" .
 done
 
-mkdir "$RELEASE_FIXTURE/bin" "$RELEASE_FIXTURE/state" "$RELEASE_FIXTURE/ledger"
-chmod 0777 "$RELEASE_FIXTURE/ledger"
+mkdir "$RELEASE_FIXTURE/bin" "$RELEASE_FIXTURE/state" "$RELEASE_FIXTURE/ledger" "$RELEASE_FIXTURE/witness"
+chmod 0777 "$RELEASE_FIXTURE/ledger" "$RELEASE_FIXTURE/witness"
 fixture="$RELEASE_FIXTURE"
 openssl rand -hex 24 > "$fixture/database"
 openssl rand -hex 32 > "$fixture/identity"
@@ -43,6 +43,7 @@ CODOMAIN_BACKEND_SUBNET=172.31.237.0/24
 CODOMAIN_SMTP_HOST=smtp
 CODOMAIN_MAIL_FROM=no-reply@codomain.test
 CODOMAIN_RECOVERY_LEDGER_DIRECTORY=$fixture/ledger
+CODOMAIN_RECOVERY_WITNESS_DIRECTORY=$fixture/witness
 CODOMAIN_DB_PASSWORD_PATH=$fixture/database
 CODOMAIN_IDENTITY_KEY_PATH=$fixture/identity
 CODOMAIN_CADDY_CONFIG=$fixture/Caddyfile

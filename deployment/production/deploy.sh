@@ -75,8 +75,8 @@ else
   : "${CODOMAIN_VERIFY_DEPLOYMENT_BACKUP:?Set an executable that performs and verifies the pre-deployment backup}"
   [[ $CODOMAIN_VERIFY_DEPLOYMENT_BACKUP == /* && -x $CODOMAIN_VERIFY_DEPLOYMENT_BACKUP ]] ||
     fail 'The backup verifier must be an absolute executable path.'
-  # Pause public mutations and drain the Worker before taking the verified backup.
-  compose "$active" stop caddy worker
+  # Stop ingress and application writers before taking the consistent backup.
+  compose "$active" stop caddy worker mcp api
   "$CODOMAIN_VERIFY_DEPLOYMENT_BACKUP" "$project" "$active" "$(jq -er '.actual' <<<"$before")" ||
     fail 'Backup verification failed; ingress remains closed for operator recovery.'
 fi
@@ -86,6 +86,9 @@ after=$(inspect_schema "$next")
 jq -e '.status == "current"' <<<"$after" >/dev/null ||
   fail 'Migration did not reach the candidate schema; ingress remains closed.'
 
+if [[ $mode == install ]]; then
+  compose "$next" run -T --rm --no-deps worker mkdir -p /var/lib/codomain/uploads/verified
+fi
 application=(web api mcp worker)
 start_release() {
   compose "$1" up -d --no-deps smtp clamav-signatures clamav &&

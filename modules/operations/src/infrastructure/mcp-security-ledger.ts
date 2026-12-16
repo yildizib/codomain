@@ -53,6 +53,7 @@ export async function protectPendingMcpChanges(
   manager: EntityManager,
   directory: string,
   verifyMount: (directory: string) => Promise<void>,
+  write: typeof appendRecoveryFile = appendRecoveryFile,
 ) {
   const ledger = manager.getRepository(mcpSecurityLedger);
   const pending = await ledger.find({
@@ -67,7 +68,7 @@ export async function protectPendingMcpChanges(
       throw new Error("Invalid MCP security record sequence.");
     if (!/^[0-9a-f-]{36}$/i.test(id))
       throw new Error("Invalid MCP security record ID.");
-    await appendRecoveryFile(directory, `mcp-security-${id}.json`, {
+    await write(directory, `mcp-security-${id}.json`, {
       kind: "mcp-token",
       sequence,
       tokenId,

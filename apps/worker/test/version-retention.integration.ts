@@ -7,6 +7,10 @@ import {
   resetSiteDraft,
 } from "@codomain/content/composition";
 import {
+  protectPendingVersionDeletions,
+  recordPendingVersionDeletions,
+} from "@codomain/operations/composition";
+import {
   captureSiteVersion,
   changePublication,
   changeVersionLifecycle,
@@ -316,8 +320,18 @@ try {
     );
     const lifecycle = (command: Parameters<typeof changeVersionLifecycle>[2]) =>
       run((manager) =>
-        changeVersionLifecycle(manager, siteId, command, now, (ids) =>
-          releaseSnapshotFiles(manager, { accountId, siteId }, ids),
+        changeVersionLifecycle(
+          manager,
+          siteId,
+          command,
+          now,
+          (_ids, versions) =>
+            recordPendingVersionDeletions(
+              manager,
+              { accountId, siteId },
+              versions,
+              now,
+            ),
         ),
       );
     assert.deepEqual(
@@ -327,8 +341,10 @@ try {
     assert.deepEqual(await lifecycle({ action: "trash", versionId: live.id }), {
       status: "live-version",
     });
+    const removedVersion = retained[0];
+    assert.ok(removedVersion);
     assert.deepEqual(
-      await lifecycle({ action: "trash", versionId: retained[0].id }),
+      await lifecycle({ action: "trash", versionId: removedVersion.id }),
       { status: "trashed" },
     );
     assert.deepEqual(
@@ -345,7 +361,7 @@ try {
       null,
     );
     assert.deepEqual(
-      await lifecycle({ action: "purge", versionIds: [retained[0].id] }),
+      await lifecycle({ action: "purge", versionIds: [removedVersion.id] }),
       { status: "purged" },
     );
     assert.equal(
@@ -354,7 +370,59 @@ try {
     );
     assert.equal(
       await database.getRepository("VerifiedBlob").existsBy({ id: draftBlob }),
+      true,
+    );
+    assert.equal(
+      (await listSiteVersions(database.manager, siteId)).some(
+        ({ id }) => id === removedVersion.id,
+      ),
       false,
+    );
+    const reclaim = async (
+      transaction: Parameters<typeof releaseSnapshotFiles>[0],
+      owner: Parameters<typeof releaseSnapshotFiles>[1],
+      id: string,
+    ) => {
+      await lockAccountCapacity(transaction, owner.accountId);
+      await releaseSnapshotFiles(transaction, owner, [id]);
+    };
+    await assert.rejects(
+      protectPendingVersionDeletions(
+        database.manager,
+        "/fixture",
+        async () => {
+          throw new Error("witness unavailable");
+        },
+        reclaim,
+      ),
+      /witness unavailable/,
+    );
+    assert.equal(
+      await database.getRepository("VerifiedBlob").existsBy({ id: draftBlob }),
+      true,
+    );
+    await protectPendingVersionDeletions(
+      database.manager,
+      "/fixture",
+      async (_directory, filename, record) => {
+        assert.equal(filename, `version-${removedVersion.id}.json`);
+        assert.deepEqual(record, {
+          kind: "version",
+          accountId,
+          siteId,
+          versionId: removedVersion.id,
+          versionNumber: removedVersion.number,
+          at: now,
+        });
+      },
+      reclaim,
+    );
+    assert.equal(
+      await database.getRepository("VerifiedBlob").existsBy({ id: draftBlob }),
+      false,
+    );
+    console.log(
+      "PASS: a permanently removed version stays inaccessible and retains its bytes until independent protection succeeds.",
     );
     const next = await run((manager) =>
       captureSiteVersion(

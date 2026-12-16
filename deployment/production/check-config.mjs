@@ -1,5 +1,5 @@
-import { readFile, stat } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { isAbsolute, sep } from "node:path";
 import { isIP } from "node:net";
 import { stdin } from "node:process";
 
@@ -70,14 +70,30 @@ try {
       isIP(api.CODOMAIN_TRUSTED_PROXY_IP),
     "Set the exact ingress proxy IP.",
   );
-  const directory = services.worker.volumes.find(
-    ({ target }) => target === "/var/lib/codomain-recovery",
-  )?.source;
+  const destinations = [];
+  for (const target of [
+    "/var/lib/codomain-recovery",
+    "/var/lib/codomain-recovery-witness",
+  ]) {
+    const directory = services.worker.volumes.find(
+      (volume) => volume.target === target,
+    )?.source;
+    requireValue(
+      typeof directory === "string" &&
+        isAbsolute(directory) &&
+        (await stat(directory).catch(() => null))?.isDirectory(),
+      "Provide existing directories for the independent recovery ledger and witness.",
+    );
+    destinations.push(await realpath(directory).catch(() => ""));
+  }
+  const [ledger, witness] = destinations;
   requireValue(
-    typeof directory === "string" &&
-      isAbsolute(directory) &&
-      (await stat(directory).catch(() => null))?.isDirectory(),
-    "Provide the existing independent recovery ledger directory.",
+    ledger &&
+      witness &&
+      ledger !== witness &&
+      !ledger.startsWith(`${witness}${sep}`) &&
+      !witness.startsWith(`${ledger}${sep}`),
+    "The recovery witness must be separate from the recovery ledger.",
   );
   for (const name of ["database_password", "identity_key"]) {
     const file = secrets[name]?.file;
