@@ -1,11 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { link, mkdir, open, rm } from "node:fs/promises";
+import { link, lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+function missing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+async function directoryEntries(path: string) {
+  try {
+    return await readdir(path, { withFileTypes: true });
+  } catch (error) {
+    if (missing(error)) return [];
+    throw error;
+  }
+}
 
 export class PrivateExportFiles {
   constructor(private readonly root = "/var/lib/codomain/exports") {}
@@ -51,8 +64,7 @@ export class PrivateExportFiles {
         throw error;
       }
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        return undefined;
+      if (missing(error)) return undefined;
       throw error;
     }
   }
@@ -63,6 +75,44 @@ export class PrivateExportFiles {
 
   discardAccount(accountId: string) {
     return rm(this.accountPath(accountId), { force: true, recursive: true });
+  }
+
+  async discardOrphans(
+    before: Date,
+    checkArchive: (
+      accountId: string,
+      archiveId: string,
+      discard: () => Promise<void>,
+    ) => Promise<void>,
+  ) {
+    for (const account of await directoryEntries(this.root)) {
+      if (!account.isDirectory() || !uuid.test(account.name)) continue;
+      const directory = this.accountPath(account.name);
+      for (const entry of await directoryEntries(directory)) {
+        if (!entry.isFile()) continue;
+        const archiveId = entry.name.endsWith(".zip")
+          ? entry.name.slice(0, -4)
+          : "";
+        const pendingId =
+          entry.name.startsWith(".") && entry.name.endsWith(".pending")
+            ? entry.name.slice(1, -8)
+            : "";
+        if (!uuid.test(archiveId) && !uuid.test(pendingId)) continue;
+        const path = join(directory, entry.name);
+        const stat = await lstat(path).catch((error: unknown) => {
+          if (missing(error)) return undefined;
+          throw error;
+        });
+        if (!stat?.isFile() || stat.mtimeMs >= before.getTime()) continue;
+        if (archiveId) {
+          await checkArchive(account.name, archiveId, () =>
+            rm(path, { force: true }),
+          );
+        } else {
+          await rm(path, { force: true });
+        }
+      }
+    }
   }
 
   private accountPath(accountId: string) {

@@ -1,12 +1,19 @@
 import { randomUUID } from "node:crypto";
 import {
+  ArrayContains,
   EntitySchema,
+  In,
   IsNull,
   LessThanOrEqual,
   MoreThan,
+  Not,
   type EntityManager,
 } from "typeorm";
 import { recordCriticalIntent } from "./critical-jobs.js";
+import {
+  readOwnerExportPolicy,
+  writeOwnerExportRestriction,
+} from "./owner-export-policy.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -18,6 +25,7 @@ interface OwnerExportRow {
   expiresAt: Date | null;
   archiveId: string | null;
   readyMailId: string | null;
+  includedSiteIds: string[] | null;
   status: "queued" | "ready" | "failed" | "expired";
 }
 
@@ -38,6 +46,12 @@ export const ownerExports = new EntitySchema<OwnerExportRow>({
       nullable: true,
     },
     status: { type: "varchar" },
+    includedSiteIds: {
+      name: "included_site_ids",
+      type: "uuid",
+      array: true,
+      nullable: true,
+    },
   },
   indices: [
     {
@@ -58,17 +72,20 @@ export async function requestOwnerExport(
   requestedAt: Date,
 ) {
   const exports = transaction.getRepository(ownerExports);
+  const policy = await readOwnerExportPolicy(transaction, accountId);
+  if (policy.accountRestricted) return { status: "restricted" } as const;
+  const cooldown = policy.cooldownHours * 3_600_000;
   const previous = await exports.findOne({
     where: {
       accountId,
-      requestedAt: MoreThan(new Date(requestedAt.getTime() - dayMs)),
+      requestedAt: MoreThan(new Date(requestedAt.getTime() - cooldown)),
     },
     order: { requestedAt: "DESC", id: "DESC" },
   });
   if (previous) {
     return {
       status: "cooldown",
-      retryAt: new Date(previous.requestedAt.getTime() + dayMs),
+      retryAt: new Date(previous.requestedAt.getTime() + cooldown),
     } as const;
   }
   const id = randomUUID();
@@ -78,7 +95,7 @@ export async function requestOwnerExport(
 
 export function listQueuedOwnerExports(manager: EntityManager) {
   return manager.getRepository(ownerExports).find({
-    where: { status: "queued" },
+    where: { status: "queued", archiveId: IsNull() },
     select: { id: true, accountId: true },
     order: { requestedAt: "ASC", id: "ASC" },
     take: 20,
@@ -88,7 +105,15 @@ export function listQueuedOwnerExports(manager: EntityManager) {
 export function readQueuedOwnerExport(manager: EntityManager, id: string) {
   return manager
     .getRepository(ownerExports)
-    .findOneBy({ id, status: "queued" });
+    .findOneBy({ id, status: "queued", archiveId: IsNull() });
+}
+
+export function hasOwnerExportArchive(
+  manager: EntityManager,
+  accountId: string,
+  archiveId: string,
+) {
+  return manager.getRepository(ownerExports).existsBy({ accountId, archiveId });
 }
 
 function downloadDeadline(expiresAt: Date, deletionDueAt: Date | null) {
@@ -97,23 +122,34 @@ function downloadDeadline(expiresAt: Date, deletionDueAt: Date | null) {
 
 export async function prepareOwnerExport(
   transaction: EntityManager,
-  input: { id: string; accountId: string; archiveId: string },
+  input: {
+    id: string;
+    accountId: string;
+    archiveId: string;
+    includedSiteIds: string[];
+    originalDeadline: Date | null;
+  },
   preparedAt: Date,
   deletionDueAt: Date | null,
 ) {
   const expiresAt = downloadDeadline(
-    new Date(preparedAt.getTime() + dayMs),
+    input.originalDeadline ?? new Date(preparedAt.getTime() + dayMs),
     deletionDueAt,
   );
   if (expiresAt <= preparedAt) return false;
   const { id, accountId, archiveId } = input;
   const readyMailId = randomUUID();
-  const result = await transaction
-    .getRepository(ownerExports)
-    .update(
-      { id, accountId, status: "queued", archiveId: IsNull() },
-      { archiveId, readyMailId, status: "ready", preparedAt, expiresAt },
-    );
+  const result = await transaction.getRepository(ownerExports).update(
+    { id, accountId, status: "queued", archiveId: IsNull() },
+    {
+      archiveId,
+      readyMailId,
+      status: "ready",
+      preparedAt,
+      expiresAt,
+      includedSiteIds: input.includedSiteIds,
+    },
+  );
   if (result.affected !== 1) return false;
   await recordCriticalIntent(transaction, readyMailId, preparedAt);
   return true;
@@ -184,16 +220,58 @@ export async function expireOwnerExports(
   discard: (entry: { accountId: string; archiveId: string }) => Promise<void>,
 ) {
   const repository = manager.getRepository(ownerExports);
-  const due = { status: "ready" as const, expiresAt: LessThanOrEqual(now) };
+  const due = {
+    status: In<OwnerExportRow["status"]>(["ready", "queued"]),
+    expiresAt: LessThanOrEqual(now),
+  };
+  await repository.update(due, { status: "expired", readyMailId: null });
+  const stale = {
+    status: In<OwnerExportRow["status"]>(["queued", "expired", "failed"]),
+    archiveId: Not(IsNull()),
+  };
   for (const { id, accountId, archiveId } of await repository.find({
-    where: due,
+    where: stale,
     order: { expiresAt: "ASC", id: "ASC" },
     take: 20,
   })) {
-    if (archiveId) await discard({ accountId, archiveId });
+    if (!archiveId) continue;
+    await discard({ accountId, archiveId });
+    await repository.update({ ...stale, id, archiveId }, { archiveId: null });
+  }
+}
+
+// The caller holds the identity owner's write lock for this transaction.
+export async function changeOwnerExportRestriction(
+  transaction: EntityManager,
+  accountId: string,
+  siteId: string | null,
+  restricted: boolean,
+) {
+  const changed = await writeOwnerExportRestriction(
+    transaction,
+    accountId,
+    siteId,
+    restricted,
+  );
+  if (!changed || !restricted) return changed;
+  const repository = transaction.getRepository(ownerExports);
+  if (siteId === null) {
     await repository.update(
-      { ...due, id },
-      { archiveId: null, status: "expired" },
+      { accountId, status: In(["queued", "ready"]) },
+      { status: "expired", readyMailId: null },
+    );
+  } else {
+    await repository.update(
+      [
+        {
+          accountId,
+          status: "ready",
+          includedSiteIds: ArrayContains([siteId]),
+        },
+        { accountId, status: "ready", includedSiteIds: IsNull() },
+      ],
+      { status: "queued", readyMailId: null },
     );
   }
+  return true;
 }

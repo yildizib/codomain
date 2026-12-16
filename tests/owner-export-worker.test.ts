@@ -1,6 +1,10 @@
 import { Readable } from "node:stream";
+import { inflateRawSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
-import { prepareOwnerArchive } from "../apps/worker/src/owner-export";
+import {
+  discardOwnerExportOrphans,
+  prepareOwnerArchive,
+} from "../apps/worker/src/owner-export";
 
 const services = vi.hoisted(() => ({
   account: vi.fn(),
@@ -14,6 +18,8 @@ const services = vi.hoisted(() => ({
   fail: vi.fn(),
   prepare: vi.fn(),
   notice: vi.fn(),
+  policy: vi.fn(),
+  referenced: vi.fn(),
 }));
 vi.mock("../modules/identity/dist/composition.js", () => ({
   readOwnerExportProfile: services.account,
@@ -36,6 +42,8 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
   readQueuedOwnerExport: services.request,
   failOwnerExport: services.fail,
   prepareOwnerExport: services.prepare,
+  readOwnerExportPolicy: services.policy,
+  hasOwnerExportArchive: services.referenced,
 }));
 vi.mock("../modules/communications/dist/composition.js", () => ({
   recordArchiveReadyNotification: services.notice,
@@ -56,7 +64,11 @@ it("prepares only the current owner's readable draft and version ZIP and publish
     email: "owner@example.test",
     deletionDueAt: null,
   };
-  services.request.mockResolvedValue({ id, accountId });
+  services.request.mockResolvedValue({ id, accountId, expiresAt: null });
+  services.policy.mockResolvedValue({
+    accountRestricted: false,
+    restrictedSiteIds: [],
+  });
   services.account.mockResolvedValue(account);
   services.cases.mockResolvedValue([
     {
@@ -97,12 +109,15 @@ it("prepares only the current owner's readable draft and version ZIP and publish
     },
   );
   const discard = vi.fn();
+  const openDownload = vi
+    .fn()
+    .mockResolvedValue({ handle: { close: vi.fn() } });
   const content = { streamVerified: vi.fn(() => Readable.from(["hello"])) };
   const notify = vi.fn();
   await prepareOwnerArchive(
     manager,
     id,
-    { store, discard },
+    { store, discard, openDownload },
     content,
     "example.test",
     notify,
@@ -119,7 +134,13 @@ it("prepares only the current owner's readable draft and version ZIP and publish
   );
   expect(services.prepare).toHaveBeenCalledWith(
     manager,
-    { id, accountId, archiveId: expect.any(String) },
+    {
+      id,
+      accountId,
+      archiveId: expect.any(String),
+      originalDeadline: null,
+      includedSiteIds: [siteId],
+    },
     expect.any(Date),
     null,
   );
@@ -136,7 +157,7 @@ it("prepares only the current owner's readable draft and version ZIP and publish
   await prepareOwnerArchive(
     manager,
     id,
-    { store, discard },
+    { store, discard, openDownload },
     content,
     "example.test",
     notify,
@@ -151,7 +172,7 @@ it("prepares only the current owner's readable draft and version ZIP and publish
   await prepareOwnerArchive(
     manager,
     id,
-    { store, discard },
+    { store, discard, openDownload },
     content,
     "example.test",
     notify,
@@ -165,7 +186,7 @@ it("prepares only the current owner's readable draft and version ZIP and publish
     prepareOwnerArchive(
       manager,
       id,
-      { store, discard },
+      { store, discard, openDownload },
       content,
       "example.test",
       notify,
@@ -173,4 +194,100 @@ it("prepares only the current owner's readable draft and version ZIP and publish
   ).rejects.toThrow(failure);
   expect(discard).toHaveBeenCalledTimes(2);
   expect(notify).toHaveBeenCalledTimes(1);
+
+  const allowedId = crypto.randomUUID();
+  const originalDeadline = new Date(Date.now() + 60_000);
+  services.request.mockResolvedValue({
+    id,
+    accountId,
+    expiresAt: originalDeadline,
+  });
+  services.cases.mockResolvedValue([
+    { id: siteId, label: "restricted", state: "online" },
+    { id: allowedId, label: "permitted", state: "online" },
+  ]);
+  services.usage.mockResolvedValue([
+    { ownerId: siteId },
+    { ownerId: allowedId },
+  ]);
+  services.activity.mockResolvedValue([{ siteId }, { siteId: allowedId }]);
+  const policy = { accountRestricted: false, restrictedSiteIds: [siteId] };
+  services.policy
+    .mockResolvedValueOnce({ accountRestricted: false, restrictedSiteIds: [] })
+    .mockResolvedValue(policy);
+  const scopedArchives: Buffer[] = [];
+  const storeScoped = vi.fn(
+    async (_account: string, _archive: string, stream: Readable) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+      scopedArchives.push(Buffer.concat(chunks));
+    },
+  );
+  await prepareOwnerArchive(
+    manager,
+    id,
+    { store: storeScoped, discard, openDownload },
+    content,
+    "example.test",
+    notify,
+  );
+  expect(discard).toHaveBeenCalledTimes(3);
+  expect(notify).toHaveBeenCalledTimes(1);
+  await prepareOwnerArchive(
+    manager,
+    id,
+    { store: storeScoped, discard, openDownload },
+    content,
+    "example.test",
+    notify,
+  );
+  const narrowed = scopedArchives[1];
+  if (!narrowed) throw new Error("Expected a regenerated ZIP.");
+  const metadataAt = 30 + narrowed.readUInt16LE(26) + narrowed.readUInt16LE(28);
+  const metadata = JSON.parse(
+    inflateRawSync(narrowed.subarray(metadataAt)).toString(),
+  );
+  expect(metadata.sites.map(({ id }: { id: string }) => id)).toEqual([
+    allowedId,
+  ]);
+  expect(metadata.usage).toEqual([{ ownerId: allowedId }]);
+  expect(metadata.activity).toEqual([{ siteId: allowedId }]);
+  expect(narrowed.includes(`sites/${siteId}/`)).toBe(false);
+  expect(narrowed.includes(`sites/${allowedId}/draft/index.html`)).toBe(true);
+  expect(services.prepare).toHaveBeenLastCalledWith(
+    manager,
+    expect.objectContaining({ includedSiteIds: [allowedId], originalDeadline }),
+    expect.any(Date),
+    null,
+  );
+  expect(notify).toHaveBeenCalledTimes(2);
+  openDownload.mockResolvedValueOnce(undefined);
+  await expect(
+    prepareOwnerArchive(
+      manager,
+      id,
+      { store: storeScoped, discard, openDownload },
+      content,
+      "example.test",
+      notify,
+    ),
+  ).rejects.toThrow("Prepared owner export is unavailable");
+
+  const retained = vi.fn();
+  const orphan = vi.fn();
+  const now = new Date();
+  services.referenced.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await discardOwnerExportOrphans(
+    manager,
+    {
+      discardOrphans: async (before, check) => {
+        expect(before.getTime()).toBe(now.getTime() - 86_400_000);
+        await check(accountId, crypto.randomUUID(), retained);
+        await check(accountId, crypto.randomUUID(), orphan);
+      },
+    },
+    now,
+  );
+  expect(retained).not.toHaveBeenCalled();
+  expect(orphan).toHaveBeenCalledOnce();
 });

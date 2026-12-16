@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { applyOwnerDeletion } from "../apps/api/src/owner-deletion.ts";
 import { createWorkerDatabase } from "../apps/worker/src/database.ts";
+import { prepareOwnerArchive } from "../apps/worker/src/owner-export.ts";
 import { purgeOwnerAccounts } from "../apps/worker/src/site-deletion.ts";
 import {
   createEmptySiteDraft,
@@ -15,11 +17,19 @@ import {
   loginOtpSecurity,
   PostgresMcpCredentials,
   PostgresLoginChallenges,
+  readOwnerExportProfile,
   startDueOwnerDeletions,
 } from "../modules/identity/dist/composition.js";
 import {
+  changeOwnerExportRestriction,
+  expireOwnerExports,
+  listOwnerExports,
+  PrivateExportFiles,
   protectPendingOwnerDeletionChanges,
+  readOwnerExportDownload,
   recordOwnerDeletionChange,
+  requestOwnerExport,
+  saveOwnerExportCooldown,
 } from "../modules/operations/dist/composition.js";
 import { ensureDraftLink } from "../modules/publishing/dist/composition.js";
 
@@ -216,6 +226,121 @@ try {
   );
   assert.ok(recorded[0]?.dueAt instanceof Date);
   assert.equal(recorded[1]?.dueAt, null);
+  const exportFiles = new PrivateExportFiles(join(root, "exports"));
+  const files = new PrivateUploadFiles(join(root, "uploads"));
+  const extraSiteId = randomUUID();
+  const extraLabel = `privacy-${extraSiteId.slice(0, 8)}`;
+  await database.transaction(async (transaction) => {
+    await transaction.getRepository("Site").insert({
+      id: extraSiteId,
+      accountId: owner.id,
+      name: extraLabel,
+      nameKey: extraLabel,
+      createdAt: now,
+      state: "offline",
+    });
+    await transaction.getRepository("HostnameClaim").insert({
+      label: extraLabel,
+      siteId: extraSiteId,
+    });
+  });
+  const requestExport = (at: Date) =>
+    database.transaction(async (transaction) => {
+      assert.ok(
+        await readOwnerExportProfile(
+          transaction,
+          owner.id,
+          at,
+          "pessimistic_write",
+        ),
+      );
+      return requestOwnerExport(transaction, owner.id, at);
+    });
+  const restrictExport = (site: string | null, restricted: boolean) =>
+    database.transaction(async (transaction) => {
+      assert.ok(
+        await readOwnerExportProfile(
+          transaction,
+          owner.id,
+          new Date(),
+          "pessimistic_write",
+        ),
+      );
+      return changeOwnerExportRestriction(
+        transaction,
+        owner.id,
+        site,
+        restricted,
+      );
+    });
+  await saveOwnerExportCooldown(manager, null, 18);
+  await saveOwnerExportCooldown(manager, owner.id, 12);
+  const exportRequest = await requestExport(now);
+  assert.ok(exportRequest.status === "queued");
+  const requestId = exportRequest.id;
+  const prepare = () =>
+    prepareOwnerArchive(
+      manager,
+      requestId,
+      exportFiles,
+      files,
+      "example.test",
+      async () => {},
+    );
+  const download = () =>
+    readOwnerExportDownload(manager, owner.id, requestId, null, new Date());
+  await prepare();
+  const original = await download();
+  assert.ok(original);
+  const prepared = await manager
+    .getRepository("OwnerExport")
+    .findOneByOrFail({ id: requestId });
+  assert.deepEqual(
+    new Set(prepared.includedSiteIds),
+    new Set([siteId, extraSiteId]),
+  );
+  assert.equal(await restrictExport(siteId, true), true);
+  assert.equal(await download(), undefined);
+  await expireOwnerExports(manager, new Date(), ({ accountId, archiveId }) =>
+    exportFiles.discard(accountId, archiveId),
+  );
+  assert.equal(
+    await exportFiles.openDownload(owner.id, original.archiveId),
+    undefined,
+  );
+  await prepare();
+  const narrowed = await download();
+  assert.ok(narrowed && narrowed.archiveId !== original.archiveId);
+  assert.deepEqual(narrowed.expiresAt, original.expiresAt);
+  const narrowedRequest = await manager
+    .getRepository("OwnerExport")
+    .findOneByOrFail({ id: requestId });
+  assert.deepEqual(narrowedRequest.includedSiteIds, [extraSiteId]);
+  assert.deepEqual(narrowedRequest.requestedAt, now);
+  assert.equal(
+    (await listOwnerExports(manager, owner.id, null, new Date())).length,
+    1,
+  );
+  assert.deepEqual(await requestExport(new Date(now.getTime() + 1)), {
+    status: "cooldown",
+    retryAt: new Date(now.getTime() + 12 * 3_600_000),
+  });
+  await saveOwnerExportCooldown(manager, owner.id, null);
+  assert.deepEqual(await requestExport(new Date(now.getTime() + 1)), {
+    status: "cooldown",
+    retryAt: new Date(now.getTime() + 18 * 3_600_000),
+  });
+  await saveOwnerExportCooldown(manager, null, null);
+  assert.equal(await restrictExport(null, true), true);
+  assert.equal(await download(), undefined);
+  assert.deepEqual(await requestExport(new Date()), { status: "restricted" });
+  const neighborArchive = randomUUID();
+  const neighborId = randomUUID();
+  await exportFiles.store(
+    neighborId,
+    neighborArchive,
+    Readable.from(["neighbor"]),
+  );
   const scheduled = await database.transaction((transaction) =>
     applyOwnerDeletion(transaction, owner, "schedule"),
   );
@@ -261,8 +386,10 @@ try {
     sha256: hash,
     size: 5,
   });
-  const files = new PrivateUploadFiles(uploadRoot);
-  const discard = (id: string) => files.discardVerifiedAccount(id);
+  const discard = async (id: string) => {
+    await files.discardVerifiedAccount(id);
+    await exportFiles.discardAccount(id);
+  };
   await purgeOwnerAccounts(manager, discard);
   assert.ok(await sites.existsBy({ id: siteId }));
   assert.equal(await readFile(ownerBytes, "utf8"), "owner");
@@ -313,6 +440,28 @@ try {
   );
   await assert.rejects(readFile(ownerBytes), { code: "ENOENT" });
   assert.equal(await readFile(otherBytes, "utf8"), "other");
+  assert.equal(
+    await exportFiles.openDownload(owner.id, narrowed.archiveId),
+    undefined,
+  );
+  const untouched = await exportFiles.openDownload(neighborId, neighborArchive);
+  assert.ok(untouched);
+  await untouched.handle.close();
+  assert.equal(
+    await manager
+      .getRepository("OwnerExport")
+      .existsBy({ accountId: owner.id }),
+    false,
+  );
+  assert.equal(
+    await manager
+      .getRepository("OwnerExportPolicy")
+      .existsBy({ accountId: owner.id }),
+    false,
+  );
+  console.log(
+    "PASS: restrictions invalidate and narrow a two-site export, preserve its deadline and allowance, and purge owner-only data.",
+  );
   const purgeRecord = await deletionRecords.findOneByOrFail({
     accountId: owner.id,
     state: "permanent",

@@ -125,6 +125,7 @@ import {
   passwordIdentitySecurity,
   PostgresPasswordAccounts,
   PostgresSignInActivity,
+  readOwnerExportProfile,
   readIdentityRuntime,
   RedisAccountLinkLimiter,
   RedisAdminSessions,
@@ -1138,20 +1139,29 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         ),
       listOwnerExports: (accountId: string, dueAt: Date | null) =>
         listOwnerExports(database.manager, accountId, dueAt, new Date()),
-      async openOwnerExport(accountId: string, id: string, dueAt: Date | null) {
-        const archive = await readOwnerExportDownload(
-          database.manager,
-          accountId,
-          id,
-          dueAt,
-          new Date(),
-        );
-        if (!archive) return undefined;
-        const file = await exportFiles.openDownload(
-          accountId,
-          archive.archiveId,
-        );
-        return file && { ...file, expiresAt: archive.expiresAt };
+      openOwnerExport(accountId: string, id: string) {
+        return database.transaction(async (manager) => {
+          const owner = await readOwnerExportProfile(
+            manager,
+            accountId,
+            new Date(),
+            "pessimistic_read",
+          );
+          if (!owner) return undefined;
+          const archive = await readOwnerExportDownload(
+            manager,
+            accountId,
+            id,
+            owner.deletionDueAt,
+            new Date(),
+          );
+          if (!archive) return undefined;
+          const file = await exportFiles.openDownload(
+            accountId,
+            archive.archiveId,
+          );
+          return file && { ...file, expiresAt: archive.expiresAt };
+        });
       },
       notificationRetention: () => readNotificationRetention(database.manager),
       saveNotificationRetention: (actor: string, days: number) =>

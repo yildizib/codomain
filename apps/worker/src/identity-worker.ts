@@ -63,7 +63,10 @@ import { createWorkerDatabase } from "./database.js";
 import { deliverLoginCode } from "./login-code-mail.js";
 import { deliverSignInAlert } from "./sign-in-alert-mail.js";
 import { sweepRecoveryRecords } from "./site-deletion.js";
-import { prepareOwnerArchive } from "./owner-export.js";
+import {
+  discardOwnerExportOrphans,
+  prepareOwnerArchive,
+} from "./owner-export.js";
 import { createUploadWorker } from "./upload-worker.js";
 import { createSeoWorker } from "./seo-worker.js";
 import { UsageReportSweep } from "./usage-report-sweep.js";
@@ -154,6 +157,7 @@ class OwnerExportProcessor
   private timer: NodeJS.Timeout | undefined;
   private pending: Promise<void> | undefined;
   private stopped = false;
+  private nextOrphanSweepAt = 0;
 
   constructor(@Inject(workerContext) private readonly context: WorkerContext) {
     super();
@@ -189,11 +193,16 @@ class OwnerExportProcessor
         },
       );
     }
+    const now = new Date();
     await expireOwnerExports(
       database.manager,
-      new Date(),
+      now,
       ({ accountId, archiveId }) => exportFiles.discard(accountId, archiveId),
     );
+    if (now.getTime() >= this.nextOrphanSweepAt) {
+      this.nextOrphanSweepAt = now.getTime() + 600_000;
+      await discardOwnerExportOrphans(database.manager, exportFiles, now);
+    }
   }
 
   async process(job: Job<OwnerExportJob>) {

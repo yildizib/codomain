@@ -9,7 +9,9 @@ import {
 import { readOwnerExportProfile } from "@codomain/identity/composition";
 import {
   failOwnerExport,
+  hasOwnerExportArchive,
   prepareOwnerExport,
+  readOwnerExportPolicy,
   readQueuedOwnerExport,
   readSiteActivity,
   type PrivateExportFiles,
@@ -20,6 +22,27 @@ import { readExportUsage } from "@codomain/usage/composition";
 
 type Manager = Parameters<typeof readQueuedOwnerExport>[0];
 
+export function discardOwnerExportOrphans(
+  manager: Manager,
+  files: Pick<PrivateExportFiles, "discardOrphans">,
+  now: Date,
+) {
+  return files.discardOrphans(
+    new Date(now.getTime() - 86_400_000),
+    (accountId, archiveId, discard) =>
+      manager.transaction(async (transaction) => {
+        await readOwnerExportProfile(
+          transaction,
+          accountId,
+          now,
+          "pessimistic_write",
+        );
+        if (!(await hasOwnerExportArchive(transaction, accountId, archiveId)))
+          await discard();
+      }),
+  );
+}
+
 async function captureOwnerExport(
   transaction: Manager,
   accountId: string,
@@ -28,6 +51,9 @@ async function captureOwnerExport(
 ) {
   const account = await readOwnerExportProfile(transaction, accountId, now);
   if (!account) return undefined;
+  const policy = await readOwnerExportPolicy(transaction, accountId);
+  if (policy.accountRestricted) return undefined;
+  const restricted = new Set(policy.restrictedSiteIds);
   const sites = [];
   const snapshots: {
     folder: string;
@@ -35,6 +61,7 @@ async function captureOwnerExport(
   }[] = [];
   for (const site of await listOwnedSites(transaction, accountId)) {
     if (
+      restricted.has(site.id) ||
       site.state === "purging" ||
       (site.trashExpiresAt && site.trashExpiresAt <= now)
     )
@@ -82,14 +109,28 @@ async function captureOwnerExport(
       versions,
     });
   }
+  const usage = (await readExportUsage(transaction, accountId)).filter(
+    ({ ownerId }) => !restricted.has(ownerId),
+  );
+  const activity = (
+    await readSiteActivity(transaction, accountId, now, null)
+  ).filter(({ siteId }) => !restricted.has(siteId));
+  const includedSiteIds = [
+    ...new Set([
+      ...sites.map(({ id }) => id),
+      ...usage.map(({ ownerId }) => ownerId),
+      ...activity.map(({ siteId }) => siteId),
+    ]),
+  ];
   return {
+    includedSiteIds,
     snapshots,
     data: {
       exportedAt: now,
       account,
       sites,
-      usage: await readExportUsage(transaction, accountId),
-      activity: await readSiteActivity(transaction, accountId, now, null),
+      usage,
+      activity,
     },
   };
 }
@@ -97,7 +138,7 @@ async function captureOwnerExport(
 export async function prepareOwnerArchive(
   manager: Manager,
   id: string,
-  files: Pick<PrivateExportFiles, "store" | "discard">,
+  files: Pick<PrivateExportFiles, "store" | "discard" | "openDownload">,
   content: { streamVerified(accountId: string, sha256: string): Readable },
   suffix: string,
   notify: (accountId: string) => Promise<unknown>,
@@ -145,11 +186,27 @@ export async function prepareOwnerArchive(
       "pessimistic_read",
     );
     if (!account) return false;
+    const policy = await readOwnerExportPolicy(transaction, accountId);
+    const included = new Set(snapshot.includedSiteIds);
+    if (
+      policy.accountRestricted ||
+      policy.restrictedSiteIds.some((siteId) => included.has(siteId))
+    )
+      return false;
+    const file = await files.openDownload(accountId, archiveId);
+    if (!file) throw new Error("Prepared owner export is unavailable.");
+    await file.handle.close();
     const at = new Date();
     if (
       !(await prepareOwnerExport(
         transaction,
-        { id, accountId, archiveId },
+        {
+          id,
+          accountId,
+          archiveId,
+          includedSiteIds: snapshot.includedSiteIds,
+          originalDeadline: request.expiresAt,
+        },
         at,
         account.deletionDueAt,
       ))

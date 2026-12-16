@@ -243,6 +243,7 @@ export class OwnerPrivacyController {
     if (confirmation.status !== "verified") throw new UnauthorizedException();
     const result = confirmation.result;
     if (result.status === "cooldown") rateLimited(response, result.retryAt);
+    if (result.status === "restricted") throw new ForbiddenException();
     return ownerExportSchema.parse({
       ...result,
       requestedAt: result.requestedAt.toISOString(),
@@ -259,11 +260,7 @@ export class OwnerPrivacyController {
       request,
     );
     if (!z.uuid().safeParse(id).success) throw new NotFoundException();
-    const file = await runtime.openOwnerExport(
-      owner.id,
-      id,
-      owner.deletionDueAt,
-    );
+    const file = await runtime.openOwnerExport(owner.id, id);
     if (!file) throw new NotFoundException();
     const remaining = file.expiresAt.getTime() - Date.now();
     if (remaining <= 0) {

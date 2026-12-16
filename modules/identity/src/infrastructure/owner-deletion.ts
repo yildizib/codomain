@@ -118,7 +118,7 @@ export async function readOwnerExportProfile(
   manager: EntityManager,
   accountId: string,
   now: Date,
-  lock?: "pessimistic_read",
+  lock?: "pessimistic_read" | "pessimistic_write",
 ) {
   const account = await manager.getRepository(passwordAccount).findOne({
     where: { id: accountId, verifiedAt: Not(IsNull()) },
