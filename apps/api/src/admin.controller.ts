@@ -47,6 +47,8 @@ import {
   adminSetupCookie,
   adminSetupRoutes,
   adminSessionCookie,
+  adminSmtpRoute,
+  adminSmtpSettingsSchema,
 } from "@codomain/contracts/admin";
 import { restPrefix } from "@codomain/contracts/rest";
 import { operatorHealthRoute } from "@codomain/contracts/operator-health";
@@ -202,6 +204,20 @@ export class AdminController {
       token && (await runtime.adminAccess.authenticatedSession(token));
     if (!actor) throw new UnauthorizedException();
     return { runtime, actor, token };
+  }
+
+  @Post(adminSmtpRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async replaceSmtp(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminSmtpSettingsSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.replaceSmtp(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "conflict") throw new ConflictException();
+    if (result === "test-failed") throw new ServiceUnavailableException();
+    return { status: "changed" };
   }
 
   @Post(adminSuspensionsRoute)

@@ -9,6 +9,7 @@ import { AdminSupport } from "./support";
 import { Suspensions } from "./suspensions";
 import { AdministrativeActions } from "./administrative-actions";
 import { OperatorHealth } from "./operator-health";
+import { SmtpSettings } from "./smtp-settings";
 import { Maintenance } from "./maintenance";
 import { Limits } from "./limits";
 
@@ -282,6 +283,7 @@ export default function AdminSignInPage() {
               <Suspensions language={language} />
               <AdministrativeActions language={language} />
               <OperatorHealth language={language} />
+              <SmtpSettings language={language} />
               <Maintenance language={language} />
               <Limits language={language} />
               <NotificationRetention language={language} />

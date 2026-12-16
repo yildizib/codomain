@@ -4,5 +4,5 @@
 
 | Task                                                             | Beads            | Status                     |
 | ---------------------------------------------------------------- | ---------------- | -------------------------- |
-| T11.02a — Enforce audited restrictions and operating controls    | `codomain-51z.1` | In progress                |
-| T11.02b — Verify enforcement and operator health across services | `codomain-51z.2` | Waiting for implementation |
+| T11.02a — Enforce audited restrictions and operating controls    | `codomain-51z.1` | Completed                  |
+| T11.02b — Verify enforcement and operator health across services | `codomain-51z.2` | Completed                  |

@@ -236,6 +236,34 @@ assert.deepEqual(await (await owner.call(retention)).json(), { days: 180 });
 assert.deepEqual(await (await owner.call(retention, { days: 90 })).json(), {
   days: 90,
 });
+assert.equal((await browser().call("admin/smtp", smtp)).status, 401);
+assert.equal((await owner.call("admin/smtp", {})).status, 400);
+assert.equal(
+  (
+    await owner.call("admin/smtp", {
+      ...smtp,
+      connection: {
+        kind: "external",
+        host: "smtp-test.invalid",
+        port: 465,
+        transport: "tls",
+      },
+    })
+  ).status,
+  503,
+);
+const unchangedSmtpHealth = await owner.call("admin/health");
+assert.equal(unchangedSmtpHealth.status, 200);
+assert.equal(
+  (await unchangedSmtpHealth.json()).smtpConfiguration.status,
+  "available",
+);
+const replacement = await owner.call("admin/smtp", {
+  ...smtp,
+  sender: { ...smtp.sender, name: "Codomain replacement fixture" },
+});
+assert.equal(replacement.status, 200);
+assert.deepEqual(await replacement.json(), { status: "changed" });
 assert.equal((await browser().call("admin/health")).status, 401);
 const healthResponse = await owner.call("admin/health");
 assert.equal(healthResponse.status, 200);

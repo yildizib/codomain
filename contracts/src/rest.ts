@@ -67,6 +67,8 @@ import {
   adminLoginSchema,
   adminPrepareResultSchema,
   adminPrepareSchema,
+  adminSmtpRoute,
+  adminSmtpSettingsSchema,
   adminRecoveryResultSchema,
   adminVerifyResultSchema,
   adminSetupRoutes,
@@ -323,6 +325,14 @@ export const openApiDocument = {
         "readOperatorHealth",
         "Read administrator-only dependency and resource health",
         operatorHealthSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSmtpRoute}`]: {
+      post: accountOperation(
+        "replaceAdminSmtp",
+        "Send a test message before activating administrator SMTP settings",
+        z.strictObject({ status: z.literal("changed") }),
+        adminSmtpSettingsSchema,
       ),
     },
     [`/${restPrefix}/${adminActionRoutes.begin}`]: {

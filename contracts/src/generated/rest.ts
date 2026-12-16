@@ -188,6 +188,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/smtp": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a test message before activating administrator SMTP settings */
+    post: operations["replaceAdminSmtp"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/actions/begin": {
     parameters: {
       query?: never;
@@ -1831,6 +1848,69 @@ export interface operations {
               processing: number;
               uncertain: number;
             } | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  replaceAdminSmtp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          connection:
+            | {
+                /** @constant */
+                kind: "local";
+              }
+            | {
+                /** @constant */
+                kind: "external";
+                /** Format: hostname */
+                host: string;
+                port: number;
+                /** @enum {string} */
+                transport: "starttls" | "tls";
+                auth?: {
+                  username: string;
+                  password: string;
+                };
+              };
+          sender: {
+            name: string;
+            /** Format: email */
+            address: string;
+          };
+          /** Format: email */
+          replyTo?: string;
+          connectionTimeoutMs: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "changed";
           };
         };
       };

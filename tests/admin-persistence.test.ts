@@ -390,6 +390,17 @@ it("preserves OTP failures on resend, consumes challenges and recovery codes, an
   expect(await settingsStore.repair(activeSmtp, undefined, auditRepair)).toBe(
     false,
   );
+  expect(
+    await settingsStore.repair(
+      activeSmtp,
+      "denied",
+      auditRepair,
+      async () => false,
+    ),
+  ).toBe(false);
+  expect(f.audit.insert).toHaveBeenLastCalledWith(
+    expect.objectContaining({ outcome: "denied" }),
+  );
   expect(f.smtp.update).not.toHaveBeenCalled();
   expect(
     await settingsStore.repair(activeSmtp, "replacement", auditRepair),

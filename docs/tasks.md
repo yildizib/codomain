@@ -124,8 +124,8 @@ Prerequisite: phase 09. Source: [customer controls](product.md#11-customer-dashb
 Prerequisites: phase 09 and T04.03. Source: [administration](product.md#14-super-admin-and-operations).
 
 - [x] **F-056 · T11.01 — Protect administrator and support access.** **Complete** · [#173](https://github.com/yildizib/codomain/issues/173) · [PR #174](https://github.com/yildizib/codomain/pull/174) · `codomain-dhd` · [Plan](features/F-056-admin-support-access/plan.md) · [Checklist](features/F-056-admin-support-access/tasks.md) · [Delivery record](features/F-056-admin-support-access/delivery-record.md).
-- [ ] **F-057 · T11.02 — Apply restrictions and operating controls.** **In progress** · [#175](https://github.com/yildizib/codomain/issues/175) · `codomain-51z` · [Plan](features/F-057-operating-controls/plan.md) · [Checklist](features/F-057-operating-controls/tasks.md) · [Delivery record](features/F-057-operating-controls/delivery-record.md).
-- [ ] **F-058 · T11.03 — Manage email and announcements.** Start after T04.02, T04.03. Accept after T09.04, T10.02, T11.01.
+- [x] **F-057 · T11.02 — Apply restrictions and operating controls.** **Completed** · [#175](https://github.com/yildizib/codomain/issues/175) · `codomain-51z` · [Plan](features/F-057-operating-controls/plan.md) · [Checklist](features/F-057-operating-controls/tasks.md) · [Delivery record](features/F-057-operating-controls/delivery-record.md).
+- [ ] **F-058 · T11.03 — Manage email and announcements.** **In progress** · [#177](https://github.com/yildizib/codomain/issues/177) · `codomain-rpg` · [Plan](features/F-058-email-and-announcements/plan.md) · [Checklist](features/F-058-email-and-announcements/tasks.md). Start after T04.02, T04.03. Accept after T09.04, T10.02, T11.01.
 - [ ] **F-059 · T11.04 — Enforce export restrictions end to end (K18).** After T10.03, T11.02.
 
 ## M6 — Production readiness and release

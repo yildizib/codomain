@@ -128,6 +128,7 @@ import {
   PostgresLoginChallenges,
   PostgresAdminBootstrap,
   PostgresAdminAccess,
+  lockActiveAdmin,
   PostgresAdminManagement,
   PostgresAdminSupport,
   PostgresAdminActionChallenges,
@@ -1146,6 +1147,35 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       ) => changeMaintenance(database, actor, command),
       activeMaintenance: (surface: string) =>
         activeMaintenance(database.manager, surface),
+      replaceSmtp: async (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        settings: Parameters<typeof adminMail.test>[0],
+      ) => {
+        const current = await database.transaction((manager) =>
+          lockActiveAdmin(manager, actor),
+        );
+        if (!current) return "unauthorized";
+        const previous = await smtpSettings.active();
+        const tested =
+          previous !== null &&
+          (await adminMail
+            .test(settings, current.email, current.language)
+            .catch(() => false));
+        const changed = await smtpSettings.repair(
+          previous,
+          tested ? adminMail.seal(settings) : undefined,
+          (manager, outcome) =>
+            recordAdminAudit(manager, {
+              action: "smtp.replace",
+              actor: actor.adminId,
+              outcome,
+              occurredAt: new Date(),
+              details: { next: settings.connection.kind },
+            }),
+          async (manager) => Boolean(await lockActiveAdmin(manager, actor)),
+        );
+        return changed ? "changed" : tested ? "conflict" : "test-failed";
+      },
       operatorHealth: () =>
         readOperatorHealth(
           database,
