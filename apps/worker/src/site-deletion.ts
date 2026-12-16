@@ -1,4 +1,3 @@
-import { readFile, realpath } from "node:fs/promises";
 import {
   deleteOwnerBlobRecords,
   deleteOwnerUploadPolicy,
@@ -23,6 +22,7 @@ import {
   protectSiteDeletion,
   recordPendingSiteDeletion,
   recordOwnerDeletionChange,
+  verifyRecoveryNfsMount,
 } from "@codomain/operations/composition";
 import {
   deleteOwnerSites,
@@ -73,35 +73,13 @@ export function purgeOwnerAccounts(
   );
 }
 
-export async function verifyRecoveryLedgerMount(directory: string) {
-  const target = await realpath(directory);
-  const mounts = await readFile("/proc/self/mountinfo", "utf8");
-  const mounted = mounts
-    .split("\n")
-    .some(
-      (line) =>
-        line
-          .split(" ")[4]
-          ?.replace(/\\([0-7]{3})/g, (_, code: string) =>
-            String.fromCharCode(Number.parseInt(code, 8)),
-          ) === target,
-    );
-  if (target === "/" || !mounted) {
-    throw new Error("The independent recovery ledger mount is unavailable.");
-  }
-}
-
 export async function sweepRecoveryRecords(
   database: ReturnType<typeof createWorkerDatabase>,
   ledgerDirectory: string | undefined,
   discardOwnerFiles: (accountId: string) => Promise<void>,
 ) {
   await sweepSuspensionCleanup(database);
-  await sweepSiteDeletions(
-    database,
-    ledgerDirectory,
-    verifyRecoveryLedgerMount,
-  );
+  await sweepSiteDeletions(database, ledgerDirectory, verifyRecoveryNfsMount);
   const now = new Date();
   await startDueOwnerDeletions(
     database.manager,
@@ -145,18 +123,18 @@ export async function sweepRecoveryRecords(
     await protectPendingOwnerDeletionChanges(
       database.manager,
       ledgerDirectory,
-      verifyRecoveryLedgerMount,
+      verifyRecoveryNfsMount,
     );
     await purgeOwnerAccounts(database.manager, discardOwnerFiles);
     await protectPendingMcpChanges(
       database.manager,
       ledgerDirectory,
-      verifyRecoveryLedgerMount,
+      verifyRecoveryNfsMount,
     );
     await protectPendingSuspensionChanges(
       database.manager,
       ledgerDirectory,
-      verifyRecoveryLedgerMount,
+      verifyRecoveryNfsMount,
     );
   }
 }
