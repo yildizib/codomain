@@ -15,6 +15,10 @@ RESTORE_REAL_DOCKER=$(command -v docker)
 export RESTORE_COMPOSE=plugin
 if ! docker compose version >/dev/null 2>&1; then RESTORE_COMPOSE=$(command -v docker-compose); fi
 cleanup_source() {
+  local result=$?
+  if (( result != 0 )) && [[ -f $fixture/release.env ]]; then
+    compose_run "$project" "$fixture/release.env" logs --no-color --tail 20 caddy api mcp worker || true
+  fi
   if [[ -f $fixture/source.env ]]; then
     compose_run "$source" "$fixture/source.env" down --volumes --remove-orphans
     test -z "$("$RESTORE_REAL_DOCKER" ps -aq --filter "label=com.docker.compose.project=$source")"
@@ -152,7 +156,7 @@ CODOMAIN_MCP_ORIGIN=https://mcp.codomain.test
 CODOMAIN_SITE_SUFFIX=codomain.test
 CODOMAIN_TERMS_VERSION=test
 CODOMAIN_PRIVACY_VERSION=test
-CODOMAIN_TRUSTED_PROXY_IP=172.31.237.2
+CODOMAIN_TRUSTED_PROXY_IP=172.31.237.250
 CODOMAIN_BACKEND_SUBNET=172.31.237.0/24
 CODOMAIN_SMTP_HOST=smtp
 CODOMAIN_MAIL_FROM=no-reply@codomain.test
