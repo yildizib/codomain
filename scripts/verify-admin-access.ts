@@ -606,6 +606,15 @@ try {
     id: siteId, accountId: id, name: "Storage fixture", nameKey: "storage fixture",
     createdAt: now, state: "offline",
   });
+  await database.getRepository("SignInActivity").insert({
+    id: randomUUID(), accountId: id, method: "password", outcome: "success",
+    recordedAt: now, ip: "127.0.0.1", device: "Fixture", browser: "Fixture",
+    deviceKey: "fixture",
+  });
+  await database.getRepository("SiteActivity").insert({
+    id: randomUUID(), accountId: id, siteId, channel: "mcp",
+    action: "site.created", occurredAt: now,
+  });
   await database.getRepository("HostnameClaim").insert({ label: "storage-resend-fixture", siteId, reserved: false });
   await database.getRepository("VerifiedBlob").insert({
     id: blobId, accountId: id, sha256: "d".repeat(64), size: 85,
@@ -617,6 +626,10 @@ try {
   await database.getRepository("CustomerNotificationPreference").insert({
     accountId: id, type: "quota-warning", channel: "email", enabled: false,
   });
+  await database.getRepository("CustomerNotificationPreference").insert([
+    { accountId: id, type: "announcement", channel: "dashboard", enabled: false },
+    { accountId: id, type: "announcement", channel: "email", enabled: true },
+  ]);
   await database.getRepository("QuotaNotificationMail").insert([storageMailId, siteMailId].map((idOfMail) => ({
     id: idOfMail, accountId: id, state: "failed", attempt: 1,
     quota: {
@@ -638,6 +651,56 @@ try {
   latestAttemptId,
   earlierAttemptId,
 ]);
+const audiencePath = "admin/announcements/audience";
+const recent = {
+  from: new Date(Date.now() - 300_000).toISOString(),
+  through: new Date(Date.now() + 300_000).toISOString(),
+};
+const audience = {
+  accounts: [randomUUID()],
+  emails: [fixtureEmail.toUpperCase()],
+  statuses: ["active"],
+  languages: ["tr"],
+  registered: recent,
+  lastSignIn: recent,
+  sites: { min: 1, max: 1 },
+  activeSites: { min: 0, max: 0 },
+  minimumStoragePercent: 75,
+  minimumTrafficPercent: 95,
+  usedMcpSince: recent.from,
+};
+assert.equal((await browser().call(audiencePath, audience)).status, 401);
+const audiencePreview = await owner.call(audiencePath, audience);
+assert.equal(audiencePreview.status, 200);
+assert.deepEqual(await audiencePreview.json(), {
+  matched: 1,
+  dashboard: 0,
+  email: 1,
+  sample: [
+    {
+      accountId: fixtureAccountId,
+      email: fixtureEmail,
+      status: "active",
+      language: "tr",
+      dashboardEnabled: false,
+      emailEnabled: true,
+    },
+  ],
+});
+const audienceMismatch = await owner.call(audiencePath, {
+  ...audience,
+  minimumStoragePercent: 80,
+});
+assert.equal(audienceMismatch.status, 200);
+assert.deepEqual(await audienceMismatch.json(), {
+  matched: 0,
+  dashboard: 0,
+  email: 0,
+  sample: [],
+});
+console.log(
+  "PASS: announcement audience combines identity, usage and activity filters and counts each channel independently.",
+);
 async function trafficResendFlags() {
   const response = await owner.call("admin/mail/quota");
   assert.equal(response.status, 200);

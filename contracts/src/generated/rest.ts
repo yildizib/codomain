@@ -258,6 +258,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/announcements/audience": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview matching recipients and enabled delivery channels */
+    post: operations["previewAnnouncementAudience"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/mail/templates/preview": {
     parameters: {
       query?: never;
@@ -2332,6 +2349,84 @@ export interface operations {
             /** Format: date-time */
             updatedAt: string;
           }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  previewAnnouncementAudience: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          accounts?: string[];
+          emails?: string[];
+          statuses?: ("active" | "suspended" | "pending-deletion")[];
+          languages?: ("en" | "tr")[];
+          registered?: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            through: string;
+          };
+          lastSignIn?: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            through: string;
+          };
+          sites?: {
+            min: number;
+            max: number;
+          };
+          activeSites?: {
+            min: number;
+            max: number;
+          };
+          minimumStoragePercent?: number;
+          minimumTrafficPercent?: number;
+          /** Format: date-time */
+          usedMcpSince?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            matched: number;
+            dashboard: number;
+            email: number;
+            sample: {
+              /** Format: uuid */
+              accountId: string;
+              /** Format: email */
+              email: string;
+              /** @enum {string} */
+              language: "en" | "tr";
+              /** @enum {string} */
+              status: "active" | "suspended" | "pending-deletion";
+              dashboardEnabled: boolean;
+              emailEnabled: boolean;
+            }[];
+          };
         };
       };
       /** @description The account operation could not be completed */

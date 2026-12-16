@@ -13,6 +13,7 @@ import { SmtpSettings } from "./smtp-settings";
 import { MailDelivery } from "./mail-delivery";
 import { MailTemplates } from "./mail-templates";
 import { AnnouncementDrafts } from "./announcement-drafts";
+import { AnnouncementAudience } from "./announcement-audience";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -87,6 +88,54 @@ async function clickButton(name: string) {
   expect(button).toBeDefined();
   await act(async () => button?.click());
 }
+
+it("validates audience filters and displays exact per-channel counts with a bounded sample", async () => {
+  const requests: unknown[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    requests.push(await (input as Request).json());
+    return Response.json({
+      matched: 75,
+      dashboard: 50,
+      email: 20,
+      sample: [
+        {
+          accountId: crypto.randomUUID(),
+          email: "owner@example.test",
+          language: "tr",
+          status: "active",
+          dashboardEnabled: true,
+          emailEnabled: true,
+        },
+      ],
+    });
+  });
+  await mount(<AnnouncementAudience language="en" />);
+  await submit({ emails: "invalid", "sites-min": "3", "sites-max": "1" });
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Check the IDs",
+  );
+  expect(requests).toEqual([]);
+  await submit({
+    emails: "owner@example.test",
+    "sites-min": "1",
+    "sites-max": "3",
+  });
+  expect(requests).toEqual([
+    { emails: ["owner@example.test"], sites: { min: 1, max: 3 } },
+  ]);
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Matched: 75 · Dashboard enabled: 50 · Email enabled: 20",
+  );
+  expect(document.querySelector("li")?.textContent).toContain(
+    "owner@example.test · Turkish · Active",
+  );
+  fetchReply.mockRejectedValueOnce(new Error("network"));
+  await submit();
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "The audience preview could not be loaded.",
+  );
+  expect(document.querySelector("li")).toBeNull();
+});
 
 it("previews English fallback in the Turkish panel and restores a previous draft version", async () => {
   const id = crypto.randomUUID();

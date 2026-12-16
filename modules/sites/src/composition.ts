@@ -40,6 +40,7 @@ export {
 } from "./infrastructure/postgres-site-purge.js";
 export {
   listOwnedSites,
+  readAnnouncementSiteCounts,
   PostgresSiteTrash,
 } from "./infrastructure/postgres-site-trash.js";
 

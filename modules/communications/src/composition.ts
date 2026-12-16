@@ -24,6 +24,7 @@ export {
   listAnnouncementVersions,
   saveAnnouncementDraft,
 } from "./infrastructure/announcement-drafts.js";
+export { previewAnnouncementAudience } from "./infrastructure/announcement-audience.js";
 export {
   trackMailSubmission,
   readMailSubmissionHistory,

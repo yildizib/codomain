@@ -13,6 +13,7 @@ import { SmtpSettings } from "./smtp-settings";
 import { MailDelivery } from "./mail-delivery";
 import { MailTemplates } from "./mail-templates";
 import { AnnouncementDrafts } from "./announcement-drafts";
+import { AnnouncementAudience } from "./announcement-audience";
 import { Maintenance } from "./maintenance";
 import { Limits } from "./limits";
 
@@ -290,6 +291,7 @@ export default function AdminSignInPage() {
               <MailDelivery language={language} />
               <MailTemplates language={language} />
               <AnnouncementDrafts language={language} />
+              <AnnouncementAudience language={language} />
               <Maintenance language={language} />
               <Limits language={language} />
               <NotificationRetention language={language} />

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   adminAnnouncementRoutes,
+  announcementAudiencePreviewSchema,
+  announcementAudienceSchema,
   announcementDraftCommandSchema,
   announcementDraftListSchema,
   announcementDraftSchema,
@@ -389,6 +391,14 @@ export const openApiDocument = {
         "Read earlier announcement versions",
         announcementDraftListSchema,
         announcementVersionsInputSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.audience}`]: {
+      post: accountOperation(
+        "previewAnnouncementAudience",
+        "Preview matching recipients and enabled delivery channels",
+        announcementAudiencePreviewSchema,
+        announcementAudienceSchema,
       ),
     },
     [`/${restPrefix}/${mailTemplateRoutes.preview}`]: {

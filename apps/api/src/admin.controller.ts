@@ -53,6 +53,7 @@ import {
 import { restPrefix } from "@codomain/contracts/rest";
 import {
   adminAnnouncementRoutes,
+  announcementAudienceSchema,
   announcementDraftCommandSchema,
   announcementVersionsInputSchema,
 } from "@codomain/contracts/announcements";
@@ -304,6 +305,18 @@ export class AdminController {
     const input = announcementVersionsInputSchema.safeParse(body);
     if (!input.success) throw new BadRequestException();
     return runtime.announcementVersions(input.data.id, input.data.before);
+  }
+  @Post(adminAnnouncementRoutes.audience)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async previewAnnouncementAudience(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime } = await this.administrator(request, true);
+    const input = announcementAudienceSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return runtime.announcementAudience(input.data);
   }
   @Post(mailTemplateRoutes.preview)
   @HttpCode(200)

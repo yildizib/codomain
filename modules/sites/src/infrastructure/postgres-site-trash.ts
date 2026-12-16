@@ -5,6 +5,30 @@ import { hostnameClaims, isSiteSuspended, sites } from "./site-schema.js";
 
 const trashRetentionMs = 7 * 24 * 60 * 60 * 1000;
 
+export async function readAnnouncementSiteCounts(
+  manager: EntityManager,
+  accountId: string,
+  now: Date,
+) {
+  const owned = await manager.getRepository(sites).find({
+    where: { accountId, state: In(["online", "offline"]) },
+    select: {
+      id: true,
+      state: true,
+      suspendedAt: true,
+      suspensionEndsAt: true,
+      suspensionCleanupPending: true,
+      administratorDeletionDueAt: true,
+    },
+  });
+  return {
+    siteIds: owned.map(({ id }) => id),
+    active: owned.filter(
+      (site) => site.state === "online" && !isSiteSuspended(site, now),
+    ).length,
+  };
+}
+
 export async function listOwnedSites(
   manager: EntityManager,
   accountId: string,

@@ -51,6 +51,9 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const sendMailTemplateTest = vi.fn().mockResolvedValue("sent");
   const saveAnnouncementDraft = vi.fn();
   const announcementVersions = vi.fn().mockResolvedValue([]);
+  const announcementAudience = vi
+    .fn()
+    .mockResolvedValue({ matched: 0, dashboard: 0, email: 0, sample: [] });
   const target = {
     id: actor.adminId,
     email: "operator@example.test",
@@ -148,6 +151,7 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     sendMailTemplateTest,
     announcementDrafts: async () => [],
     announcementVersions,
+    announcementAudience,
     saveAnnouncementDraft,
     resendQuotaMail,
     changeMaintenance: vi.fn().mockResolvedValue("changed"),
@@ -503,6 +507,20 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
       ).json(),
     ).toEqual([]);
     expect(announcementVersions).toHaveBeenCalledWith(draft.id, 2);
+    const audienceRoute = `${draftRoute}/audience`;
+    expect((await request(audienceRoute, {}, otpCookie)).status).toBe(401);
+    expect(
+      (await request(audienceRoute, { emails: ["wrong"] }, sessionCookie))
+        .status,
+    ).toBe(400);
+    expect(
+      await (
+        await request(audienceRoute, { languages: ["tr"] }, sessionCookie)
+      ).json(),
+    ).toEqual({ matched: 0, dashboard: 0, email: 0, sample: [] });
+    expect(announcementAudience).toHaveBeenCalledExactlyOnceWith({
+      languages: ["tr"],
+    });
     const resendRoute = "admin/mail/quota/resend";
     const ids = [crypto.randomUUID()];
     expect(

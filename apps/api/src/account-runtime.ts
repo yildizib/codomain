@@ -32,7 +32,10 @@ import type {
   NotificationPreferenceChange,
 } from "@codomain/contracts/notifications";
 import type { MailTemplateInput } from "@codomain/contracts/mail-delivery";
-import type { AnnouncementDraftCommand } from "@codomain/contracts/announcements";
+import type {
+  AnnouncementAudience,
+  AnnouncementDraftCommand,
+} from "@codomain/contracts/announcements";
 import {
   activateSmtpForSetup,
   communicationsPersistence,
@@ -54,6 +57,7 @@ import {
   listAnnouncementDrafts,
   listAnnouncementVersions,
   saveAnnouncementDraft,
+  previewAnnouncementAudience,
   saveNotificationPreference,
   saveNotificationRetention,
   updateNotificationInbox,
@@ -1201,6 +1205,8 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       announcementDrafts: () => listAnnouncementDrafts(database.manager),
       announcementVersions: (id: string, before?: number) =>
         listAnnouncementVersions(database.manager, id, before),
+      announcementAudience: (filter: AnnouncementAudience) =>
+        previewAnnouncementAudience(database.manager, filter),
       saveAnnouncementDraft: (
         actor: Parameters<typeof lockActiveAdmin>[1],
         command: AnnouncementDraftCommand,

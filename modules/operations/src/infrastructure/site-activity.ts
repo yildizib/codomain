@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
+  And,
   EntitySchema,
   LessThanOrEqual,
   MoreThan,
+  MoreThanOrEqual,
   type EntityManager,
 } from "typeorm";
 
@@ -65,6 +67,22 @@ export async function readSiteActivity(
         : ("completed" as const),
     occurredAt: occurredAt.toISOString(),
   }));
+}
+export function hasMcpSiteActivity(
+  manager: EntityManager,
+  accountId: string,
+  since: Date,
+  now: Date,
+) {
+  const retained = activityCutoff(now);
+  return manager.getRepository(siteActivity).existsBy({
+    accountId,
+    channel: "mcp",
+    occurredAt: And(
+      MoreThanOrEqual(since > retained ? since : retained),
+      LessThanOrEqual(now),
+    ),
+  });
 }
 function activityCutoff(now: Date) {
   const cutoff = new Date(now);
