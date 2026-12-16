@@ -51,6 +51,13 @@ import {
   adminSmtpSettingsSchema,
 } from "@codomain/contracts/admin";
 import { restPrefix } from "@codomain/contracts/rest";
+import {
+  mailDeliveryPolicyRoute,
+  mailDeliveryPolicySchema,
+  quotaMailHistoryRoute,
+  quotaMailResendRoute,
+  quotaMailResendSchema,
+} from "@codomain/contracts/mail-delivery";
 import { operatorHealthRoute } from "@codomain/contracts/operator-health";
 import {
   maintenanceCommandSchema,
@@ -218,6 +225,50 @@ export class AdminController {
     if (result === "conflict") throw new ConflictException();
     if (result === "test-failed") throw new ServiceUnavailableException();
     return { status: "changed" };
+  }
+
+  @Get(mailDeliveryPolicyRoute)
+  @Header("Cache-Control", "no-store")
+  async readMailPolicy(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.mailDeliveryPolicy();
+  }
+
+  @Post(mailDeliveryPolicyRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeMailPolicy(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = mailDeliveryPolicySchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    if (!(await runtime.changeMailDeliveryPolicy(actor, input.data)))
+      throw new UnauthorizedException();
+    return input.data;
+  }
+
+  @Get(quotaMailHistoryRoute)
+  @Header("Cache-Control", "no-store")
+  async readQuotaMailHistory(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.quotaMailHistory();
+  }
+
+  @Post(quotaMailResendRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async resendQuotaMail(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = quotaMailResendSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.resendQuotaMail(actor, input.data.ids);
+    if (!result) throw new UnauthorizedException();
+    return result;
   }
 
   @Post(adminSuspensionsRoute)

@@ -43,6 +43,8 @@ import {
   readNotificationInbox,
   readNotificationPreferences,
   readNotificationRetention,
+  readMailDeliveryPolicy,
+  readQuotaMailHistory,
   saveNotificationPreference,
   saveNotificationRetention,
   updateNotificationInbox,
@@ -151,6 +153,10 @@ import { changeAdminSuspension } from "./admin-suspension.js";
 import { changeAdminLimit } from "./admin-limits.js";
 import { changeMaintenance } from "./admin-maintenance.js";
 import { readOperatorHealth } from "./operator-health.js";
+import {
+  changeMailDeliveryPolicy,
+  resendQuotaMail,
+} from "./admin-mail-delivery.js";
 import {
   createLocalDataSource,
   activeMaintenance,
@@ -1176,6 +1182,16 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         );
         return changed ? "changed" : tested ? "conflict" : "test-failed";
       },
+      mailDeliveryPolicy: () => readMailDeliveryPolicy(database.manager),
+      changeMailDeliveryPolicy: (
+        actor: Parameters<typeof changeMailDeliveryPolicy>[1],
+        settings: Parameters<typeof changeMailDeliveryPolicy>[2],
+      ) => changeMailDeliveryPolicy(database, actor, settings),
+      quotaMailHistory: () => readQuotaMailHistory(database.manager),
+      resendQuotaMail: (
+        actor: Parameters<typeof resendQuotaMail>[1],
+        ids: string[],
+      ) => resendQuotaMail(database, actor, ids),
       operatorHealth: () =>
         readOperatorHealth(
           database,

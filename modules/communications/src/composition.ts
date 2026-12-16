@@ -11,6 +11,17 @@ import { SupportNotification1765756806890 } from "./infrastructure/1765756806890
 import { SuspensionNotification1765756806920 } from "./infrastructure/1765756806920-suspension-notification.js";
 import { AdministrativeNotification1765756806970 } from "./infrastructure/1765756806970-administrative-notification.js";
 import { notificationRetention } from "./infrastructure/notification-retention.js";
+import { MailDelivery1765756807070 } from "./infrastructure/1765756807070-mail-delivery.js";
+import { quotaMailAttempt } from "./infrastructure/quota-mail-attempt.js";
+import { mailDeliveryPolicy } from "./infrastructure/mail-delivery-policy.js";
+export {
+  readMailDeliveryPolicy,
+  saveMailDeliveryPolicy,
+} from "./infrastructure/mail-delivery-policy.js";
+export {
+  startQuotaMailAttempt,
+  readQuotaMailHistory,
+} from "./infrastructure/quota-mail-attempt.js";
 export {
   readNotificationRetention,
   saveNotificationRetention,
@@ -20,7 +31,9 @@ export {
   pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
+  quotaMailExpired,
   recordQuotaMail,
+  resendFailedTrafficMail,
 } from "./infrastructure/quota-notification-mail.js";
 export {
   notificationUpdatesChannel,
@@ -49,6 +62,7 @@ export {
   verifyConfiguredSmtp,
   sendWithAdminSmtp,
   submitConfiguredMail,
+  submitConfiguredMailWithReceipt,
 } from "./infrastructure/admin-smtp-mail.js";
 export {
   activateSmtpForSetup,
@@ -62,6 +76,8 @@ export const communicationsPersistence = {
     customerNotifications,
     quotaNotificationMail,
     notificationRetention,
+    quotaMailAttempt,
+    mailDeliveryPolicy,
   ],
   migrations: [
     SmtpSettings1765756805200,
@@ -73,5 +89,6 @@ export const communicationsPersistence = {
     SupportNotification1765756806890,
     SuspensionNotification1765756806920,
     AdministrativeNotification1765756806970,
+    MailDelivery1765756807070,
   ],
 };

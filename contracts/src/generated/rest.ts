@@ -205,6 +205,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/mail/delivery-policy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read mail delivery policy */
+    get: operations["readMailDeliveryPolicy"];
+    put?: never;
+    /** Update mail delivery policy */
+    post: operations["saveMailDeliveryPolicy"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/mail/quota": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read recent quota email delivery attempts */
+    get: operations["readQuotaMailHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/mail/quota/resend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resend eligible failed traffic quota emails */
+    post: operations["resendQuotaMail"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/actions/begin": {
     parameters: {
       query?: never;
@@ -1911,6 +1963,166 @@ export interface operations {
           "application/json": {
             /** @constant */
             status: "changed";
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readMailDeliveryPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            retryMinutes: number[];
+            retentionMonths: number;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  saveMailDeliveryPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          retryMinutes: number[];
+          retentionMonths: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            retryMinutes: number[];
+            retentionMonths: number;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readQuotaMailHistory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            mailId: string;
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: email */
+            recipient: string;
+            /** @enum {string} */
+            language: "en" | "tr";
+            /** @enum {string} */
+            type: "quota-warning" | "quota-exhausted";
+            /** @constant */
+            template: "quota-notice";
+            /** @enum {string} */
+            status: "processing" | "sent" | "failed" | "retrying";
+            retryCount: number;
+            /** Format: date-time */
+            startedAt: string;
+            finishedAt: string | null;
+            nextAttemptAt: string | null;
+            error: ("smtp-rejected" | "smtp-temporary") | null;
+            responseCode: number | null;
+            messageId: string;
+          }[];
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  resendQuotaMail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          ids: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            queued: string[];
           };
         };
       };

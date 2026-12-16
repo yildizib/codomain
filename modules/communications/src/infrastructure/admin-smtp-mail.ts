@@ -57,23 +57,44 @@ export async function verifyConfiguredSmtp(settings: AdminSmtpSettings) {
 export async function submitConfiguredMail(
   settings: AdminSmtpSettings,
   message: { to: string; subject: string; text: string; messageId?: string },
-): Promise<"sent" | "failed" | "transient"> {
+) {
+  return (await submitConfiguredMailWithReceipt(settings, message)).outcome;
+}
+
+export async function submitConfiguredMailWithReceipt(
+  settings: AdminSmtpSettings,
+  message: { to: string; subject: string; text: string; messageId?: string },
+): Promise<{
+  outcome: "sent" | "failed" | "transient";
+  responseCode: number | null;
+}> {
   const { sender, replyTo } = settings;
   const mail = configuredTransport(settings);
   try {
     const result = await mail.sendMail({ ...message, from: sender, replyTo });
-    return result.accepted.length === 1 ? "sent" : "failed";
+    return {
+      outcome: result.accepted.length === 1 ? "sent" : "failed",
+      responseCode:
+        Number(/^[245]\d{2}\b/.exec(result.response ?? "")?.[0]) || null,
+    };
   } catch (error) {
     if (error instanceof Error && "code" in error) {
       const response = "responseCode" in error ? error.responseCode : undefined;
-      if (typeof response === "number" && response >= 400 && response < 500)
-        return "transient";
+      const responseCode =
+        typeof response === "number" &&
+        Number.isInteger(response) &&
+        response >= 200 &&
+        response < 600
+          ? response
+          : null;
+      if (responseCode !== null && responseCode >= 400 && responseCode < 500)
+        return { outcome: "transient", responseCode };
       if (
         error.code === "EDNS" ||
         ("command" in error && error.command === "CONN")
       )
-        return "transient";
-      return "failed";
+        return { outcome: "transient", responseCode };
+      return { outcome: "failed", responseCode };
     }
     throw new Error("Unable to submit configured SMTP email.");
   } finally {

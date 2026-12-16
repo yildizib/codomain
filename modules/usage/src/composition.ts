@@ -40,6 +40,7 @@ export {
   admitTraffic,
   closeTraffic,
   confirmTraffic,
+  currentTrafficQuota,
   grantTrafficTopUp,
   pruneIdleTrafficTransfers,
   scheduleTrafficPolicy,

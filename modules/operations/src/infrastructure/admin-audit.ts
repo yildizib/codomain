@@ -26,6 +26,7 @@ export interface AdminAuditEvent {
     previewSha256?: string;
     affectedAccounts?: number;
     requirePasswordRenewal?: boolean;
+    mailId?: string;
   };
 }
 

@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import {
   createAdminSmtpMail,
   sendWithAdminSmtp,
+  submitConfiguredMailWithReceipt,
   verifyConfiguredSmtp,
 } from "../src/infrastructure/admin-smtp-mail.js";
 
@@ -82,4 +83,28 @@ it("uses the configured TLS transport and masks SMTP failure without falling bac
   await expect(verifyConfiguredSmtp(local)).rejects.toThrow("SMTP unavailable");
   expect(sendMail).toHaveBeenCalledTimes(3);
   expect(close).toHaveBeenCalledTimes(5);
+
+  const message = { to: recipient, subject: "Test", text: "Body" };
+  sendMail
+    .mockRejectedValueOnce(
+      Object.assign(new Error("private response"), {
+        code: "EENVELOPE",
+        responseCode: 451,
+      }),
+    )
+    .mockRejectedValueOnce(
+      Object.assign(new Error("private host"), { code: "EDNS" }),
+    );
+  await expect(
+    submitConfiguredMailWithReceipt(local, message),
+  ).resolves.toEqual({
+    outcome: "transient",
+    responseCode: 451,
+  });
+  await expect(
+    submitConfiguredMailWithReceipt(local, message),
+  ).resolves.toEqual({
+    outcome: "transient",
+    responseCode: null,
+  });
 });

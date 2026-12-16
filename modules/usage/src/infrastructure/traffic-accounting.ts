@@ -161,6 +161,33 @@ function trafficNoticeLimits(
   };
 }
 
+export async function currentTrafficQuota(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string | null,
+  now: Date,
+) {
+  const month = utcTrafficMonth(now);
+  const policy = await readTrafficPolicy(
+    manager,
+    { accountId, siteId: siteId ?? accountId },
+    month,
+  );
+  const limits = trafficNoticeLimits(policy);
+  const limit = siteId ? limits.noticeSiteLimit : limits.noticePoolLimit;
+  if (limit === null) return undefined;
+  const usage = await manager.getRepository(trafficMonths).findOneBy({
+    scope: siteId ? "site" : "account",
+    ownerId: siteId ?? accountId,
+    month,
+  });
+  if (!usage) return undefined;
+  return {
+    usedBytes: usage.confirmedBytes,
+    limitBytes: (BigInt(limit) + BigInt(usage.topUpBytes)).toString(),
+  };
+}
+
 async function observeTrafficThresholds(
   manager: EntityManager,
   accountId: string,

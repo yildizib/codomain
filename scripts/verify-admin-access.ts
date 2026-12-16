@@ -264,6 +264,45 @@ const replacement = await owner.call("admin/smtp", {
 });
 assert.equal(replacement.status, 200);
 assert.deepEqual(await replacement.json(), { status: "changed" });
+assert.equal((await browser().call("admin/mail/quota")).status, 401);
+assert.equal(
+  (await browser().call("admin/mail/quota/resend", { ids: [randomUUID()] }))
+    .status,
+  401,
+);
+const mailPolicyRoute = "admin/mail/delivery-policy";
+const defaultMailPolicy = {
+  retryMinutes: [1, 5, 15, 30, 60],
+  retentionMonths: 6,
+};
+assert.deepEqual(
+  await (await owner.call(mailPolicyRoute)).json(),
+  defaultMailPolicy,
+);
+const mailPolicy = { retryMinutes: [2, 7], retentionMonths: 3 };
+try {
+  assert.equal(
+    (await owner.call(mailPolicyRoute, { ...mailPolicy, retryMinutes: [0] }))
+      .status,
+    400,
+  );
+  assert.equal((await owner.call(mailPolicyRoute, mailPolicy)).status, 200);
+  assert.deepEqual(
+    await (await owner.call(mailPolicyRoute)).json(),
+    mailPolicy,
+  );
+  assert.deepEqual(
+    await (
+      await owner.call("admin/mail/quota/resend", { ids: [randomUUID()] })
+    ).json(),
+    { queued: [] },
+  );
+} finally {
+  assert.equal(
+    (await owner.call(mailPolicyRoute, defaultMailPolicy)).status,
+    200,
+  );
+}
 assert.equal((await browser().call("admin/health")).status, 401);
 const healthResponse = await owner.call("admin/health");
 assert.equal(healthResponse.status, 200);
@@ -418,6 +457,7 @@ for (const [surface, ...requests] of checks) {
 
 const fixtureAccountId = randomUUID();
 const fixtureEmail = `restricted-${randomUUID()}@example.test`;
+const failedMailId = randomUUID();
 ctl([
   ...cli,
   "--input-type=module",
@@ -427,10 +467,23 @@ import { createWorkerDatabase } from "./apps/worker/dist/database.js";
 const database = createWorkerDatabase(process.env);
 await database.initialize();
 try {
-  const [id, email] = process.argv.slice(1);
+  const [id, email, mailId] = process.argv.slice(1);
+  const now = new Date();
+  const month = now.toISOString().slice(0, 7);
   await database.getRepository("PasswordAccount").insert({
     id, email, sessionVersion: 0, language: "tr", termsVersion: "fixture",
     privacyVersion: "fixture", acceptedAt: new Date(), verifiedAt: new Date(),
+  });
+  await database.getRepository("TrafficPolicy").insert({
+    scope: "account", ownerId: id, month, model: "pool", poolLimit: "1000",
+  });
+  await database.getRepository("TrafficMonth").insert({
+    scope: "account", ownerId: id, month, confirmedBytes: "1000", topUpBytes: "0", notifiedThrough: 100,
+  });
+  await database.getRepository("QuotaNotificationMail").insert({
+    id: mailId, accountId: id, state: "failed", attempt: 1,
+    quota: { resource: "traffic", scope: "pool", siteId: null, threshold: 100, usedBytes: "1000", limitBytes: "1000" },
+    createdAt: now, nextAttemptAt: now, updatedAt: now,
   });
 } finally {
   await database.destroy();
@@ -438,7 +491,44 @@ try {
 `,
   fixtureAccountId,
   fixtureEmail,
+  failedMailId,
 ]);
+const resendPath = "admin/mail/quota/resend";
+const resends = await Promise.all([
+  owner.call(resendPath, { ids: [failedMailId, failedMailId] }),
+  owner.call(resendPath, { ids: [failedMailId] }),
+]);
+assert.ok(resends.every((response) => response.status === 200));
+const resendResults = await Promise.all(
+  resends.map(
+    async (response) => (await response.json()) as { queued: string[] },
+  ),
+);
+assert.deepEqual(
+  resendResults.flatMap(({ queued }) => queued),
+  [failedMailId],
+);
+const outcomes = ctl([
+  ...cli,
+  "--input-type=module",
+  "-e",
+  `
+import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const [mailId, email] = process.argv.slice(1);
+  const admin = await database.getRepository("AdminAccount").findOneByOrFail({ email });
+  const entries = await database.getRepository("AdminAudit").findBy({ actor: admin.id, action: "mail.quota.resend" });
+  console.log(JSON.stringify(entries.filter(row => row.details?.mailId === mailId).map(row => row.outcome).sort()));
+} finally {
+  await database.destroy();
+}
+`,
+  failedMailId,
+  email,
+]);
+assert.deepEqual(JSON.parse(outcomes), ["denied", "succeeded"]);
 const restricted = {
   accountId: fixtureAccountId,
   reason: "Verify local administrative enforcement",

@@ -35,8 +35,10 @@ import {
   pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
+  quotaMailExpired,
   sendWithAdminSmtp,
-  submitConfiguredMail,
+  submitConfiguredMailWithReceipt,
+  startQuotaMailAttempt,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
@@ -419,17 +421,44 @@ class IdentityDeliveryProcessor extends WorkerHost {
           operations,
           id,
           async () => {
+            if (quotaMailExpired(quotaMail, new Date())) {
+              await completeQuotaMail(
+                manager,
+                quotaMail,
+                "skipped",
+                new Date(),
+              );
+              return;
+            }
+            let responseCode: number | null = null;
             const outcome = await submitTrafficQuotaMail(
               manager,
               quotaMail,
-              async (message) => {
+              async (message, recipient) => {
+                await startQuotaMailAttempt(
+                  manager,
+                  quotaMail,
+                  recipient,
+                  message.messageId,
+                  new Date(),
+                );
                 const settings = await smtpSettings.active();
-                return settings
-                  ? submitConfiguredMail(smtpCipher.open(settings), message)
-                  : "transient";
+                if (!settings) return "transient";
+                const receipt = await submitConfiguredMailWithReceipt(
+                  smtpCipher.open(settings),
+                  message,
+                );
+                responseCode = receipt.responseCode;
+                return receipt.outcome;
               },
             );
-            await completeQuotaMail(manager, quotaMail, outcome, new Date());
+            await completeQuotaMail(
+              manager,
+              quotaMail,
+              outcome,
+              new Date(),
+              responseCode,
+            );
           },
           new Date(),
         );

@@ -9,6 +9,7 @@ import { OperatorHealth } from "./operator-health";
 import { Suspensions } from "./suspensions";
 import { Limits } from "./limits";
 import { Maintenance } from "./maintenance";
+import { SmtpSettings } from "./smtp-settings";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -75,6 +76,59 @@ async function submit(fields: Record<string, string> = {}) {
 }
 
 const credential = { email: "admin@example.test", password: "Fixture123" };
+
+it("clears the SMTP password after a failed external test and confirms a successful replacement", async () => {
+  vi.stubGlobal("HTMLInputElement", window.HTMLInputElement);
+  await mount(<SmtpSettings language="en" />);
+  await act(async () => {
+    const relay = document.querySelector<HTMLSelectElement>("select")!;
+    relay.value = "external";
+    relay.dispatchEvent(
+      new window.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  fetchReply.mockImplementationOnce(async (request) => {
+    expect(new URL((request as Request).url).pathname).toBe(
+      "/api/v1/admin/smtp",
+    );
+    expect(await (request as Request).json()).toEqual({
+      connection: {
+        kind: "external",
+        host: "relay.example.test",
+        port: 587,
+        transport: "starttls",
+        auth: { username: "operator", password: "relay-fixture" },
+      },
+      sender: { name: "Codomain", address: "sender@example.test" },
+      connectionTimeoutMs: 10_000,
+    });
+    return Response.json({}, { status: 503 });
+  });
+  const fields = {
+    host: "relay.example.test",
+    username: "operator",
+    password: "relay-fixture",
+    senderAddress: "sender@example.test",
+  };
+  await submit(fields);
+  expect(
+    document.querySelector<HTMLInputElement>('input[name="password"]')?.value,
+  ).toBe("");
+  expect(document.querySelector('[role="status"]')?.textContent).toMatch(
+    /could not be activated/,
+  );
+  fetchReply.mockRejectedValueOnce(new Error("Network unavailable"));
+  await submit(fields);
+  expect(document.querySelector('[role="status"]')?.textContent).toMatch(
+    /could not be activated/,
+  );
+  fetchReply.mockResolvedValueOnce(Response.json({ status: "changed" }));
+  await submit(fields);
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "The tested settings are active.",
+  );
+  expect(document.querySelector('input[name="password"]')).toBeNull();
+});
 
 it("saves a platform default when the account field is blank", async () => {
   fetchReply.mockImplementationOnce(async (request) => {

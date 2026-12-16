@@ -112,6 +112,12 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const end = vi.fn();
   const streamSupportFile = vi.fn(() => Readable.from(["customer file"]));
   const logout = vi.fn();
+  const mailPolicy = { retryMinutes: [1, 5], retentionMonths: 6 };
+  const replaceSmtp = vi.fn().mockResolvedValue("changed");
+  const changeMailDeliveryPolicy = vi.fn().mockResolvedValue(true);
+  const resendQuotaMail = vi
+    .fn()
+    .mockImplementation(async (_actor, ids) => ({ queued: ids }));
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin: origin,
     customerAccessOpen: vi.fn().mockResolvedValue(false),
@@ -131,6 +137,11 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     beginAdminAction,
     confirmAdminAction,
     operatorHealth: async () => ({ redis: { status: "available" } }),
+    replaceSmtp,
+    mailDeliveryPolicy: async () => mailPolicy,
+    changeMailDeliveryPolicy,
+    quotaMailHistory: async () => [],
+    resendQuotaMail,
     changeMaintenance: vi.fn().mockResolvedValue("changed"),
     changeAdminLimit: vi.fn().mockResolvedValue("changed"),
     adminSupport: { begin, confirm, use, end },
@@ -343,6 +354,61 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     const health = await request("admin/health", undefined, sessionCookie);
     expect(health.headers.get("Cache-Control")).toBe("no-store");
     expect(await health.json()).toEqual({ redis: { status: "available" } });
+    expect(
+      (await request("admin/smtp", settings.smtp, setupCookie)).status,
+    ).toBe(401);
+    expect((await request("admin/smtp", {}, sessionCookie)).status).toBe(400);
+    replaceSmtp
+      .mockResolvedValueOnce("test-failed")
+      .mockResolvedValueOnce("conflict")
+      .mockResolvedValueOnce("unauthorized");
+    for (const status of [503, 409, 401, 200])
+      expect(
+        (await request("admin/smtp", settings.smtp, sessionCookie)).status,
+      ).toBe(status);
+    const policyRoute = "admin/mail/delivery-policy";
+    expect((await request(policyRoute, undefined, setupCookie)).status).toBe(
+      401,
+    );
+    expect(
+      await (await request(policyRoute, undefined, sessionCookie)).json(),
+    ).toEqual(mailPolicy);
+    expect(
+      (
+        await request(
+          policyRoute,
+          { ...mailPolicy, retryMinutes: [0] },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    changeMailDeliveryPolicy.mockResolvedValueOnce(false);
+    expect((await request(policyRoute, mailPolicy, sessionCookie)).status).toBe(
+      401,
+    );
+    expect((await request(policyRoute, mailPolicy, sessionCookie)).status).toBe(
+      200,
+    );
+    expect(changeMailDeliveryPolicy).toHaveBeenLastCalledWith(
+      actor,
+      mailPolicy,
+    );
+    const history = await request("admin/mail/quota", undefined, sessionCookie);
+    expect(history.headers.get("Cache-Control")).toBe("no-store");
+    expect(await history.json()).toEqual([]);
+    const resendRoute = "admin/mail/quota/resend";
+    const ids = [crypto.randomUUID()];
+    expect(
+      (await request(resendRoute, { ids: [] }, sessionCookie)).status,
+    ).toBe(400);
+    resendQuotaMail.mockResolvedValueOnce(undefined);
+    expect((await request(resendRoute, { ids }, sessionCookie)).status).toBe(
+      401,
+    );
+    expect(
+      await (await request(resendRoute, { ids }, sessionCookie)).json(),
+    ).toEqual({ queued: ids });
+    expect(resendQuotaMail).toHaveBeenLastCalledWith(actor, ids);
     expect(
       (
         await request(

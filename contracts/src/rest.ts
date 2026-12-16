@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { maintenanceCommandSchema, maintenanceRoute } from "./maintenance.ts";
 import {
+  mailDeliveryPolicyRoute,
+  mailDeliveryPolicySchema,
+  quotaMailHistoryRoute,
+  quotaMailHistorySchema,
+  quotaMailResendRoute,
+  quotaMailResendResultSchema,
+  quotaMailResendSchema,
+} from "./mail-delivery.ts";
+import {
   operatorHealthRoute,
   operatorHealthSchema,
 } from "./operator-health.ts";
@@ -333,6 +342,34 @@ export const openApiDocument = {
         "Send a test message before activating administrator SMTP settings",
         z.strictObject({ status: z.literal("changed") }),
         adminSmtpSettingsSchema,
+      ),
+    },
+    [`/${restPrefix}/${mailDeliveryPolicyRoute}`]: {
+      get: accountOperation(
+        "readMailDeliveryPolicy",
+        "Read mail delivery policy",
+        mailDeliveryPolicySchema,
+      ),
+      post: accountOperation(
+        "saveMailDeliveryPolicy",
+        "Update mail delivery policy",
+        mailDeliveryPolicySchema,
+        mailDeliveryPolicySchema,
+      ),
+    },
+    [`/${restPrefix}/${quotaMailHistoryRoute}`]: {
+      get: accountOperation(
+        "readQuotaMailHistory",
+        "Read recent quota email delivery attempts",
+        quotaMailHistorySchema,
+      ),
+    },
+    [`/${restPrefix}/${quotaMailResendRoute}`]: {
+      post: accountOperation(
+        "resendQuotaMail",
+        "Resend eligible failed traffic quota emails",
+        quotaMailResendResultSchema,
+        quotaMailResendSchema,
       ),
     },
     [`/${restPrefix}/${adminActionRoutes.begin}`]: {
