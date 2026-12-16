@@ -28,7 +28,11 @@ case "$1" in
       *"exec -T postgres pg_restore"*)
         grep -Fxq 'fixture dump'
         if [[ $SCENARIO == restore_failure ]]; then exit 1; fi ;;
+      *invalidate-restored-links.js*)
+        if [[ $SCENARIO == links_failure ]]; then exit 1; fi
+        touch "$RESTORE_FIXTURE/links-invalidated" ;;
       *"restore-content node --input-type=module"*)
+        test -f "$RESTORE_FIXTURE/links-invalidated"
         touch "$RESTORE_FIXTURE/content-loaded" ;;
       *)
         printf '{"volumes":{"postgres-data":{"name":"fixture-project-postgres"},"file-data":{"name":"fixture-project-content"},"redis-data":{"name":"fixture-project-redis"}},"services":{"restore-stage":{"volumes":[{"target":"/var/lib/codomain-restore-stage","source":"%s/staging"}]},"restore-content":{"volumes":[{"target":"/var/lib/codomain-restore-stage","source":"%s/staging"}]}}}\n' "$RESTORE_FIXTURE" "$RESTORE_FIXTURE" ;;
@@ -83,6 +87,9 @@ test ! -e "$root/isolated-dependencies"
 test ! -e "$CODOMAIN_DEPLOYMENT_STATE/unverified-fixture"
 if SCENARIO=restore_failure load failed-fixture; then exit 1; fi
 test -f "$CODOMAIN_DEPLOYMENT_STATE/failed-fixture/restore-in-progress"
+test ! -e "$root/links-invalidated"
+if SCENARIO=links_failure load incompatible-fixture; then exit 1; fi
+test -f "$CODOMAIN_DEPLOYMENT_STATE/incompatible-fixture/restore-in-progress"
 test ! -e "$root/content-loaded"
 [[ $(SCENARIO=empty load isolated-fixture) == 'loaded; ingress remains closed' ]]
 test -f "$root/content-loaded"

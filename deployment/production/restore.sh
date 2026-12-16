@@ -82,6 +82,7 @@ if [[ $1 == load ]]; then
   compose up -d --wait --wait-timeout 90 postgres redis
   compose exec -T postgres pg_restore --exit-on-error --single-transaction \
     --no-owner --no-privileges --username=codomain --dbname=codomain < "$staged/database.dump"
+  compose run -T --rm --no-deps migrate node apps/worker/dist/invalidate-restored-links.js
   compose run -T --rm --no-deps restore-content node --input-type=module -e '
     import { cp } from "node:fs/promises";
     const staging = process.argv[1];

@@ -14,7 +14,11 @@ import {
   captureSiteVersion,
   changePublication,
   changeVersionLifecycle,
+  ensureDraftLink,
+  invalidateRestoredPrivateLinks,
+  issueVersionPreview,
   listSiteVersions,
+  readActiveDraftLink,
   readPreview,
   resetDraftVersion,
 } from "@codomain/publishing/composition";
@@ -440,6 +444,7 @@ try {
     );
     assert.equal(next.status, "captured");
     assert.equal(next.version.number, limit + 2);
+    let restoredVersionId = next.version.id;
     if (limit === 2) {
       await database
         .getRepository("PublishingSite")
@@ -469,6 +474,7 @@ try {
       const resumed = await afterLimitReduction();
       assert.equal(resumed.status, "captured");
       assert.equal(resumed.version.number, limit + 3);
+      restoredVersionId = resumed.version.id;
       assert.equal(
         (
           await database
@@ -478,9 +484,52 @@ try {
         2,
       );
     }
+    const restoredVersion = await database
+      .getRepository("SiteVersion")
+      .findOneByOrFail({ siteId, id: restoredVersionId });
+    const oldDraftLink = await run((manager) =>
+      ensureDraftLink(manager, siteId, result.draftId, 0),
+    );
+    const publishing = database.getRepository("PublishingSite");
+    const priorSelection = await publishing.findOneByOrFail({ siteId });
+
+    await database.transaction(invalidateRestoredPrivateLinks);
+    await database.transaction(invalidateRestoredPrivateLinks);
+
+    assert.equal(
+      await readActiveDraftLink(database.manager, siteId, result.draftId, 0),
+      null,
+    );
+    assert.equal(
+      await readPreview(
+        database.manager,
+        siteId,
+        restoredVersion.previewToken,
+        restoredVersion.previewGeneration,
+      ),
+      null,
+    );
+    assert.deepEqual(
+      await publishing.findOneByOrFail({ siteId }),
+      priorSelection,
+    );
+    assert.notEqual(
+      await run((manager) =>
+        ensureDraftLink(manager, siteId, result.draftId, 0),
+      ),
+      oldDraftLink,
+    );
+    const newPreview = await run((manager) =>
+      issueVersionPreview(manager, siteId, restoredVersion.id, 0),
+    );
+    assert.equal(newPreview.status, "preview-ready");
+    assert.notEqual(newPreview.token, restoredVersion.previewToken);
   }
   console.log(
     "PASS: PostgreSQL version limits 2 and 50 protect live and reset targets, roll back failed capture, retain shared blobs, preserve preview revocation and never reuse purged version numbers",
+  );
+  console.log(
+    "PASS: recovery invalidates existing private links idempotently, preserves publication, and allows new links.",
   );
 } finally {
   await database.destroy();
