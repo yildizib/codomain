@@ -86,9 +86,13 @@ after=$(inspect_schema "$next")
 jq -e '.status == "current"' <<<"$after" >/dev/null ||
   fail 'Migration did not reach the candidate schema; ingress remains closed.'
 
-compose "$next" up -d --no-deps smtp clamav-signatures clamav
 application=(web api mcp worker)
-if compose "$next" up -d --no-deps --wait --wait-timeout 90 "${application[@]}"; then
+start_release() {
+  compose "$1" up -d --no-deps smtp clamav-signatures clamav &&
+    compose "$1" exec -T redis redis-cli DEL codomain:worker:critical-dispatch >/dev/null &&
+    compose "$1" up -d --no-deps --wait --wait-timeout 90 "${application[@]}"
+}
+if start_release "$next"; then
   mv -- "$next" "$active"
   echo 'Candidate is ready. Ingress remains closed pending representative delivery and operator acceptance.'
   exit 0
@@ -98,7 +102,7 @@ compose "$next" stop "${application[@]}"
 if [[ $mode == upgrade ]]; then
   previous=$(inspect_schema "$active")
   if jq -e '.status == "current"' <<<"$previous" >/dev/null; then
-    compose "$active" up -d --no-deps --wait --wait-timeout 90 "${application[@]}"
+    start_release "$active"
     mv -- "$next" "$state/rejected.env"
     fail 'Candidate health checks failed. Compatible services were restored; ingress remains closed for verification.'
   fi
