@@ -32,13 +32,13 @@ finish() {
 trap finish EXIT
 
 directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+compose_settings=$(grep -hoE '\$\{CODOMAIN_[A-Z_]+:' "$directory"/compose{,.backup}.yml |
+  cut -c3- | tr -d : | sort -u)
 compose() (
-  trap - EXIT
   local setting
   while IFS= read -r setting; do
     unset "$setting"
-  done < <(grep -hoE '\$\{CODOMAIN_[A-Z_]+:' "$directory"/compose{,.backup}.yml |
-    cut -c3- | tr -d : | sort -u)
+  done <<<"$compose_settings"
   docker compose --project-name "$project" --env-file "$settings" \
     --file "$directory/compose.yml" --file "$directory/compose.backup.yml" \
     --profile tools --profile ingress "$@"
