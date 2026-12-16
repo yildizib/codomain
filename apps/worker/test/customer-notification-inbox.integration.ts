@@ -6,6 +6,9 @@ import {
   queueDueQuotaMail,
   readNotificationInbox,
   readQuotaMail,
+  readQuotaMailHistory,
+  saveMailDeliveryPolicy,
+  startQuotaMailAttempt,
   recordQuotaNotification,
   saveNotificationPreference,
   saveNotificationRetention,
@@ -218,23 +221,34 @@ try {
   const transient = await submitTrafficQuotaMail(
     manager,
     firstAttempt,
-    async (message) => {
+    async (message, recipient) => {
       assert.equal(message.to, `${accountId}@example.test`);
       assert.match(message.subject, /100%/);
       messageId = message.messageId;
+      await startQuotaMailAttempt(
+        manager,
+        firstAttempt,
+        recipient,
+        message.messageId,
+        now,
+      );
       return "transient";
     },
   );
-  await completeQuotaMail(manager, firstAttempt, transient, now);
+  await saveMailDeliveryPolicy(manager, {
+    retryMinutes: [3],
+    retentionMonths: 6,
+  });
+  await completeQuotaMail(manager, firstAttempt, transient, now, 451);
   assert.equal(
     await queueDueQuotaMail(
       manager,
-      new Date(now.getTime() + 59_999),
+      new Date(now.getTime() + 179_999),
       recordIntent,
     ),
     false,
   );
-  const retryAt = new Date(now.getTime() + 60_000);
+  const retryAt = new Date(now.getTime() + 180_000);
   assert.equal(await queueDueQuotaMail(manager, retryAt, recordIntent), true);
   const secondOperation = intents[1];
   assert.ok(secondOperation);
@@ -243,12 +257,51 @@ try {
   const sent = await submitTrafficQuotaMail(
     manager,
     secondAttempt,
-    async (message) => {
+    async (message, recipient) => {
       assert.equal(message.messageId, messageId);
+      await startQuotaMailAttempt(
+        manager,
+        secondAttempt,
+        recipient,
+        message.messageId,
+        retryAt,
+      );
       return "sent";
     },
   );
-  await completeQuotaMail(manager, secondAttempt, sent, retryAt);
+  await completeQuotaMail(manager, secondAttempt, sent, retryAt, 250);
+  const history = (await readQuotaMailHistory(manager)).filter(
+    (row) => row.mailId === firstAttempt.id,
+  );
+  assert.deepEqual(
+    history.map(({ status, responseCode, retryCount, nextAttemptAt }) => ({
+      status,
+      responseCode,
+      retryCount,
+      nextAttemptAt,
+    })),
+    [
+      { status: "sent", responseCode: 250, retryCount: 1, nextAttemptAt: null },
+      {
+        status: "retrying",
+        responseCode: 451,
+        retryCount: 0,
+        nextAttemptAt: retryAt.toISOString(),
+      },
+    ],
+  );
+  assert.ok(
+    history.every(
+      (row) =>
+        row.recipient === `${accountId}@example.test` &&
+        row.messageId === messageId,
+    ),
+  );
+  assert.doesNotMatch(JSON.stringify(history), /subject|text|credentials/i);
+  await saveMailDeliveryPolicy(manager, {
+    retryMinutes: [1, 5, 15, 30, 60],
+    retentionMonths: 6,
+  });
   assert.equal(await queueDueQuotaMail(manager, retryAt, recordIntent), false);
   const anotherTokenId = randomUUID();
   const otherAccountTokenId = randomUUID();

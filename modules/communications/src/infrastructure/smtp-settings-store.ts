@@ -41,8 +41,13 @@ export class PostgresSmtpSettings {
       manager: EntityManager,
       outcome: "succeeded" | "denied" | "failed",
     ) => Promise<void>,
+    authorize?: (manager: EntityManager) => Promise<boolean>,
   ): Promise<boolean> {
     return this.database.transaction(async (manager) => {
+      if (authorize && !(await authorize(manager))) {
+        await audit(manager, "denied");
+        return false;
+      }
       const settings = manager.getRepository(smtpSettings);
       const current = await settings.findOneOrFail({
         where: { id: 1 },

@@ -11,6 +11,61 @@ import { SupportNotification1765756806890 } from "./infrastructure/1765756806890
 import { SuspensionNotification1765756806920 } from "./infrastructure/1765756806920-suspension-notification.js";
 import { AdministrativeNotification1765756806970 } from "./infrastructure/1765756806970-administrative-notification.js";
 import { notificationRetention } from "./infrastructure/notification-retention.js";
+import { MailDelivery1765756807070 } from "./infrastructure/1765756807070-mail-delivery.js";
+import { MailSubmission1765756807080 } from "./infrastructure/1765756807080-mail-submission.js";
+import { mailSubmission } from "./infrastructure/mail-submission.js";
+import { AnnouncementDrafts1765756807090 } from "./infrastructure/1765756807090-announcement-drafts.js";
+import {
+  announcementDraft,
+  announcementVersion,
+} from "./infrastructure/announcement-drafts.js";
+export {
+  listAnnouncementDrafts,
+  listAnnouncementVersions,
+  saveAnnouncementDraft,
+} from "./infrastructure/announcement-drafts.js";
+export {
+  previewAnnouncementAudience,
+  type AnnouncementAudienceReaders,
+} from "./infrastructure/announcement-audience.js";
+import { AnnouncementDelivery1765756807100 } from "./infrastructure/1765756807100-announcement-delivery.js";
+import { AnnouncementHistory1765756807110 } from "./infrastructure/1765756807110-announcement-history.js";
+import {
+  announcementRecipient,
+  announcementRelease,
+} from "./infrastructure/announcement-schedule.js";
+export { scheduleAnnouncement } from "./infrastructure/announcement-schedule.js";
+export {
+  dashboardAnnouncementRecipients,
+  manageAnnouncement,
+} from "./infrastructure/announcement-management.js";
+export {
+  openAnnouncementCsv,
+  readAnnouncementReport,
+} from "./infrastructure/announcement-report.js";
+export {
+  listCustomerAnnouncements,
+  updateCustomerAnnouncement,
+} from "./infrastructure/customer-announcements.js";
+export {
+  prepareDueAnnouncement,
+  readQueuedAnnouncementEmail,
+  renderQueuedAnnouncementEmail,
+  finishAnnouncementEmail,
+} from "./infrastructure/announcement-delivery.js";
+export {
+  trackMailSubmission,
+  readMailSubmissionHistory,
+  pruneMailSubmissions,
+  type MailSubmissionContext,
+} from "./infrastructure/mail-submission.js";
+import { quotaMailAttempt } from "./infrastructure/quota-mail-attempt.js";
+import { mailDeliveryPolicy } from "./infrastructure/mail-delivery-policy.js";
+export {
+  readMailDeliveryPolicy,
+  saveMailDeliveryPolicy,
+} from "./infrastructure/mail-delivery-policy.js";
+export { startQuotaMailAttempt } from "./infrastructure/quota-mail-attempt.js";
 export {
   readNotificationRetention,
   saveNotificationRetention,
@@ -20,7 +75,10 @@ export {
   pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
+  readQuotaMailHistory,
+  quotaMailExpired,
   recordQuotaMail,
+  resendFailedQuotaMail,
 } from "./infrastructure/quota-notification-mail.js";
 export {
   notificationUpdatesChannel,
@@ -49,6 +107,7 @@ export {
   verifyConfiguredSmtp,
   sendWithAdminSmtp,
   submitConfiguredMail,
+  submitConfiguredMailWithReceipt,
 } from "./infrastructure/admin-smtp-mail.js";
 export {
   activateSmtpForSetup,
@@ -62,6 +121,13 @@ export const communicationsPersistence = {
     customerNotifications,
     quotaNotificationMail,
     notificationRetention,
+    quotaMailAttempt,
+    mailDeliveryPolicy,
+    mailSubmission,
+    announcementDraft,
+    announcementVersion,
+    announcementRelease,
+    announcementRecipient,
   ],
   migrations: [
     SmtpSettings1765756805200,
@@ -73,5 +139,14 @@ export const communicationsPersistence = {
     SupportNotification1765756806890,
     SuspensionNotification1765756806920,
     AdministrativeNotification1765756806970,
+    MailDelivery1765756807070,
+    MailSubmission1765756807080,
+    AnnouncementDrafts1765756807090,
+    AnnouncementDelivery1765756807100,
+    AnnouncementHistory1765756807110,
   ],
 };
+export {
+  previewAccountLinkTemplate,
+  renderAccountLinkTemplate,
+} from "./infrastructure/account-link-template.js";

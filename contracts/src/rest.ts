@@ -1,5 +1,38 @@
 import { z } from "zod";
+import {
+  adminAnnouncementRoutes,
+  announcementAudiencePreviewSchema,
+  announcementAudienceSchema,
+  announcementDraftCommandSchema,
+  announcementDraftListSchema,
+  announcementDraftSchema,
+  announcementManagementResultSchema,
+  announcementManagementSchema,
+  announcementReportInputSchema,
+  announcementReportSchema,
+  announcementScheduleSchema,
+  announcementScheduledSchema,
+  announcementVersionsInputSchema,
+  customerAnnouncementCommandSchema,
+  customerAnnouncementsRoute,
+  customerAnnouncementsSchema,
+} from "./announcements.ts";
 import { maintenanceCommandSchema, maintenanceRoute } from "./maintenance.ts";
+import {
+  mailDeliveryPolicyRoute,
+  mailDeliveryPolicySchema,
+  mailSubmissionHistoryRoute,
+  mailSubmissionHistorySchema,
+  mailTemplateInputSchema,
+  mailTemplatePreviewSchema,
+  mailTemplateRoutes,
+  mailTemplateTestResultSchema,
+  quotaMailHistoryRoute,
+  quotaMailHistorySchema,
+  quotaMailResendRoute,
+  quotaMailResendResultSchema,
+  quotaMailResendSchema,
+} from "./mail-delivery.ts";
 import {
   operatorHealthRoute,
   operatorHealthSchema,
@@ -67,6 +100,8 @@ import {
   adminLoginSchema,
   adminPrepareResultSchema,
   adminPrepareSchema,
+  adminSmtpRoute,
+  adminSmtpSettingsSchema,
   adminRecoveryResultSchema,
   adminVerifyResultSchema,
   adminSetupRoutes,
@@ -323,6 +358,141 @@ export const openApiDocument = {
         "readOperatorHealth",
         "Read administrator-only dependency and resource health",
         operatorHealthSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminSmtpRoute}`]: {
+      post: accountOperation(
+        "replaceAdminSmtp",
+        "Send a test message before activating administrator SMTP settings",
+        z.strictObject({ status: z.literal("changed") }),
+        adminSmtpSettingsSchema,
+      ),
+    },
+    [`/${restPrefix}/${mailDeliveryPolicyRoute}`]: {
+      get: accountOperation(
+        "readMailDeliveryPolicy",
+        "Read mail delivery policy",
+        mailDeliveryPolicySchema,
+      ),
+      post: accountOperation(
+        "saveMailDeliveryPolicy",
+        "Update mail delivery policy",
+        mailDeliveryPolicySchema,
+        mailDeliveryPolicySchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.drafts}`]: {
+      get: accountOperation(
+        "listAnnouncementDrafts",
+        "List recent announcement drafts",
+        announcementDraftListSchema,
+      ),
+      post: accountOperation(
+        "saveAnnouncementDraft",
+        "Create, edit or roll back an announcement draft",
+        announcementDraftSchema,
+        announcementDraftCommandSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.versions}`]: {
+      post: accountOperation(
+        "listAnnouncementVersions",
+        "Read earlier announcement versions",
+        announcementDraftListSchema,
+        announcementVersionsInputSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.audience}`]: {
+      post: accountOperation(
+        "previewAnnouncementAudience",
+        "Preview matching recipients and enabled delivery channels",
+        announcementAudiencePreviewSchema,
+        announcementAudienceSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.schedule}`]: {
+      post: accountOperation(
+        "scheduleAnnouncement",
+        "Schedule the selected announcement revision",
+        announcementScheduledSchema,
+        announcementScheduleSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.manage}`]: {
+      post: accountOperation(
+        "manageAnnouncement",
+        "Apply a Dashboard revision, resurface, mark unread or resend email",
+        announcementManagementResultSchema,
+        announcementManagementSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.report}`]: {
+      post: accountOperation(
+        "readAnnouncementReport",
+        "Read audience, delivery and engagement metrics",
+        announcementReportSchema,
+        announcementReportInputSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminAnnouncementRoutes.csv}`]: {
+      get: {
+        operationId: "downloadAnnouncementReport",
+        summary: "Download announcement recipient history as CSV",
+        parameters: [
+          {
+            name: "id",
+            in: "query",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Announcement recipient report",
+            content: { "text/csv": { schema: { type: "string" } } },
+          },
+          default: errorResponse(
+            "The announcement report could not be downloaded",
+          ),
+        },
+      },
+    },
+    [`/${restPrefix}/${mailTemplateRoutes.preview}`]: {
+      post: accountOperation(
+        "previewMailTemplate",
+        "Preview the deployed email template with example data",
+        mailTemplatePreviewSchema,
+        mailTemplateInputSchema,
+      ),
+    },
+    [`/${restPrefix}/${mailTemplateRoutes.test}`]: {
+      post: accountOperation(
+        "sendMailTemplateTest",
+        "Send an example email to the verified administrator",
+        mailTemplateTestResultSchema,
+        mailTemplateInputSchema,
+      ),
+    },
+    [`/${restPrefix}/${quotaMailHistoryRoute}`]: {
+      get: accountOperation(
+        "readQuotaMailHistory",
+        "Read recent quota email delivery attempts",
+        quotaMailHistorySchema,
+      ),
+    },
+    [`/${restPrefix}/${mailSubmissionHistoryRoute}`]: {
+      get: accountOperation(
+        "readMailSubmissionHistory",
+        "Read recent SMTP submission metadata for non-quota email",
+        mailSubmissionHistorySchema,
+      ),
+    },
+    [`/${restPrefix}/${quotaMailResendRoute}`]: {
+      post: accountOperation(
+        "resendQuotaMail",
+        "Resend eligible failed traffic or storage quota emails",
+        quotaMailResendResultSchema,
+        quotaMailResendSchema,
       ),
     },
     [`/${restPrefix}/${adminActionRoutes.begin}`]: {
@@ -865,6 +1035,19 @@ export const openApiDocument = {
         "getCustomerActivity",
         "Read the verified owner's recent site activity",
         customerActivitySchema,
+      ),
+    },
+    [`/${restPrefix}/${customerAnnouncementsRoute}`]: {
+      get: accountOperation(
+        "listCustomerAnnouncements",
+        "List active Dashboard announcements for this customer",
+        customerAnnouncementsSchema,
+      ),
+      post: accountOperation(
+        "updateCustomerAnnouncement",
+        "Record a view, read or dismissal of an announcement",
+        z.strictObject({ updated: z.literal(true) }),
+        customerAnnouncementCommandSchema,
       ),
     },
     [`/${restPrefix}/${notificationInboxRoute}`]: {

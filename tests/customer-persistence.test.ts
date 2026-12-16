@@ -219,11 +219,18 @@ it("writes protected OTP intents, rejects replaced and expired codes and sends o
   expect(
     await deliverLoginCode(stored.id, f.jobs, store, send, () => now),
   ).toBe("succeeded");
-  expect(send).toHaveBeenCalledWith({
-    to: identity.email,
-    subject: "Codomain giriş kodu",
-    text: expect.stringContaining("\n\n123456"),
-  });
+  expect(send).toHaveBeenCalledWith(
+    {
+      to: identity.email,
+      subject: "Codomain giriş kodu",
+      text: expect.stringContaining("\n\n123456"),
+    },
+    {
+      accountId: account.id,
+      language: "tr",
+      template: "customer-sign-in-code",
+    },
+  );
   expect(f.codes.delete).toHaveBeenCalledWith({ id: stored.id });
   f.owner.findOneBy.mockResolvedValueOnce(null);
   expect(
@@ -269,11 +276,14 @@ it("binds action OTPs to the session, purpose and current credential version ind
   ).toBeUndefined();
   const send = vi.fn();
   await deliverLoginCode(delivery.id, f.jobs, store, send, () => now);
-  expect(send).toHaveBeenCalledWith({
-    to: identity.email,
-    subject: "Codomain gizlilik işlemi kodu",
-    text: expect.stringContaining("\n\n123456"),
-  });
+  expect(send).toHaveBeenCalledWith(
+    {
+      to: identity.email,
+      subject: "Codomain gizlilik işlemi kodu",
+      text: expect.stringContaining("\n\n123456"),
+    },
+    { accountId: account.id, language: "tr", template: "owner-privacy-code" },
+  );
   const input = {
     ...proof,
     id: issued.id,
@@ -381,11 +391,18 @@ it("records owner-scoped sign-in activity, deduplicates security alerts and rend
       "https://panel.example.test",
     ),
   ).toBe("succeeded");
-  expect(send).toHaveBeenCalledWith({
-    to: account.email,
-    subject: "Codomain hesabınıza yeni bir cihaz giriş yaptı",
-    text: expect.stringContaining("https://panel.example.test/account"),
-  });
+  expect(send).toHaveBeenCalledWith(
+    {
+      to: account.email,
+      subject: "Codomain hesabınıza yeni bir cihaz giriş yaptı",
+      text: expect.stringContaining("https://panel.example.test/account"),
+    },
+    {
+      accountId: account.id,
+      language: "tr",
+      template: "customer-sign-in-alert",
+    },
+  );
   await store.prune(now);
   expect(f.activities.delete).toHaveBeenCalledOnce();
 });

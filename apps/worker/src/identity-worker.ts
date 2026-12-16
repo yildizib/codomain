@@ -35,8 +35,16 @@ import {
   pruneQuotaMail,
   queueDueQuotaMail,
   readQuotaMail,
-  sendWithAdminSmtp,
-  submitConfiguredMail,
+  quotaMailExpired,
+  submitConfiguredMailWithReceipt,
+  startQuotaMailAttempt,
+  trackMailSubmission,
+  pruneMailSubmissions,
+  prepareDueAnnouncement,
+  readQueuedAnnouncementEmail,
+  renderQueuedAnnouncementEmail,
+  finishAnnouncementEmail,
+  type MailSubmissionContext,
 } from "@codomain/communications/composition";
 import { dispatchPending, executeClaimed } from "@codomain/operations";
 import {
@@ -79,8 +87,23 @@ import { UsageReportSweep } from "./usage-report-sweep.js";
 import { deliverNextDashboardTrafficNotice } from "./traffic-notification-delivery.js";
 import { submitTrafficQuotaMail } from "./traffic-quota-mail.js";
 import { deliverOperatorAlerts } from "./operator-alerts.js";
-import { PrivateUploadFiles } from "@codomain/content/composition";
-import { readPlatformAddresses } from "@codomain/sites/composition";
+import {
+  PrivateUploadFiles,
+  readRetainedStorageUsage,
+} from "@codomain/content/composition";
+import {
+  readPlatformAddresses,
+  readAnnouncementSiteCounts,
+} from "@codomain/sites/composition";
+import {
+  lastAnnouncementSignIn,
+  listAnnouncementCandidates,
+} from "@codomain/identity/composition";
+import { hasMcpSiteActivity } from "@codomain/operations/composition";
+import {
+  currentTrafficQuota,
+  readStorageLimits,
+} from "@codomain/usage/composition";
 
 const workerContext = Symbol("Identity worker context");
 const ownerExportsQueueName = "owner-exports";
@@ -155,6 +178,15 @@ async function createWorkerContext(
 }
 
 type WorkerContext = Awaited<ReturnType<typeof createWorkerContext>>;
+const announcementReaders = {
+  listAnnouncementCandidates,
+  lastAnnouncementSignIn,
+  hasMcpSiteActivity,
+  readAnnouncementSiteCounts,
+  readRetainedStorageUsage,
+  readStorageLimits,
+  currentTrafficQuota,
+};
 
 @Processor(ownerExportsQueueName)
 class OwnerExportProcessor
@@ -268,20 +300,40 @@ class IdentityDeliveryProcessor extends WorkerHost {
       panelOrigin,
     } = this.context;
     try {
-      async function send(message: {
-        to: string;
-        subject: string;
-        text: string;
-      }) {
-        const active = await smtpSettings.active();
-        const accepted = active
-          ? await sendWithAdminSmtp(smtpCipher.open(active), message)
-          : (await mail.sendMail({ from: sender, ...message })).accepted
-              .length === 1;
-        if (!accepted) throw new Error("Identity mail was not accepted.");
-      }
       const id = job.data.operationId;
       const manager = this.context.database.manager;
+      async function send(
+        message: {
+          to: string;
+          subject: string;
+          text: string;
+          html?: string;
+        },
+        context: MailSubmissionContext,
+      ) {
+        const active = await smtpSettings.active();
+        const receipt = await trackMailSubmission(
+          manager,
+          message.to,
+          context,
+          async (messageId) => {
+            const outgoing = { ...message, messageId };
+            if (active)
+              return submitConfiguredMailWithReceipt(
+                smtpCipher.open(active),
+                outgoing,
+              );
+            const result = await mail.sendMail({ from: sender, ...outgoing });
+            return {
+              outcome: result.accepted.length === 1 ? "sent" : "failed",
+              responseCode:
+                Number(/^[245]\d{2}\b/.exec(result.response)?.[0]) || null,
+            };
+          },
+        );
+        if (receipt.outcome !== "sent")
+          throw new Error("Identity mail was not accepted.");
+      }
       const administrativeNotice = await readAdministrativeRecipient(
         manager,
         id,
@@ -344,13 +396,20 @@ class IdentityDeliveryProcessor extends WorkerHost {
                   ? "Bir yönetici MCP anahtarlarınızı kalıcı olarak iptal etti."
                   : "An administrator permanently revoked your MCP tokens.",
               };
-              await send({
-                to: recipient.email,
-                subject: turkish
-                  ? "Codomain yönetici işlemi bildirimi"
-                  : "Codomain administrative action notice",
-                text: bodies[administrativeKind],
-              });
+              await send(
+                {
+                  to: recipient.email,
+                  subject: turkish
+                    ? "Codomain yönetici işlemi bildirimi"
+                    : "Codomain administrative action notice",
+                  text: bodies[administrativeKind],
+                },
+                {
+                  accountId,
+                  language: recipient.language,
+                  template: "administrative-notice",
+                },
+              );
               return;
             }
             const scope = suspensionNotice?.suspensionScope;
@@ -380,6 +439,16 @@ class IdentityDeliveryProcessor extends WorkerHost {
                       ? "Bir yönetici hesabınız için salt okunur destek oturumu başlattı."
                       : "An administrator started a read-only support session for your account.",
                   },
+              {
+                accountId,
+                language: recipient.language,
+                template:
+                  scope === "site"
+                    ? "site-suspension"
+                    : scope === "account"
+                      ? "account-suspension"
+                      : "support-started",
+              },
             );
           },
           new Date(),
@@ -408,6 +477,11 @@ class IdentityDeliveryProcessor extends WorkerHost {
                     subject: "Your Codomain data export is ready",
                     text: "To download your data archive, open Data exports in your Codomain Dashboard.",
                   },
+              {
+                accountId: exportMail.accountId,
+                language: recipient.language,
+                template: "owner-export-ready",
+              },
             );
           },
           new Date(),
@@ -419,17 +493,86 @@ class IdentityDeliveryProcessor extends WorkerHost {
           operations,
           id,
           async () => {
+            if (quotaMailExpired(quotaMail, new Date())) {
+              await completeQuotaMail(
+                manager,
+                quotaMail,
+                "skipped",
+                new Date(),
+              );
+              return;
+            }
+            let responseCode: number | null = null;
             const outcome = await submitTrafficQuotaMail(
               manager,
               quotaMail,
-              async (message) => {
+              async (message, recipient) => {
+                await startQuotaMailAttempt(
+                  manager,
+                  quotaMail,
+                  recipient,
+                  message.messageId,
+                  new Date(),
+                );
                 const settings = await smtpSettings.active();
-                return settings
-                  ? submitConfiguredMail(smtpCipher.open(settings), message)
-                  : "transient";
+                if (!settings) return "transient";
+                const receipt = await submitConfiguredMailWithReceipt(
+                  smtpCipher.open(settings),
+                  message,
+                );
+                responseCode = receipt.responseCode;
+                return receipt.outcome;
               },
             );
-            await completeQuotaMail(manager, quotaMail, outcome, new Date());
+            await completeQuotaMail(
+              manager,
+              quotaMail,
+              outcome,
+              new Date(),
+              responseCode,
+            );
+          },
+          new Date(),
+        );
+      }
+      if (await readQueuedAnnouncementEmail(manager, id)) {
+        return await executeClaimed(
+          operations,
+          id,
+          async () => {
+            const recipient = await renderQueuedAnnouncementEmail(
+              manager,
+              announcementReaders,
+              id,
+              new Date(),
+            );
+            if (!recipient) {
+              await finishAnnouncementEmail(manager, id, "skipped");
+              return;
+            }
+            const active = await smtpSettings.active();
+            const receipt = active
+              ? await trackMailSubmission(
+                  manager,
+                  recipient.email,
+                  {
+                    accountId: recipient.accountId,
+                    template: "announcement",
+                    language: recipient.language,
+                  },
+                  (messageId) =>
+                    submitConfiguredMailWithReceipt(smtpCipher.open(active), {
+                      ...recipient.mail,
+                      messageId,
+                    }),
+                )
+              : undefined;
+            await finishAnnouncementEmail(
+              manager,
+              id,
+              receipt?.outcome === "sent" ? "sent" : "failed",
+              recipient.language,
+            );
           },
           new Date(),
         );
@@ -452,15 +595,24 @@ class IdentityDeliveryProcessor extends WorkerHost {
                   );
             if (!recipient) return;
             const turkish = recipient.language === "tr";
-            await send({
-              to: recipient.email,
-              subject: turkish
-                ? "Codomain yüklemeyi engelledi"
-                : "Codomain blocked an upload",
-              text: turkish
-                ? "Güvenlik taraması bir dosyayı reddetti. Temiz taslak değiştirilmedi."
-                : "The security scan rejected a file. The last clean draft was preserved.",
-            });
+            await send(
+              {
+                to: recipient.email,
+                subject: turkish
+                  ? "Codomain yüklemeyi engelledi"
+                  : "Codomain blocked an upload",
+                text: turkish
+                  ? "Güvenlik taraması bir dosyayı reddetti. Temiz taslak değiştirilmedi."
+                  : "The security scan rejected a file. The last clean draft was preserved.",
+              },
+              {
+                ...(uploadAlert.recipient !== "admin" && {
+                  accountId: uploadAlert.accountId,
+                }),
+                language: recipient.language,
+                template: "upload-blocked",
+              },
+            );
           },
           new Date(),
         );
@@ -686,6 +838,19 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         )
           break;
       }
+      const dashboardUpdates = await prepareDueAnnouncement(
+        database.manager,
+        announcementReaders,
+        now,
+        recordCriticalIntent,
+      );
+      for (const accountId of dashboardUpdates ?? []) {
+        await notificationPublisher
+          .publish(notificationUpdatesChannel, accountId)
+          .catch(() => {
+            console.error("Unable to signal a committed announcement.");
+          });
+      }
       if (now.getTime() >= this.nextPruneAt) {
         await loginCodes.discardExpired(now);
         this.nextPruneAt = now.getTime() + 60_000;
@@ -704,6 +869,7 @@ class IdentityDispatch implements OnModuleInit, OnApplicationShutdown {
         await pruneSiteActivity(database.manager, now);
         await pruneNotifications(database.manager, now);
         await pruneQuotaMail(database.manager, now);
+        await pruneMailSubmissions(database.manager, now);
         await pruneStorageNotices(database.manager, now);
         await pruneIdleTrafficTransfers(database.manager, now);
         await pruneMcpTrafficNotices(database.manager, now);

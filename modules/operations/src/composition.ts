@@ -48,6 +48,7 @@ export {
   recordOwnerDeletionChange,
 } from "./infrastructure/owner-deletion-ledger.js";
 export { deleteOwnerActivity } from "./infrastructure/delete-owner-activity.js";
+export { hasMcpSiteActivity } from "./infrastructure/site-activity.js";
 export {
   authorizeScopedRestore,
   consumeScopedRestoreAuthorization,

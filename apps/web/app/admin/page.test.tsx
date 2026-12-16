@@ -9,6 +9,12 @@ import { OperatorHealth } from "./operator-health";
 import { Suspensions } from "./suspensions";
 import { Limits } from "./limits";
 import { Maintenance } from "./maintenance";
+import { SmtpSettings } from "./smtp-settings";
+import { MailDelivery } from "./mail-delivery";
+import { MailTemplates } from "./mail-templates";
+import { AnnouncementDrafts } from "./announcement-drafts";
+import { AnnouncementAudience } from "./announcement-audience";
+import { AnnouncementReport } from "./announcement-report";
 
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
@@ -75,6 +81,466 @@ async function submit(fields: Record<string, string> = {}) {
 }
 
 const credential = { email: "admin@example.test", password: "Fixture123" };
+
+async function clickButton(name: string) {
+  const button = [...document.querySelectorAll("button")].find(
+    (candidate) => candidate.textContent === name,
+  );
+  expect(button).toBeDefined();
+  await act(async () => button?.click());
+}
+
+it("shows announcement metrics and keeps publishing a Dashboard revision independent from email resend", async () => {
+  const id = crypto.randomUUID();
+  const endsAt = new Date(Date.now() + 60_000).toISOString();
+  let version = 2;
+  const requests: unknown[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const body = (await request.json()) as {
+      version?: number;
+      action?: string;
+    };
+    if (request.url.endsWith("/manage")) {
+      requests.push(body);
+      if (body.action === "apply-version") version = body.version!;
+      return Response.json({ affected: 1 });
+    }
+    const counts = {
+      views: 3,
+      reads: 2,
+      dismissals: 1,
+      emailSent: 1,
+      emailFailed: 0,
+      emailPending: 0,
+      emailSkipped: 1,
+    };
+    return Response.json({
+      ...counts,
+      endsAt,
+      targets: 5,
+      dashboardDelivered: 4,
+      dashboardVersion: version,
+      emailEnabled: true,
+      readRate: 0.5,
+      breakdown: [{ ...counts, version: 2, language: "tr" }],
+    });
+  });
+  await mount(
+    <AnnouncementReport
+      language="en"
+      draft={{
+        id,
+        version: 3,
+        updatedAt: endsAt,
+        content: {
+          severity: "warning",
+          translations: {
+            en: { title: "Notice", body: "Maintenance." },
+            tr: null,
+          },
+        },
+      }}
+    />,
+  );
+  await clickButton("Load delivery report");
+  expect(document.body.textContent).toContain("Read rate50%");
+  expect(document.querySelector("tbody")?.textContent).toContain("Turkish");
+  expect(document.querySelector("a")?.getAttribute("href")).toBe(
+    `/api/v1/admin/announcements/report.csv?id=${id}`,
+  );
+  await clickButton("Apply this draft to the Dashboard");
+  expect(requests).toEqual([{ id, action: "apply-version", version: 3 }]);
+  await clickButton("Resend email to eligible recipients");
+  expect(requests.at(-1)).toEqual({ id, action: "resend-email", version: 3 });
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Affected records: 1",
+  );
+});
+
+it("validates audience filters and displays exact per-channel counts with a bounded sample", async () => {
+  const requests: unknown[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    requests.push(await (input as Request).json());
+    return Response.json({
+      matched: 75,
+      dashboard: 50,
+      email: 20,
+      sample: [
+        {
+          accountId: crypto.randomUUID(),
+          email: "owner@example.test",
+          language: "tr",
+          status: "active",
+          dashboardEnabled: true,
+          emailEnabled: true,
+        },
+      ],
+    });
+  });
+  await mount(<AnnouncementAudience language="en" />);
+  await submit({ emails: "invalid", "sites-min": "3", "sites-max": "1" });
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Check the IDs",
+  );
+  expect(requests).toEqual([]);
+  await submit({
+    emails: "owner@example.test",
+    "sites-min": "1",
+    "sites-max": "3",
+  });
+  expect(requests).toEqual([
+    { emails: ["owner@example.test"], sites: { min: 1, max: 3 } },
+  ]);
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Matched: 75 · Dashboard enabled: 50 · Email enabled: 20",
+  );
+  expect(document.querySelector("li")?.textContent).toContain(
+    "owner@example.test · Turkish · Active",
+  );
+  fetchReply.mockRejectedValueOnce(new Error("network"));
+  await submit();
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "The audience preview could not be loaded.",
+  );
+  expect(document.querySelector("li")).toBeNull();
+});
+
+it("schedules the reviewed announcement revision with the same filters as preview", async () => {
+  const id = crypto.randomUUID();
+  const updatedAt = new Date().toISOString();
+  const requests: { path: string; body: unknown }[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    requests.push({ path, body: await request.json() });
+    return Response.json({
+      id,
+      version: 2,
+      startsAt: updatedAt,
+      endsAt: updatedAt,
+      frozenRecipients: null,
+    });
+  });
+  await mount(
+    <AnnouncementAudience
+      language="en"
+      draft={{
+        id,
+        version: 2,
+        updatedAt,
+        content: {
+          severity: "warning",
+          translations: {
+            en: { title: "Notice", body: "Maintenance." },
+            tr: null,
+          },
+        },
+      }}
+    />,
+  );
+  await clickButton("Schedule announcement");
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Enter an end time",
+  );
+  expect(requests).toEqual([]);
+  await act(async () => {
+    document.querySelector<HTMLInputElement>('input[name="endsAt"]')!.value =
+      "2099-01-01T00:00";
+    document.querySelector<HTMLInputElement>('input[name="emails"]')!.value =
+      "owner@example.test";
+  });
+  await clickButton("Schedule announcement");
+  expect(requests).toEqual([
+    {
+      path: "/api/v1/admin/announcements/schedule",
+      body: expect.objectContaining({
+        id,
+        version: 2,
+        targeting: "dynamic",
+        audience: { emails: ["owner@example.test"] },
+        channels: ["dashboard"],
+        placements: ["notification"],
+      }),
+    },
+  ]);
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "Announcement scheduled.",
+  );
+});
+
+it("previews English fallback in the Turkish panel and restores a previous draft version", async () => {
+  const id = crypto.randomUUID();
+  const updatedAt = "2026-12-16T00:00:00Z";
+  const content = {
+    severity: "informational",
+    translations: {
+      en: { title: "Upcoming maintenance", body: "Brief interruption." },
+      tr: null,
+    },
+  };
+  const requests: unknown[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/versions"))
+      return Response.json([{ id, version: 1, updatedAt, content }]);
+    const body: unknown = await request.json();
+    requests.push(body);
+    return Response.json({
+      id,
+      version: requests.length + 1,
+      updatedAt,
+      content,
+    });
+  });
+  await mount(<AnnouncementDrafts language="tr" />);
+  await act(async () => {
+    document.querySelector<HTMLInputElement>('input[name="en-title"]')!.value =
+      content.translations.en.title;
+    document.querySelector<HTMLTextAreaElement>(
+      'textarea[name="en-body"]',
+    )!.value = content.translations.en.body;
+  });
+  await clickButton("Taslağı önizle");
+  expect(document.querySelector("article")?.textContent).toContain(
+    "Brief interruption.",
+  );
+  expect(requests).toEqual([]);
+  await clickButton("Duyuru taslağını kaydet");
+  expect(requests).toEqual([{ action: "create", content }]);
+  await clickButton("Önceki sürümler");
+  await clickButton("Yeni sürüm olarak geri yükle");
+  expect(requests.at(-1)).toEqual({
+    action: "rollback",
+    id,
+    expectedVersion: 2,
+    version: 1,
+  });
+  expect(document.body.textContent).toContain("Sürüm 3");
+});
+
+it("previews both template parts and requests a test without a caller-selected recipient", async () => {
+  const requests: { path: string; body: unknown }[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    const body: unknown = await request.json();
+    requests.push({ path, body });
+    return path.endsWith("/preview")
+      ? Response.json({
+          subject: "Örnek konu",
+          text: "Örnek metin",
+          html: "<p>Örnek HTML</p>",
+        })
+      : Response.json({ status: "sent" });
+  });
+  await mount(<MailTemplates language="tr" />);
+  await clickButton("Şablonu önizle");
+  expect(document.body.textContent).toContain("Örnek konu");
+  expect(document.body.textContent).toContain("Örnek metin");
+  const preview = document.querySelector("iframe");
+  expect(preview?.getAttribute("sandbox")).toBe("");
+  expect(preview?.getAttribute("srcdoc")).toContain("<p>Örnek HTML</p>");
+  await clickButton("Sınama e-postası gönder");
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "Sınama e-postası teslimat için kabul edildi.",
+  );
+  const body = { template: "verify-email", language: "tr" };
+  expect(requests).toEqual([
+    { path: "/api/v1/admin/mail/templates/preview", body },
+    { path: "/api/v1/admin/mail/templates/test", body },
+  ]);
+});
+
+it("loads delivery history, edits retry policy, and only sends the selected eligible quota IDs", async () => {
+  const mailId = crypto.randomUUID();
+  const otherMailId = crypto.randomUUID();
+  const staleMailId = crypto.randomUUID();
+  const attempt = {
+    attemptId: crypto.randomUUID(),
+    mailId,
+    resendable: true,
+    recipient: "owner@example.test",
+    language: "tr",
+    type: "quota-warning",
+    template: "quota-notice",
+    status: "failed",
+    retryCount: 2,
+    startedAt: "2026-12-15T09:00:00.000Z",
+    finishedAt: "2026-12-15T09:01:00.000Z",
+    nextAttemptAt: null,
+    error: "smtp-rejected",
+    responseCode: 550,
+    messageId: "<quota-fixture>",
+  };
+  let submittedResend = false;
+  const requests: { path: string; body: unknown }[] = [];
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    if (request.method === "POST") {
+      const body: unknown = await request.json();
+      requests.push({ path, body });
+      if (path.endsWith("/resend")) {
+        submittedResend = true;
+        return Response.json({ queued: [mailId] });
+      }
+      return Response.json(body);
+    }
+    if (path.endsWith("/delivery-policy"))
+      return Response.json({ retryMinutes: [1, 5, 15], retentionMonths: 6 });
+    if (path.endsWith("/quota"))
+      return Response.json([
+        { ...attempt, resendable: !submittedResend },
+        {
+          ...attempt,
+          attemptId: crypto.randomUUID(),
+          resendable: !submittedResend,
+          mailId: otherMailId,
+          recipient: "other@example.test",
+        },
+        {
+          ...attempt,
+          attemptId: crypto.randomUUID(),
+          resendable: false,
+          mailId: staleMailId,
+          recipient: "stale@example.test",
+        },
+      ]);
+    return Response.json([
+      {
+        attemptId: crypto.randomUUID(),
+        recipient: "admin@example.test",
+        language: "en",
+        template: "admin-sign-in-code",
+        status: "failed",
+        error: "smtp-temporary",
+        responseCode: 451,
+        messageId: "<admin-fixture>",
+        startedAt: "2026-12-15T10:00:00.000Z",
+        finishedAt: null,
+      },
+    ]);
+  });
+  await mount(<MailDelivery language="en" />);
+  await clickButton("Refresh email delivery");
+  expect(document.querySelector("caption")?.textContent).toBe(
+    "Recent email delivery attempts",
+  );
+  expect(document.querySelector("tbody tr")?.textContent).toContain(
+    "Administrator sign-in code",
+  );
+  expect(document.querySelector("tbody")?.textContent).toContain(
+    "550 · Rejected",
+  );
+  expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+
+  await submit({ retryMinutes: "1,,5", retentionMonths: "9" });
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Check the retry intervals",
+  );
+  expect(requests).toHaveLength(0);
+  await submit({ retryMinutes: " 3, 8 ", retentionMonths: "9" });
+  expect(requests).toEqual([
+    {
+      path: "/api/v1/admin/mail/delivery-policy",
+      body: { retryMinutes: [3, 8], retentionMonths: 9 },
+    },
+  ]);
+  await submit({ retryMinutes: "", retentionMonths: "9" });
+  expect(requests.at(-1)?.body).toEqual({
+    retryMinutes: [],
+    retentionMonths: 9,
+  });
+  await act(async () => {
+    for (const checkbox of document.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"]',
+    ))
+      checkbox.click();
+  });
+  await clickButton("Queue selected resends");
+  expect(requests.at(-1)).toEqual({
+    path: "/api/v1/admin/mail/quota/resend",
+    body: { ids: [mailId, otherMailId] },
+  });
+  expect(document.body.textContent).toContain(
+    "Queued: 1. No longer eligible: 1.",
+  );
+  expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+});
+
+it("localizes loading failures and recovers when email settings and history become available", async () => {
+  fetchReply.mockRejectedValue(new Error("Fixture network failure"));
+  await mount(<MailDelivery language="tr" />);
+  await clickButton("E-posta teslimatını yenile");
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "yüklenemedi",
+  );
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "E-posta teslimat geçmişi yüklenemedi.",
+  );
+  fetchReply.mockImplementation(async (input) =>
+    new URL((input as Request).url).pathname.endsWith("/delivery-policy")
+      ? Response.json({ retryMinutes: [], retentionMonths: 6 })
+      : Response.json([]),
+  );
+  await clickButton("E-posta teslimatını yenile");
+  expect(document.body.textContent).toContain("Kayıtlı teslimat denemesi yok.");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("clears the SMTP password after a failed external test and confirms a successful replacement", async () => {
+  vi.stubGlobal("HTMLInputElement", window.HTMLInputElement);
+  await mount(<SmtpSettings language="en" />);
+  await act(async () => {
+    const relay = document.querySelector<HTMLSelectElement>("select")!;
+    relay.value = "external";
+    relay.dispatchEvent(
+      new window.Event("change", { bubbles: true }) as unknown as Event,
+    );
+  });
+  fetchReply.mockImplementationOnce(async (request) => {
+    expect(new URL((request as Request).url).pathname).toBe(
+      "/api/v1/admin/smtp",
+    );
+    expect(await (request as Request).json()).toEqual({
+      connection: {
+        kind: "external",
+        host: "relay.example.test",
+        port: 587,
+        transport: "starttls",
+        auth: { username: "operator", password: "relay-fixture" },
+      },
+      sender: { name: "Codomain", address: "sender@example.test" },
+      connectionTimeoutMs: 10_000,
+    });
+    return Response.json({}, { status: 503 });
+  });
+  const fields = {
+    host: "relay.example.test",
+    username: "operator",
+    password: "relay-fixture",
+    senderAddress: "sender@example.test",
+  };
+  await submit(fields);
+  expect(
+    document.querySelector<HTMLInputElement>('input[name="password"]')?.value,
+  ).toBe("");
+  expect(document.querySelector('[role="status"]')?.textContent).toMatch(
+    /could not be activated/,
+  );
+  fetchReply.mockRejectedValueOnce(new Error("Network unavailable"));
+  await submit(fields);
+  expect(document.querySelector('[role="status"]')?.textContent).toMatch(
+    /could not be activated/,
+  );
+  fetchReply.mockResolvedValueOnce(Response.json({ status: "changed" }));
+  await submit(fields);
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(
+    "The tested settings are active.",
+  );
+  expect(document.querySelector('input[name="password"]')).toBeNull();
+});
 
 it("saves a platform default when the account field is blank", async () => {
   fetchReply.mockImplementationOnce(async (request) => {

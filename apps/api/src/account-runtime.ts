@@ -31,6 +31,25 @@ import type {
   NotificationInboxCommand,
   NotificationPreferenceChange,
 } from "@codomain/contracts/notifications";
+import type { MailTemplateInput } from "@codomain/contracts/mail-delivery";
+import { readRetainedStorageUsage } from "@codomain/content/composition";
+import {
+  lastAnnouncementSignIn,
+  listAnnouncementCandidates,
+} from "@codomain/identity/composition";
+import { hasMcpSiteActivity } from "@codomain/operations/composition";
+import { readAnnouncementSiteCounts } from "@codomain/sites/composition";
+import {
+  currentTrafficQuota,
+  readStorageLimits,
+} from "@codomain/usage/composition";
+import type {
+  AnnouncementAudience,
+  AnnouncementDraftCommand,
+  AnnouncementManagement,
+  AnnouncementSchedule,
+  CustomerAnnouncementCommand,
+} from "@codomain/contracts/announcements";
 import {
   activateSmtpForSetup,
   communicationsPersistence,
@@ -43,6 +62,23 @@ import {
   readNotificationInbox,
   readNotificationPreferences,
   readNotificationRetention,
+  readMailDeliveryPolicy,
+  readQuotaMailHistory,
+  readMailSubmissionHistory,
+  previewAccountLinkTemplate,
+  submitConfiguredMailWithReceipt,
+  trackMailSubmission,
+  listAnnouncementDrafts,
+  listAnnouncementVersions,
+  saveAnnouncementDraft,
+  previewAnnouncementAudience,
+  scheduleAnnouncement,
+  manageAnnouncement,
+  dashboardAnnouncementRecipients,
+  openAnnouncementCsv,
+  readAnnouncementReport,
+  listCustomerAnnouncements,
+  updateCustomerAnnouncement,
   saveNotificationPreference,
   saveNotificationRetention,
   updateNotificationInbox,
@@ -128,6 +164,7 @@ import {
   PostgresLoginChallenges,
   PostgresAdminBootstrap,
   PostgresAdminAccess,
+  lockActiveAdmin,
   PostgresAdminManagement,
   PostgresAdminSupport,
   PostgresAdminActionChallenges,
@@ -150,6 +187,10 @@ import { changeAdminSuspension } from "./admin-suspension.js";
 import { changeAdminLimit } from "./admin-limits.js";
 import { changeMaintenance } from "./admin-maintenance.js";
 import { readOperatorHealth } from "./operator-health.js";
+import {
+  changeMailDeliveryPolicy,
+  resendQuotaMail,
+} from "./admin-mail-delivery.js";
 import {
   createLocalDataSource,
   activeMaintenance,
@@ -240,6 +281,15 @@ function revocationWatcher(subscriber: Redis) {
 }
 
 export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
+  const announcementReaders = {
+    listAnnouncementCandidates,
+    lastAnnouncementSignIn,
+    hasMcpSiteActivity,
+    readAnnouncementSiteCounts,
+    readRetainedStorageUsage,
+    readStorageLimits,
+    currentTrafficQuota,
+  };
   const runtime = readIdentityRuntime(env);
   if (!runtime) return null;
   const policies = policyVersionsSchema.parse({
@@ -870,7 +920,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       recordAdminAudit,
     );
     const smtpSettings = new PostgresSmtpSettings(database);
-    const adminMail = createAdminSmtpMail(runtime.key);
+    const adminMail = createAdminSmtpMail(runtime.key, database.manager);
     const adminSmtp = createAdminSmtpSettingsCipher(runtime.key);
     const adminPasswordAttempts = new RedisPasswordAttempts(
       redis,
@@ -1146,6 +1196,193 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       ) => changeMaintenance(database, actor, command),
       activeMaintenance: (surface: string) =>
         activeMaintenance(database.manager, surface),
+      replaceSmtp: async (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        settings: Parameters<typeof adminMail.test>[0],
+      ) => {
+        const current = await database.transaction((manager) =>
+          lockActiveAdmin(manager, actor),
+        );
+        if (!current) return "unauthorized";
+        const previous = await smtpSettings.active();
+        const tested =
+          previous !== null &&
+          (await adminMail
+            .test(settings, current.email, current.language)
+            .catch(() => false));
+        const changed = await smtpSettings.repair(
+          previous,
+          tested ? adminMail.seal(settings) : undefined,
+          (manager, outcome) =>
+            recordAdminAudit(manager, {
+              action: "smtp.replace",
+              actor: actor.adminId,
+              outcome,
+              occurredAt: new Date(),
+              details: { next: settings.connection.kind },
+            }),
+          async (manager) => Boolean(await lockActiveAdmin(manager, actor)),
+        );
+        return changed ? "changed" : tested ? "conflict" : "test-failed";
+      },
+      mailDeliveryPolicy: () => readMailDeliveryPolicy(database.manager),
+      changeMailDeliveryPolicy: (
+        actor: Parameters<typeof changeMailDeliveryPolicy>[1],
+        settings: Parameters<typeof changeMailDeliveryPolicy>[2],
+      ) => changeMailDeliveryPolicy(database, actor, settings),
+      quotaMailHistory: () => readQuotaMailHistory(database.manager),
+      mailSubmissionHistory: () => readMailSubmissionHistory(database.manager),
+      announcementDrafts: () => listAnnouncementDrafts(database.manager),
+      manageAnnouncement: async (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        command: AnnouncementManagement,
+      ) => {
+        const outcome = await database.transaction(async (manager) => {
+          if (!(await lockActiveAdmin(manager, actor))) return undefined;
+          const now = new Date();
+          const result = await manageAnnouncement(
+            manager,
+            announcementReaders,
+            recordCriticalIntent,
+            command,
+            now,
+          );
+          if (result.status === "changed") {
+            await recordAdminAudit(manager, {
+              action: `announcement.${command.action}`,
+              actor: actor.adminId,
+              outcome: "succeeded",
+              occurredAt: now,
+              details: {
+                announcementId: command.id,
+                announcementVersion: command.version,
+                affectedAccounts: result.affected,
+              },
+            });
+          }
+          return result;
+        });
+        if (
+          outcome?.status === "changed" &&
+          command.action !== "resend-email"
+        ) {
+          try {
+            for await (const recipients of dashboardAnnouncementRecipients(
+              database.manager,
+              command.id,
+            )) {
+              await Promise.all(
+                recipients.map((accountId) =>
+                  redis.publish(notificationUpdatesChannel, accountId),
+                ),
+              );
+            }
+          } catch {
+            console.error("Unable to signal a committed announcement change.");
+          }
+        }
+        return outcome;
+      },
+      announcementReport: (id: string) =>
+        readAnnouncementReport(database.manager, id),
+      announcementCsv: (id: string) =>
+        openAnnouncementCsv(database.manager, id),
+      announcementVersions: (id: string, before?: number) =>
+        listAnnouncementVersions(database.manager, id, before),
+      announcementAudience: (filter: AnnouncementAudience) =>
+        previewAnnouncementAudience(
+          database.manager,
+          announcementReaders,
+          filter,
+        ),
+      scheduleAnnouncement: (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        input: AnnouncementSchedule,
+      ) =>
+        database.transaction(async (manager) => {
+          if (!(await lockActiveAdmin(manager, actor))) return undefined;
+          const now = new Date();
+          const result = await scheduleAnnouncement(
+            manager,
+            announcementReaders,
+            input,
+            now,
+          );
+          if (result.status === "scheduled") {
+            await recordAdminAudit(manager, {
+              action: "announcement.schedule",
+              actor: actor.adminId,
+              outcome: "succeeded",
+              occurredAt: now,
+              details: {
+                announcementId: input.id,
+                announcementVersion: input.version,
+              },
+            });
+          }
+          return result;
+        }),
+      saveAnnouncementDraft: (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        command: AnnouncementDraftCommand,
+      ) =>
+        database.transaction(async (manager) => {
+          if (!(await lockActiveAdmin(manager, actor))) return undefined;
+          const now = new Date();
+          const result = await saveAnnouncementDraft(manager, command, now);
+          if (result.status === "saved") {
+            await recordAdminAudit(manager, {
+              action: `announcement.${command.action}`,
+              actor: actor.adminId,
+              outcome: "succeeded",
+              occurredAt: now,
+              details: {
+                announcementId: result.draft.id,
+                announcementVersion: result.draft.version,
+              },
+            });
+          }
+          return result;
+        }),
+      sendMailTemplateTest: async (
+        actor: Parameters<typeof lockActiveAdmin>[1],
+        input: MailTemplateInput,
+      ) => {
+        const current = await database.transaction((manager) =>
+          lockActiveAdmin(manager, actor),
+        );
+        if (!current) return "unauthorized" as const;
+        const active = await smtpSettings.active();
+        const preview = previewAccountLinkTemplate(input);
+        const label = input.language === "tr" ? "[Sınama] " : "[Test] ";
+        const receipt = active
+          ? await trackMailSubmission(
+              database.manager,
+              current.email,
+              { template: "smtp-test", language: input.language },
+              (messageId) =>
+                submitConfiguredMailWithReceipt(adminSmtp.open(active), {
+                  ...preview,
+                  subject: label + preview.subject,
+                  to: current.email,
+                  messageId,
+                }),
+            )
+          : undefined;
+        const sent = receipt?.outcome === "sent";
+        await recordAdminAudit(database.manager, {
+          action: "mail.template.test",
+          actor: actor.adminId,
+          outcome: sent ? "succeeded" : "failed",
+          occurredAt: new Date(),
+          details: { mailTemplate: input.template, language: input.language },
+        });
+        return sent ? "sent" : "failed";
+      },
+      resendQuotaMail: (
+        actor: Parameters<typeof resendQuotaMail>[1],
+        ids: string[],
+      ) => resendQuotaMail(database, actor, ids),
       operatorHealth: () =>
         readOperatorHealth(
           database,
@@ -1325,6 +1562,20 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         }),
       notificationInbox: (id: string) =>
         readNotificationInbox(database.manager, id, new Date()),
+      customerAnnouncements: (id: string, language: "en" | "tr") =>
+        listCustomerAnnouncements(database.manager, id, language, new Date()),
+      updateCustomerAnnouncement: (
+        id: string,
+        command: CustomerAnnouncementCommand,
+        language: "en" | "tr",
+      ) =>
+        updateCustomerAnnouncement(
+          database.manager,
+          id,
+          command,
+          new Date(),
+          language,
+        ),
       async updateNotificationInbox(
         id: string,
         command: NotificationInboxCommand,

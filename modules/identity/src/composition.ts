@@ -151,3 +151,7 @@ export const identityPersistence = {
   ],
 };
 export { readCustomerAlertRecipient } from "./infrastructure/postgres-password-accounts.js";
+export {
+  listAnnouncementCandidates,
+  lastAnnouncementSignIn,
+} from "./infrastructure/announcement-recipients.js";

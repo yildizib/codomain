@@ -1,5 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
+  customerAnnouncementCommandSchema,
+  customerAnnouncementsRoute,
+} from "@codomain/contracts/announcements";
+import {
   BadRequestException,
   Body,
   Controller,
@@ -8,6 +12,7 @@ import {
   Header,
   HttpCode,
   Inject,
+  NotFoundException,
   Post,
   Req,
   Res,
@@ -302,6 +307,37 @@ export class AccountController {
       request,
     );
     return runtime.customerActivity(owner.id);
+  }
+  @Get(customerAnnouncementsRoute)
+  @Header("Cache-Control", "no-store")
+  async listCustomerAnnouncements(@Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    return runtime.customerAnnouncements(owner.id, owner.language);
+  }
+  @Post(customerAnnouncementsRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async updateCustomerAnnouncement(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, owner } = await requireVerifiedPanelWrite(
+      this.runtime,
+      request,
+    );
+    if (
+      !(await runtime.updateCustomerAnnouncement(
+        owner.id,
+        parse(customerAnnouncementCommandSchema, body),
+        owner.language,
+      ))
+    ) {
+      throw new NotFoundException();
+    }
+    return { updated: true as const };
   }
   @Get(notificationInboxRoute)
   @Header("Cache-Control", "no-store")

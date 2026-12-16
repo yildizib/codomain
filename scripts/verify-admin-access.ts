@@ -45,7 +45,7 @@ const smtp = {
 function browser() {
   const jar = new Map<string, string>();
   return {
-    async call(path: string, body?: object) {
+    async call(path: string, body?: object, csrfToken?: string) {
       const response = await fetch(`${origin}/api/v1/${path}`, {
         method: body ? "POST" : "GET",
         headers: {
@@ -54,6 +54,7 @@ function browser() {
             "; ",
           ),
           ...(body ? { "Content-Type": "application/json" } : {}),
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         },
         body: body ? JSON.stringify(body) : null,
         signal: AbortSignal.timeout(15_000),
@@ -91,10 +92,7 @@ assert.equal(prepared.status, 200);
 assert.deepEqual(await prepared.json(), { status: "code-sent" });
 
 const seen = new Set<string>();
-async function codeFromMail(
-  recipient = email,
-  subject = "Codomain administrator verification code",
-) {
+async function readMail(recipient: string, subject: string) {
   const search = await fetch(
     `${origin}/development/mail/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}`,
     { signal: AbortSignal.timeout(5000) },
@@ -112,7 +110,14 @@ async function codeFromMail(
     `${origin}/development/mail/api/v1/message/${encodeURIComponent(message.ID)}`,
     { signal: AbortSignal.timeout(5000) },
   );
-  const { Text } = (await response.json()) as { Text: string };
+  assert.equal(response.status, 200);
+  return (await response.json()) as { Text: string; HTML: string };
+}
+async function codeFromMail(
+  recipient = email,
+  subject = "Codomain administrator verification code",
+) {
+  const { Text } = await readMail(recipient, subject);
   const code = /^\D+(\d{6})\b/.exec(Text)?.[1];
   assert.ok(code);
   return code;
@@ -146,6 +151,104 @@ assert.equal(
 );
 assert.equal((await owner.call("admin/session")).status, 200);
 assert.equal((await owner.call("account/session")).status, 401);
+const template = { template: "reset-password", language: "tr" };
+const templatePreviewPath = "admin/mail/templates/preview";
+const templateTestPath = "admin/mail/templates/test";
+assert.equal((await browser().call(templatePreviewPath, template)).status, 401);
+assert.equal(
+  (
+    await owner.call(templateTestPath, {
+      ...template,
+      to: "third-party@example.test",
+    })
+  ).status,
+  400,
+);
+const templatePreview = await owner.call(templatePreviewPath, template);
+assert.equal(templatePreview.status, 200);
+const preview = (await templatePreview.json()) as {
+  subject: string;
+  text: string;
+  html: string;
+};
+assert.equal(preview.subject, "Codomain parolanızı sıfırlayın");
+assert.match(
+  preview.text,
+  /https:\/\/example\.invalid\/account#action=reset-password&token=example/,
+);
+const testDelivery = await owner.call(templateTestPath, template);
+assert.equal(testDelivery.status, 200);
+assert.deepEqual(await testDelivery.json(), { status: "sent" });
+const testMessage = await readMail(email, `[Sınama] ${preview.subject}`);
+const normalizedPart = (part: string) => part.replaceAll("\r\n", "\n").trim();
+assert.equal(normalizedPart(testMessage.Text), normalizedPart(preview.text));
+assert.equal(normalizedPart(testMessage.HTML), normalizedPart(preview.html));
+console.log(
+  "PASS: Turkish template preview matches both SMTP test parts sent to the verified administrator.",
+);
+const draftsPath = "admin/announcements";
+const versionsPath = "admin/announcements/versions";
+const content = {
+  severity: "maintenance",
+  translations: {
+    en: { title: "Maintenance", body: "Brief interruption." },
+    tr: { title: "Bakım", body: "Kısa kesinti." },
+  },
+};
+assert.equal((await browser().call(draftsPath)).status, 401);
+assert.equal(
+  (await browser().call(draftsPath, { action: "create", content })).status,
+  401,
+);
+const createdDraft = await owner.call(draftsPath, {
+  action: "create",
+  content,
+});
+assert.equal(createdDraft.status, 200);
+const draft = (await createdDraft.json()) as { id: string; version: number };
+assert.equal(draft.version, 1);
+const commands = ["warning", "critical"].map((severity) => ({
+  action: "edit",
+  id: draft.id,
+  expectedVersion: 1,
+  content: { ...content, severity },
+}));
+const edits = await Promise.all(
+  commands.map((command) => owner.call(draftsPath, command)),
+);
+assert.deepEqual(edits.map(({ status }) => status).sort(), [200, 409]);
+const rollback = await owner.call(draftsPath, {
+  action: "rollback",
+  id: draft.id,
+  expectedVersion: 2,
+  version: 1,
+});
+assert.equal(rollback.status, 200);
+const rolledBack = (await rollback.json()) as {
+  version: number;
+  content: unknown;
+};
+assert.equal(rolledBack.version, 3);
+assert.deepEqual(rolledBack.content, content);
+const versions = await owner.call(versionsPath, { id: draft.id });
+assert.equal(versions.status, 200);
+assert.deepEqual(
+  ((await versions.json()) as { version: number }[]).map(
+    ({ version }) => version,
+  ),
+  [2, 1],
+);
+const drafts = await owner.call(draftsPath);
+assert.equal(drafts.status, 200);
+assert.deepEqual(
+  ((await drafts.json()) as { id: string; version: number }[]).find(
+    ({ id }) => id === draft.id,
+  ),
+  rolledBack,
+);
+console.log(
+  "PASS: announcement drafts enforce administrator access, reject stale concurrent edits and preserve revision history on rollback.",
+);
 const accountsRoute = "admin/accounts";
 const changeRoute = "admin/accounts/change";
 const listAdministrators = async () => {
@@ -236,6 +339,73 @@ assert.deepEqual(await (await owner.call(retention)).json(), { days: 180 });
 assert.deepEqual(await (await owner.call(retention, { days: 90 })).json(), {
   days: 90,
 });
+assert.equal((await browser().call("admin/smtp", smtp)).status, 401);
+assert.equal((await owner.call("admin/smtp", {})).status, 400);
+assert.equal(
+  (
+    await owner.call("admin/smtp", {
+      ...smtp,
+      connection: {
+        kind: "external",
+        host: "smtp-test.invalid",
+        port: 465,
+        transport: "tls",
+      },
+    })
+  ).status,
+  503,
+);
+const unchangedSmtpHealth = await owner.call("admin/health");
+assert.equal(unchangedSmtpHealth.status, 200);
+assert.equal(
+  (await unchangedSmtpHealth.json()).smtpConfiguration.status,
+  "available",
+);
+const replacement = await owner.call("admin/smtp", {
+  ...smtp,
+  sender: { ...smtp.sender, name: "Codomain replacement fixture" },
+});
+assert.equal(replacement.status, 200);
+assert.deepEqual(await replacement.json(), { status: "changed" });
+assert.equal((await browser().call("admin/mail/quota")).status, 401);
+assert.equal(
+  (await browser().call("admin/mail/quota/resend", { ids: [randomUUID()] }))
+    .status,
+  401,
+);
+const mailPolicyRoute = "admin/mail/delivery-policy";
+const defaultMailPolicy = {
+  retryMinutes: [1, 5, 15, 30, 60],
+  retentionMonths: 6,
+};
+assert.deepEqual(
+  await (await owner.call(mailPolicyRoute)).json(),
+  defaultMailPolicy,
+);
+const mailPolicy = { retryMinutes: [2, 7], retentionMonths: 3 };
+try {
+  assert.equal(
+    (await owner.call(mailPolicyRoute, { ...mailPolicy, retryMinutes: [0] }))
+      .status,
+    400,
+  );
+  assert.equal((await owner.call(mailPolicyRoute, mailPolicy)).status, 200);
+  assert.deepEqual(
+    await (await owner.call(mailPolicyRoute)).json(),
+    mailPolicy,
+  );
+  assert.deepEqual(
+    await (
+      await owner.call("admin/mail/quota/resend", { ids: [randomUUID()] })
+    ).json(),
+    { queued: [] },
+  );
+} finally {
+  assert.equal(
+    (await owner.call(mailPolicyRoute, defaultMailPolicy)).status,
+    200,
+  );
+}
 assert.equal((await browser().call("admin/health")).status, 401);
 const healthResponse = await owner.call("admin/health");
 assert.equal(healthResponse.status, 200);
@@ -390,7 +560,442 @@ for (const [surface, ...requests] of checks) {
 
 const fixtureAccountId = randomUUID();
 const fixtureEmail = `restricted-${randomUUID()}@example.test`;
+const failedMailId = randomUUID();
+const latestAttemptId = randomUUID();
+const earlierAttemptId = randomUUID();
+const failedStorageMailId = randomUUID();
+const removedLimitMailId = randomUUID();
 ctl([
+  ...cli,
+  "--input-type=module",
+  "-e",
+  `
+import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+import { randomUUID } from "node:crypto";
+import { passwordIdentitySecurity } from "./modules/identity/dist/composition.js";
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const [id, email, mailId, storageMailId, siteMailId, latestAttemptId, earlierAttemptId] = process.argv.slice(1);
+  const now = new Date();
+  const month = now.toISOString().slice(0, 7);
+  await database.getRepository("PasswordAccount").insert({
+    id, email, sessionVersion: 0, language: "tr", termsVersion: "fixture",
+    passwordHash: await passwordIdentitySecurity.hashPassword("FixtureCustomer123"),
+    privacyVersion: "fixture", acceptedAt: new Date(), verifiedAt: new Date(),
+  });
+  await database.getRepository("TrafficPolicy").insert({
+    scope: "account", ownerId: id, month, model: "pool", poolLimit: "1000",
+  });
+  await database.getRepository("TrafficMonth").insert({
+    scope: "account", ownerId: id, month, confirmedBytes: "1000", topUpBytes: "0", notifiedThrough: 100,
+  });
+  await database.getRepository("QuotaNotificationMail").insert({
+    id: mailId, accountId: id, state: "failed", attempt: 2, operationId: latestAttemptId,
+    quota: { resource: "traffic", scope: "pool", siteId: null, threshold: 100, usedBytes: "1000", limitBytes: "1000" },
+    createdAt: now, nextAttemptAt: now, updatedAt: now,
+  });
+  await database.getRepository("QuotaMailAttempt").insert(
+    [earlierAttemptId, latestAttemptId].map((attemptId, retryCount) => ({
+      attemptId, mailId, recipient: email, language: "tr", type: "quota-exhausted",
+      status: "failed", retryCount, startedAt: new Date(now.getTime() - (1 - retryCount) * 60_000),
+      finishedAt: now, error: "smtp-rejected", responseCode: 550,
+      messageId: "<" + attemptId + "@codomain.test>",
+    })),
+  );
+  const siteId = randomUUID();
+  const blobId = randomUUID();
+  await database.getRepository("Site").insert({
+    id: siteId, accountId: id, name: "Storage fixture", nameKey: "storage fixture",
+    createdAt: now, state: "offline",
+  });
+  await database.getRepository("SignInActivity").insert({
+    id: randomUUID(), accountId: id, method: "password", outcome: "success",
+    recordedAt: now, ip: "127.0.0.1", device: "Fixture", browser: "Fixture",
+    deviceKey: "fixture",
+  });
+  await database.getRepository("SiteActivity").insert({
+    id: randomUUID(), accountId: id, siteId, channel: "mcp",
+    action: "site.created", occurredAt: now,
+  });
+  await database.getRepository("HostnameClaim").insert({ label: "storage-resend-fixture", siteId, reserved: false });
+  await database.getRepository("VerifiedBlob").insert({
+    id: blobId, accountId: id, sha256: "d".repeat(64), size: 85,
+  });
+  await database.getRepository("FileReference").insert(["first.txt", "second.txt"].map(path => ({
+    snapshotId: randomUUID(), path, siteId, accountId: id, blobId,
+  })));
+  await database.getRepository("StorageLimit").insert({ scope: "account", ownerId: id, bytes: 110 });
+  await database.getRepository("CustomerNotificationPreference").insert({
+    accountId: id, type: "quota-warning", channel: "email", enabled: false,
+  });
+  await database.getRepository("CustomerNotificationPreference").insert([
+    { accountId: id, type: "announcement", channel: "dashboard", enabled: false },
+    { accountId: id, type: "announcement", channel: "email", enabled: true },
+  ]);
+  await database.getRepository("QuotaNotificationMail").insert([storageMailId, siteMailId].map((idOfMail) => ({
+    id: idOfMail, accountId: id, state: "failed", attempt: 1,
+    quota: {
+      resource: "storage", scope: idOfMail === storageMailId ? "pool" : "site",
+      siteId: idOfMail === storageMailId ? null : siteId,
+      threshold: 80, usedBytes: "500", limitBytes: "100",
+    },
+    createdAt: now, nextAttemptAt: now, updatedAt: now,
+  })));
+} finally {
+  await database.destroy();
+}
+`,
+  fixtureAccountId,
+  fixtureEmail,
+  failedMailId,
+  failedStorageMailId,
+  removedLimitMailId,
+  latestAttemptId,
+  earlierAttemptId,
+]);
+const audiencePath = "admin/announcements/audience";
+const recent = {
+  from: new Date(Date.now() - 300_000).toISOString(),
+  through: new Date(Date.now() + 300_000).toISOString(),
+};
+const audience = {
+  accounts: [randomUUID()],
+  emails: [fixtureEmail.toUpperCase()],
+  statuses: ["active"],
+  languages: ["tr"],
+  registered: recent,
+  lastSignIn: recent,
+  sites: { min: 1, max: 1 },
+  activeSites: { min: 0, max: 0 },
+  minimumStoragePercent: 75,
+  minimumTrafficPercent: 95,
+  usedMcpSince: recent.from,
+};
+assert.equal((await browser().call(audiencePath, audience)).status, 401);
+const audiencePreview = await owner.call(audiencePath, audience);
+assert.equal(audiencePreview.status, 200);
+assert.deepEqual(await audiencePreview.json(), {
+  matched: 1,
+  dashboard: 0,
+  email: 1,
+  sample: [
+    {
+      accountId: fixtureAccountId,
+      email: fixtureEmail,
+      status: "active",
+      language: "tr",
+      dashboardEnabled: false,
+      emailEnabled: true,
+    },
+  ],
+});
+const audienceMismatch = await owner.call(audiencePath, {
+  ...audience,
+  minimumStoragePercent: 80,
+});
+assert.equal(audienceMismatch.status, 200);
+assert.deepEqual(await audienceMismatch.json(), {
+  matched: 0,
+  dashboard: 0,
+  email: 0,
+  sample: [],
+});
+console.log(
+  "PASS: announcement audience combines identity, usage and activity filters and counts each channel independently.",
+);
+const customer = browser();
+const customerLogin = await customer.call("account/login", {
+  email: fixtureEmail,
+  password: "FixtureCustomer123",
+});
+assert.equal(customerLogin.status, 200);
+const { csrfToken } = (await customerLogin.json()) as { csrfToken: string };
+assert.ok(csrfToken);
+const dashboard = "account/announcements";
+assert.deepEqual(await (await customer.call(dashboard)).json(), []);
+assert.equal(
+  (
+    await customer.call(
+      "account/notification-preferences",
+      { type: "announcement", channel: "dashboard", enabled: true },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+const scheduledInput = {
+  id: draft.id,
+  version: 3,
+  startsAt: new Date(Date.now() + 6000).toISOString(),
+  endsAt: new Date(Date.now() + 60_000).toISOString(),
+  targeting: "static",
+  audience: { accounts: [fixtureAccountId], languages: ["tr"] },
+  channels: ["dashboard", "email"],
+  placements: ["notification", "banner", "modal"],
+  dismissible: { banner: true, modal: false },
+};
+const schedulePath = `${draftsPath}/schedule`;
+assert.equal((await browser().call(schedulePath, scheduledInput)).status, 401);
+const scheduled = await owner.call(schedulePath, scheduledInput);
+assert.equal(scheduled.status, 200);
+assert.equal(
+  ((await scheduled.json()) as { frozenRecipients: number }).frozenRecipients,
+  1,
+);
+assert.equal((await owner.call(schedulePath, scheduledInput)).status, 409);
+assert.deepEqual(await (await customer.call(dashboard)).json(), []);
+assert.equal(
+  (await customer.call("account/profile", { language: "en" }, csrfToken))
+    .status,
+  200,
+);
+async function waitForAnnouncement(id: string) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const response = await customer.call(dashboard);
+    assert.equal(response.status, 200);
+    const rows = (await response.json()) as {
+      id: string;
+      title: string;
+      readAt: string | null;
+      dismissedPlacements: string[];
+    }[];
+    const row = rows.find((entry) => entry.id === id);
+    if (row) return row;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.fail("The announcement did not appear in the customer Dashboard.");
+}
+assert.equal(
+  (await waitForAnnouncement(draft.id)).title,
+  content.translations.en.title,
+);
+const interaction = { id: draft.id, version: 3 };
+assert.equal(
+  (await customer.call(dashboard, { ...interaction, action: "view" })).status,
+  403,
+);
+assert.equal(
+  (
+    await customer.call(
+      dashboard,
+      { ...interaction, action: "dismiss", placement: "modal" },
+      csrfToken,
+    )
+  ).status,
+  404,
+);
+assert.equal(
+  (
+    await customer.call(
+      dashboard,
+      { ...interaction, action: "read" },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+assert.equal(
+  (
+    await customer.call(
+      dashboard,
+      { ...interaction, action: "dismiss", placement: "banner" },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+const viewed = await waitForAnnouncement(draft.id);
+assert.ok(viewed.readAt);
+assert.deepEqual(viewed.dismissedPlacements, ["banner"]);
+for (let attempt = 0; attempt < 40; attempt++) {
+  try {
+    const delivered = await readMail(
+      fixtureEmail,
+      content.translations.en.title,
+    );
+    assert.match(delivered.Text, /Brief interruption\./);
+    assert.match(delivered.HTML, /Brief interruption\./);
+    break;
+  } catch (error) {
+    if (attempt === 39) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+console.log(
+  "PASS: scheduled static announcement keeps the frozen audience, uses the current language, and delivers matching Dashboard and email content.",
+);
+const managePath = `${draftsPath}/manage`;
+const reportPath = `${draftsPath}/report`;
+const csvPath = `${draftsPath}/report.csv?id=${draft.id}`;
+const revision4 = {
+  ...content,
+  translations: {
+    en: { title: "Maintenance revised", body: "Updated timing." },
+    tr: null,
+  },
+};
+assert.equal(
+  (
+    await owner.call(draftsPath, {
+      action: "edit",
+      id: draft.id,
+      expectedVersion: 3,
+      content: revision4,
+    })
+  ).status,
+  200,
+);
+assert.equal(
+  (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "apply-version",
+    })
+  ).status,
+  200,
+);
+const revised = await waitForAnnouncement(draft.id);
+assert.equal(revised.title, revision4.translations.en.title);
+assert.deepEqual(revised.dismissedPlacements, ["banner"]);
+assert.ok(revised.readAt);
+assert.equal(
+  (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "resurface",
+    })
+  ).status,
+  200,
+);
+const resurfaced = await waitForAnnouncement(draft.id);
+assert.deepEqual(resurfaced.dismissedPlacements, []);
+assert.ok(resurfaced.readAt);
+assert.equal(
+  (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "mark-unread",
+    })
+  ).status,
+  200,
+);
+assert.equal((await waitForAnnouncement(draft.id)).readAt, null);
+assert.equal((await browser().call(reportPath, { id: draft.id })).status, 401);
+type Report = {
+  targets: number;
+  dashboardDelivered: number;
+  readRate: number;
+  emailSent: number;
+  emailPending: number;
+  breakdown: {
+    version: number;
+    language: string;
+    reads: number;
+    emailSent: number;
+  }[];
+};
+async function reportFor(id: string): Promise<Report> {
+  const response = await owner.call(reportPath, { id });
+  assert.equal(response.status, 200);
+  return (await response.json()) as Report;
+}
+const beforeResend = await reportFor(draft.id);
+assert.equal(beforeResend.targets, 1);
+assert.equal(beforeResend.dashboardDelivered, 1);
+assert.equal(beforeResend.readRate, 1);
+assert.equal(beforeResend.emailSent + beforeResend.emailPending, 1);
+assert.deepEqual(
+  await (
+    await owner.call(managePath, {
+      id: draft.id,
+      version: 4,
+      action: "resend-email",
+    })
+  ).json(),
+  { affected: 1 },
+);
+let afterResend = await reportFor(draft.id);
+for (let attempt = 0; afterResend.emailSent !== 2 && attempt < 40; attempt++) {
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  afterResend = await reportFor(draft.id);
+}
+assert.equal(afterResend.emailSent, 2);
+assert.match(
+  (await readMail(fixtureEmail, revision4.translations.en.title)).Text,
+  /Updated timing\./,
+);
+assert.ok(
+  afterResend.breakdown.some(
+    ({ version, language, reads, emailSent }) =>
+      version === 3 && language === "en" && reads === 1 && emailSent === 1,
+  ),
+);
+assert.ok(
+  afterResend.breakdown.some(
+    ({ version, language, emailSent }) =>
+      version === 4 && language === "en" && emailSent === 1,
+  ),
+);
+assert.equal((await customer.call(csvPath)).status, 401);
+const csv = await owner.call(csvPath);
+assert.equal(csv.status, 200);
+assert.match(csv.headers.get("Content-Type") ?? "", /text\/csv/);
+const recipientCsv = await csv.text();
+assert.ok(
+  recipientCsv.includes(`${fixtureAccountId},dashboard,3,en,available,`),
+);
+assert.ok(recipientCsv.includes(`${fixtureAccountId},email,4,en,sent,,,`));
+assert.ok(!recipientCsv.includes("Updated timing"));
+console.log(
+  "PASS: Dashboard revision, resurface and unread actions preserve history without sending email; explicit resend and CSV report both versions.",
+);
+const dynamicDraft = await owner.call(draftsPath, {
+  action: "create",
+  content: {
+    ...content,
+    translations: {
+      en: { title: "Dynamic notice", body: "Only opted-in channels." },
+      tr: null,
+    },
+  },
+});
+assert.equal(dynamicDraft.status, 200);
+const { id: dynamicId } = (await dynamicDraft.json()) as { id: string };
+const dynamicSchedule = await owner.call(schedulePath, {
+  ...scheduledInput,
+  id: dynamicId,
+  version: 1,
+  targeting: "dynamic",
+  startsAt: new Date(Date.now() + 5000).toISOString(),
+  endsAt: new Date(Date.now() + 60_000).toISOString(),
+});
+assert.equal(dynamicSchedule.status, 200);
+assert.equal(
+  ((await dynamicSchedule.json()) as { frozenRecipients: number | null })
+    .frozenRecipients,
+  null,
+);
+assert.equal(
+  (
+    await customer.call(
+      "account/notification-preferences",
+      { type: "announcement", channel: "email", enabled: false },
+      csrfToken,
+    )
+  ).status,
+  200,
+);
+assert.equal(
+  (await customer.call("account/profile", { language: "tr" }, csrfToken))
+    .status,
+  200,
+);
+assert.equal((await waitForAnnouncement(dynamicId)).title, "Dynamic notice");
+const dynamicDelivery = ctl([
   ...cli,
   "--input-type=module",
   "-e",
@@ -399,18 +1004,152 @@ import { createWorkerDatabase } from "./apps/worker/dist/database.js";
 const database = createWorkerDatabase(process.env);
 await database.initialize();
 try {
-  const [id, email] = process.argv.slice(1);
-  await database.getRepository("PasswordAccount").insert({
-    id, email, sessionVersion: 0, language: "tr", termsVersion: "fixture",
-    privacyVersion: "fixture", acceptedAt: new Date(), verifiedAt: new Date(),
-  });
+  const [announcementId, accountId] = process.argv.slice(1);
+  const recipient = await database.getRepository("AnnouncementRecipient").findOneByOrFail({ announcementId, accountId });
+  console.log(JSON.stringify({ dashboard: Boolean(recipient.dashboardAt), email: recipient.emailOperationId }));
 } finally {
   await database.destroy();
 }
 `,
+  dynamicId,
   fixtureAccountId,
-  fixtureEmail,
 ]);
+assert.deepEqual(JSON.parse(dynamicDelivery), { dashboard: true, email: null });
+console.log(
+  "PASS: dynamic scheduling uses send-time targeting and respects an email opt-out added after scheduling.",
+);
+async function trafficResendFlags() {
+  const response = await owner.call("admin/mail/quota");
+  assert.equal(response.status, 200);
+  const history = (await response.json()) as {
+    attemptId: string;
+    mailId: string;
+    resendable: boolean;
+  }[];
+  return history
+    .filter(({ mailId }) => mailId === failedMailId)
+    .map(({ attemptId, resendable }) => [attemptId, resendable]);
+}
+assert.deepEqual(await trafficResendFlags(), [
+  [latestAttemptId, true],
+  [earlierAttemptId, false],
+]);
+const resendPath = "admin/mail/quota/resend";
+const resends = await Promise.all([
+  owner.call(resendPath, { ids: [failedMailId, failedMailId] }),
+  owner.call(resendPath, { ids: [failedMailId] }),
+]);
+assert.ok(resends.every((response) => response.status === 200));
+const resendResults = await Promise.all(
+  resends.map(
+    async (response) => (await response.json()) as { queued: string[] },
+  ),
+);
+assert.deepEqual(
+  resendResults.flatMap(({ queued }) => queued),
+  [failedMailId],
+);
+assert.deepEqual(await trafficResendFlags(), [
+  [latestAttemptId, false],
+  [earlierAttemptId, false],
+]);
+console.log(
+  "PASS: quota history only offers the latest failed attempt and withdraws it after resend.",
+);
+const outcomes = ctl([
+  ...cli,
+  "--input-type=module",
+  "-e",
+  `
+import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const [mailId, email] = process.argv.slice(1);
+  const admin = await database.getRepository("AdminAccount").findOneByOrFail({ email });
+  const entries = await database.getRepository("AdminAudit").findBy({ actor: admin.id, action: "mail.quota.resend" });
+  console.log(JSON.stringify(entries.filter(row => row.details?.mailId === mailId).map(row => row.outcome).sort()));
+} finally {
+  await database.destroy();
+}
+`,
+  failedMailId,
+  email,
+]);
+assert.deepEqual(JSON.parse(outcomes), ["denied", "succeeded"]);
+async function resendStorage(ids: string[]) {
+  const response = await owner.call(resendPath, { ids });
+  assert.equal(response.status, 200);
+  return (await response.json()) as { queued: string[] };
+}
+assert.deepEqual(await resendStorage([failedStorageMailId]), { queued: [] });
+function updateStorageFixture(
+  action: "enable-email" | "lower-limit" | "read-evidence",
+) {
+  return ctl([
+    ...cli,
+    "--input-type=module",
+    "-e",
+    `
+import { createWorkerDatabase } from "./apps/worker/dist/database.js";
+const database = createWorkerDatabase(process.env);
+await database.initialize();
+try {
+  const [action, accountId, mailId, email] = process.argv.slice(1);
+  if (action === "enable-email")
+    await database.getRepository("CustomerNotificationPreference").update(
+      { accountId, type: "quota-warning", channel: "email" }, { enabled: true },
+    );
+  else if (action === "lower-limit")
+    await database.getRepository("StorageLimit").update({ scope: "account", ownerId: accountId }, { bytes: 100 });
+  else {
+    const admin = await database.getRepository("AdminAccount").findOneByOrFail({ email });
+    const audit = await database.getRepository("AdminAudit").findBy({ actor: admin.id, action: "mail.quota.resend" });
+    const deliveries = await database.getRepository("QuotaNotificationMail").findBy({ accountId });
+    console.log(JSON.stringify({
+      outcomes: audit.filter(row => row.details?.mailId === mailId).map(row => row.outcome).sort(),
+      originalState: deliveries.find(row => row.id === mailId).state,
+      replacements: deliveries.filter(row => row.id !== mailId && row.quota.resource === "storage" && row.quota.scope === "pool").map(row => row.quota),
+    }));
+  }
+} finally {
+  await database.destroy();
+}
+`,
+    action,
+    fixtureAccountId,
+    failedStorageMailId,
+    email,
+  ]);
+}
+updateStorageFixture("enable-email");
+assert.deepEqual(await resendStorage([failedStorageMailId]), { queued: [] });
+updateStorageFixture("lower-limit");
+const storageResends = await Promise.all([
+  resendStorage([failedStorageMailId, removedLimitMailId]),
+  resendStorage([failedStorageMailId]),
+]);
+assert.deepEqual(
+  storageResends.flatMap(({ queued }) => queued),
+  [failedStorageMailId],
+);
+assert.deepEqual(JSON.parse(updateStorageFixture("read-evidence")), {
+  outcomes: ["denied", "denied", "denied", "succeeded"],
+  originalState: "resent",
+  replacements: [
+    {
+      resource: "storage",
+      scope: "pool",
+      siteId: null,
+      threshold: 80,
+      usedBytes: "85",
+      limitBytes: "100",
+    },
+  ],
+});
+console.log(
+  "PASS: audited storage quota resends recheck current deduplicated usage, scope limits and email preferences.",
+);
 const restricted = {
   accountId: fixtureAccountId,
   reason: "Verify local administrative enforcement",
@@ -489,6 +1228,51 @@ assert.equal((await owner.call("admin/actions/confirm", proof)).status, 200);
 assert.equal((await owner.call("admin/actions/confirm", proof)).status, 401);
 console.log(
   "Administrator operating controls: independent maintenance, authenticated health, localized suspension mail and one-use deletion proof passed.",
+);
+assert.equal((await browser().call("admin/mail/submissions")).status, 401);
+const submissionHistory = await owner.call("admin/mail/submissions");
+assert.equal(submissionHistory.status, 200);
+assert.equal(submissionHistory.headers.get("Cache-Control"), "no-store");
+const submissionRows = (await submissionHistory.json()) as {
+  recipient: string;
+  template: string;
+  status: string;
+  messageId: string;
+}[];
+for (const [recipient, template] of [
+  [email, "smtp-test"],
+  [email, "admin-sign-in-code"],
+  [email, "admin-action-code"],
+  [email, "operator-alert"],
+  [fixtureEmail, "account-suspension"],
+]) {
+  assert.ok(
+    submissionRows.some(
+      (row) =>
+        row.recipient === recipient &&
+        row.template === template &&
+        row.status === "sent" &&
+        row.messageId.startsWith("<"),
+    ),
+    template,
+  );
+}
+assert.ok(
+  submissionRows.every(
+    (row) =>
+      ![
+        "subject",
+        "text",
+        "body",
+        "code",
+        "password",
+        "secret",
+        "accountId",
+      ].some((key) => Object.hasOwn(row, key)),
+  ),
+);
+console.log(
+  "PASS: administrator-only SMTP submission history records metadata for multiple mail types without message contents.",
 );
 assert.equal((await owner.call("admin/logout", {})).status, 200);
 assert.equal((await owner.call("admin/session")).status, 401);

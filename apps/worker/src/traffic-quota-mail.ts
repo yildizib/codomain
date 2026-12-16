@@ -18,12 +18,15 @@ const quotaNames = {
 export async function submitTrafficQuotaMail(
   manager: Parameters<typeof readQuotaMail>[0],
   mail: NonNullable<Awaited<ReturnType<typeof readQuotaMail>>>,
-  send: (message: {
-    to: string;
-    subject: string;
-    text: string;
-    messageId: string;
-  }) => Promise<"sent" | "failed" | "transient">,
+  send: (
+    message: {
+      to: string;
+      subject: string;
+      text: string;
+      messageId: string;
+    },
+    recipient: { email: string; language: "en" | "tr" },
+  ) => Promise<"sent" | "failed" | "transient">,
 ) {
   const recipient = await readCustomerAlertRecipient(manager, mail.accountId);
   if (!recipient) return "skipped";
@@ -51,10 +54,13 @@ export async function submitTrafficQuotaMail(
     recipient.language === "tr"
       ? `Kullanım (bayt): ${bytes}.\nKullanım ayrıntıları için Codomain kontrol panelini açın.`
       : `Usage (bytes): ${bytes}.\nOpen the Codomain Dashboard for usage details.`;
-  return send({
-    to: recipient.email,
-    subject,
-    text,
-    messageId: `<${mail.id}@codomain.invalid>`,
-  });
+  return send(
+    {
+      to: recipient.email,
+      subject,
+      text,
+      messageId: `<${mail.id}@codomain.invalid>`,
+    },
+    recipient,
+  );
 }

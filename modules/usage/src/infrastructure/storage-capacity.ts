@@ -29,19 +29,28 @@ export async function lockStorageCapacity(
   siteId: string,
 ) {
   await lockAccountCapacity(manager, accountId);
+  return readStorageLimits(manager, accountId, siteId);
+}
+
+export async function readStorageLimits(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string | null,
+) {
   const limits = manager.getRepository(storageLimits);
   const account = await limits.findOneBy({
     scope: "account",
     ownerId: accountId,
   });
-  const site = await limits.findOneBy({ scope: "site", ownerId: siteId });
+  const site =
+    siteId && (await limits.findOneBy({ scope: "site", ownerId: siteId }));
   return {
     accountBytes:
       account?.bytes ??
       (await limits.findOneBy({ scope: "platform", ownerId: platformOwnerId }))
         ?.bytes ??
       defaultAccountStorageBytes,
-    siteBytes: site?.bytes ?? null,
+    siteBytes: site ? site.bytes : null,
   };
 }
 

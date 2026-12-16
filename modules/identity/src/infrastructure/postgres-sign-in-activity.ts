@@ -174,6 +174,7 @@ export class PostgresSignInActivity {
       .findOneBy({ id: alert.accountId });
     if (!owner || !activity) return undefined;
     return {
+      accountId: owner.id,
       email: owner.email,
       language: owner.language,
       kind: alert.kind,

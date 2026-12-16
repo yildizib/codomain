@@ -19,7 +19,6 @@ async function repairSmtp(): Promise<void> {
   const data: unknown = JSON.parse(readFileSync(0, "utf8"));
   const settings = adminSmtpSettingsSchema.safeParse(data);
   if (!settings.success) throw new Error("Invalid SMTP configuration.");
-  const mail = createAdminSmtpMail(Buffer.from(key, "hex"));
   const action =
     settings.data.connection.kind === "local"
       ? "smtp.restore-local"
@@ -27,6 +26,7 @@ async function repairSmtp(): Promise<void> {
   const database = createWorkerDatabase(process.env);
   await database.initialize();
   try {
+    const mail = createAdminSmtpMail(Buffer.from(key, "hex"), database.manager);
     const administrators = new PostgresAdminAccess(database, recordAdminAudit);
     const settingsStore = new PostgresSmtpSettings(database);
     const administrator = await administrators.findAdmin(email);

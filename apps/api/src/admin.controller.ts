@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { addAbortSignal } from "node:stream";
+import { addAbortSignal, Readable } from "node:stream";
 import {
   BadRequestException,
   Body,
@@ -47,8 +47,30 @@ import {
   adminSetupCookie,
   adminSetupRoutes,
   adminSessionCookie,
+  adminSmtpRoute,
+  adminSmtpSettingsSchema,
 } from "@codomain/contracts/admin";
 import { restPrefix } from "@codomain/contracts/rest";
+import {
+  adminAnnouncementRoutes,
+  announcementAudienceSchema,
+  announcementDraftCommandSchema,
+  announcementManagementSchema,
+  announcementReportInputSchema,
+  announcementScheduleSchema,
+  announcementVersionsInputSchema,
+} from "@codomain/contracts/announcements";
+import {
+  mailDeliveryPolicyRoute,
+  mailSubmissionHistoryRoute,
+  mailDeliveryPolicySchema,
+  mailTemplateInputSchema,
+  mailTemplateRoutes,
+  quotaMailHistoryRoute,
+  quotaMailResendRoute,
+  quotaMailResendSchema,
+} from "@codomain/contracts/mail-delivery";
+import { previewAccountLinkTemplate } from "@codomain/communications/composition";
 import { operatorHealthRoute } from "@codomain/contracts/operator-health";
 import {
   maintenanceCommandSchema,
@@ -202,6 +224,206 @@ export class AdminController {
       token && (await runtime.adminAccess.authenticatedSession(token));
     if (!actor) throw new UnauthorizedException();
     return { runtime, actor, token };
+  }
+
+  @Post(adminSmtpRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async replaceSmtp(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminSmtpSettingsSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.replaceSmtp(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "conflict") throw new ConflictException();
+    if (result === "test-failed") throw new ServiceUnavailableException();
+    return { status: "changed" };
+  }
+
+  @Get(mailDeliveryPolicyRoute)
+  @Header("Cache-Control", "no-store")
+  async readMailPolicy(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.mailDeliveryPolicy();
+  }
+
+  @Post(mailDeliveryPolicyRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async changeMailPolicy(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = mailDeliveryPolicySchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    if (!(await runtime.changeMailDeliveryPolicy(actor, input.data)))
+      throw new UnauthorizedException();
+    return input.data;
+  }
+
+  @Get(quotaMailHistoryRoute)
+  @Header("Cache-Control", "no-store")
+  async readQuotaMailHistory(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.quotaMailHistory();
+  }
+
+  @Get(mailSubmissionHistoryRoute)
+  @Header("Cache-Control", "no-store")
+  async readMailSubmissionHistory(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.mailSubmissionHistory();
+  }
+  @Get(adminAnnouncementRoutes.drafts)
+  @Header("Cache-Control", "no-store")
+  async listAnnouncementDrafts(@Req() request: IncomingMessage) {
+    const { runtime } = await this.administrator(request);
+    return runtime.announcementDrafts();
+  }
+  @Post(adminAnnouncementRoutes.drafts)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async saveAnnouncementDraft(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = announcementDraftCommandSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.saveAnnouncementDraft(actor, input.data);
+    if (!result) throw new UnauthorizedException();
+    if (result.status === "missing") throw new NotFoundException();
+    if (result.status === "conflict") throw new ConflictException();
+    return result.draft;
+  }
+  @Post(adminAnnouncementRoutes.versions)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async listAnnouncementVersions(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime } = await this.administrator(request, true);
+    const input = announcementVersionsInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return runtime.announcementVersions(input.data.id, input.data.before);
+  }
+  @Post(adminAnnouncementRoutes.audience)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async previewAnnouncementAudience(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime } = await this.administrator(request, true);
+    const input = announcementAudienceSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return runtime.announcementAudience(input.data);
+  }
+  @Post(adminAnnouncementRoutes.schedule)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async scheduleAnnouncement(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = announcementScheduleSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.scheduleAnnouncement(actor, input.data);
+    if (!result) throw new UnauthorizedException();
+    if (result.status === "missing") throw new NotFoundException();
+    if (result.status === "conflict") throw new ConflictException();
+    if (result.status === "expired") throw new BadRequestException();
+    return result.schedule;
+  }
+  @Post(adminAnnouncementRoutes.manage)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async manageAnnouncement(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = announcementManagementSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.manageAnnouncement(actor, input.data);
+    if (!result) throw new UnauthorizedException();
+    if (result.status === "missing") throw new NotFoundException();
+    if (result.status === "conflict") throw new ConflictException();
+    return { affected: result.affected };
+  }
+  @Post(adminAnnouncementRoutes.report)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async readAnnouncementReport(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime } = await this.administrator(request, true);
+    const input = announcementReportInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const report = await runtime.announcementReport(input.data.id);
+    if (!report) throw new NotFoundException();
+    return report;
+  }
+  @Get(adminAnnouncementRoutes.csv)
+  @Header("Cache-Control", "no-store")
+  async downloadAnnouncementCsv(
+    @Req() request: IncomingMessage,
+    @Query("id") id: unknown,
+  ) {
+    const { runtime } = await this.administrator(request);
+    const input = announcementReportInputSchema.safeParse({ id });
+    if (!input.success) throw new BadRequestException();
+    const csv = await runtime.announcementCsv(input.data.id);
+    if (!csv) throw new NotFoundException();
+    return new StreamableFile(Readable.from(csv), {
+      type: "text/csv; charset=utf-8",
+      disposition: `attachment; filename="announcement-${input.data.id}.csv"`,
+    });
+  }
+  @Post(mailTemplateRoutes.preview)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async previewMailTemplate(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    await this.administrator(request, true);
+    const input = mailTemplateInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return previewAccountLinkTemplate(input.data);
+  }
+  @Post(mailTemplateRoutes.test)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async sendMailTemplateTest(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = mailTemplateInputSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const status = await runtime.sendMailTemplateTest(actor, input.data);
+    if (status === "unauthorized") throw new UnauthorizedException();
+    return { status };
+  }
+
+  @Post(quotaMailResendRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async resendQuotaMail(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = quotaMailResendSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.resendQuotaMail(actor, input.data.ids);
+    if (!result) throw new UnauthorizedException();
+    return result;
   }
 
   @Post(adminSuspensionsRoute)

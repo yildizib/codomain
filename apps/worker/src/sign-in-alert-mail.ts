@@ -1,5 +1,6 @@
 import type { PostgresSignInActivity } from "@codomain/identity/composition";
 import { executeClaimed, type OperationStore } from "@codomain/operations";
+import type { MailSubmissionContext } from "@codomain/communications/composition";
 
 const copy = {
   en: {
@@ -19,11 +20,14 @@ export function deliverSignInAlert(
   id: string,
   jobs: OperationStore,
   alerts: Pick<PostgresSignInActivity, "pendingAlert">,
-  send: (message: {
-    to: string;
-    subject: string;
-    text: string;
-  }) => Promise<void>,
+  send: (
+    message: {
+      to: string;
+      subject: string;
+      text: string;
+    },
+    context: MailSubmissionContext,
+  ) => Promise<void>,
   origin: string,
 ) {
   return executeClaimed(
@@ -42,11 +46,18 @@ export function deliverSignInAlert(
         timeZone: "UTC",
       }).format(recordedAt);
       const url = new URL("/account", origin);
-      await send({
-        to: alert.email,
-        subject,
-        text: `${subject}\n${date} · ${ip} · ${device} · ${browser}\n\n${message.review}\n${url.href}`,
-      });
+      await send(
+        {
+          to: alert.email,
+          subject,
+          text: `${subject}\n${date} · ${ip} · ${device} · ${browser}\n\n${message.review}\n${url.href}`,
+        },
+        {
+          accountId: alert.accountId,
+          language: alert.language,
+          template: "customer-sign-in-alert",
+        },
+      );
     },
     new Date(),
   );

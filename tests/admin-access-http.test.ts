@@ -48,6 +48,16 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     .mockResolvedValueOnce(undefined)
     .mockResolvedValueOnce({ token: session });
   const actor = { adminId: crypto.randomUUID(), version: 0 };
+  const sendMailTemplateTest = vi.fn().mockResolvedValue("sent");
+  const saveAnnouncementDraft = vi.fn();
+  const announcementVersions = vi.fn().mockResolvedValue([]);
+  const scheduleAnnouncement = vi.fn();
+  const manageAnnouncement = vi.fn();
+  const announcementReport = vi.fn();
+  const announcementCsv = vi.fn();
+  const announcementAudience = vi
+    .fn()
+    .mockResolvedValue({ matched: 0, dashboard: 0, email: 0, sample: [] });
   const target = {
     id: actor.adminId,
     email: "operator@example.test",
@@ -112,6 +122,12 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const end = vi.fn();
   const streamSupportFile = vi.fn(() => Readable.from(["customer file"]));
   const logout = vi.fn();
+  const mailPolicy = { retryMinutes: [1, 5], retentionMonths: 6 };
+  const replaceSmtp = vi.fn().mockResolvedValue("changed");
+  const changeMailDeliveryPolicy = vi.fn().mockResolvedValue(true);
+  const resendQuotaMail = vi
+    .fn()
+    .mockImplementation(async (_actor, ids) => ({ queued: ids }));
   vi.mocked(createAccountRuntime).mockResolvedValueOnce({
     panelOrigin: origin,
     customerAccessOpen: vi.fn().mockResolvedValue(false),
@@ -131,6 +147,21 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     beginAdminAction,
     confirmAdminAction,
     operatorHealth: async () => ({ redis: { status: "available" } }),
+    replaceSmtp,
+    mailDeliveryPolicy: async () => mailPolicy,
+    changeMailDeliveryPolicy,
+    quotaMailHistory: async () => [],
+    mailSubmissionHistory: async () => [],
+    sendMailTemplateTest,
+    announcementDrafts: async () => [],
+    announcementVersions,
+    scheduleAnnouncement,
+    manageAnnouncement,
+    announcementReport,
+    announcementCsv,
+    announcementAudience,
+    saveAnnouncementDraft,
+    resendQuotaMail,
     changeMaintenance: vi.fn().mockResolvedValue("changed"),
     changeAdminLimit: vi.fn().mockResolvedValue("changed"),
     adminSupport: { begin, confirm, use, end },
@@ -343,6 +374,270 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     const health = await request("admin/health", undefined, sessionCookie);
     expect(health.headers.get("Cache-Control")).toBe("no-store");
     expect(await health.json()).toEqual({ redis: { status: "available" } });
+    expect(
+      (await request("admin/smtp", settings.smtp, setupCookie)).status,
+    ).toBe(401);
+    expect((await request("admin/smtp", {}, sessionCookie)).status).toBe(400);
+    replaceSmtp
+      .mockResolvedValueOnce("test-failed")
+      .mockResolvedValueOnce("conflict")
+      .mockResolvedValueOnce("unauthorized");
+    for (const status of [503, 409, 401, 200])
+      expect(
+        (await request("admin/smtp", settings.smtp, sessionCookie)).status,
+      ).toBe(status);
+    const policyRoute = "admin/mail/delivery-policy";
+    expect((await request(policyRoute, undefined, setupCookie)).status).toBe(
+      401,
+    );
+    expect(
+      await (await request(policyRoute, undefined, sessionCookie)).json(),
+    ).toEqual(mailPolicy);
+    expect(
+      (
+        await request(
+          policyRoute,
+          { ...mailPolicy, retryMinutes: [0] },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    changeMailDeliveryPolicy.mockResolvedValueOnce(false);
+    expect((await request(policyRoute, mailPolicy, sessionCookie)).status).toBe(
+      401,
+    );
+    expect((await request(policyRoute, mailPolicy, sessionCookie)).status).toBe(
+      200,
+    );
+    expect(changeMailDeliveryPolicy).toHaveBeenLastCalledWith(
+      actor,
+      mailPolicy,
+    );
+    const history = await request("admin/mail/quota", undefined, sessionCookie);
+    expect(history.headers.get("Cache-Control")).toBe("no-store");
+    expect(await history.json()).toEqual([]);
+    expect(
+      (await request("admin/mail/submissions", undefined, setupCookie)).status,
+    ).toBe(401);
+    const submissions = await request(
+      "admin/mail/submissions",
+      undefined,
+      sessionCookie,
+    );
+    expect(submissions.headers.get("Cache-Control")).toBe("no-store");
+    expect(await submissions.json()).toEqual([]);
+    const previewRoute = "admin/mail/templates/preview";
+    const testRoute = "admin/mail/templates/test";
+    const template = { template: "reset-password", language: "tr" };
+    expect((await request(previewRoute, template, otpCookie)).status).toBe(401);
+    expect(
+      (
+        await request(
+          previewRoute,
+          { ...template, language: "de" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    const preview = await request(previewRoute, template, sessionCookie);
+    expect(preview.headers.get("Cache-Control")).toBe("no-store");
+    expect(await preview.json()).toMatchObject({
+      subject: "Codomain parolanızı sıfırlayın",
+      html: expect.stringContaining("https://example.invalid"),
+    });
+    expect(
+      (
+        await request(
+          testRoute,
+          template,
+          sessionCookie,
+          "https://other.example.test",
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(
+          testRoute,
+          { ...template, to: "other@example.test" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    sendMailTemplateTest.mockResolvedValueOnce("unauthorized");
+    expect((await request(testRoute, template, sessionCookie)).status).toBe(
+      401,
+    );
+    expect(
+      await (await request(testRoute, template, sessionCookie)).json(),
+    ).toEqual({ status: "sent" });
+    expect(sendMailTemplateTest).toHaveBeenLastCalledWith(actor, template);
+    const draftRoute = "admin/announcements";
+    const content = {
+      severity: "informational",
+      translations: { en: { title: "Notice", body: "Maintenance." }, tr: null },
+    };
+    const draft = {
+      id: crypto.randomUUID(),
+      version: 1,
+      content,
+      updatedAt: new Date().toISOString(),
+    };
+    const createDraft = { action: "create", content };
+    expect((await request(draftRoute, undefined, otpCookie)).status).toBe(401);
+    const draftList = await request(draftRoute, undefined, sessionCookie);
+    expect(draftList.headers.get("Cache-Control")).toBe("no-store");
+    expect(await draftList.json()).toEqual([]);
+    expect(
+      (await request(draftRoute, { action: "create" }, sessionCookie)).status,
+    ).toBe(400);
+    saveAnnouncementDraft
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ status: "missing" })
+      .mockResolvedValueOnce({ status: "conflict" })
+      .mockResolvedValueOnce({ status: "saved", draft });
+    for (const status of [401, 404, 409]) {
+      expect(
+        (await request(draftRoute, createDraft, sessionCookie)).status,
+      ).toBe(status);
+    }
+    expect(
+      await (await request(draftRoute, createDraft, sessionCookie)).json(),
+    ).toEqual(draft);
+    expect(saveAnnouncementDraft).toHaveBeenLastCalledWith(actor, createDraft);
+    const versionsRoute = `${draftRoute}/versions`;
+    expect(
+      (await request(versionsRoute, { id: "invalid" }, sessionCookie)).status,
+    ).toBe(400);
+    expect(
+      await (
+        await request(versionsRoute, { id: draft.id, before: 2 }, sessionCookie)
+      ).json(),
+    ).toEqual([]);
+    expect(announcementVersions).toHaveBeenCalledWith(draft.id, 2);
+    const scheduleRoute = `${draftRoute}/schedule`;
+    const startsAt = new Date().toISOString();
+    const endsAt = new Date(Date.now() + 60_000).toISOString();
+    const schedule = {
+      id: draft.id,
+      version: 1,
+      startsAt,
+      endsAt,
+      targeting: "dynamic",
+      audience: {},
+      channels: ["dashboard"],
+      placements: ["notification"],
+      dismissible: { banner: true, modal: false },
+    };
+    expect(
+      (
+        await request(
+          scheduleRoute,
+          { ...schedule, endsAt: startsAt },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    scheduleAnnouncement
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ status: "missing" })
+      .mockResolvedValueOnce({ status: "conflict" })
+      .mockResolvedValueOnce({ status: "expired" })
+      .mockResolvedValueOnce({
+        status: "scheduled",
+        schedule: {
+          id: draft.id,
+          version: 1,
+          startsAt,
+          endsAt,
+          frozenRecipients: null,
+        },
+      });
+    for (const status of [401, 404, 409, 400, 200]) {
+      expect(
+        (await request(scheduleRoute, schedule, sessionCookie)).status,
+      ).toBe(status);
+    }
+    const manageRoute = `${draftRoute}/manage`;
+    const manage = { action: "resurface", id: draft.id, version: 1 };
+    expect(
+      (
+        await request(
+          manageRoute,
+          { ...manage, action: "unknown" },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    manageAnnouncement
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ status: "missing" })
+      .mockResolvedValueOnce({ status: "conflict" })
+      .mockResolvedValueOnce({ status: "changed", affected: 1 });
+    for (const status of [401, 404, 409]) {
+      expect((await request(manageRoute, manage, sessionCookie)).status).toBe(
+        status,
+      );
+    }
+    expect(
+      await (await request(manageRoute, manage, sessionCookie)).json(),
+    ).toEqual({ affected: 1 });
+    const reportRoute = `${draftRoute}/report`;
+    expect(
+      (await request(reportRoute, { id: "invalid" }, sessionCookie)).status,
+    ).toBe(400);
+    expect(
+      (await request(reportRoute, { id: draft.id }, sessionCookie)).status,
+    ).toBe(404);
+    announcementReport.mockResolvedValueOnce({ targets: 2 });
+    expect(
+      await (
+        await request(reportRoute, { id: draft.id }, sessionCookie)
+      ).json(),
+    ).toEqual({ targets: 2 });
+    const csvRoute = `${reportRoute}.csv`;
+    expect((await request(csvRoute, undefined, sessionCookie)).status).toBe(
+      400,
+    );
+    expect(
+      (await request(`${csvRoute}?id=${draft.id}`, undefined, sessionCookie))
+        .status,
+    ).toBe(404);
+    announcementCsv.mockResolvedValueOnce(["account_id,channel\r\n"]);
+    const csv = await request(
+      `${csvRoute}?id=${draft.id}`,
+      undefined,
+      sessionCookie,
+    );
+    expect(csv.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(await csv.text()).toBe("account_id,channel\r\n");
+    const audienceRoute = `${draftRoute}/audience`;
+    expect((await request(audienceRoute, {}, otpCookie)).status).toBe(401);
+    expect(
+      (await request(audienceRoute, { emails: ["wrong"] }, sessionCookie))
+        .status,
+    ).toBe(400);
+    expect(
+      await (
+        await request(audienceRoute, { languages: ["tr"] }, sessionCookie)
+      ).json(),
+    ).toEqual({ matched: 0, dashboard: 0, email: 0, sample: [] });
+    expect(announcementAudience).toHaveBeenCalledExactlyOnceWith({
+      languages: ["tr"],
+    });
+    const resendRoute = "admin/mail/quota/resend";
+    const ids = [crypto.randomUUID()];
+    expect(
+      (await request(resendRoute, { ids: [] }, sessionCookie)).status,
+    ).toBe(400);
+    resendQuotaMail.mockResolvedValueOnce(undefined);
+    expect((await request(resendRoute, { ids }, sessionCookie)).status).toBe(
+      401,
+    );
+    expect(
+      await (await request(resendRoute, { ids }, sessionCookie)).json(),
+    ).toEqual({ queued: ids });
+    expect(resendQuotaMail).toHaveBeenLastCalledWith(actor, ids);
     expect(
       (
         await request(
