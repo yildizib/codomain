@@ -7,6 +7,7 @@ import AdminSetupPage from "./setup/page";
 import { AdministrativeActions } from "./administrative-actions";
 import { OperatorHealth } from "./operator-health";
 import { Suspensions } from "./suspensions";
+import { ExportRestrictions } from "./export-restrictions";
 import { Limits } from "./limits";
 import { Maintenance } from "./maintenance";
 import { SmtpSettings } from "./smtp-settings";
@@ -89,6 +90,32 @@ async function clickButton(name: string) {
   expect(button).toBeDefined();
   await act(async () => button?.click());
 }
+
+it("submits scoped export restrictions and shows the localized response", async () => {
+  const accountId = crypto.randomUUID();
+  const siteId = crypto.randomUUID();
+  fetchReply.mockImplementation(async (input) => {
+    const request = input as Request;
+    expect(new URL(request.url).pathname).toBe(
+      "/api/v1/admin/export-restrictions",
+    );
+    expect(await request.json()).toEqual({
+      accountId,
+      siteId,
+      action: "restrict",
+      reason: "Fixture reason",
+    });
+    return Response.json({ accepted: true });
+  });
+  await mount(<ExportRestrictions language="tr" />);
+  await submit({ accountId: "invalid", siteId, reason: "Fixture reason" });
+  expect(fetchReply).not.toHaveBeenCalled();
+  await submit({ accountId, siteId, reason: " Fixture reason " });
+  expect(fetchReply).toHaveBeenCalledOnce();
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "değişikliği kabul edildi",
+  );
+});
 
 it("shows announcement metrics and keeps publishing a Dashboard revision independent from email resend", async () => {
   const id = crypto.randomUUID();

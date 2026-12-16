@@ -59,12 +59,14 @@ const [
   ) as Promise<typeof import("../apps/worker/src/site-deletion.ts")>,
 ]);
 const database = createWorkerDatabase(process.env);
+const concurrentDatabase = createWorkerDatabase(process.env);
 await database.initialize();
 const owner = { id: randomUUID(), sessionVersion: 0 };
 const siteId = randomUUID();
 const label = `privacy-${siteId.slice(0, 8)}`;
 const root = await mkdtemp(join(tmpdir(), "owner-deletion-fixture-"));
 try {
+  await concurrentDatabase.initialize();
   const now = new Date();
   const manager = database.manager;
   const draftId = await database.transaction(async (transaction) => {
@@ -289,7 +291,7 @@ try {
       return requestOwnerExport(transaction, owner.id, at);
     });
   const restrictExport = (site: string | null, restricted: boolean) =>
-    database.transaction(async (transaction) => {
+    concurrentDatabase.transaction(async (transaction) => {
       assert.ok(
         await readOwnerExportProfile(
           transaction,
@@ -370,9 +372,83 @@ try {
     retryAt: new Date(now.getTime() + 18 * 3_600_000),
   });
   await saveOwnerExportCooldown(manager, null, null);
+  const removeStaleArchive = () =>
+    expireOwnerExports(manager, new Date(), ({ accountId, archiveId }) =>
+      exportFiles.discard(accountId, archiveId),
+    );
+  async function interleaveArchiveWrite(
+    id: string,
+    change: () => Promise<void>,
+  ) {
+    let writtenArchive: string | undefined;
+    await prepareOwnerArchive(
+      manager,
+      id,
+      {
+        store: async (accountId, archiveId, stream) => {
+          await exportFiles.store(accountId, archiveId, stream);
+          writtenArchive = archiveId;
+          await change();
+        },
+        discard: (accountId, archiveId) =>
+          exportFiles.discard(accountId, archiveId),
+        openDownload: (accountId, archiveId) =>
+          exportFiles.openDownload(accountId, archiveId),
+      },
+      files,
+      "example.test",
+      async () =>
+        assert.fail("A stale archive must not emit a ready notification."),
+    );
+    assert.ok(writtenArchive);
+    assert.equal(
+      await exportFiles.openDownload(owner.id, writtenArchive),
+      undefined,
+    );
+    assert.equal(
+      await readOwnerExportDownload(manager, owner.id, id, null, new Date()),
+      undefined,
+    );
+  }
+  // Requeue the ready archive, then restrict a site captured by its replacement.
+  assert.equal(await restrictExport(siteId, false), true);
+  assert.equal(await restrictExport(extraSiteId, true), true);
+  await removeStaleArchive();
+  await interleaveArchiveWrite(requestId, async () => {
+    assert.equal(await restrictExport(siteId, true), true);
+    assert.equal(await download(), undefined);
+  });
+  assert.equal(
+    (
+      await manager
+        .getRepository("OwnerExport")
+        .findOneByOrFail({ id: requestId })
+    ).status,
+    "queued",
+  );
+  await prepare();
+  const retried = await manager
+    .getRepository("OwnerExport")
+    .findOneByOrFail({ id: requestId });
+  assert.deepEqual(retried.includedSiteIds, []);
+  assert.deepEqual(retried.expiresAt, original.expiresAt);
+  await fixtureJobs.recordDispatch(retried.readyMailId);
+  assert.equal(await fixtureJobs.claim(retried.readyMailId, now), true);
+  assert.equal(
+    await fixtureJobs.finish(retried.readyMailId, "succeeded"),
+    true,
+  );
+  console.log(
+    "PASS: a second site restriction during regeneration discards the stale ZIP and safely retries under the original deadline.",
+  );
   assert.equal(await restrictExport(null, true), true);
   assert.equal(await download(), undefined);
   assert.deepEqual(await requestExport(new Date()), { status: "restricted" });
+  assert.equal(await restrictExport(null, false), true);
+  const pendingExport = await requestExport(
+    new Date(now.getTime() + 25 * 3_600_000),
+  );
+  assert.ok(pendingExport.status === "queued");
   const neighborArchive = randomUUID();
   const neighborId = randomUUID();
   await exportFiles.store(
@@ -394,10 +470,19 @@ try {
     await deletionRecords.countBy({ state: "permanent", accountId: owner.id }),
     0,
   );
-  await Promise.all([
-    startDueOwnerDeletions(manager, dueAt, recordOwnerDeletionChange),
-    startDueOwnerDeletions(manager, dueAt, recordOwnerDeletionChange),
-  ]);
+  await interleaveArchiveWrite(pendingExport.id, async () => {
+    await Promise.all([
+      startDueOwnerDeletions(manager, dueAt, recordOwnerDeletionChange),
+      startDueOwnerDeletions(
+        concurrentDatabase.manager,
+        dueAt,
+        recordOwnerDeletionChange,
+      ),
+    ]);
+  });
+  console.log(
+    "PASS: permanent account deletion starting during archive preparation prevents publication and removes the stale ZIP.",
+  );
   assert.equal(
     await deletionRecords.countBy({ state: "permanent", accountId: owner.id }),
     1,
@@ -522,6 +607,7 @@ try {
     "PASS: pending deletion, cancellation, protected account purge, storage failure/retry and neighbor isolation.",
   );
 } finally {
+  if (concurrentDatabase.isInitialized) await concurrentDatabase.destroy();
   await database.destroy();
   await rm(root, { recursive: true });
 }

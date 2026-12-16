@@ -37,6 +37,14 @@ export const adminSuspensionSchema = z.discriminatedUnion("action", [
   z.strictObject({ ...suspensionTarget, action: z.literal("lift") }),
 ]);
 export type AdminSuspension = z.infer<typeof adminSuspensionSchema>;
+export const adminExportRestrictionRoute = "admin/export-restrictions";
+export const adminExportRestrictionSchema = z.strictObject({
+  ...suspensionTarget,
+  action: z.enum(["restrict", "lift"]),
+});
+export type AdminExportRestriction = z.infer<
+  typeof adminExportRestrictionSchema
+>;
 export const adminLimitRoute = "admin/limits";
 const limitTarget = {
   accountId: z.uuid().nullable(),

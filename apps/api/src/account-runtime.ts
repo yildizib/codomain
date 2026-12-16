@@ -184,6 +184,7 @@ import {
 import { readSupportDuration } from "./admin-support.js";
 import { applyAdminAction, serializeAdminAction } from "./admin-actions.js";
 import { changeAdminSuspension } from "./admin-suspension.js";
+import { changeAdminExportRestriction } from "./admin-export-restriction.js";
 import { changeAdminLimit } from "./admin-limits.js";
 import { changeMaintenance } from "./admin-maintenance.js";
 import { readOperatorHealth } from "./operator-health.js";
@@ -1186,6 +1187,10 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         actor: Parameters<typeof changeAdminSuspension>[1],
         command: Parameters<typeof changeAdminSuspension>[2],
       ) => changeAdminSuspension(database, actor, command),
+      changeExportRestriction: (
+        actor: Parameters<typeof changeAdminExportRestriction>[1],
+        command: Parameters<typeof changeAdminExportRestriction>[2],
+      ) => changeAdminExportRestriction(database, actor, command),
       changeAdminLimit: (
         actor: Parameters<typeof changeAdminLimit>[1],
         command: Parameters<typeof changeAdminLimit>[2],

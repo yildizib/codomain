@@ -68,6 +68,7 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
   const list = vi.fn().mockResolvedValue([target]);
   const create = vi.fn().mockResolvedValue("created");
   const change = vi.fn().mockResolvedValue("last-active");
+  const changeExportRestriction = vi.fn();
   const changeSuspension = vi
     .fn()
     .mockResolvedValueOnce("unauthorized")
@@ -144,6 +145,7 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
     },
     adminManagement: { list, create, change },
     changeSuspension,
+    changeExportRestriction,
     beginAdminAction,
     confirmAdminAction,
     operatorHealth: async () => ({ redis: { status: "available" } }),
@@ -195,6 +197,49 @@ it("keeps setup, pending OTP and administrator session cookies isolated", async 
       email: "operator@example.test",
       password: "Fixture123",
     };
+    const restrictionRoute = "admin/export-restrictions";
+    const restriction = {
+      action: "restrict",
+      accountId: supportOwner,
+      reason: "Fixture restriction",
+    };
+    expect(
+      (await request(restrictionRoute, restriction, otpCookie)).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(
+          restrictionRoute,
+          { ...restriction, reason: " " },
+          sessionCookie,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          restrictionRoute,
+          restriction,
+          sessionCookie,
+          "https://other.example.test",
+        )
+      ).status,
+    ).toBe(403);
+    changeExportRestriction
+      .mockResolvedValueOnce("not-found")
+      .mockResolvedValueOnce("accepted");
+    expect(
+      (await request(restrictionRoute, restriction, sessionCookie)).status,
+    ).toBe(404);
+    expect(
+      await (
+        await request(restrictionRoute, restriction, sessionCookie)
+      ).json(),
+    ).toEqual({ accepted: true });
+    expect(changeExportRestriction).toHaveBeenLastCalledWith(
+      actor,
+      restriction,
+    );
     const settings = {
       ...credential,
       language: "en",
