@@ -180,10 +180,22 @@ async function authorizeRecovery() {
   await mount(<ScopedRecovery language="tr" />);
   await submit({ digest: hashes.previewSha256 });
   const impact = document.body.textContent;
+  const carriedToApproval = inputValues();
   await submit({ reason: command.reason, password: credential.password });
+  const carriedToCode = inputValues();
   await submit({ code: "123456" });
-  return { target, command, authorizationId, impact };
+  return {
+    target,
+    command,
+    authorizationId,
+    impact,
+    carriedToApproval,
+    carriedToCode,
+  };
 }
+
+const inputValues = () =>
+  Array.from(document.querySelectorAll("input"), ({ value }) => value);
 
 const recoveryStatus = () =>
   document.querySelector('[role="status"]')?.textContent;
@@ -210,6 +222,12 @@ it("renders the verified recovery impact and submits exactly the reviewed comman
     expect(impact).toContain(expected);
   expect(recoveryStatus()).toContain("Henüz veri geri yüklenmedi.");
   expect(fetchReply).toHaveBeenCalledTimes(3);
+});
+
+it("starts every recovery step with empty fields", async () => {
+  const { carriedToApproval, carriedToCode } = await authorizeRecovery();
+  expect(carriedToApproval).toEqual(["", ""]);
+  expect(carriedToCode).toEqual([""]);
 });
 
 it("applies the authorized recovery once and follows it to its recorded outcome", async () => {

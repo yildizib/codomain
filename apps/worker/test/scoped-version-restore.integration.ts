@@ -138,6 +138,18 @@ try {
   assert.equal(await currentPath(), "current-only.html");
   assert.ok(await authorization.findOneBy({ id: grant.id }));
   await versions.update({ id: versionId }, { description: before.description });
+  // An expired grant is neither claimed nor extended.
+  const expired = new Date(Date.now() - 1000);
+  await authorization.update({ id: grant.id }, { expiresAt: expired });
+  await assert.rejects(applyScopedVersion(options), /authorization/i);
+  assert.equal(await currentPath(), "current-only.html");
+  const refusedGrant = await authorization.findOneByOrFail({ id: grant.id });
+  assert.equal(refusedGrant.claimedAt, null);
+  assert.deepEqual(refusedGrant.expiresAt, expired);
+  await authorization.update(
+    { id: grant.id },
+    { expiresAt: new Date(grant.expiresAt) },
+  );
   await assert.rejects(
     applyScopedVersion({ ...options, backupDirectory: "/dev/null" }),
   );

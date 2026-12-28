@@ -8,8 +8,8 @@ import {
 import { verifyRecoveryObject } from "./recovery-objects.js";
 import { appendRecoveryFile } from "./site-deletion-ledger.js";
 
-const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const digest = /^[a-f0-9]{64}$/;
+export const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+export const digest = /^[a-f0-9]{64}$/;
 export function latestRecoveryPoint(
   points: ReadonlyMap<string, RecoveryPoint>,
   cutoff = Number.POSITIVE_INFINITY,
@@ -23,7 +23,7 @@ export function latestRecoveryPoint(
     )[0];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

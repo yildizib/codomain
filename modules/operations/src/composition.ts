@@ -93,7 +93,10 @@ export { readReleaseSchema } from "./infrastructure/release-schema.js";
 export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
 export { stageRecoveryPoint } from "./infrastructure/stage-recovery-point.js";
 export { verifyRestoredLedgerContinuity } from "./infrastructure/restore-ledger-continuity.js";
-export { captureScopedRestoreBackup } from "./infrastructure/scoped-restore-backup.js";
+export {
+  captureScopedRestoreBackup,
+  pruneScopedRestoreBackups,
+} from "./infrastructure/scoped-restore-backup.js";
 export {
   readScopedRestorePreview,
   scopedRestorePreviewTtlSeconds,

@@ -28,6 +28,17 @@ try {
       .update({ path: "index.html" }, { path: "current-only.html" });
     if (renamed.affected !== 1)
       throw new Error("Missing fixture file reference.");
+  } else if (process.argv[2] === "lose-live-page") {
+    const administrators = database.getRepository("AdminAccount");
+    await administrators.remove(await administrators.find());
+    const [site] = await database.getRepository("PublishingSite").find();
+    const lost = await database
+      .getRepository("FileReference")
+      .update(
+        { snapshotId: site?.liveVersionId, path: "index.html" },
+        { path: "current-only.html" },
+      );
+    if (lost.affected !== 1) throw new Error("Missing restored live page.");
   } else if (process.argv[2] === "check-floor") {
     const sites = await database.getRepository("PublishingSite").find();
     if (sites.length !== 1 || sites[0]?.lastVersionNumber !== 7) {

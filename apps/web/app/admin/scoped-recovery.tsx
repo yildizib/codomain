@@ -302,10 +302,7 @@ export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
   }
 
   return (
-    <section
-      aria-labelledby="admin-scoped-recovery"
-      style={{ overflowWrap: "anywhere" }}
-    >
+    <section aria-labelledby="admin-scoped-recovery">
       <h2 id="admin-scoped-recovery">{text.title}</h2>
       {preview && (
         <>
@@ -419,7 +416,11 @@ export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
           </>
         )
       ) : (
-        <form onSubmit={(event) => void submit(event)}>
+        <form
+          // A new step must not inherit what was typed into the previous one.
+          key={!preview ? "preview" : pending ? "code" : "approval"}
+          onSubmit={(event) => void submit(event)}
+        >
           {!preview ? (
             <>
               <p>{text.hint}</p>
