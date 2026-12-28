@@ -42,7 +42,7 @@ export {
 } from "./infrastructure/postgres-site-purge.js";
 export {
   readScopedRestoreSite,
-  replaceScopedRestoreSite,
+  replaceScopedRestoreSites,
 } from "./infrastructure/restore-site.js";
 export {
   listOwnedSites,

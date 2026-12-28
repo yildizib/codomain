@@ -7,6 +7,7 @@ const readers = vi.hoisted(() => ({
   readSiteAccountId: vi.fn(),
   readScopedRestoreSite: vi.fn(),
   readOwnerExportProfile: vi.fn(),
+  readScopedRestoreAccount: vi.fn(),
   readPublishingSite: vi.fn(),
   readExportVersions: vi.fn(),
   readSiteDraft: vi.fn(),
@@ -191,4 +192,18 @@ it("does not bind a site preview to changes in another site", async () => {
     manager === current ? [first, { ...second, label: "changed" }] : [first],
   );
   expect((await preview(target)).previewSha256).toBe(initial.previewSha256);
+});
+
+it("binds an account preview to settings the summary does not show", async () => {
+  const target = { scope: "account", accountId } as const;
+  const initial = await preview(target);
+  readers.readScopedRestoreAccount.mockImplementation(async (manager) => ({
+    onboardingStatus: manager === current ? "completed later" : "archived",
+  }));
+  const edited = await preview(target);
+  expect(edited.previewSha256).not.toBe(initial.previewSha256);
+  expect(JSON.stringify(edited)).not.toContain("completed later");
+  readers.readScopedRestoreAccount.mockClear();
+  await preview({ scope: "site", accountId, siteId: first.id });
+  expect(readers.readScopedRestoreAccount).not.toHaveBeenCalled();
 });

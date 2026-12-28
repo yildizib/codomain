@@ -9,6 +9,6 @@
   - [x] Verify an occupied, untrashed version over the protected Worker entry point: verified prior backup, stale and concurrent write conflicts, rollback and one-use grant consumption.
   - [x] Restore an absent version under its archived ID and number, refuse permanently deleted versions, and claim the grant for one bounded run.
   - [x] Replace or restore a site with its address, versions and draft. Keep current restrictions, limits and unrelated sites.
-  - [ ] Implement account replacement.
+  - [x] Replace or restore an account with all its sites in one transaction. Keep current credentials and restrictions, and return an absent account with access closed.
   - [ ] Connect apply to Super Admin.
 - [ ] T12.04b: Test conflicts, failed validation, rollback and current restrictions. Require this evidence before closing phase 12.

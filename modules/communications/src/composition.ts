@@ -98,6 +98,8 @@ import { customerNotificationPreferences } from "./infrastructure/customer-notif
 export {
   readNotificationPreference,
   readNotificationPreferences,
+  readScopedNotificationPreferences,
+  restoreNotificationPreferences,
   saveNotificationPreference,
 } from "./infrastructure/customer-notification-preferences.js";
 

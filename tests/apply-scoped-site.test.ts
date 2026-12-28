@@ -10,7 +10,7 @@ const f = vi.hoisted(() => ({
   replaceScopedRestoreVersions: vi.fn(),
   revokeDraftLink: vi.fn(),
   readScopedRestoreSite: vi.fn(),
-  replaceScopedRestoreSite: vi.fn(),
+  replaceScopedRestoreSites: vi.fn(),
   hasSiteDeletion: vi.fn(),
   hasVersionDeletion: vi.fn(),
   lockActiveAdmin: vi.fn(),
@@ -115,7 +115,7 @@ beforeEach(() => {
     id: "backup",
     sha256: "proof",
   });
-  f.replaceScopedRestoreSite.mockResolvedValue("replaced");
+  f.replaceScopedRestoreSites.mockResolvedValue(0);
   currentFiles.verifiedHashes.mockResolvedValue([]);
   currentFiles.stage.mockResolvedValue({ status: "staged" });
   currentFiles.discardStaged.mockResolvedValue(undefined);
@@ -143,9 +143,11 @@ it("backs up every current snapshot and replaces the whole site in one audited t
   expect(currentFiles.stage.mock.calls.map(([, { sha256 }]) => sha256)).toEqual(
     ["then-v1", "then-draft-then"],
   );
-  expect(f.replaceScopedRestoreSite).toHaveBeenCalledWith(
+  expect(f.replaceScopedRestoreSites).toHaveBeenCalledWith(
     active,
-    site("archived"),
+    "owner",
+    [site("archived")],
+    [],
     expect.any(Date),
   );
   expect(f.revokeDraftLink).toHaveBeenCalledWith(active, "site");
@@ -185,7 +187,7 @@ it("allocates a slot for an absent site even above the limit", async () => {
   );
   f.readScopedRestoreVersions.mockResolvedValue([]);
   f.readSiteDraft.mockResolvedValue(null);
-  f.replaceScopedRestoreSite.mockResolvedValue("inserted");
+  f.replaceScopedRestoreSites.mockResolvedValue(1);
   await apply();
   expect(allocate).toHaveBeenCalledOnce();
   expect(f.captureScopedRestoreBackup.mock.calls[0]?.[1]).toMatchObject({
@@ -227,7 +229,7 @@ it("stops when the site changes during backup or its owner is restricted", async
   await expect(apply()).rejects.toThrow("no longer matches");
   f.lockSiteOwnerAccess.mockResolvedValueOnce("suspended");
   await expect(apply()).rejects.toThrow("no longer eligible");
-  expect(f.replaceScopedRestoreSite).not.toHaveBeenCalled();
+  expect(f.replaceScopedRestoreSites).not.toHaveBeenCalled();
   expect(f.consumeScopedRestoreAuthorization).not.toHaveBeenCalled();
   expect(currentFiles.discardStaged).toHaveBeenCalledTimes(2);
 });

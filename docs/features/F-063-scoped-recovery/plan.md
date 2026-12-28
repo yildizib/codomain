@@ -22,3 +22,12 @@ The owner approved these on 2026-12-29:
 - **Kept:** suspension and deletion fields, version limits and counter, activity, usage, receipts and exports. A restored address is appended to the address history as a reversion, and the replaced address stays reserved for two hours.
 - **Closed:** draft lease, pending uploads and the draft link.
 - **Refused:** a current or archived site in trash, a permanently deleted site or archived version, and an address or name used by another site. Archived versions in trash return to trash with a new seven-day window.
+
+## Account replacement rules
+
+- **Replaced:** language and onboarding progress, plus every site under the site rules above. All sites change in one transaction, so they may exchange names and addresses with each other.
+- **Removed:** sites created after the recovery point, with their drafts, versions, links and address history. Their addresses stay reserved for two hours. Sites already being purged are left alone.
+- **Kept:** email, consent, password, session version, sign-in code setting, Google link, MCP tokens, notification choices, suspension and deletion fields, limits, activity and usage.
+- **Trash:** a site archived in trash returns to trash with a new seven-day window. The owner approved this on 2026-12-29.
+- **Absent account:** returns with its archived profile, consent, restrictions and notification choices. Access is closed: no password, renewal required, sessions invalid, and no Google link or MCP token. Limits return to their defaults.
+- **Refused:** a restricted or deletion-pending owner, a permanently deleted account, site or archived version, and an archived email, name or address used outside the account.

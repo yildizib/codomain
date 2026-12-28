@@ -31,6 +31,11 @@ import { panelSessionLimits } from "./infrastructure/panel-session-limit.js";
 import { PanelSessionLimit1765756807010 } from "./infrastructure/migrations/1765756807010-panel-session-limit.js";
 export { reconcileRestoredIdentity } from "./infrastructure/restore-identity-security.js";
 export {
+  insertScopedRestoreAccount,
+  readScopedRestoreAccount,
+  replaceScopedRestoreAccount,
+} from "./infrastructure/restore-account.js";
+export {
   readPanelSessionLimit,
   savePanelSessionLimit,
 } from "./infrastructure/panel-session-limit.js";

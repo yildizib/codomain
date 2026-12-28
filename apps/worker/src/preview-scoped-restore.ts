@@ -17,6 +17,7 @@ import {
   writeScopedRestorePreview,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
+import { applyScopedAccount } from "./apply-scoped-account.js";
 import { applyScopedSite } from "./apply-scoped-site.js";
 import { applyScopedVersion } from "./apply-scoped-version.js";
 import { createWorkerDatabase } from "./database.js";
@@ -45,8 +46,6 @@ async function run() {
   const input: unknown = JSON.parse(readFileSync(0, "utf8"));
   const apply =
     mode === "--apply" ? scopedRestoreApplyInputSchema.parse(input) : undefined;
-  if (apply?.command.target.scope === "account")
-    throw new Error("Account replacement is not available yet.");
   const target =
     apply?.command.target ?? scopedRestoreTargetSchema.parse(input);
   const receipt: unknown = JSON.parse(
@@ -194,8 +193,11 @@ async function run() {
             throw new Error(
               "The authorizing administrator session is unavailable.",
             );
-          const replaceScope =
-            target.scope === "site" ? applyScopedSite : applyScopedVersion;
+          const replaceScope = {
+            account: applyScopedAccount,
+            site: applyScopedSite,
+            version: applyScopedVersion,
+          }[target.scope];
           const backup = await replaceScope({
             current,
             archived: source,

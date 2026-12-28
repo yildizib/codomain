@@ -4,7 +4,10 @@ import {
   readExportSnapshotFiles,
   readSiteDraft,
 } from "@codomain/content/composition";
-import { readOwnerExportProfile } from "@codomain/identity/composition";
+import {
+  readOwnerExportProfile,
+  readScopedRestoreAccount,
+} from "@codomain/identity/composition";
 import {
   readExportVersions,
   readPublishingSite,
@@ -87,6 +90,11 @@ async function readScope(
   }
   return {
     profile: target.scope === "account" ? (profile ?? null) : null,
+    // Binds every setting the replacement reads, including unlisted ones.
+    account:
+      target.scope === "account"
+        ? await readScopedRestoreAccount(manager, target.accountId)
+        : null,
     sites: await Promise.all(
       sites.map((site) => readSite(manager, target, site)),
     ),

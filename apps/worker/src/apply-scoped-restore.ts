@@ -38,6 +38,12 @@ export interface ScopedRestoreInput {
   verifyBoundary: (active: Manager, source: Manager) => Promise<void>;
 }
 
+export interface ScopedReplacementContext {
+  stagingId: string;
+  capacity: Awaited<ReturnType<typeof lockSiteCapacity>>;
+  now: Date;
+}
+
 interface ScopedReplacement<Before, After> {
   read(
     active: Manager,
@@ -48,12 +54,13 @@ interface ScopedReplacement<Before, After> {
   replace(
     active: Manager,
     reviewed: { before: Before; after: After },
-    context: {
-      stagingId: string;
-      capacity: Awaited<ReturnType<typeof lockSiteCapacity>>;
-      now: Date;
-    },
+    context: ScopedReplacementContext,
   ): Promise<void>;
+  // Only an account scope can return an owner that no longer exists.
+  absentOwner?: {
+    matches(before: Before): boolean;
+    restore(active: Manager, after: After): Promise<void>;
+  };
 }
 
 async function stageArchivedFiles(
@@ -159,10 +166,15 @@ export async function applyScopedRestore<Before, After>(
       if (!(await lockActiveAdmin(active, actor, "pessimistic_write")))
         throw new Error("The administrator is no longer eligible.");
       // The orphan file sweep takes this lock before deleting unreferenced files.
-      const capacity = await lockSiteCapacity(active, accountId);
+      const lockCapacity = () => lockSiteCapacity(active, accountId);
+      const absentOwner = scope.absentOwner?.matches(reviewed.before)
+        ? scope.absentOwner
+        : undefined;
+      const existingCapacity = absentOwner ? undefined : await lockCapacity();
       if (
+        !absentOwner &&
         (await lockSiteOwnerAccess(active, accountId, "pessimistic_write")) !==
-        "available"
+          "available"
       )
         throw new Error("The selected account is no longer eligible.");
       return archived.transaction("REPEATABLE READ", async (source) => {
@@ -182,6 +194,8 @@ export async function applyScopedRestore<Before, After>(
         )
           throw new Error("The exact restore authorization is unavailable.");
         const now = new Date();
+        await absentOwner?.restore(active, observed.after);
+        const capacity = existingCapacity ?? (await lockCapacity());
         await scope.replace(active, observed, { stagingId, capacity, now });
         await recordAdminAudit(active, {
           actor: actor.adminId,

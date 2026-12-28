@@ -1,50 +1,19 @@
-import {
-  readExportSnapshotFiles,
-  readSiteDraft,
-  replaceScopedSiteContent,
-} from "@codomain/content/composition";
-import {
-  hasSiteDeletion,
-  hasVersionDeletion,
-} from "@codomain/operations/composition";
-import {
-  readPublishingSite,
-  readScopedRestoreVersions,
-  replaceScopedRestoreVersions,
-  revokeDraftLink,
-} from "@codomain/publishing/composition";
-import {
-  readScopedRestoreSite,
-  replaceScopedRestoreSite,
-} from "@codomain/sites/composition";
+import { replaceScopedRestoreSites } from "@codomain/sites/composition";
 import {
   applyScopedRestore,
-  type Manager,
   type ScopedRestoreInput,
 } from "./apply-scoped-restore.js";
+import {
+  backupSiteState,
+  changeSiteSlots,
+  readArchivedSiteState,
+  readScopedSiteState,
+  replaceSiteState,
+} from "./scoped-site-state.js";
 
-async function readSiteState(
-  manager: Manager,
-  accountId: string,
-  siteId: string,
-) {
-  const site = await readScopedRestoreSite(manager, accountId, siteId);
+function refuseTrash(site: { state: string } | null) {
   if (site && site.state !== "online" && site.state !== "offline")
     throw new Error("A site in trash cannot be replaced or restored.");
-  const publishing = await readPublishingSite(manager, siteId);
-  const versions = await readScopedRestoreVersions(manager, siteId);
-  const draft = await readSiteDraft(manager, siteId);
-  const snapshots = [];
-  for (const { id: snapshotId } of [...versions, ...(draft ? [draft] : [])])
-    snapshots.push({
-      snapshotId,
-      files: await readExportSnapshotFiles(manager, {
-        accountId,
-        siteId,
-        snapshotId,
-      }),
-    });
-  return { site, publishing, versions, draft, snapshots };
 }
 
 export async function applyScopedSite(input: ScopedRestoreInput) {
@@ -62,53 +31,39 @@ export async function applyScopedSite(input: ScopedRestoreInput) {
 
   return applyScopedRestore(input, {
     async read(active, source) {
-      if (await hasSiteDeletion(active, siteId))
-        throw new Error("The selected site was permanently deleted.");
-      const before = await readSiteState(active, accountId, siteId);
-      const { site, ...state } = await readSiteState(source, accountId, siteId);
-      if (!site)
-        throw new Error("The selected site is unavailable in the archive.");
-      for (const { id } of state.versions)
-        if (await hasVersionDeletion(active, id))
-          throw new Error("An archived version was permanently deleted.");
-      return { before, after: { ...state, site } };
+      const before = await readScopedSiteState(active, accountId, siteId);
+      refuseTrash(before.site);
+      const after = await readArchivedSiteState(
+        active,
+        source,
+        accountId,
+        siteId,
+      );
+      refuseTrash(after.site);
+      return { before, after };
     },
-    backup: ({ snapshots, ...state }) => ({
-      state: { target, ...state },
-      files: snapshots.flatMap(({ snapshotId, files }) =>
-        files.map((file) => ({ ...file, snapshotId })),
-      ),
-    }),
+    backup(before) {
+      const { state, files } = backupSiteState(before);
+      return { state: { target, ...state }, files };
+    },
     files: ({ snapshots }) => snapshots.flatMap(({ files }) => files),
-    async replace(active, { after }, { stagingId, capacity, now }) {
-      const { site, publishing, versions, draft, snapshots } = after;
-      // A result above the site limit is allowed and shown as overage.
-      if ((await replaceScopedRestoreSite(active, site, now)) === "inserted")
-        await capacity.allocate();
-      await revokeDraftLink(active, siteId);
-      const draftFiles = snapshots.find(
-        ({ snapshotId }) => snapshotId === draft?.id,
-      )?.files;
-      await replaceScopedSiteContent(
+    async replace(active, { after: { site, ...state } }, context) {
+      await changeSiteSlots(
+        context.capacity,
+        await replaceScopedRestoreSites(
+          active,
+          accountId,
+          [site],
+          [],
+          context.now,
+        ),
+      );
+      await replaceSiteState(
         active,
         { accountId, siteId },
-        {
-          draft: draft
-            ? { settings: draft.settings, files: draftFiles ?? [] }
-            : null,
-          versions: snapshots.filter(
-            ({ snapshotId }) => snapshotId !== draft?.id,
-          ),
-        },
+        state,
         currentFiles,
-        stagingId,
-        now,
-      );
-      await replaceScopedRestoreVersions(
-        active,
-        siteId,
-        { publishing, versions },
-        now,
+        context,
       );
     },
   });

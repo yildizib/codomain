@@ -48,6 +48,15 @@ export function hasArchivedOwnerDeletion(manager: EntityManager, id: string) {
   return manager.getRepository(ownerDeletionLedger).existsBy({ id });
 }
 
+export function hasPermanentOwnerDeletion(
+  manager: EntityManager,
+  accountId: string,
+) {
+  return manager
+    .getRepository(ownerDeletionLedger)
+    .existsBy({ accountId, state: "permanent" });
+}
+
 export async function purgeProtectedOwnerDeletions(
   manager: EntityManager,
   purge: (transaction: EntityManager, accountId: string) => Promise<void>,

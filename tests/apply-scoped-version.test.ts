@@ -99,6 +99,7 @@ beforeEach(() => {
   f.lockActiveAdmin.mockResolvedValue(actor);
   f.hasVersionDeletion.mockResolvedValue(false);
   f.lockSiteOwnerAccess.mockResolvedValue("available");
+  f.lockSiteCapacity.mockResolvedValue({});
   f.lockOwnedActiveSite.mockResolvedValue(true);
   f.readPublishingSite.mockResolvedValue({ lastVersionNumber: 7 });
   f.readScopedRestoreVersion.mockImplementation(async (manager) =>

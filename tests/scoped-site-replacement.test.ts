@@ -7,10 +7,10 @@ import {
 } from "../modules/publishing/src/infrastructure/restore-site-versions";
 import {
   readScopedRestoreSite,
-  replaceScopedRestoreSite,
+  replaceScopedRestoreSites,
 } from "../modules/sites/src/infrastructure/restore-site";
 
-type Manager = Parameters<typeof replaceScopedRestoreSite>[0];
+type Manager = Parameters<typeof replaceScopedRestoreSites>[0];
 type Repository = Record<string, ReturnType<typeof vi.fn>>;
 const now = new Date("2026-06-01T12:00:00.000Z");
 const later = new Date("2026-06-01T13:00:00.000Z");
@@ -60,35 +60,43 @@ const currentSite = {
   linkGeneration: 9,
   suspendedAt: now,
 };
-const claims = (rows: Record<string, object>, held = "current") => {
-  table("HostnameClaim").findOne!.mockImplementation(async ({ where }) =>
-    where.siteId
-      ? { label: held, siteId: "site" }
-      : (rows[where.label] ?? null),
-  );
+const heldBy = (siteId: string, label: string) => ({
+  label,
+  siteId,
+  reserved: false,
+  formerSiteId: null,
+  expiresAt: null,
+});
+const seed = (rows: object[], claims: object[]) => {
+  tables = {};
+  table("Site").find!.mockResolvedValue(rows);
+  table("HostnameClaim").find!.mockResolvedValue(claims);
+};
+const replace = (
+  archived: Parameters<typeof replaceScopedRestoreSites>[2] = [archivedSite],
+  removed: string[] = [],
+) => replaceScopedRestoreSites(manager, "owner", archived, removed, now);
+const released = {
+  siteId: null,
+  formerSiteId: "site",
+  expiresAt: new Date("2026-06-01T14:00:00.000Z"),
 };
 
 it("replaces site settings and address without touching current restrictions", async () => {
-  table("Site").findOne!.mockResolvedValue(currentSite);
-  claims({});
-  expect(await replaceScopedRestoreSite(manager, archivedSite, now)).toBe(
-    "replaced",
-  );
+  seed([currentSite], [heldBy("site", "current")]);
+  expect(await replace()).toBe(0);
   expect(table("Site").update).toHaveBeenCalledExactlyOnceWith("site", {
     name: "Archived",
     nameKey: "archived",
     description: "archived text",
     state: "online",
+    trashExpiresAt: null,
     liveIndexing: false,
     linkGeneration: 10,
   });
   expect(table("HostnameClaim").update).toHaveBeenCalledExactlyOnceWith(
     { label: "current", siteId: "site" },
-    {
-      siteId: null,
-      formerSiteId: "site",
-      expiresAt: new Date("2026-06-01T14:00:00.000Z"),
-    },
+    released,
   );
   expect(table("HostnameClaim").insert).toHaveBeenCalledExactlyOnceWith({
     label: "archived",
@@ -105,9 +113,8 @@ it("replaces site settings and address without touching current restrictions", a
 });
 
 it("keeps an unchanged address and reclaims the site's own or an expired former address", async () => {
-  table("Site").findOne!.mockResolvedValue(currentSite);
-  claims({}, "archived");
-  await replaceScopedRestoreSite(manager, archivedSite, now);
+  seed([currentSite], [heldBy("site", "archived")]);
+  await replace();
   expect(table("HostnameClaim").update).not.toHaveBeenCalled();
   expect(table("SiteAddressChange").insert).not.toHaveBeenCalled();
 
@@ -116,17 +123,14 @@ it("keeps an unchanged address and reclaims the site's own or an expired former 
     { formerSiteId: "another", expiresAt: now },
     { formerSiteId: null, expiresAt: null },
   ]) {
-    tables = {};
-    table("Site").findOne!.mockResolvedValue(currentSite);
-    claims({
-      archived: {
-        label: "archived",
-        siteId: null,
-        reserved: false,
-        ...former,
-      },
-    });
-    await replaceScopedRestoreSite(manager, archivedSite, now);
+    seed(
+      [currentSite],
+      [
+        heldBy("site", "current"),
+        { label: "archived", siteId: null, reserved: false, ...former },
+      ],
+    );
+    await replace();
     expect(table("HostnameClaim").update).toHaveBeenLastCalledWith(
       { label: "archived", siteId: expect.anything() },
       { siteId: "site", formerSiteId: null, expiresAt: null },
@@ -142,26 +146,21 @@ it("rejects an occupied, reserved or held address and name before any write", as
     { ...free, reserved: true, expiresAt: null },
     { ...free, formerSiteId: "another", expiresAt: later },
   ]) {
-    tables = {};
-    table("Site").findOne!.mockResolvedValue(currentSite);
-    claims({ archived: { label: "archived", ...claim } });
-    await expect(
-      replaceScopedRestoreSite(manager, archivedSite, now),
-    ).rejects.toThrow("address is not available");
+    seed(
+      [currentSite],
+      [heldBy("site", "current"), { label: "archived", ...claim }],
+    );
+    await expect(replace()).rejects.toThrow("address is not available");
     expect(table("Site").update).not.toHaveBeenCalled();
     expect(table("HostnameClaim").update).not.toHaveBeenCalled();
   }
   table("Site").existsBy!.mockResolvedValue(true);
-  await expect(
-    replaceScopedRestoreSite(manager, archivedSite, now),
-  ).rejects.toThrow("name is used");
+  await expect(replace()).rejects.toThrow("name is used");
   expect(table("Site").update).not.toHaveBeenCalled();
 });
 
-it("inserts an absent site and refuses foreign, trashed or purging sites", async () => {
-  expect(await replaceScopedRestoreSite(manager, archivedSite, now)).toBe(
-    "inserted",
-  );
+it("inserts an absent site and refuses foreign or purging sites", async () => {
+  expect(await replace()).toBe(1);
   const { label, ...row } = archivedSite;
   expect(table("Site").insert).toHaveBeenCalledExactlyOnceWith({
     ...row,
@@ -173,20 +172,86 @@ it("inserts an absent site and refuses foreign, trashed or purging sites", async
   });
   expect(table("SiteAddressChange").insert).not.toHaveBeenCalled();
 
-  for (const change of [
-    { accountId: "another" },
-    { state: "trash" },
-    { state: "purging" },
-  ]) {
-    table("Site").findOne!.mockResolvedValue({ ...currentSite, ...change });
+  for (const change of [{ accountId: "another" }, { state: "purging" }]) {
+    seed([{ ...currentSite, ...change }], []);
+    await expect(replace()).rejects.toThrow("cannot be replaced");
     await expect(
-      replaceScopedRestoreSite(manager, archivedSite, now),
+      replace([{ ...archivedSite, ...change } as typeof archivedSite]),
     ).rejects.toThrow("cannot be replaced");
+    expect(table("Site").update).not.toHaveBeenCalled();
   }
-  await expect(
-    replaceScopedRestoreSite(manager, { ...archivedSite, state: "trash" }, now),
-  ).rejects.toThrow("cannot be replaced");
-  expect(table("Site").update).not.toHaveBeenCalled();
+});
+
+it("returns a trashed site to trash with a fresh window and reports its freed slot", async () => {
+  seed([currentSite], [heldBy("site", "archived")]);
+  const trashed = {
+    ...archivedSite,
+    state: "trash" as const,
+    trashExpiresAt: new Date("2026-02-01T00:00:00.000Z"),
+  };
+  const fresh = {
+    state: "trash",
+    trashExpiresAt: new Date("2026-06-08T12:00:00.000Z"),
+  };
+  expect(await replace([trashed])).toBe(-1);
+  expect(table("Site").update).toHaveBeenCalledWith(
+    "site",
+    expect.objectContaining(fresh),
+  );
+  seed([], []);
+  expect(await replace([trashed])).toBe(0);
+  expect(table("Site").insert).toHaveBeenCalledWith(
+    expect.objectContaining(fresh),
+  );
+  seed([{ ...currentSite, state: "trash" }], [heldBy("site", "archived")]);
+  expect(await replace()).toBe(1);
+});
+
+it("exchanges names and addresses between sites of the same account", async () => {
+  const other = { ...archivedSite, id: "other", name: "O", nameKey: "current" };
+  seed(
+    [currentSite, { ...currentSite, id: "other", nameKey: "archived" }],
+    [heldBy("site", "current"), heldBy("other", "archived")],
+  );
+  expect(await replace([archivedSite, { ...other, label: "current" }])).toBe(0);
+  // Both names leave their unique keys before either site takes the other's.
+  expect(
+    table("Site")
+      .update!.mock.calls.slice(0, 2)
+      .map(([, change]) => change),
+  ).toEqual([{ nameKey: "restore:site" }, { nameKey: "restore:other" }]);
+  expect(table("HostnameClaim").update!.mock.calls).toEqual([
+    [{ label: "current", siteId: "site" }, released],
+    [
+      { label: "archived", siteId: "other" },
+      { ...released, formerSiteId: "other" },
+    ],
+    [
+      { label: "archived", siteId: expect.anything() },
+      { siteId: "site", formerSiteId: null, expiresAt: null },
+    ],
+    [
+      { label: "current", siteId: expect.anything() },
+      { siteId: "other", formerSiteId: null, expiresAt: null },
+    ],
+  ]);
+});
+
+it("removes a site absent from the archive and holds its address", async () => {
+  seed([{ ...currentSite, id: "newer" }], [heldBy("newer", "newest")]);
+  expect(await replace([], ["newer"])).toBe(-1);
+  expect(table("HostnameClaim").update).toHaveBeenCalledExactlyOnceWith(
+    { label: "newest", siteId: "newer" },
+    { ...released, formerSiteId: "newer" },
+  );
+  expect(table("SiteAddressChange").delete).toHaveBeenCalledOnce();
+  expect(table("Site").delete).toHaveBeenCalledOnce();
+  expect(
+    table("HostnameClaim").update!.mock.invocationCallOrder[0],
+  ).toBeLessThan(table("Site").delete!.mock.invocationCallOrder[0]!);
+  seed([], []);
+  expect(await replace([], [])).toBe(0);
+  expect(table("Site").find).not.toHaveBeenCalled();
 });
 
 it("reads a site with its address only for the selected owner", async () => {

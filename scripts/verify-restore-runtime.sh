@@ -10,7 +10,7 @@ RESTORE_FIXTURE=$(mktemp -d "$TMPDIR/restore-runtime.XXXXXX")
 fixture=$RESTORE_FIXTURE
 cp scripts/seed-restore-runtime.ts "$fixture/seed-restore-runtime.ts"
 chmod 0644 "$fixture/seed-restore-runtime.ts"
-for scope in version site; do
+for scope in version site account; do
   cp "apps/worker/test/scoped-$scope-restore.integration.ts" "$fixture/"
   chmod 0644 "$fixture/scoped-$scope-restore.integration.ts"
 done
@@ -285,7 +285,7 @@ printf '%s\n' 'PASS: scoped account, site and version previews report live file 
 scope_account=$(jq -er '.accountId' <<<"$scope_ids")
 scope_site=$(jq -er '.siteId' <<<"$scope_ids")
 scope_version=$(jq -er '.versionId' <<<"$scope_ids")
-for scope in version site; do
+for scope in version site account; do
   docker run --rm --user 0:0 --label "com.docker.compose.project=$project" \
     --network "${source}_backend" --network "${project}_backend" \
     -e "CODOMAIN_DB_HOST=$current_address" \
