@@ -25,3 +25,23 @@
 - Disposable run `codomain-check-d67a99ab323145e7b8537766de445811` passed the restore rehearsal with the serving Worker for all three scopes on real PostgreSQL and Redis. Each scope accepted one queued request and recorded its outcome under the request ID. A request with another session digest left the version and grant unchanged and was recorded as failed. The HTTPS (44 seconds) and occupied switch-back checks passed again. Cleanup was verified.
 - Disposable run `codomain-check-d6c7e5cbc6cf4a0dbfb1756cd401610f` passed the real administrator API flow. Apply was refused without a waiting Worker, from another administrator, and with a changed reason or authorization. Of two simultaneous requests one was queued, without a session token, and another administrator saw its status as unknown. Cleanup was verified.
 - The panel's retry after a recorded failure was added while the rehearsal was building, and the Worker's operator error message changed after both runs. Component and command tests cover them. A browser journey from preview to restored customer bytes has not run yet; it belongs to T12.04b.
+
+## T12.04b evidence
+
+Candidate `7526af6`: 549 application tests and 772/823 changed executable production lines (93.80%). Build, typecheck, lint, formatting, documentation tests, boundaries and generated contracts passed.
+
+Disposable run `codomain-check-36a77c4d369149c5beb134668c859d8c` passed the full restore rehearsal on that commit. Run `codomain-check-883f68fbd9974b5a83a11db592b6253f` passed the local infrastructure checks, including the administrator API flow. Cleanup was verified for both.
+
+| Requirement          | Evidence on real PostgreSQL and Redis                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Conflicts            | A stale preview, a concurrent write (`40001`), a taken address and an email used by another account are refused without changes. |
+| Failed validation    | An unavailable backup, a permanently deleted target, another session and an expired grant are refused.                           |
+| Rollback             | An injected failure after every write leaves the version, site or account and the grant unchanged.                               |
+| Current restrictions | Suspension, credentials, notification opt-outs, limits and the version counter stay current. A restricted owner is refused.      |
+| Unrelated state      | The sibling version, neighbouring site and unrelated customer keep their records and links.                                      |
+
+- **Panel journey:** headless Chromium signed in, reviewed the preview, authorized it by password and email code and started the recovery. The lost live page returned over HTTPS. The backup ID in the panel matched the Worker's, and the manifest and every object matched their digests. The site scope ran in the browser; account and version scopes ran through the same Worker without a browser.
+- **Defect fixed:** the password field opened with the preview digest in it, and the code field with the recovery reason. Each step now starts with empty fields.
+- **Retention:** the operator command removed 15 scoped backups aged past 30 days and kept the current one restorable. Nothing schedules this command.
+- **Open defect, not introduced here:** once Caddy has run, its storage under the TLS volume is readable only by root. The `backup` service runs as `node`, so every later backup fails and raises the failure alert. The rehearsal removes that storage before cutover, so it does not prove a backup taken after ingress has run. The fix depends on the NFS user mapping and must land before production use.
+- The clean-VPS check remains in [#162](https://github.com/yildizib/codomain/issues/162).

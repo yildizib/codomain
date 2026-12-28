@@ -11,4 +11,4 @@
   - [x] Replace or restore a site with its address, versions and draft. Keep current restrictions, limits and unrelated sites.
   - [x] Replace or restore an account with all its sites in one transaction. Keep current credentials and restrictions, and return an absent account with access closed.
   - [x] Connect apply to Super Admin through a one-use recovery Worker, with progress and a durable or explicitly unknown outcome.
-- [ ] T12.04b: Test conflicts, failed validation, rollback and current restrictions. Require this evidence before closing phase 12.
+- [x] T12.04b: Test conflicts, failed validation, rollback and current restrictions. Require this evidence before closing phase 12.
