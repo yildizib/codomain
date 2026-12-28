@@ -3,7 +3,30 @@ import type { EntityManager } from "typeorm";
 import { preserveVersionHighWaterMark } from "./restore-version-floor.js";
 import { siteVersions, type SiteVersionRow } from "./site-version.js";
 
-type ScopedVersion = Omit<SiteVersionRow, "previewToken">;
+export type ScopedVersion = Omit<SiteVersionRow, "previewToken">;
+
+// The preview token is a credential and never leaves the current database.
+export const scopedVersionColumns = {
+  id: true,
+  siteId: true,
+  number: true,
+  fingerprint: true,
+  description: true,
+  settings: true,
+  createdAt: true,
+  trashExpiresAt: true,
+  previewGeneration: true,
+  previewRevoked: true,
+} as const;
+
+export function closeRestoredPreview(archived: ScopedVersion): SiteVersionRow {
+  return {
+    ...archived,
+    previewToken: randomBytes(24).toString("hex"),
+    previewGeneration: archived.previewGeneration + 1,
+    previewRevoked: true,
+  };
+}
 
 export function readScopedRestoreVersion(
   manager: EntityManager,
@@ -12,18 +35,7 @@ export function readScopedRestoreVersion(
 ): Promise<ScopedVersion | null> {
   return manager.getRepository(siteVersions).findOne({
     where: { id, siteId },
-    select: {
-      id: true,
-      siteId: true,
-      number: true,
-      fingerprint: true,
-      description: true,
-      settings: true,
-      createdAt: true,
-      trashExpiresAt: true,
-      previewGeneration: true,
-      previewRevoked: true,
-    },
+    select: scopedVersionColumns,
   });
 }
 
@@ -75,11 +87,6 @@ export async function insertScopedRestoreVersion(
   });
   if (occupied)
     throw new Error("The archived version conflicts with an existing version.");
-  await versions.insert({
-    ...archived,
-    previewToken: randomBytes(24).toString("hex"),
-    previewGeneration: archived.previewGeneration + 1,
-    previewRevoked: true,
-  });
+  await versions.insert(closeRestoredPreview(archived));
   await preserveVersionHighWaterMark(manager, siteId, number);
 }

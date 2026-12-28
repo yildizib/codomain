@@ -9,7 +9,11 @@ import {
   readExportVersions,
   readPublishingSite,
 } from "@codomain/publishing/composition";
-import { listOwnedSites, readSiteAccountId } from "@codomain/sites/composition";
+import {
+  listOwnedSites,
+  readScopedRestoreSite,
+  readSiteAccountId,
+} from "@codomain/sites/composition";
 
 type Manager = Parameters<typeof listOwnedSites>[0];
 type Site = Awaited<ReturnType<typeof listOwnedSites>>[number];
@@ -53,6 +57,10 @@ async function readSite(
   const draft = versionOnly ? null : await readSiteDraft(manager, siteId);
   return {
     site,
+    // Binds every setting the replacement overwrites, including unlisted ones.
+    settings: versionOnly
+      ? null
+      : await readScopedRestoreSite(manager, target.accountId, siteId),
     publishing,
     versionNumbers: allVersions.map(({ id, number }) => ({ id, number })),
     draft: draft ? { ...draft, files: await files(draft.id) } : null,

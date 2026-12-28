@@ -215,7 +215,7 @@ try {
         state,
         "/fixture-ledger",
         "/fixture-witness",
-        "--apply-version",
+        "--apply",
         backupDirectory,
         currentRoot,
         archivedRoot,
@@ -233,7 +233,7 @@ try {
   const output = JSON.parse(apply());
   assert.equal(output.replaced, true);
   const manifest = await readFile(
-    join(backupDirectory, "scoped-versions", `${output.backup.id}.json`),
+    join(backupDirectory, "scoped-restores", `${output.backup.id}.json`),
   );
   assert.equal(
     createHash("sha256").update(manifest).digest("hex"),
@@ -325,7 +325,7 @@ try {
   const absentBackup = await applyScopedVersion(absentOptions);
   const emptyState = JSON.parse(
     await readFile(
-      join(backupDirectory, "scoped-versions", `${absentBackup.id}.json`),
+      join(backupDirectory, "scoped-restores", `${absentBackup.id}.json`),
       "utf8",
     ),
   );

@@ -41,6 +41,10 @@ export {
   PostgresSitePurge,
 } from "./infrastructure/postgres-site-purge.js";
 export {
+  readScopedRestoreSite,
+  replaceScopedRestoreSite,
+} from "./infrastructure/restore-site.js";
+export {
   listOwnedSites,
   readAnnouncementSiteCounts,
   PostgresSiteTrash,

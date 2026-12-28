@@ -9,9 +9,11 @@ export RESTORE_FIXTURE
 RESTORE_FIXTURE=$(mktemp -d "$TMPDIR/restore-runtime.XXXXXX")
 fixture=$RESTORE_FIXTURE
 cp scripts/seed-restore-runtime.ts "$fixture/seed-restore-runtime.ts"
-cp apps/worker/test/scoped-version-restore.integration.ts "$fixture/scoped-version-restore.integration.ts"
 chmod 0644 "$fixture/seed-restore-runtime.ts"
-chmod 0644 "$fixture/scoped-version-restore.integration.ts"
+for scope in version site; do
+  cp "apps/worker/test/scoped-$scope-restore.integration.ts" "$fixture/"
+  chmod 0644 "$fixture/scoped-$scope-restore.integration.ts"
+done
 export RESTORE_REAL_DOCKER
 RESTORE_REAL_DOCKER=$(command -v docker)
 export RESTORE_COMPOSE=plugin
@@ -283,25 +285,27 @@ printf '%s\n' 'PASS: scoped account, site and version previews report live file 
 scope_account=$(jq -er '.accountId' <<<"$scope_ids")
 scope_site=$(jq -er '.siteId' <<<"$scope_ids")
 scope_version=$(jq -er '.versionId' <<<"$scope_ids")
-docker run --rm --user 0:0 --label "com.docker.compose.project=$project" \
-  --network "${source}_backend" --network "${project}_backend" \
-  -e "CODOMAIN_DB_HOST=$current_address" \
-  -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$archived_address" \
-  -e "CODOMAIN_REDIS_HOST=$current_redis" -e CODOMAIN_INTEGRATION_FIXTURE \
-  -e CODOMAIN_DB_PASSWORD_FILE=/fixture-password \
-  -v "$fixture/database:/fixture-password:ro" \
-  -v "$fixture/ledger:/fixture-ledger:ro" \
-  -v "$fixture/witness:/fixture-witness:ro" \
-  -v "$fixture/backups:/fixture-backups" \
-  -v "$CODOMAIN_DEPLOYMENT_STATE:/fixture-deployment" \
-  -v "${source}_file-data:/current-content" \
-  -v "${project}_file-data:/archived-content:ro" \
-  -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
-  -v "$fixture/scoped-version-restore.integration.ts:/workspace/apps/worker/test/scoped-version-restore.integration.ts:ro" \
-  "$project-worker:local" sh -ec '
-    export CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD="$CODOMAIN_DB_PASSWORD"
-    exec node apps/worker/test/scoped-version-restore.integration.ts "$@"
-  ' scoped-version "/fixture-deployment/$project" "$scope_account" "$scope_site" "$scope_version"
+for scope in version site; do
+  docker run --rm --user 0:0 --label "com.docker.compose.project=$project" \
+    --network "${source}_backend" --network "${project}_backend" \
+    -e "CODOMAIN_DB_HOST=$current_address" \
+    -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$archived_address" \
+    -e "CODOMAIN_REDIS_HOST=$current_redis" -e CODOMAIN_INTEGRATION_FIXTURE \
+    -e CODOMAIN_DB_PASSWORD_FILE=/fixture-password \
+    -v "$fixture/database:/fixture-password:ro" \
+    -v "$fixture/ledger:/fixture-ledger:ro" \
+    -v "$fixture/witness:/fixture-witness:ro" \
+    -v "$fixture/backups:/fixture-backups" \
+    -v "$CODOMAIN_DEPLOYMENT_STATE:/fixture-deployment" \
+    -v "${source}_file-data:/current-content" \
+    -v "${project}_file-data:/archived-content:ro" \
+    -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
+    -v "$fixture/scoped-$scope-restore.integration.ts:/workspace/apps/worker/test/scoped-$scope-restore.integration.ts:ro" \
+    "$project-worker:local" sh -ec '
+      export CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD="$CODOMAIN_DB_PASSWORD"
+      exec node "apps/worker/test/$0" "$@"
+    ' "scoped-$scope-restore.integration.ts" "/fixture-deployment/$project" "$scope_account" "$scope_site" "$scope_version"
+done
 occupied_cutover() {
   bash deployment/production/restore-cutover.sh --owner-approved "$1" \
     "$source" "$fixture/source.env" "$project" "$fixture/release.env"

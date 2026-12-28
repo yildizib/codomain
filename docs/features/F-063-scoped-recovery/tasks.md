@@ -8,6 +8,7 @@
   - [ ] Consume the authorization when replacing the scope after checking the preview again and taking a verified backup.
   - [x] Verify an occupied, untrashed version over the protected Worker entry point: verified prior backup, stale and concurrent write conflicts, rollback and one-use grant consumption.
   - [x] Restore an absent version under its archived ID and number, refuse permanently deleted versions, and claim the grant for one bounded run.
-  - [ ] Implement account and site replacement.
+  - [x] Replace or restore a site with its address, versions and draft. Keep current restrictions, limits and unrelated sites.
+  - [ ] Implement account replacement.
   - [ ] Connect apply to Super Admin.
 - [ ] T12.04b: Test conflicts, failed validation, rollback and current restrictions. Require this evidence before closing phase 12.

@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import {
   adminRestorePreviewSchema,
   scopedRestoreTargetSchema,
-  scopedVersionApplyInputSchema,
+  scopedRestoreApplyInputSchema,
 } from "@codomain/contracts/admin";
 import { PrivateUploadFiles } from "@codomain/content/composition";
 import { RedisAdminSessions } from "@codomain/identity/composition";
@@ -17,6 +17,7 @@ import {
   writeScopedRestorePreview,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
+import { applyScopedSite } from "./apply-scoped-site.js";
 import { applyScopedVersion } from "./apply-scoped-version.js";
 import { createWorkerDatabase } from "./database.js";
 import { previewScopedRestore } from "./scoped-restore-preview.js";
@@ -31,10 +32,8 @@ async function run() {
     !state ||
     !directory ||
     !witness ||
-    (mode !== undefined &&
-      mode !== "--publish" &&
-      mode !== "--apply-version") ||
-    (mode === "--apply-version"
+    (mode !== undefined && mode !== "--publish" && mode !== "--apply") ||
+    (mode === "--apply"
       ? extra.length !== 3 || !extra.every(isAbsolute)
       : extra.length > 0) ||
     ![state, directory, witness].every(isAbsolute)
@@ -45,9 +44,9 @@ async function run() {
   }
   const input: unknown = JSON.parse(readFileSync(0, "utf8"));
   const apply =
-    mode === "--apply-version"
-      ? scopedVersionApplyInputSchema.parse(input)
-      : undefined;
+    mode === "--apply" ? scopedRestoreApplyInputSchema.parse(input) : undefined;
+  if (apply?.command.target.scope === "account")
+    throw new Error("Account replacement is not available yet.");
   const target =
     apply?.command.target ?? scopedRestoreTargetSchema.parse(input);
   const receipt: unknown = JSON.parse(
@@ -195,7 +194,9 @@ async function run() {
             throw new Error(
               "The authorizing administrator session is unavailable.",
             );
-          const backup = await applyScopedVersion({
+          const replaceScope =
+            target.scope === "site" ? applyScopedSite : applyScopedVersion;
+          const backup = await replaceScope({
             current,
             archived: source,
             command: apply.command,
@@ -218,7 +219,7 @@ async function run() {
               await checkLedger();
               await verifyRestoredLedgerContinuity(active, records);
               await verifyLoadedScope(active, archive);
-              verificationStep = "verifying and replacing the selected version";
+              verificationStep = "verifying and replacing the selected scope";
             },
           });
           console.log(JSON.stringify({ replaced: true, backup }));

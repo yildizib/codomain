@@ -6,7 +6,7 @@ import { withRecoveryNfsMount } from "./recovery-mount.js";
 import { storeRecoveryObject } from "./recovery-objects.js";
 import { appendRecoveryFile } from "./site-deletion-ledger.js";
 
-export function captureScopedVersionBackup(
+export function captureScopedRestoreBackup(
   directory: string,
   snapshot: {
     state: object;
@@ -15,7 +15,7 @@ export function captureScopedVersionBackup(
   openFile: (sha256: string) => Readable,
 ) {
   return withRecoveryNfsMount(directory, async (mounted) => {
-    const root = join(mounted, "scoped-versions");
+    const root = join(mounted, "scoped-restores");
     const objects = join(root, "objects");
     for (const path of [root, objects]) {
       await mkdir(path, { recursive: true, mode: 0o700 });
@@ -29,7 +29,7 @@ export function captureScopedVersionBackup(
       const actual = await storeRecoveryObject(objects, openFile(sha256));
       if (actual.sha256 !== sha256 || actual.bytes !== size)
         throw new Error(
-          "The selected version's current file did not match the backup manifest.",
+          "A current file in the selected scope did not match the backup manifest.",
         );
       verified.add(key);
     }

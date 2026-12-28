@@ -21,6 +21,7 @@ const fixtures = vi.hoisted(() => {
     verifyRestoredLedgerContinuity: vi.fn(),
     preview: vi.fn(),
     apply: vi.fn(),
+    applySite: vi.fn(),
     readSession: vi.fn(),
     disconnect: vi.fn(),
   };
@@ -52,6 +53,9 @@ vi.mock("../apps/worker/src/scoped-restore-preview", () => ({
 }));
 vi.mock("../apps/worker/src/apply-scoped-version", () => ({
   applyScopedVersion: fixtures.apply,
+}));
+vi.mock("../apps/worker/src/apply-scoped-site", () => ({
+  applyScopedSite: fixtures.applySite,
 }));
 
 const args = process.argv;
@@ -173,7 +177,7 @@ it("locks the fenced source and checks the active session at version replacement
     "/state/project",
     "/ledger",
     "/witness",
-    "--apply-version",
+    "--apply",
     "/backup",
     "/current",
     "/archived",
@@ -250,5 +254,51 @@ it("does not use a load that may already have admitted public traffic", async ()
   await execute();
   expect(fixtures.lstat).toHaveBeenCalledWith("/state/admission-started");
   expect(fixtures.preview).not.toHaveBeenCalled();
+  expect(process.exitCode).toBe(1);
+});
+
+it("routes a site to its own replacement and refuses an account until it is supported", async () => {
+  process.argv = [
+    ...args.slice(0, 2),
+    "/state/project",
+    "/ledger",
+    "/witness",
+    "--apply",
+    "/backup",
+    "/current",
+    "/archived",
+  ];
+  const command = {
+    kind: "scoped-restore",
+    target: { scope: "site", accountId: point, siteId: loadId },
+    backupManifestSha256: manifestSha256,
+    previewSha256: manifestSha256,
+    reason: "Verified site restore",
+  };
+  const input = { authorizationId: loadId, sessionToken: "s".repeat(43) };
+  fixtures.readFileSync.mockReturnValue(JSON.stringify({ ...input, command }));
+  fixtures.readSession.mockResolvedValue({ adminId: point, version: 3 });
+  fixtures.applySite.mockResolvedValue({ id: "backup" });
+  vi.stubEnv("CODOMAIN_REDIS_HOST", "redis");
+  await execute();
+  expect(fixtures.applySite).toHaveBeenCalledWith(
+    expect.objectContaining({ command }),
+  );
+  expect(fixtures.apply).not.toHaveBeenCalled();
+  expect(console.log).toHaveBeenCalledWith(
+    JSON.stringify({ replaced: true, backup: { id: "backup" } }),
+  );
+
+  vi.resetModules();
+  fixtures.createWorkerDatabase.mockClear();
+  fixtures.readFile
+    .mockReset()
+    .mockResolvedValueOnce(JSON.stringify(receipt))
+    .mockResolvedValue(JSON.stringify({ id: point, manifestSha256 }));
+  fixtures.readFileSync.mockReturnValue(
+    JSON.stringify({ ...input, command: { ...command, target } }),
+  );
+  await execute();
+  expect(fixtures.createWorkerDatabase).not.toHaveBeenCalled();
   expect(process.exitCode).toBe(1);
 });

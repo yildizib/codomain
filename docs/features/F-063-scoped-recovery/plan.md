@@ -14,3 +14,11 @@ The owner approved these on 2026-12-29:
 - **Replacement:** current sites and versions absent from the recovery point leave the selected scope. The preview lists them as losses and the pre-restore backup keeps them. No permanent deletion record is written, so they stay recoverable.
 - **Panel execution:** an operator starts a one-use recovery Worker attached to the isolated source. The panel request reaches it through the current private Redis. The API gets no access to backups or the isolated database.
 - **Run deadline:** the first run claims the grant for its exact command and extends it once, to 60 minutes. A failed run can retry only that command within the same deadline.
+
+## Site replacement rules
+
+- **Replaced:** settings, address, live selection, versions, draft and file references.
+- **Regenerated:** draft ID, private link credentials and SEO reports.
+- **Kept:** suspension and deletion fields, version limits and counter, activity, usage, receipts and exports. A restored address is appended to the address history as a reversion, and the replaced address stays reserved for two hours.
+- **Closed:** draft lease, pending uploads and the draft link.
+- **Refused:** a current or archived site in trash, a permanently deleted site or archived version, and an address or name used by another site. Archived versions in trash return to trash with a new seven-day window.

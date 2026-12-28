@@ -14,6 +14,7 @@ const accountId = randomUUID();
 const siteId = randomUUID();
 const versionId = randomUUID();
 const blobId = randomUUID();
+const draftId = randomUUID();
 const now = new Date();
 try {
   if (process.argv[2] === "advance-floor") {
@@ -91,6 +92,20 @@ try {
         accountId,
         blobId,
         path: "index.html",
+      });
+      await manager.getRepository("SiteDraft").insert({
+        id: draftId,
+        siteId,
+        revision: 1,
+        createdAt: now,
+        settings: {},
+      });
+      await manager.getRepository("FileReference").insert({
+        snapshotId: draftId,
+        siteId,
+        accountId,
+        blobId,
+        path: "draft.html",
       });
     });
     console.log(JSON.stringify({ accountId, siteId, versionId }));

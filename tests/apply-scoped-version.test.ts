@@ -13,7 +13,8 @@ const f = vi.hoisted(() => ({
   lockActiveAdmin: vi.fn(),
   lockSiteOwnerAccess: vi.fn(),
   lockOwnedActiveSite: vi.fn(),
-  captureScopedVersionBackup: vi.fn(),
+  lockSiteCapacity: vi.fn(),
+  captureScopedRestoreBackup: vi.fn(),
   consumeScopedRestoreAuthorization: vi.fn(),
   claimScopedRestoreAuthorization: vi.fn(),
   recordAdminAudit: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("../modules/content/dist/composition.js", () => f);
 vi.mock("../modules/publishing/dist/composition.js", () => f);
 vi.mock("../modules/identity/dist/composition.js", () => f);
 vi.mock("../modules/sites/dist/composition.js", () => f);
+vi.mock("../modules/usage/dist/composition.js", () => f);
 vi.mock("../modules/operations/dist/composition.js", () => f);
 vi.mock("../apps/worker/src/scoped-restore-preview", async (original) => ({
   ...(await original<
@@ -106,7 +108,7 @@ beforeEach(() => {
     manager === active ? currentManifest : archivedManifest,
   );
   f.previewScopedRestore.mockResolvedValue({ previewSha256: "reviewed" });
-  f.captureScopedVersionBackup.mockImplementation(
+  f.captureScopedRestoreBackup.mockImplementation(
     async (_root, _snapshot, openFile) => {
       openFile("current");
       return backup;
@@ -125,7 +127,7 @@ it("verifies the prior version before consuming the grant and writing the replac
     "REPEATABLE READ",
     "SERIALIZABLE",
   ]);
-  expect(f.captureScopedVersionBackup).toHaveBeenCalledWith(
+  expect(f.captureScopedRestoreBackup).toHaveBeenCalledWith(
     "/backup",
     {
       state: { target, version: before, publishing: { lastVersionNumber: 7 } },
@@ -134,7 +136,7 @@ it("verifies the prior version before consuming the grant and writing the replac
     expect.any(Function),
   );
   expect(currentFiles.streamVerified).toHaveBeenCalledWith("owner", "current");
-  expect(f.captureScopedVersionBackup.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(f.captureScopedRestoreBackup.mock.invocationCallOrder[0]).toBeLessThan(
     f.consumeScopedRestoreAuthorization.mock.invocationCallOrder[0]!,
   );
   expect(f.consumeScopedRestoreAuthorization).toHaveBeenCalledWith(
@@ -173,11 +175,16 @@ it("verifies the prior version before consuming the grant and writing the replac
     true,
   );
   expect(verifyBoundary).toHaveBeenCalledTimes(3);
+  // The orphan file sweep takes this lock before deleting unreferenced files.
+  expect(f.lockSiteCapacity).toHaveBeenCalledExactlyOnceWith(active, "owner");
+  expect(f.lockSiteCapacity.mock.invocationCallOrder[0]).toBeLessThan(
+    f.replaceScopedVersionFiles.mock.invocationCallOrder[0]!,
+  );
   expect(currentFiles.discardStaged).toHaveBeenCalledOnce();
 });
 
 it("does not use a grant after failed backup or a changed preview during backup", async () => {
-  f.captureScopedVersionBackup.mockRejectedValueOnce(
+  f.captureScopedRestoreBackup.mockRejectedValueOnce(
     new Error("NFS unavailable"),
   );
   await expect(apply()).rejects.toThrow("NFS unavailable");
@@ -192,7 +199,7 @@ it("does not use a grant after failed backup or a changed preview during backup"
 it("rejects replacement on a moved version number, site restriction or missing grant", async () => {
   f.claimScopedRestoreAuthorization.mockResolvedValueOnce(false);
   await expect(apply()).rejects.toThrow("authorization is unavailable");
-  expect(f.captureScopedVersionBackup).not.toHaveBeenCalled();
+  expect(f.captureScopedRestoreBackup).not.toHaveBeenCalled();
   f.readScopedRestoreVersion
     .mockResolvedValueOnce(before)
     .mockResolvedValueOnce({ ...after, number: 5 });
@@ -212,7 +219,7 @@ it("restores an absent version after recording that its prior state was empty", 
     manager === active ? [] : archivedManifest,
   );
   await expect(apply()).resolves.toEqual(backup);
-  expect(f.captureScopedVersionBackup).toHaveBeenCalledWith(
+  expect(f.captureScopedRestoreBackup).toHaveBeenCalledWith(
     "/backup",
     {
       state: { target, version: null, publishing: { lastVersionNumber: 7 } },
@@ -239,6 +246,6 @@ it("never revives a permanently deleted version or replaces a trashed one", asyn
     manager === active ? { ...before, trashExpiresAt: new Date() } : after,
   );
   await expect(apply()).rejects.toThrow("untrashed");
-  expect(f.captureScopedVersionBackup).not.toHaveBeenCalled();
+  expect(f.captureScopedRestoreBackup).not.toHaveBeenCalled();
   expect(f.insertScopedRestoreVersion).not.toHaveBeenCalled();
 });

@@ -60,6 +60,24 @@ it("binds staged blobs to the selected account and replaces only the selected sn
   ]);
 });
 
+it("unregisters replaced blobs that no other snapshot or upload uses", async () => {
+  const { manager, refs, blobs, storage } = contentFixture();
+  const discard = vi.fn();
+  Object.assign(blobs, { delete: discard });
+  refs.findBy
+    .mockResolvedValueOnce([
+      { ...target, blobId: "replaced" },
+      { ...target, blobId: "shared" },
+    ])
+    .mockResolvedValueOnce([{ blobId: "shared" }]);
+  await replaceScopedVersionFiles(manager, target, files, storage, "stage");
+  expect(discard).toHaveBeenCalledOnce();
+  expect(discard.mock.calls[0]?.[0]).toMatchObject({
+    accountId: "owner",
+    id: { value: ["replaced"] },
+  });
+});
+
 it("leaves references in place on foreign ownership or a conflicting/unavailable blob", async () => {
   const { manager, refs, blobs, storage } = contentFixture();
   refs.findBy.mockResolvedValueOnce([{ ...target, siteId: "unrelated" }]);

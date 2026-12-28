@@ -220,7 +220,7 @@ export const adminActionSchema = z.discriminatedUnion("kind", [
 ]);
 export type AdminAction = z.infer<typeof adminActionSchema>;
 export type ScopedRestoreAction = z.infer<typeof scopedRestoreActionSchema>;
-export const scopedVersionApplyInputSchema = z.strictObject({
+export const scopedRestoreApplyInputSchema = z.strictObject({
   command: scopedRestoreActionSchema,
   authorizationId: z.uuid(),
   sessionToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),

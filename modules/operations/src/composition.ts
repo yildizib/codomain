@@ -33,6 +33,7 @@ export {
   runSiteMutation,
 } from "./infrastructure/site-mutation-receipt.js";
 export {
+  hasSiteDeletion,
   listPendingSiteDeletions,
   markSiteDeletionProtected,
   protectSiteDeletion,
@@ -89,7 +90,7 @@ export { readReleaseSchema } from "./infrastructure/release-schema.js";
 export { captureRecoveryPoint } from "./infrastructure/capture-recovery-point.js";
 export { stageRecoveryPoint } from "./infrastructure/stage-recovery-point.js";
 export { verifyRestoredLedgerContinuity } from "./infrastructure/restore-ledger-continuity.js";
-export { captureScopedVersionBackup } from "./infrastructure/scoped-version-backup.js";
+export { captureScopedRestoreBackup } from "./infrastructure/scoped-restore-backup.js";
 export {
   readScopedRestorePreview,
   scopedRestorePreviewTtlSeconds,

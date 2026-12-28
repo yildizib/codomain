@@ -5,6 +5,7 @@ import { previewScopedRestore } from "../apps/worker/src/scoped-restore-preview"
 const readers = vi.hoisted(() => ({
   listOwnedSites: vi.fn(),
   readSiteAccountId: vi.fn(),
+  readScopedRestoreSite: vi.fn(),
   readOwnerExportProfile: vi.fn(),
   readPublishingSite: vi.fn(),
   readExportVersions: vi.fn(),
@@ -170,6 +171,17 @@ it("refuses unrelated site ownership and absent archived versions", async () => 
       versionId: "missing",
     }),
   ).rejects.toThrow("unavailable");
+});
+
+it("binds a site preview to settings the summary does not show", async () => {
+  const target = { scope: "site", accountId, siteId: first.id } as const;
+  const initial = await preview(target);
+  readers.readScopedRestoreSite.mockImplementation(async (manager) => ({
+    description: manager === current ? "edited later" : "archived",
+  }));
+  const edited = await preview(target);
+  expect(edited.previewSha256).not.toBe(initial.previewSha256);
+  expect(JSON.stringify(edited)).not.toContain("edited later");
 });
 
 it("does not bind a site preview to changes in another site", async () => {

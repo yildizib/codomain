@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { In, type EntityManager } from "typeorm";
+import { discardUnusedBlobs } from "./draft-snapshot.js";
 import type { PrivateUploadFiles } from "./private-upload-files.js";
 import { fileReferences, verifiedBlobs } from "./upload-schema.js";
 
@@ -59,4 +60,9 @@ export async function replaceScopedVersionFiles(
       }),
     );
   }
+  await discardUnusedBlobs(
+    manager,
+    target.accountId,
+    current.map(({ blobId }) => blobId),
+  );
 }
