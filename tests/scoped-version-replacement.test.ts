@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { replaceScopedVersionFiles } from "../modules/content/src/infrastructure/restore-version-files";
+import { hasVersionDeletion } from "../modules/operations/src/infrastructure/version-deletion-ledger";
 import {
+  insertScopedRestoreVersion,
   readScopedRestoreVersion,
   replaceScopedRestoreVersion,
 } from "../modules/publishing/src/infrastructure/restore-selected-version";
@@ -116,4 +118,68 @@ it("excludes the preview token from backup reads and rotates only the selected v
   await expect(
     replaceScopedRestoreVersion(manager, version, version),
   ).rejects.toThrow("changed during replacement");
+});
+
+function absentVersionFixture(existing: object | null, lastVersionNumber = 7) {
+  const versions = {
+    findOne: vi.fn().mockResolvedValue(existing),
+    insert: vi.fn(),
+  };
+  const publishing = {
+    findOneBy: vi
+      .fn()
+      .mockResolvedValue({ siteId: target.siteId, lastVersionNumber }),
+    upsert: vi.fn(),
+  };
+  const manager = {
+    getRepository: ({ options }: { options: { name: string } }) =>
+      options.name === "SiteVersion" ? versions : publishing,
+  } as unknown as Parameters<typeof insertScopedRestoreVersion>[0];
+  return { manager, versions, publishing };
+}
+
+it("restores an absent version under its archived identity with a closed new preview link", async () => {
+  const { manager, versions, publishing } = absentVersionFixture(null);
+  await insertScopedRestoreVersion(manager, version);
+  expect(versions.insert).toHaveBeenCalledExactlyOnceWith({
+    ...version,
+    previewToken: expect.stringMatching(/^[a-f0-9]{48}$/),
+    previewGeneration: 9,
+    previewRevoked: true,
+  });
+  expect(publishing.upsert).not.toHaveBeenCalled();
+});
+
+it("raises the allocation floor when the restored number is above it", async () => {
+  const { manager, publishing } = absentVersionFixture(null, 1);
+  await insertScopedRestoreVersion(manager, version);
+  expect(publishing.upsert).toHaveBeenCalledWith(
+    expect.objectContaining({ siteId: "site", lastVersionNumber: 2 }),
+    ["siteId"],
+  );
+});
+
+it("refuses an occupied number or identity and a trashed archived version", async () => {
+  const { manager, versions } = absentVersionFixture({ id: "another" });
+  await expect(insertScopedRestoreVersion(manager, version)).rejects.toThrow(
+    "conflicts with an existing version",
+  );
+  expect(versions.findOne.mock.calls[0]?.[0].where).toEqual([
+    { id: "version" },
+    { siteId: "site", number: 2 },
+  ]);
+  const trashed = { ...version, trashExpiresAt: new Date() };
+  await expect(
+    insertScopedRestoreVersion(absentVersionFixture(null).manager, trashed),
+  ).rejects.toThrow("cannot be restored safely");
+  expect(versions.insert).not.toHaveBeenCalled();
+});
+
+it("finds a permanent version deletion before its independent record is protected", async () => {
+  const existsBy = vi.fn().mockResolvedValue(true);
+  const manager = {
+    getRepository: () => ({ existsBy }),
+  } as unknown as Parameters<typeof hasVersionDeletion>[0];
+  expect(await hasVersionDeletion(manager, "version")).toBe(true);
+  expect(existsBy).toHaveBeenCalledWith({ versionId: "version" });
 });

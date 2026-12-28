@@ -54,7 +54,7 @@ export { hasMcpSiteActivity } from "./infrastructure/site-activity.js";
 export {
   authorizeScopedRestore,
   consumeScopedRestoreAuthorization,
-  hasScopedRestoreAuthorization,
+  claimScopedRestoreAuthorization,
 } from "./infrastructure/scoped-restore-authorization.js";
 export {
   protectPendingSuspensionChanges,
@@ -110,6 +110,7 @@ export {
   readVerifiedRecoveryRecords,
 } from "./infrastructure/recovery-ledger-checkpoint.js";
 export {
+  hasVersionDeletion,
   protectPendingVersionDeletions,
   recordPendingVersionDeletions,
 } from "./infrastructure/version-deletion-ledger.js";

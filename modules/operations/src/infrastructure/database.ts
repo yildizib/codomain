@@ -28,6 +28,7 @@ import { suspensionLedger } from "./suspension-ledger.js";
 import { SuspensionLedger1765756806930 } from "./migrations/1765756806930-suspension-ledger.js";
 import { AdministratorDeletionRecovery1765756806960 } from "./migrations/1765756806960-administrator-deletion-recovery.js";
 import { scopedRestoreAuthorization } from "./scoped-restore-authorization.js";
+import { ScopedRestoreClaim1765756807050 } from "./migrations/1765756807050-scoped-restore-claim.js";
 import { ScopedRestoreAuthorization1765756807000 } from "./migrations/1765756807000-scoped-restore-authorization.js";
 import { maintenanceWindows } from "./maintenance.js";
 import { Maintenance1765756807020 } from "./migrations/1765756807020-maintenance.js";
@@ -101,6 +102,7 @@ export function createLocalDataSource(
       ScopedRestoreAuthorization1765756807000,
       Maintenance1765756807020,
       VersionDeletionLedger1765756807040,
+      ScopedRestoreClaim1765756807050,
       ...modules.flatMap(({ migrations }) => Object.values(migrations ?? {})),
     ],
   });

@@ -15,13 +15,16 @@ import {
 import {
   captureScopedVersionBackup,
   consumeScopedRestoreAuthorization,
-  hasScopedRestoreAuthorization,
+  claimScopedRestoreAuthorization,
+  hasVersionDeletion,
   recordAdminAudit,
 } from "@codomain/operations/composition";
 import {
+  insertScopedRestoreVersion,
   readPublishingSite,
   readScopedRestoreVersion,
   replaceScopedRestoreVersion,
+  scheduleSeoReport,
 } from "@codomain/publishing/composition";
 import { lockOwnedActiveSite } from "@codomain/sites/composition";
 import type { createWorkerDatabase } from "./database.js";
@@ -42,8 +45,8 @@ async function readVersion(manager: Manager, target: Target) {
     target.siteId,
     target.versionId,
   );
-  if (!version || version.trashExpiresAt)
-    throw new Error("Only an existing, untrashed version can be replaced.");
+  if (version?.trashExpiresAt)
+    throw new Error("Only an untrashed version can be replaced or restored.");
   const publishing = await readPublishingSite(manager, target.siteId);
   const files = await readExportSnapshotFiles(manager, {
     accountId: target.accountId,
@@ -97,9 +100,17 @@ export async function applyScopedVersion(input: {
     );
     if (preview.previewSha256 !== command.previewSha256)
       throw new Error("The selected version changed after the preview.");
+    if (await hasVersionDeletion(active, target.versionId))
+      throw new Error("The selected version was permanently deleted.");
     const before = await readVersion(active, target);
-    const after = await readVersion(source, target);
-    if (before.version.number !== after.version.number)
+    const { version: archivedVersion, ...archivedState } = await readVersion(
+      source,
+      target,
+    );
+    if (!archivedVersion)
+      throw new Error("The selected version is unavailable in the archive.");
+    const after = { ...archivedState, version: archivedVersion };
+    if (before.version && before.version.number !== after.version.number)
       throw new Error(
         "The archived version conflicts with the current number.",
       );
@@ -112,7 +123,7 @@ export async function applyScopedVersion(input: {
     async (active) => {
       if (
         !(await lockActiveAdmin(active, actor)) ||
-        !(await hasScopedRestoreAuthorization(
+        !(await claimScopedRestoreAuthorization(
           active,
           actor,
           authorizationId,
@@ -207,11 +218,13 @@ export async function applyScopedVersion(input: {
         )
           throw new Error("The exact restore authorization is unavailable.");
 
-        await replaceScopedRestoreVersion(
-          active,
-          observed.before.version,
-          observed.after.version,
-        );
+        if (observed.before.version)
+          await replaceScopedRestoreVersion(
+            active,
+            observed.before.version,
+            observed.after.version,
+          );
+        else await insertScopedRestoreVersion(active, observed.after.version);
         await replaceScopedVersionFiles(
           active,
           {
@@ -223,6 +236,7 @@ export async function applyScopedVersion(input: {
           currentFiles,
           stagingId,
         );
+        await scheduleSeoReport(active, target.versionId, new Date(), true);
         await recordAdminAudit(active, {
           actor: actor.adminId,
           action: "restore.version.replaced",

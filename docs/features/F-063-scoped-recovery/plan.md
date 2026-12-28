@@ -6,3 +6,11 @@
 2. Reuse the administrator password and email OTP flow. Require its single-use authorization for the exact manifest, preview and target. Recheck the current administrator, protection records and affected scope before replacement.
 3. Fence serving and writes in the selected scope. Verify its pre-restore backup before applying a transactional replacement. Reject ownership and hostname conflicts. Preserve current restrictions and allocation floors, invalidate private links in scope, and retain unrelated data and sessions.
 4. Exercise account, site and version replacement, rollback and concurrent changes with disposable PostgreSQL and application verification. Audit the acting administrator and preserve the final candidate evidence.
+
+## Approved decisions
+
+The owner approved these on 2026-12-29:
+
+- **Replacement:** current sites and versions absent from the recovery point leave the selected scope. The preview lists them as losses and the pre-restore backup keeps them. No permanent deletion record is written, so they stay recoverable.
+- **Panel execution:** an operator starts a one-use recovery Worker attached to the isolated source. The panel request reaches it through the current private Redis. The API gets no access to backups or the isolated database.
+- **Run deadline:** the first run claims the grant for its exact command and extends it once, to 60 minutes. A failed run can retry only that command within the same deadline.

@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EntitySchema, MoreThan, type EntityManager } from "typeorm";
 
+export const scopedRestoreRunMilliseconds = 60 * 60_000;
+
 interface ScopedRestoreActor {
   adminId: string;
   version: number;
@@ -14,6 +16,7 @@ export interface ScopedRestoreAuthorizationRow {
   sessionDigest: string;
   commandDigest: string;
   expiresAt: Date;
+  claimedAt: Date | null;
 }
 
 export const scopedRestoreAuthorization =
@@ -27,6 +30,7 @@ export const scopedRestoreAuthorization =
       sessionDigest: { name: "session_digest", type: "varchar", length: 64 },
       commandDigest: { name: "command_digest", type: "varchar", length: 64 },
       expiresAt: { name: "expires_at", type: "timestamptz" },
+      claimedAt: { name: "claimed_at", type: "timestamptz", nullable: true },
     },
   });
 
@@ -74,23 +78,35 @@ function matchScopedRestoreAuthorization(
   };
 }
 
-export function hasScopedRestoreAuthorization(
+// A large scope can outlast the approval window. The first run locks the exact
+// grant and receives one bounded deadline; retries never extend it.
+export async function claimScopedRestoreAuthorization(
   manager: EntityManager,
   actor: ScopedRestoreActor,
   authorizationId: string,
   verifiedCommand: string,
   now: Date,
 ) {
-  return manager
-    .getRepository(scopedRestoreAuthorization)
-    .existsBy(
-      matchScopedRestoreAuthorization(
-        actor,
-        authorizationId,
-        verifiedCommand,
-        now,
-      ),
+  const grants = manager.getRepository(scopedRestoreAuthorization);
+  const grant = await grants.findOne({
+    where: matchScopedRestoreAuthorization(
+      actor,
+      authorizationId,
+      verifiedCommand,
+      now,
+    ),
+    lock: { mode: "pessimistic_write" },
+  });
+  if (!grant) return false;
+  if (!grant.claimedAt)
+    await grants.update(
+      { id: authorizationId },
+      {
+        claimedAt: now,
+        expiresAt: new Date(now.getTime() + scopedRestoreRunMilliseconds),
+      },
     );
+  return true;
 }
 
 // The caller must verify and lock the active administrator and consume the

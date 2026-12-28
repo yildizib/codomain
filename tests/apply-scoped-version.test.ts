@@ -6,13 +6,16 @@ const f = vi.hoisted(() => ({
   replaceScopedVersionFiles: vi.fn(),
   readScopedRestoreVersion: vi.fn(),
   replaceScopedRestoreVersion: vi.fn(),
+  insertScopedRestoreVersion: vi.fn(),
+  scheduleSeoReport: vi.fn(),
+  hasVersionDeletion: vi.fn(),
   readPublishingSite: vi.fn(),
   lockActiveAdmin: vi.fn(),
   lockSiteOwnerAccess: vi.fn(),
   lockOwnedActiveSite: vi.fn(),
   captureScopedVersionBackup: vi.fn(),
   consumeScopedRestoreAuthorization: vi.fn(),
-  hasScopedRestoreAuthorization: vi.fn(),
+  claimScopedRestoreAuthorization: vi.fn(),
   recordAdminAudit: vi.fn(),
   previewScopedRestore: vi.fn(),
 }));
@@ -92,6 +95,7 @@ beforeEach(() => {
     operation(archived),
   );
   f.lockActiveAdmin.mockResolvedValue(actor);
+  f.hasVersionDeletion.mockResolvedValue(false);
   f.lockSiteOwnerAccess.mockResolvedValue("available");
   f.lockOwnedActiveSite.mockResolvedValue(true);
   f.readPublishingSite.mockResolvedValue({ lastVersionNumber: 7 });
@@ -109,7 +113,7 @@ beforeEach(() => {
     },
   );
   f.consumeScopedRestoreAuthorization.mockResolvedValue(true);
-  f.hasScopedRestoreAuthorization.mockResolvedValue(true);
+  f.claimScopedRestoreAuthorization.mockResolvedValue(true);
   currentFiles.verifiedHashes.mockResolvedValue([]);
   currentFiles.stage.mockResolvedValue({ status: "staged" });
   currentFiles.discardStaged.mockResolvedValue(undefined);
@@ -162,6 +166,12 @@ it("verifies the prior version before consuming the grant and writing the replac
       }),
     }),
   );
+  expect(f.scheduleSeoReport).toHaveBeenCalledExactlyOnceWith(
+    active,
+    "version",
+    expect.any(Date),
+    true,
+  );
   expect(verifyBoundary).toHaveBeenCalledTimes(3);
   expect(currentFiles.discardStaged).toHaveBeenCalledOnce();
 });
@@ -180,7 +190,7 @@ it("does not use a grant after failed backup or a changed preview during backup"
 });
 
 it("rejects replacement on a moved version number, site restriction or missing grant", async () => {
-  f.hasScopedRestoreAuthorization.mockResolvedValueOnce(false);
+  f.claimScopedRestoreAuthorization.mockResolvedValueOnce(false);
   await expect(apply()).rejects.toThrow("authorization is unavailable");
   expect(f.captureScopedVersionBackup).not.toHaveBeenCalled();
   f.readScopedRestoreVersion
@@ -192,4 +202,43 @@ it("rejects replacement on a moved version number, site restriction or missing g
   f.consumeScopedRestoreAuthorization.mockResolvedValueOnce(false);
   await expect(apply()).rejects.toThrow("authorization is unavailable");
   expect(f.replaceScopedRestoreVersion).not.toHaveBeenCalled();
+});
+
+it("restores an absent version after recording that its prior state was empty", async () => {
+  f.readScopedRestoreVersion.mockImplementation(async (manager) =>
+    manager === active ? null : after,
+  );
+  f.readExportSnapshotFiles.mockImplementation(async (manager) =>
+    manager === active ? [] : archivedManifest,
+  );
+  await expect(apply()).resolves.toEqual(backup);
+  expect(f.captureScopedVersionBackup).toHaveBeenCalledWith(
+    "/backup",
+    {
+      state: { target, version: null, publishing: { lastVersionNumber: 7 } },
+      files: [],
+    },
+    expect.any(Function),
+  );
+  expect(f.insertScopedRestoreVersion).toHaveBeenCalledExactlyOnceWith(
+    active,
+    after,
+  );
+  expect(f.replaceScopedRestoreVersion).not.toHaveBeenCalled();
+  expect(f.recordAdminAudit).toHaveBeenCalledOnce();
+});
+
+it("never revives a permanently deleted version or replaces a trashed one", async () => {
+  f.readScopedRestoreVersion.mockImplementation(async (manager) =>
+    manager === active ? null : after,
+  );
+  f.hasVersionDeletion.mockResolvedValue(true);
+  await expect(apply()).rejects.toThrow("permanently deleted");
+  f.hasVersionDeletion.mockResolvedValue(false);
+  f.readScopedRestoreVersion.mockImplementation(async (manager) =>
+    manager === active ? { ...before, trashExpiresAt: new Date() } : after,
+  );
+  await expect(apply()).rejects.toThrow("untrashed");
+  expect(f.captureScopedVersionBackup).not.toHaveBeenCalled();
+  expect(f.insertScopedRestoreVersion).not.toHaveBeenCalled();
 });

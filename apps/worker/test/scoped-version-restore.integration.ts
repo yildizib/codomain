@@ -268,6 +268,86 @@ try {
       .countBy({ action: "restore.version.replaced" }),
     1,
   );
+
+  await current
+    .getRepository("PublishingSite")
+    .update({ siteId }, { liveVersionId: null });
+  await files.delete({ snapshotId: versionId });
+  await versions.delete({ id: versionId });
+  const absentCommand: ScopedRestoreAction = {
+    ...command,
+    previewSha256: (
+      await previewScopedRestore(
+        current.manager,
+        archived.manager,
+        target,
+        evidence,
+        new Date(),
+      )
+    ).previewSha256,
+  };
+  const absentGrant = await current.transaction((manager) =>
+    authorizeScopedRestore(
+      manager,
+      actor,
+      serializeScopedRestoreAction(absentCommand),
+      new Date(),
+      Date.now() + 300_000,
+    ),
+  );
+  const absentOptions = {
+    ...options,
+    command: absentCommand,
+    authorizationId: absentGrant.id,
+  };
+  const deletions = current.getRepository("VersionDeletionLedger");
+  await deletions.insert({
+    accountId,
+    siteId,
+    versionId,
+    versionNumber: 1,
+    requestedAt: new Date(),
+  });
+  await assert.rejects(
+    applyScopedVersion(absentOptions),
+    /permanently deleted/,
+  );
+  await deletions.delete({ versionId });
+  assert.equal(
+    (await authorization.findOneByOrFail({ id: absentGrant.id })).claimedAt,
+    null,
+  );
+  await assert.rejects(
+    applyScopedVersion({ ...absentOptions, backupDirectory: "/dev/null" }),
+  );
+  const claimed = await authorization.findOneByOrFail({ id: absentGrant.id });
+  assert.ok(claimed.claimedAt);
+  const absentBackup = await applyScopedVersion(absentOptions);
+  const emptyState = JSON.parse(
+    await readFile(
+      join(backupDirectory, "scoped-versions", `${absentBackup.id}.json`),
+      "utf8",
+    ),
+  );
+  assert.equal(emptyState.state.version, null);
+  assert.deepEqual(emptyState.files, []);
+  const recovered = await versions.findOneByOrFail({ id: versionId });
+  assert.equal(recovered.number, 1);
+  assert.equal(recovered.previewRevoked, true);
+  assert.notEqual(recovered.previewToken, before.previewToken);
+  assert.equal(await currentPath(), "index.html");
+  assert.equal(await authorization.findOneBy({ id: absentGrant.id }), null);
+  const publication = await current
+    .getRepository("PublishingSite")
+    .findOneByOrFail({ siteId });
+  assert.equal(publication.liveVersionId, null);
+  assert.equal(publication.lastVersionNumber, 7);
+  await current
+    .getRepository("PublishingSite")
+    .update({ siteId }, { liveVersionId: versionId });
+  console.log(
+    "PASS: absent version restored under its original number after a bounded grant claim; permanent deletion refused.",
+  );
   console.log(
     "PASS: verified scoped prior backup, stale preview conflict, atomic rollback, single-use version execution and scoped preview revocation.",
   );

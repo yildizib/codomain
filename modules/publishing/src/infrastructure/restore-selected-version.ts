@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { EntityManager } from "typeorm";
+import { preserveVersionHighWaterMark } from "./restore-version-floor.js";
 import { siteVersions, type SiteVersionRow } from "./site-version.js";
 
 type ScopedVersion = Omit<SiteVersionRow, "previewToken">;
@@ -58,4 +59,27 @@ export async function replaceScopedRestoreVersion(
   );
   if (result.affected !== 1)
     throw new Error("The selected version changed during replacement.");
+}
+
+export async function insertScopedRestoreVersion(
+  manager: EntityManager,
+  archived: ScopedVersion,
+) {
+  if (archived.trashExpiresAt)
+    throw new Error("A trashed archived version cannot be restored safely.");
+  const { id, siteId, number } = archived;
+  const versions = manager.getRepository(siteVersions);
+  const occupied = await versions.findOne({
+    where: [{ id }, { siteId, number }],
+    select: { id: true },
+  });
+  if (occupied)
+    throw new Error("The archived version conflicts with an existing version.");
+  await versions.insert({
+    ...archived,
+    previewToken: randomBytes(24).toString("hex"),
+    previewGeneration: archived.previewGeneration + 1,
+    previewRevoked: true,
+  });
+  await preserveVersionHighWaterMark(manager, siteId, number);
 }
