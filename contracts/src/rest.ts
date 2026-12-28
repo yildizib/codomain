@@ -96,9 +96,14 @@ import {
   adminActionBeginSchema,
   adminActionConfirmSchema,
   adminActionResultSchema,
+  adminRestoreApplyRequestSchema,
+  adminRestoreApplyRoute,
   adminRestorePreviewRequestSchema,
   adminRestorePreviewRoute,
   adminRestorePreviewSchema,
+  adminRestoreStatusRequestSchema,
+  adminRestoreStatusRoute,
+  adminRestoreStatusSchema,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginResultSchema,
@@ -514,6 +519,22 @@ export const openApiDocument = {
         "Read a verified scoped recovery preview",
         adminRestorePreviewSchema,
         adminRestorePreviewRequestSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminRestoreApplyRoute}`]: {
+      post: accountOperation(
+        "applyAdminRestore",
+        "Send one authorized scoped recovery to its waiting Worker",
+        adminRestoreStatusSchema,
+        adminRestoreApplyRequestSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminRestoreStatusRoute}`]: {
+      post: accountOperation(
+        "readAdminRestoreStatus",
+        "Read the progress or recorded outcome of a scoped recovery",
+        adminRestoreStatusSchema,
+        adminRestoreStatusRequestSchema,
       ),
     },
     [`/${restPrefix}/${adminActionRoutes.begin}`]: {

@@ -462,6 +462,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/recovery/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send one authorized scoped recovery to its waiting Worker */
+    post: operations["applyAdminRestore"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/recovery/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read the progress or recorded outcome of a scoped recovery */
+    post: operations["readAdminRestoreStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/actions/begin": {
     parameters: {
       query?: never;
@@ -3147,6 +3181,122 @@ export interface operations {
             }[];
             /** Format: date-time */
             expiresAt: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  applyAdminRestore: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          command: {
+            /** @constant */
+            kind: "scoped-restore";
+            target:
+              | {
+                  /** @constant */
+                  scope: "account";
+                  /** Format: uuid */
+                  accountId: string;
+                }
+              | {
+                  /** @constant */
+                  scope: "site";
+                  /** Format: uuid */
+                  accountId: string;
+                  /** Format: uuid */
+                  siteId: string;
+                }
+              | {
+                  /** @constant */
+                  scope: "version";
+                  /** Format: uuid */
+                  accountId: string;
+                  /** Format: uuid */
+                  siteId: string;
+                  /** Format: uuid */
+                  versionId: string;
+                };
+            backupManifestSha256: string;
+            previewSha256: string;
+            reason: string;
+          };
+          /** Format: uuid */
+          authorizationId: string;
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed" | "unknown";
+            /** Format: uuid */
+            backupId?: string;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readAdminRestoreStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed" | "unknown";
+            /** Format: uuid */
+            backupId?: string;
           };
         };
       };

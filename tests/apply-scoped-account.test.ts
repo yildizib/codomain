@@ -83,8 +83,9 @@ const apply = (changes: Partial<Input> = {}) =>
       transaction: (_level: string, run: (m: Manager) => unknown) =>
         run(source),
     } as unknown as Input["archived"],
-    actor: { adminId: "admin", version: 3, token: "session" },
+    actor: { adminId: "admin", version: 3, sessionDigest: "session" },
     authorizationId: "approval",
+    requestId: "request",
     command,
     evidence: {
       point: "point",
@@ -199,6 +200,7 @@ it("replaces every site and the profile in one audited transaction", async () =>
       action: "restore.account.replaced",
       details: expect.objectContaining({ preRestoreBackupId: "backup" }),
     }),
+    "request",
   );
   expect(f.insertScopedRestoreAccount).not.toHaveBeenCalled();
   expect(f.restoreNotificationPreferences).not.toHaveBeenCalled();

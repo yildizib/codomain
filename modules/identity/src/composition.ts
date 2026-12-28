@@ -96,6 +96,7 @@ export {
 export { PostgresAdminManagement } from "./infrastructure/postgres-admin-management.js";
 export { PostgresAdminSupport } from "./infrastructure/postgres-admin-support.js";
 export {
+  adminSessionDigest,
   adminSessionLifetimeSeconds,
   RedisAdminSessions,
 } from "./infrastructure/redis-admin-sessions.js";

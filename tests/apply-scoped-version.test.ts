@@ -57,7 +57,7 @@ const target = {
   siteId: "site",
   versionId: "version",
 } as const;
-const actor = { adminId: "admin", version: 3, token: "session" };
+const actor = { adminId: "admin", version: 3, sessionDigest: "session" };
 const command = {
   kind: "scoped-restore",
   target,
@@ -79,6 +79,7 @@ const apply = (changes: Partial<Input> = {}) =>
     } as unknown as Input["archived"],
     actor,
     authorizationId: "approval",
+    requestId: "request",
     command,
     evidence,
     currentFiles: currentFiles as unknown as Input["currentFiles"],
@@ -168,6 +169,7 @@ it("verifies the prior version before consuming the grant and writing the replac
         preRestoreBackupSha256: backup.sha256,
       }),
     }),
+    "request",
   );
   expect(f.scheduleSeoReport).toHaveBeenCalledExactlyOnceWith(
     active,

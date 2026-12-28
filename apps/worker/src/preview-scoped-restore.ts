@@ -1,13 +1,10 @@
 import { readFileSync } from "node:fs";
-import { lstat, mkdir, readFile, rmdir } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import {
   adminRestorePreviewSchema,
   scopedRestoreTargetSchema,
-  scopedRestoreApplyInputSchema,
 } from "@codomain/contracts/admin";
-import { PrivateUploadFiles } from "@codomain/content/composition";
-import { RedisAdminSessions } from "@codomain/identity/composition";
 import {
   hasVerifiedRestoreLoad,
   readReleaseSchema,
@@ -17,11 +14,12 @@ import {
   writeScopedRestorePreview,
 } from "@codomain/operations/composition";
 import { Redis } from "ioredis";
-import { applyScopedAccount } from "./apply-scoped-account.js";
-import { applyScopedSite } from "./apply-scoped-site.js";
-import { applyScopedVersion } from "./apply-scoped-version.js";
 import { createWorkerDatabase } from "./database.js";
 import { previewScopedRestore } from "./scoped-restore-preview.js";
+import {
+  readScopedRestoreStorage,
+  serveScopedRestore,
+} from "./serve-scoped-restore.js";
 
 const digest = /^[a-f0-9]{64}$/;
 const pointId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -33,21 +31,19 @@ async function run() {
     !state ||
     !directory ||
     !witness ||
-    (mode !== undefined && mode !== "--publish" && mode !== "--apply") ||
-    (mode === "--apply"
-      ? extra.length !== 3 || !extra.every(isAbsolute)
-      : extra.length > 0) ||
+    (mode !== undefined && mode !== "--publish" && mode !== "--serve") ||
+    (mode !== "--serve" && extra.length > 0) ||
     ![state, directory, witness].every(isAbsolute)
   ) {
     throw new Error(
       "Expected trusted restore state and independent mount paths.",
     );
   }
-  const input: unknown = JSON.parse(readFileSync(0, "utf8"));
-  const apply =
-    mode === "--apply" ? scopedRestoreApplyInputSchema.parse(input) : undefined;
-  const target =
-    apply?.command.target ?? scopedRestoreTargetSchema.parse(input);
+  const storage =
+    mode === "--serve" ? readScopedRestoreStorage(extra) : undefined;
+  const target = scopedRestoreTargetSchema.parse(
+    JSON.parse(readFileSync(0, "utf8")),
+  );
   const receipt: unknown = JSON.parse(
     await readFile(join(state, "load-complete"), "utf8"),
   );
@@ -166,71 +162,6 @@ async function run() {
         }
         await verifyRestoredLedgerContinuity(archive, records);
       };
-      if (apply) {
-        const [backupDirectory, currentRoot, archivedRoot] = extra;
-        if (
-          !backupDirectory ||
-          !currentRoot ||
-          !archivedRoot ||
-          currentRoot === archivedRoot
-        ) {
-          throw new Error(
-            "Separate current, archived and backup storage is required.",
-          );
-        }
-        const host = process.env.CODOMAIN_REDIS_HOST;
-        if (!host) throw new Error("The current Redis endpoint is required.");
-        const project = basename(state);
-        if (!/^[a-z][a-z0-9-]+$/.test(project))
-          throw new Error("Invalid isolated project state path.");
-        const lock = join(dirname(state), `.operation-${project}`);
-        await mkdir(lock);
-        const redis = new Redis({ host, maxRetriesPerRequest: 1 });
-        try {
-          const sessions = new RedisAdminSessions(redis);
-          const session = await sessions.read(apply.sessionToken);
-          if (!session)
-            throw new Error(
-              "The authorizing administrator session is unavailable.",
-            );
-          const replaceScope = {
-            account: applyScopedAccount,
-            site: applyScopedSite,
-            version: applyScopedVersion,
-          }[target.scope];
-          const backup = await replaceScope({
-            current,
-            archived: source,
-            command: apply.command,
-            authorizationId: apply.authorizationId,
-            actor: { ...session, token: apply.sessionToken },
-            evidence,
-            currentFiles: new PrivateUploadFiles(currentRoot),
-            archivedFiles: new PrivateUploadFiles(archivedRoot),
-            backupDirectory,
-            verifyBoundary: async (active, archive) => {
-              const activeSession = await sessions.read(apply.sessionToken);
-              if (
-                activeSession?.adminId !== session.adminId ||
-                activeSession.version !== session.version
-              )
-                throw new Error(
-                  "The authorizing administrator session changed.",
-                );
-              await checkFence();
-              await checkLedger();
-              await verifyRestoredLedgerContinuity(active, records);
-              await verifyLoadedScope(active, archive);
-              verificationStep = "verifying and replacing the selected scope";
-            },
-          });
-          console.log(JSON.stringify({ replaced: true, backup }));
-        } finally {
-          redis.disconnect();
-          await rmdir(lock);
-        }
-        return;
-      }
       const now = new Date();
       verificationStep = "verifying the loaded scope";
       const preview = await current.transaction(
@@ -241,13 +172,7 @@ async function run() {
             await verifyLoadedScope(active, archive);
             verificationStep =
               "comparing the selected account, site or version";
-            return previewScopedRestore(
-              active,
-              archive,
-              target,
-              { point, manifestSha256, ledgerSha256 },
-              now,
-            );
+            return previewScopedRestore(active, archive, target, evidence, now);
           });
         },
       );
@@ -255,7 +180,7 @@ async function run() {
         "rechecking the independent protection records and fence";
       await checkLedger();
       await checkFence();
-      if (mode === "--publish") {
+      if (mode) {
         verificationStep =
           "publishing the verified preview to the Super Admin panel";
         const host = process.env.CODOMAIN_REDIS_HOST;
@@ -274,6 +199,29 @@ async function run() {
             JSON.stringify(published),
           );
           console.log(JSON.stringify(published));
+          if (storage) {
+            verificationStep = "waiting for one Super Admin request";
+            const backup = await serveScopedRestore({
+              redis,
+              state,
+              storage,
+              preview: published,
+              current,
+              archived: source,
+              evidence,
+              onRequest: () => {
+                verificationStep = "running the requested recovery";
+              },
+              verifyBoundary: async (active, archive) => {
+                await checkFence();
+                await checkLedger();
+                await verifyRestoredLedgerContinuity(active, records);
+                await verifyLoadedScope(active, archive);
+                verificationStep = "verifying and replacing the selected scope";
+              },
+            });
+            console.log(JSON.stringify({ replaced: true, backup }));
+          }
         } finally {
           redis.disconnect();
         }

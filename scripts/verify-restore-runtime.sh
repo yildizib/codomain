@@ -10,6 +10,8 @@ RESTORE_FIXTURE=$(mktemp -d "$TMPDIR/restore-runtime.XXXXXX")
 fixture=$RESTORE_FIXTURE
 cp scripts/seed-restore-runtime.ts "$fixture/seed-restore-runtime.ts"
 chmod 0644 "$fixture/seed-restore-runtime.ts"
+cp apps/worker/test/scoped-restore-worker-fixture.ts "$fixture/"
+chmod 0644 "$fixture/scoped-restore-worker-fixture.ts"
 for scope in version site account; do
   cp "apps/worker/test/scoped-$scope-restore.integration.ts" "$fixture/"
   chmod 0644 "$fixture/scoped-$scope-restore.integration.ts"
@@ -300,6 +302,7 @@ for scope in version site account; do
     -v "${source}_file-data:/current-content" \
     -v "${project}_file-data:/archived-content:ro" \
     -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
+    -v "$fixture/scoped-restore-worker-fixture.ts:/workspace/apps/worker/test/scoped-restore-worker-fixture.ts:ro" \
     -v "$fixture/scoped-$scope-restore.integration.ts:/workspace/apps/worker/test/scoped-$scope-restore.integration.ts:ro" \
     "$project-worker:local" sh -ec '
       export CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD="$CODOMAIN_DB_PASSWORD"

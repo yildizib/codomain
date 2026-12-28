@@ -30,6 +30,8 @@ export interface ScopedRestoreInput {
   archived: Database;
   actor: Parameters<typeof consumeScopedRestoreAuthorization>[1];
   authorizationId: string;
+  // Identifies the durable outcome of this run in the audit log.
+  requestId: string;
   command: ScopedRestoreAction;
   evidence: Parameters<typeof previewScopedRestore>[3];
   currentFiles: PrivateUploadFiles;
@@ -103,6 +105,7 @@ export async function applyScopedRestore<Before, After>(
     archived,
     actor,
     authorizationId,
+    requestId,
     command,
     evidence,
     currentFiles,
@@ -197,21 +200,25 @@ export async function applyScopedRestore<Before, After>(
         await absentOwner?.restore(active, observed.after);
         const capacity = existingCapacity ?? (await lockCapacity());
         await scope.replace(active, observed, { stagingId, capacity, now });
-        await recordAdminAudit(active, {
-          actor: actor.adminId,
-          action: `restore.${target.scope}.replaced`,
-          outcome: "succeeded",
-          occurredAt: now,
-          details: {
-            ...target,
-            authorizationId,
-            reason: command.reason,
-            backupManifestSha256: command.backupManifestSha256,
-            previewSha256: command.previewSha256,
-            preRestoreBackupId: backup.id,
-            preRestoreBackupSha256: backup.sha256,
+        await recordAdminAudit(
+          active,
+          {
+            actor: actor.adminId,
+            action: `restore.${target.scope}.replaced`,
+            outcome: "succeeded",
+            occurredAt: now,
+            details: {
+              ...target,
+              authorizationId,
+              reason: command.reason,
+              backupManifestSha256: command.backupManifestSha256,
+              previewSha256: command.previewSha256,
+              preRestoreBackupId: backup.id,
+              preRestoreBackupSha256: backup.sha256,
+            },
           },
-        });
+          requestId,
+        );
         await verifyBoundary(active, source);
         return backup;
       });

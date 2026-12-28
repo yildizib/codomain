@@ -220,11 +220,32 @@ export const adminActionSchema = z.discriminatedUnion("kind", [
 ]);
 export type AdminAction = z.infer<typeof adminActionSchema>;
 export type ScopedRestoreAction = z.infer<typeof scopedRestoreActionSchema>;
-export const scopedRestoreApplyInputSchema = z.strictObject({
+export const adminRestoreApplyRoute = "admin/recovery/apply";
+// The caller chooses the request ID so it can still ask for the outcome when
+// the response is lost. The same ID identifies the durable audit record.
+export const adminRestoreApplyRequestSchema = z.strictObject({
   command: scopedRestoreActionSchema,
   authorizationId: z.uuid(),
-  sessionToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  requestId: z.uuid(),
 });
+export type AdminRestoreApplyRequest = z.infer<
+  typeof adminRestoreApplyRequestSchema
+>;
+export const adminRestoreStatusRoute = "admin/recovery/status";
+export const adminRestoreStatusRequestSchema = z.strictObject({
+  requestId: z.uuid(),
+});
+export const adminRestoreStatusSchema = z.strictObject({
+  status: z.enum(["queued", "running", "succeeded", "failed", "unknown"]),
+  backupId: z.uuid().optional(),
+});
+export type AdminRestoreStatus = z.infer<typeof adminRestoreStatusSchema>;
+export const scopedRestoreRunRequestSchema =
+  adminRestoreApplyRequestSchema.extend({
+    adminId: z.uuid(),
+    version: z.number().int().min(0),
+    sessionDigest: restoreDigest,
+  });
 export function serializeScopedRestoreAction(command: ScopedRestoreAction) {
   const { target } = command;
   return JSON.stringify([

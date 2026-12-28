@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   adminActionSchema,
   adminRestorePreviewRequestSchema,
   type AdminAction,
   type AdminRestorePreview,
+  type AdminRestoreStatus,
 } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
 
@@ -42,6 +43,19 @@ const copy = {
     confirm: "Authorize this preview",
     authorized: "This preview was authorized. No data has been restored.",
     authorizationExpires: "Authorization expires",
+    applyHint:
+      "Starting replaces the scope above with the archived data. The recovery Worker must still be waiting for this preview.",
+    apply: "Start recovery",
+    unavailable:
+      "No request was sent. Check that you are signed in, that the recovery Worker is waiting for this preview and that the authorization has not expired.",
+    queued: "The recovery is queued for the Worker.",
+    running: "The recovery is running. Keep this page open to see its outcome.",
+    succeeded: "The recovery is complete. Backup of the replaced data:",
+    restoreFailed:
+      "The recovery failed and no data was replaced. To retry this authorization before its deadline, start the Worker again for the same preview. Otherwise publish a fresh preview.",
+    unknown:
+      "The outcome is unknown. Do not start another recovery until you have checked the audit log for this authorization and request:",
+    recheck: "Check the outcome again",
     back: "Discard preview",
     failed:
       "The preview or code could not be verified. Check the details or request a fresh preview.",
@@ -77,6 +91,19 @@ const copy = {
     confirm: "Bu önizlemeyi yetkilendir",
     authorized: "Bu önizleme yetkilendirildi. Henüz veri geri yüklenmedi.",
     authorizationExpires: "Yetki son geçerlilik zamanı",
+    applyHint:
+      "Başlattığınızda yukarıdaki kapsam arşivdeki verilerle değiştirilir. Kurtarma Worker’ı bu önizleme için hâlâ bekliyor olmalıdır.",
+    apply: "Geri yüklemeyi başlat",
+    unavailable:
+      "Hiçbir istek gönderilmedi. Oturumunuzun açık olduğunu, kurtarma Worker’ının bu önizleme için beklediğini ve yetkinin süresinin dolmadığını kontrol edin.",
+    queued: "Geri yükleme Worker için sıraya alındı.",
+    running: "Geri yükleme sürüyor. Sonucu görmek için bu sayfayı açık tutun.",
+    succeeded: "Geri yükleme tamamlandı. Değiştirilen verilerin yedeği:",
+    restoreFailed:
+      "Geri yükleme başarısız oldu ve hiçbir veri değiştirilmedi. Bu yetkiyi süresi dolmadan yeniden denemek için Worker’ı aynı önizlemeyle tekrar başlatın. Aksi halde yeni bir önizleme yayımlayın.",
+    unknown:
+      "Sonuç bilinmiyor. Denetim kaydında bu yetki ve isteği kontrol etmeden yeni bir geri yükleme başlatmayın:",
+    recheck: "Sonucu yeniden denetle",
     back: "Önizlemeden vazgeç",
     failed:
       "Önizleme veya kod doğrulanamadı. Bilgileri kontrol edin veya yeni bir önizleme isteyin.",
@@ -85,6 +112,22 @@ const copy = {
 
 type ScopedCommand = Extract<AdminAction, { kind: "scoped-restore" }>;
 type Site = AdminRestorePreview["sites"][number];
+type Recovery = AdminRestoreStatus & { requestId: string };
+
+const pollMilliseconds = 2000;
+// The API answers with these only before it queues anything.
+const refusedStatuses = [400, 401, 403, 409];
+
+async function readRecovery(requestId: string): Promise<Recovery> {
+  const { data } = await api
+    .POST("/api/v1/admin/recovery/status", { body: { requestId } })
+    .catch(() => ({ data: undefined }));
+  return { ...(data ?? { status: "unknown" }), requestId };
+}
+
+function isActive(recovery: Recovery | undefined) {
+  return recovery?.status === "queued" || recovery?.status === "running";
+}
 
 function FileImpact({
   files,
@@ -113,6 +156,40 @@ function FileImpact({
   );
 }
 
+function RecoveryOutcome({
+  status,
+  recovery: { backupId, requestId },
+  authorizationId,
+  text,
+  busy,
+  onRecheck,
+}: {
+  status: Exclude<Recovery["status"], "failed">;
+  recovery: Recovery;
+  authorizationId: string;
+  text: (typeof copy)[keyof typeof copy];
+  busy: boolean;
+  onRecheck: () => void;
+}) {
+  if (status === "unknown")
+    return (
+      <>
+        <p role="alert">
+          {text.unknown} <code>{authorizationId}</code> /{" "}
+          <code>{requestId}</code>
+        </p>
+        <button type="button" disabled={busy} onClick={onRecheck}>
+          {text.recheck}
+        </button>
+      </>
+    );
+  return (
+    <p role="status">
+      {text[status]} {backupId && <code>{backupId}</code>}
+    </p>
+  );
+}
+
 export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
   const text = copy[language];
   const [preview, setPreview] = useState<AdminRestorePreview>();
@@ -120,9 +197,54 @@ export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
     command: ScopedCommand;
     challengeId: string;
   }>();
-  const [authorization, setAuthorization] = useState<{ expiresAt: string }>();
+  const [authorization, setAuthorization] = useState<{
+    id: string;
+    expiresAt: string;
+    command: ScopedCommand;
+  }>();
+  const [recovery, setRecovery] = useState<Recovery>();
+  const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!recovery || !isActive(recovery)) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      const next = await readRecovery(recovery.requestId);
+      if (current) setRecovery(next);
+    }, pollMilliseconds);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [recovery]);
+
+  // A lost response may still have started the recovery, so it is never sent
+  // again from here. Only the recorded outcome is read.
+  async function apply({ id, command }: NonNullable<typeof authorization>) {
+    const requestId = crypto.randomUUID();
+    setBusy(true);
+    setRefused(false);
+    try {
+      const { data, response } = await api.POST(
+        "/api/v1/admin/recovery/apply",
+        { body: { command, authorizationId: id, requestId } },
+      );
+      if (refusedStatuses.includes(response.status)) setRefused(true);
+      else setRecovery({ ...(data ?? { status: "unknown" }), requestId });
+    } catch {
+      setRecovery({ status: "unknown", requestId });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function recheck(requestId: string) {
+    setBusy(true);
+    setRecovery(await readRecovery(requestId));
+    setBusy(false);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -147,7 +269,10 @@ export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
         if (!data?.restoreAuthorization)
           throw new Error("Authorization not available");
         setPending(undefined);
-        setAuthorization(data.restoreAuthorization);
+        setAuthorization({
+          ...data.restoreAuthorization,
+          command: pending.command,
+        });
       } else {
         const password = String(fields.get("password") ?? "");
         const passwordInput = form.querySelector<HTMLInputElement>(
@@ -264,12 +389,35 @@ export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
         </>
       )}
       {authorization ? (
-        <p role="status">
-          {text.authorized} {text.authorizationExpires}:{" "}
-          <time dateTime={authorization.expiresAt}>
-            {authorization.expiresAt}
-          </time>
-        </p>
+        recovery && recovery.status !== "failed" ? (
+          <RecoveryOutcome
+            status={recovery.status}
+            recovery={recovery}
+            authorizationId={authorization.id}
+            text={text}
+            busy={busy}
+            onRecheck={() => void recheck(recovery.requestId)}
+          />
+        ) : (
+          <>
+            {recovery && <p role="alert">{text.restoreFailed}</p>}
+            <p role="status">
+              {text.authorized} {text.authorizationExpires}:{" "}
+              <time dateTime={authorization.expiresAt}>
+                {authorization.expiresAt}
+              </time>
+            </p>
+            <p>{text.applyHint}</p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void apply(authorization)}
+            >
+              {text.apply}
+            </button>
+            {refused && <p role="alert">{text.unavailable}</p>}
+          </>
+        )
       ) : (
         <form onSubmit={(event) => void submit(event)}>
           {!preview ? (
@@ -320,7 +468,7 @@ export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
           )}
         </form>
       )}
-      {preview && (
+      {preview && !isActive(recovery) && (
         <button
           type="button"
           disabled={busy}
@@ -328,6 +476,8 @@ export function ScopedRecovery({ language }: { language: keyof typeof copy }) {
             setPreview(undefined);
             setPending(undefined);
             setAuthorization(undefined);
+            setRecovery(undefined);
+            setRefused(false);
             setFailed(false);
           }}
         >

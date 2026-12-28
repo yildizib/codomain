@@ -183,6 +183,10 @@ import {
 import { readSupportDuration } from "./admin-support.js";
 import { applyAdminAction, serializeAdminAction } from "./admin-actions.js";
 import {
+  readAdminRestoreStatus,
+  requestAdminRestore,
+} from "./admin-restore-apply.js";
+import {
   findAdminRestorePreview,
   findMatchingAdminRestorePreview,
 } from "./admin-restore-preview.js";
@@ -1192,6 +1196,12 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminSupport,
       findAdminRestorePreview: (digest: string) =>
         findAdminRestorePreview(redis, digest),
+      requestAdminRestore: (
+        actor: Parameters<typeof requestAdminRestore>[2],
+        input: Parameters<typeof requestAdminRestore>[3],
+      ) => requestAdminRestore(database, redis, actor, input),
+      readAdminRestoreStatus: (adminId: string, requestId: string) =>
+        readAdminRestoreStatus(database, redis, adminId, requestId),
       beginAdminAction: async (
         session: Parameters<typeof adminActions.begin>[0],
         command: Parameters<typeof serializeAdminAction>[0],

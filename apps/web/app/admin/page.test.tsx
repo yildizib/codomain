@@ -92,7 +92,7 @@ async function clickButton(name: string) {
   await act(async () => button?.click());
 }
 
-it("renders the verified recovery impact and submits exactly the reviewed command for OTP", async () => {
+async function authorizeRecovery() {
   const target = {
     scope: "version",
     accountId: crypto.randomUUID(),
@@ -105,6 +105,7 @@ it("renders the verified recovery impact and submits exactly the reviewed comman
   };
   const expiresAt = "2026-12-16T10:00:00.000Z";
   const challengeId = crypto.randomUUID();
+  const authorizationId = crypto.randomUUID();
   const command = {
     kind: "scoped-restore",
     target,
@@ -173,21 +174,124 @@ it("renders the verified recovery impact and submits exactly the reviewed comman
       });
       return Response.json({
         accepted: true,
-        restoreAuthorization: { id: crypto.randomUUID(), expiresAt },
+        restoreAuthorization: { id: authorizationId, expiresAt },
       });
     });
   await mount(<ScopedRecovery language="tr" />);
   await submit({ digest: hashes.previewSha256 });
-  expect(document.body.textContent).toContain("current-only.html");
-  expect(document.body.textContent).toContain("index.html");
-  expect(document.body.textContent).toContain(target.versionId);
-  expect(document.body.textContent).toContain("Yayında");
+  const impact = document.body.textContent;
   await submit({ reason: command.reason, password: credential.password });
   await submit({ code: "123456" });
-  expect(document.querySelector('[role="status"]')?.textContent).toContain(
-    "Henüz veri geri yüklenmedi.",
-  );
+  return { target, command, authorizationId, impact };
+}
+
+const recoveryStatus = () =>
+  document.querySelector('[role="status"]')?.textContent;
+const applyRecovery = "Geri yüklemeyi başlat";
+const backupId = "7b5781ed-d27c-42a4-b178-24b685bd3575";
+
+function replyToRecovery(path: string, reply: () => Response) {
+  fetchReply.mockImplementationOnce(async (request) => {
+    expect(new URL((request as Request).url).pathname).toBe(
+      `/api/v1/admin/recovery/${path}`,
+    );
+    return reply();
+  });
+}
+
+it("renders the verified recovery impact and submits exactly the reviewed command for OTP", async () => {
+  const { impact, target } = await authorizeRecovery();
+  for (const expected of [
+    "current-only.html",
+    "index.html",
+    target.versionId,
+    "Yayında",
+  ])
+    expect(impact).toContain(expected);
+  expect(recoveryStatus()).toContain("Henüz veri geri yüklenmedi.");
   expect(fetchReply).toHaveBeenCalledTimes(3);
+});
+
+it("applies the authorized recovery once and follows it to its recorded outcome", async () => {
+  const { command, authorizationId } = await authorizeRecovery();
+  vi.useFakeTimers();
+  try {
+    let requestId: string | undefined;
+    fetchReply.mockImplementationOnce(async (request) => {
+      expect(new URL((request as Request).url).pathname).toBe(
+        "/api/v1/admin/recovery/apply",
+      );
+      const body = await (request as Request).json();
+      requestId = body.requestId;
+      expect(body).toEqual({
+        command,
+        authorizationId,
+        requestId: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      });
+      return Response.json({ status: "queued" });
+    });
+    await clickButton(applyRecovery);
+    expect(recoveryStatus()).toContain("sıraya alındı");
+    fetchReply.mockImplementationOnce(async (request) => {
+      expect(await (request as Request).json()).toEqual({ requestId });
+      return Response.json({ status: "running" });
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(recoveryStatus()).toContain("sürüyor");
+    expect(document.body.textContent).not.toContain(applyRecovery);
+    replyToRecovery("status", () =>
+      Response.json({ status: "succeeded", backupId }),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(recoveryStatus()).toContain("tamamlandı");
+    expect(recoveryStatus()).toContain(backupId);
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetchReply).toHaveBeenCalledTimes(6);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("lets the administrator try again only when no data was replaced", async () => {
+  await authorizeRecovery();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  replyToRecovery("apply", () => Response.json({}, { status: 409 }));
+  await clickButton(applyRecovery);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "Hiçbir istek gönderilmedi",
+  );
+  replyToRecovery("apply", () => Response.json({ status: "queued" }));
+  replyToRecovery("status", () => Response.json({ status: "failed" }));
+  await clickButton(applyRecovery);
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  vi.useRealTimers();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "Geri yükleme başarısız oldu",
+  );
+  replyToRecovery("apply", () => Response.json({ status: "running" }));
+  await clickButton(applyRecovery);
+  expect(recoveryStatus()).toContain("sürüyor");
+});
+
+it("never repeats an apply request whose outcome is unknown", async () => {
+  const { authorizationId } = await authorizeRecovery();
+  replyToRecovery("apply", () => {
+    throw new TypeError("Connection lost");
+  });
+  await clickButton(applyRecovery);
+  const alert = () => document.querySelector('[role="alert"]')?.textContent;
+  expect(alert()).toContain("Sonuç bilinmiyor");
+  expect(alert()).toContain(authorizationId);
+  expect(document.body.textContent).not.toContain(applyRecovery);
+  expect(fetchReply).toHaveBeenCalledTimes(4);
+  replyToRecovery("status", () => Response.json({ status: "unknown" }));
+  await clickButton("Sonucu yeniden denetle");
+  expect(alert()).toContain("Sonuç bilinmiyor");
+  replyToRecovery("status", () =>
+    Response.json({ status: "succeeded", backupId }),
+  );
+  await clickButton("Sonucu yeniden denetle");
+  expect(recoveryStatus()).toContain(backupId);
 });
 
 it("submits scoped export restrictions and shows the localized response", async () => {

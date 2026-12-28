@@ -67,8 +67,9 @@ const apply = (changes: Partial<Input> = {}) =>
       transaction: (_level: string, run: (m: Manager) => unknown) =>
         run(source),
     } as unknown as Input["archived"],
-    actor: { adminId: "admin", version: 3, token: "session" },
+    actor: { adminId: "admin", version: 3, sessionDigest: "session" },
     authorizationId: "approval",
+    requestId: "request",
     command,
     evidence: {
       point: "point",
@@ -175,6 +176,7 @@ it("backs up every current snapshot and replaces the whole site in one audited t
       action: "restore.site.replaced",
       details: expect.objectContaining({ preRestoreBackupId: "backup" }),
     }),
+    "request",
   );
   expect(f.lockSiteCapacity.mock.invocationCallOrder[0]).toBeLessThan(
     f.lockSiteOwnerAccess.mock.invocationCallOrder[0]!,

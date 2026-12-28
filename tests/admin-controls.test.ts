@@ -303,10 +303,11 @@ it("changes emergency session and token state independently and issues exact-sco
   });
   if (typeof grant !== "object") throw new Error("Expected scoped grant.");
   expect(grant.expiresAt).toEqual(previewExpiry);
+  const sessionDigest = "d".repeat(64);
   const consume = () =>
     consumeScopedRestoreAuthorization(
       f.manager,
-      f.actor,
+      { ...f.actor, sessionDigest },
       grant.id,
       serializeAdminAction(command),
       new Date(),
@@ -318,6 +319,7 @@ it("changes emergency session and token state independently and issues exact-sco
     expect.objectContaining({
       id: grant.id,
       adminId: f.actor.adminId,
+      sessionDigest,
       commandDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
     }),
   );

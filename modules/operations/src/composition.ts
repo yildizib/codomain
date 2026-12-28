@@ -18,6 +18,7 @@ export {
   saveMaintenance,
 } from "./infrastructure/maintenance.js";
 export {
+  findAdminAudit,
   hasVerifiedRestoreLoad,
   recordAdminAudit,
   pruneAdminAudit,
@@ -57,6 +58,7 @@ export {
   authorizeScopedRestore,
   consumeScopedRestoreAuthorization,
   claimScopedRestoreAuthorization,
+  hasScopedRestoreAuthorization,
 } from "./infrastructure/scoped-restore-authorization.js";
 export {
   protectPendingSuspensionChanges,
@@ -97,6 +99,14 @@ export {
   scopedRestorePreviewTtlSeconds,
   writeScopedRestorePreview,
 } from "./infrastructure/scoped-restore-preview-store.js";
+export {
+  awaitScopedRestoreRequest,
+  endScopedRestoreRun,
+  markScopedRestoreRunning,
+  offerScopedRestore,
+  readScopedRestoreRun,
+  submitScopedRestoreRequest,
+} from "./infrastructure/scoped-restore-queue.js";
 export { holdRestoredOperations } from "./infrastructure/restore-jobs.js";
 export {
   appendRestoreAudit,

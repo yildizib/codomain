@@ -6,7 +6,7 @@ export const scopedRestoreRunMilliseconds = 60 * 60_000;
 interface ScopedRestoreActor {
   adminId: string;
   version: number;
-  token: string;
+  sessionDigest: string;
 }
 
 export interface ScopedRestoreAuthorizationRow {
@@ -40,7 +40,7 @@ function digest(value: string) {
 
 export async function authorizeScopedRestore(
   manager: EntityManager,
-  actor: ScopedRestoreActor,
+  actor: Omit<ScopedRestoreActor, "sessionDigest"> & { token: string },
   command: string,
   now: Date,
   previewExpiresAt: number,
@@ -72,10 +72,29 @@ function matchScopedRestoreAuthorization(
     id: authorizationId,
     adminId: actor.adminId,
     adminVersion: actor.version,
-    sessionDigest: digest(actor.token),
+    sessionDigest: actor.sessionDigest,
     commandDigest: digest(verifiedCommand),
     expiresAt: MoreThan(now),
   };
+}
+
+export function hasScopedRestoreAuthorization(
+  manager: EntityManager,
+  actor: ScopedRestoreActor,
+  authorizationId: string,
+  verifiedCommand: string,
+  now: Date,
+) {
+  return manager
+    .getRepository(scopedRestoreAuthorization)
+    .existsBy(
+      matchScopedRestoreAuthorization(
+        actor,
+        authorizationId,
+        verifiedCommand,
+        now,
+      ),
+    );
 }
 
 // A large scope can outlast the approval window. The first run locks the exact

@@ -60,6 +60,14 @@ export async function recordAdminAudit(
   await manager.getRepository(adminAudit).insert({ id, ...event });
 }
 
+export function findAdminAudit(
+  manager: EntityManager,
+  id: string,
+  actor: string,
+) {
+  return manager.getRepository(adminAudit).findOneBy({ id, actor });
+}
+
 export async function hasVerifiedRestoreLoad(
   manager: EntityManager,
   id: string,

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,8 +8,12 @@ import {
   type ScopedRestoreAction,
 } from "@codomain/contracts/admin";
 import { PrivateUploadFiles } from "@codomain/content/composition";
-import { RedisAdminSessions } from "@codomain/identity/composition";
+import {
+  adminSessionDigest,
+  RedisAdminSessions,
+} from "@codomain/identity/composition";
 import { authorizeScopedRestore } from "@codomain/operations/composition";
+import { runScopedRestoreWorker } from "./scoped-restore-worker-fixture.ts";
 
 if (process.env.CODOMAIN_INTEGRATION_FIXTURE !== "disposable")
   throw new Error("Run only with disposable restore projects.");
@@ -72,10 +75,12 @@ try {
     language: "en",
     verifiedAt: new Date(),
   });
+  const token = await sessions.issue({ adminId, version: 0 });
   const actor = {
     adminId,
     version: 0,
-    token: await sessions.issue({ adminId, version: 0 }),
+    token,
+    sessionDigest: adminSessionDigest(token),
   };
   const target = { scope: "version", accountId, siteId, versionId } as const;
   const reviewed = await previewScopedRestore(
@@ -112,6 +117,7 @@ try {
     archived,
     actor,
     authorizationId: grant.id,
+    requestId: randomUUID(),
     command,
     evidence,
     currentFiles: new PrivateUploadFiles(currentRoot),
@@ -207,31 +213,29 @@ try {
     0,
   );
 
-  const apply = () =>
-    execFileSync(
-      "node",
-      [
-        "apps/worker/dist/preview-scoped-restore.js",
-        state,
-        "/fixture-ledger",
-        "/fixture-witness",
-        "--apply",
-        backupDirectory,
-        currentRoot,
-        archivedRoot,
-      ],
-      {
-        input: JSON.stringify({
-          sessionToken: actor.token,
-          authorizationId: grant.id,
-          command,
-        }),
-        encoding: "utf8",
-        stdio: ["pipe", "pipe", "pipe"],
-      },
-    );
-  const output = JSON.parse(apply());
+  const storage = [backupDirectory, currentRoot, archivedRoot];
+  const refused = await runScopedRestoreWorker(current, redis, state, storage, {
+    ...options,
+    requestId: randomUUID(),
+    actor: { ...actor, sessionDigest: adminSessionDigest("another session") },
+  });
+  assert.equal(refused.code, 1);
+  assert.equal(refused.audit?.outcome, "failed");
+  assert.equal(refused.audit?.action, "restore.version.failed");
+  assert.equal(await currentPath(), "current-only.html");
+  assert.ok(await authorization.findOneBy({ id: grant.id }));
+  const served = await runScopedRestoreWorker(
+    current,
+    redis,
+    state,
+    storage,
+    options,
+  );
+  assert.equal(served.code, 0);
+  const output = served.result;
   assert.equal(output.replaced, true);
+  assert.equal(served.audit?.outcome, "succeeded");
+  assert.equal(served.audit?.details?.preRestoreBackupId, output.backup.id);
   const manifest = await readFile(
     join(backupDirectory, "scoped-restores", `${output.backup.id}.json`),
   );
@@ -261,7 +265,10 @@ try {
     .findOneByOrFail({ action: "restore.version.replaced" });
   assert.equal(audit.actor, adminId);
   assert.equal(audit.details.preRestoreBackupSha256, output.backup.sha256);
-  assert.throws(apply);
+  await assert.rejects(
+    applyScopedVersion(options),
+    /exact restore authorization is unavailable/,
+  );
   assert.equal(
     await current
       .getRepository("AdminAudit")
@@ -299,6 +306,7 @@ try {
     ...options,
     command: absentCommand,
     authorizationId: absentGrant.id,
+    requestId: randomUUID(),
   };
   const deletions = current.getRepository("VersionDeletionLedger");
   await deletions.insert({

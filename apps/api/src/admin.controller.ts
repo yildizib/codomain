@@ -41,8 +41,12 @@ import {
   adminActionRoutes,
   adminActionBeginSchema,
   adminActionConfirmSchema,
+  adminRestoreApplyRequestSchema,
+  adminRestoreApplyRoute,
   adminRestorePreviewRequestSchema,
   adminRestorePreviewRoute,
+  adminRestoreStatusRequestSchema,
+  adminRestoreStatusRoute,
   adminClaimSchema,
   adminFinishSchema,
   adminLoginSchema,
@@ -504,6 +508,30 @@ export class AdminController {
     );
     if (!preview) throw new NotFoundException();
     return preview;
+  }
+  @Post(adminRestoreApplyRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async applyRestore(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor, token } = await this.administrator(request, true);
+    const input = adminRestoreApplyRequestSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.requestAdminRestore(
+      { ...actor, token },
+      input.data,
+    );
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "unavailable") throw new ConflictException();
+    return { status: result };
+  }
+  @Post(adminRestoreStatusRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async restoreStatus(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminRestoreStatusRequestSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return runtime.readAdminRestoreStatus(actor.adminId, input.data.requestId);
   }
   @Post(adminActionRoutes.begin)
   @HttpCode(200)
