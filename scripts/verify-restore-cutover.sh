@@ -126,7 +126,7 @@ cutover switch
 test -f "$CODOMAIN_DEPLOYMENT_STATE/previous-project/restore-retired"
 awk '/verified-backup/ { backup=NR } /apply-boundary/ { boundary=NR }
      END { exit !(backup && boundary && backup < boundary) }' "$CODOMAIN_DEPLOYMENT_STATE/events"
-! grep -q 'start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"
+if grep -q 'start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"; then exit 1; fi
 cutover switch-back
 [[ $(cat "$CODOMAIN_DEPLOYMENT_STATE/active-project") == previous-project ]]
 test ! -e "$CODOMAIN_DEPLOYMENT_STATE/previous-project/restore-retired"
@@ -143,18 +143,18 @@ done
 fixture failed-backup occupied
 if CUTOVER_SCENARIO=backup_failed cutover switch; then exit 1; fi
 [[ $(cat "$CODOMAIN_DEPLOYMENT_STATE/active-project") == previous-project ]]
-! grep -q 'apply-boundary\|start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"
+if grep -q 'apply-boundary\|start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"; then exit 1; fi
 test -f "$CODOMAIN_DEPLOYMENT_STATE/previous-project/restore-retired"
 
 fixture unverified
 if CUTOVER_SCENARIO=unavailable cutover switch; then exit 1; fi
-! grep -q 'apply-boundary\|start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"
+if grep -q 'apply-boundary\|start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"; then exit 1; fi
 
 fixture candidate-ready
 cutover switch
-! grep -q 'verified-backup\|start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"
+if grep -q 'verified-backup\|start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"; then exit 1; fi
 if CUTOVER_SCENARIO=stale_ledger cutover admit; then exit 1; fi
-! grep -q 'start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"
+if grep -q 'start-ingress' "$CODOMAIN_DEPLOYMENT_STATE/events"; then exit 1; fi
 cutover admit
 grep -Fxq 'start-ingress:isolated-project' "$CODOMAIN_DEPLOYMENT_STATE/events"
 test -f "$CODOMAIN_DEPLOYMENT_STATE/isolated-project/accepted-restore"

@@ -66,7 +66,7 @@ openssl rand -hex 24 > "$fixture/database"
 openssl rand -hex 32 > "$fixture/identity"
 chmod 0644 "$fixture/database" "$fixture/identity"
 openssl req -new -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=restored.codomain.test \
-  -addext 'subjectAltName=DNS:restored.codomain.test,DNS:panel.codomain.test' -keyout "$fixture/tls/site.key" \
+  -addext 'subjectAltName=DNS:restored.codomain.test,DNS:second.codomain.test,DNS:panel.codomain.test' -keyout "$fixture/tls/site.key" \
   -out "$fixture/tls/site.crt" > "$fixture/tls-fixture.log" 2>&1
 chmod 0644 "$fixture/tls/"*
 mkdir -m 0700 "$fixture/tls/private"
@@ -75,7 +75,7 @@ cat > "$fixture/Caddyfile" <<'EOF'
 {
   auto_https disable_redirects
 }
-https://restored.codomain.test {
+https://restored.codomain.test, https://second.codomain.test {
   tls /data/site.crt /data/site.key
   reverse_proxy api:3001 {
     rewrite /_delivery/customer
@@ -237,8 +237,22 @@ schema=$(compose_run "$source" "$fixture/source.env" run -T --rm --no-deps migra
 point=$(bash deployment/production/backup.sh "$source" "$fixture/source.env" "$schema" |
   sed -nE 's/^Verified recovery point ([a-f0-9-]+)\.$/\1/p')
 [[ $point =~ ^[a-f0-9-]{36}$ ]]
+# After the backup, the second customer is permanently deleted and the surviving
+# customer's credential is revoked. The Worker records both in the independent
+# ledger and its witness, which the restore must apply to the older backup.
+compose_run "$source" "$fixture/source.env" run -T --rm --no-deps -e CODOMAIN_INTEGRATION_FIXTURE \
+  -v "$fixture/seed-restore-runtime.ts:/workspace/scripts/seed-restore-runtime.ts:ro" \
+  worker node scripts/seed-restore-runtime.ts delete-after-backup
+second_files() {
+  docker run --rm --user 0:0 --network none --label "com.docker.compose.project=$source" --entrypoint sh \
+    -v "$1:/content:ro" "$project-worker:local" -c 'find /content/uploads/verified -type f | wc -l'
+}
+[[ $(second_files "${source}_file-data") == 1 ]]
 start=$(date +%s)
 bash deployment/production/restore.sh load "$project" "$fixture/release.env" "$point"
+fixture_data "$project" "$fixture/release.env" check-deleted
+[[ $(second_files "${project}_file-data") == 1 ]]
+printf '%s\n' 'PASS: the account deleted and the credential revoked after the backup are absent and unusable after loading it.'
 [[ $(compose_run "$project" "$fixture/release.env" exec -T redis redis-cli DBSIZE) == 0 ]]
 cutover() {
   bash deployment/production/restore-cutover.sh --owner-approved "$1" \
@@ -252,6 +266,11 @@ response=$(curl --fail --silent --show-error --retry 8 --retry-connrefused \
   --resolve "restored.codomain.test:$port:127.0.0.1" --cacert "$fixture/tls/site.crt" \
   "https://restored.codomain.test:$port/")
 [[ $response == 'Restored customer content' ]]
+deleted_status=$(curl --silent --show-error --output "$fixture/deleted-response" --write-out '%{http_code}' \
+  --resolve "second.codomain.test:$port:127.0.0.1" --cacert "$fixture/tls/site.crt" \
+  "https://second.codomain.test:$port/")
+[[ $deleted_status == 404 ]]
+if grep -q 'Second customer content' "$fixture/deleted-response"; then exit 1; fi
 test -s "$fixture/state/$project/cutover-audit-ids"
 printf 'PASS: point=%s clean restore=%s seconds, fresh Redis, verified TLS and published customer bytes.\n' \
   "$point" "$(( $(date +%s) - start ))"
