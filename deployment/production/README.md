@@ -4,12 +4,31 @@ See [F-060](../../docs/features/F-060-controlled-deployment/plan.md). This direc
 
 ## Release inputs
 
-- Dispatch **Publish release images** on `develop` for a reviewed revision. Record the Web, API, MCP, Worker and scanner digests from the run summary. Use the exact digests for a release; tags identify the version and commit for lookup.
-- Set `CODOMAIN_WEB_IMAGE`, `CODOMAIN_API_IMAGE`, `CODOMAIN_MCP_IMAGE`, `CODOMAIN_WORKER_IMAGE`, `CODOMAIN_SCANNER_IMAGE` and `CODOMAIN_POSTFIX_IMAGE` in the operator-managed environment file. Use the configured Postfix image for this environment.
+- Set `CODOMAIN_RELEASE` in the operator-managed environment file to the full 40-character commit of the approved revision. All Codomain images come from this commit. Build them on this host first, as described below; Compose never pulls them.
+- Set `CODOMAIN_POSTFIX_IMAGE` to the configured Postfix image for this environment, pinned by digest.
 - Configure `CODOMAIN_PANEL_ORIGIN`, `CODOMAIN_MCP_ORIGIN`, `CODOMAIN_SITE_SUFFIX`, `CODOMAIN_TERMS_VERSION`, `CODOMAIN_PRIVACY_VERSION`, `CODOMAIN_MAIL_FROM` and `CODOMAIN_SMTP_HOST`. Set a distinct `CODOMAIN_BACKEND_SUBNET` for each project that can coexist during recovery. Choose an unallocated Caddy address as `CODOMAIN_TRUSTED_PROXY_IP`, with room for the other containers to start before Caddy (for example, `.250` in a dedicated `/24`).
 - Set `CODOMAIN_CADDY_CONFIG` to the reviewed production Caddyfile. It must handle TLS, panel/API and MCP routing, and the internal customer resolver and read-only delivery routes. The `ingress` profile controls the public Caddy ports.
 - Set `CODOMAIN_DB_PASSWORD_PATH` and `CODOMAIN_IDENTITY_KEY_PATH` to protected host files that the intended container users can read. Use an environment-specific database password and 256-bit hexadecimal identity key. File-backed Compose secrets use host file ownership and permissions; do not grant world access. Keep key recovery copies independently of backups.
 - Set `CODOMAIN_RECOVERY_LEDGER_DIRECTORY` and `CODOMAIN_RECOVERY_WITNESS_DIRECTORY` to separate, protected NFS destinations outside dated backups. The Worker requires both copies before marking a recovery record protected. Confirm the expected mounts, independent administration and available space separately.
+
+## Build on the server
+
+No Codomain image is published. In a clone of the repository on the server, fetch and check out the approved commit, then build it:
+
+```bash
+git fetch origin && git checkout --detach COMMIT
+bash deployment/production/build.sh COMMIT
+```
+
+The script builds `codomain-web`, `codomain-api`, `codomain-mcp`, `codomain-worker` and `codomain-scanner`, each tagged and labelled with the commit. It uses only committed files. It never rebuilds a finished image, so it can continue after a failed build. The running release is not touched, but the build uses its memory, processors and disk. See the [measured cost](../../docs/features/F-071-server-build/delivery-record.md). The server needs outbound access to Docker Hub, the npm registry and the Alpine package mirrors.
+
+`deploy.sh` and `restore-cutover.sh` stop before any change when an image is missing or its label names another commit. For an upgrade it also requires the images of the active release, because a failed upgrade returns to them without a build. Keep the images of the active and previous releases. After an upgrade is accepted, remove an older release by its commit:
+
+```bash
+for service in web api mcp worker scanner; do docker image rm "codomain-$service:OLD_COMMIT"; done
+```
+
+Each recovery point records the commit as `release`, and `restore.sh stage` prints it. On a clean server, use a commit whose schema matches the point; the recorded one does. Build it, set it as `CODOMAIN_RELEASE`, then continue with the full recovery. A rebuild uses the same code, lockfile and pinned base images, but its image digests can differ. It also depends on the download sources above being reachable, so include that in the recovery time.
 
 ## Read-only checks
 

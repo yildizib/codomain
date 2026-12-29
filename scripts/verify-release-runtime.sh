@@ -33,6 +33,8 @@ chmod 0644 "$fixture/database" "$fixture/identity"
 printf ':8080 {\n respond 204\n}\n' > "$fixture/Caddyfile"
 
 cat > "$fixture/release.env" <<EOF
+CODOMAIN_RELEASE=$(printf '%040d' 1)
+CODOMAIN_POSTFIX_IMAGE=postfix@sha256:$(printf '%064d' 1)
 CODOMAIN_PANEL_ORIGIN=https://panel.codomain.test
 CODOMAIN_MCP_ORIGIN=https://mcp.codomain.test
 CODOMAIN_SITE_SUFFIX=codomain.test
@@ -48,11 +50,7 @@ CODOMAIN_DB_PASSWORD_PATH=$fixture/database
 CODOMAIN_IDENTITY_KEY_PATH=$fixture/identity
 CODOMAIN_CADDY_CONFIG=$fixture/Caddyfile
 EOF
-for service in web api mcp worker scanner postfix; do
-  printf 'CODOMAIN_%s_IMAGE=ghcr.io/yildizib/codomain-%s@sha256:%064d\n' \
-    "$(printf '%s' "$service" | tr '[:lower:]' '[:upper:]')" "$service" 1 >> "$fixture/release.env"
-done
-awk '/^CODOMAIN_WEB_IMAGE=/ { sub(/1$/, "2") } { print }' \
+sed "s/^CODOMAIN_RELEASE=.*/CODOMAIN_RELEASE=$(printf '%040d' 2)/" \
   "$fixture/release.env" > "$fixture/unhealthy.env"
 
 cat > "$fixture/override.yml" <<EOF
@@ -84,6 +82,8 @@ EOF
 cat > "$fixture/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+# The override runs this run's own images, so the fixture releases only exist here.
+if [[ "$1 ${!#}" == 'image codomain-'* ]]; then printf '%s\n' "${!#}" | cut -d: -f2; exit; fi
 if [[ $1 != compose ]]; then exec "$RELEASE_DOCKER" "$@"; fi
 shift
 flags=()
@@ -94,7 +94,7 @@ while [[ $1 == --* ]]; do
 done
 if [[ $1 != config ]]; then
   flags+=(-f "$RELEASE_FIXTURE/override.yml")
-  if grep -Eqs '^CODOMAIN_WEB_IMAGE=.*2$' "$settings"; then
+  if grep -Eqs '^CODOMAIN_RELEASE=.*2$' "$settings"; then
     flags+=(-f "$RELEASE_FIXTURE/unhealthy.yml")
   fi
 fi

@@ -343,7 +343,7 @@ Use bounded retries for transient failures. Distinguish a known failure from an 
 
 ## 9. Deployment and operations
 
-**Build once, deploy by version.** GitHub Actions runs quality checks and builds independently deployable images. Publish version and commit SHA tags to GHCR. Production deployment requires manual authorization. Upgrades require a verified pre-deployment backup and compatible rollback target.
+**Build once, deploy by commit.** GitHub Actions runs quality checks. The server builds the images once from the approved commit and tags them with it; no image is published. Production deployment requires manual authorization. Upgrades require a verified pre-deployment backup and compatible rollback target.
 
 For first installation, verify the target has no existing data or release. An inaccessible volume is not evidence of emptiness. Skip the prior-release checks only on a verified empty installation. Keep public access closed on failure. Verify a full backup after bootstrap before opening registration.
 

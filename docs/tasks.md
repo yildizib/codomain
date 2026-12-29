@@ -145,7 +145,7 @@ Prerequisites: phases 10, 11 and 12. Source: [acceptance scenarios](product.md#1
 
 - [x] **F-070 — Rebuild the panel from the agreed designs.** **Complete** · [#195](https://github.com/yildizib/codomain/issues/195) · [PR #196](https://github.com/yildizib/codomain/pull/196) · `codomain-c9b` · [Plan](features/F-070-panel-redesign/plan.md) · [Delivery record](features/F-070-panel-redesign/delivery-record.md).
 - [x] **F-064 · T13.01 — Qualify one release candidate through a scripted MCP client.** **Complete** · [#193](https://github.com/yildizib/codomain/issues/193) · [PR #200](https://github.com/yildizib/codomain/pull/200) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md) · [Delivery record](features/F-064-client-qualification/delivery-record.md). Covers connection through rollback with a scripted MCP client, plus an independent browser check, on local images of the merged commit. No images are published; T14.01a covers the images built on the server. The owner dropped per-client templates on 2026-12-29, so the client evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) is no longer needed.
-- [ ] **F-071 — Build and run the release on the server.** After T13.01. The owner decided on 2026-12-29 that the server builds the images from the Docker files and none are published. Deployment, backup, recovery and the preflight check currently require `ghcr.io` digests; change them to images built from a recorded commit. Keep the previous images for rollback, show how a clean server rebuilds the recorded commit, and remove the image publishing workflow.
+- [x] **F-071 — Build and run the release on the server.** **Complete** · [#202](https://github.com/yildizib/codomain/issues/202) · `codomain-9xb` · [Plan](features/F-071-server-build/plan.md) · [Delivery record](features/F-071-server-build/delivery-record.md). The server builds the images from one recorded commit and none are published.
 - [ ] **F-065 · T13.02 — Review release evidence and blockers.** After T13.01 and F-071.
 
 ### Phase 14 — Production release
@@ -218,7 +218,7 @@ F-058 · T11.03a: Test encrypted SMTP replacement, retries, audited resends, tem
 F-058 · T11.03b: Verify localized announcements, targeting, preferences, scheduling, resurfacing, version rollback and CSV metrics.
 F-059 · T11.04a: Restrict one site after a two-site archive is ready. Deny the old ZIP immediately and verify filtered files and metadata.
 F-059 · T11.04b: Race a second restriction or permanent deletion against regeneration. Verify stale results cannot be downloaded.
-F-060 · T12.01a: Build versioned GHCR images, validate configuration and secrets, coordinate TypeORM migrations and require manual approval.
+F-060 · T12.01a: Build versioned images (built on the server since F-071), validate configuration and secrets, coordinate TypeORM migrations and require manual approval.
 F-060 · T12.01b: Rehearse empty installation, upgrades, incompatible schemas, failed health checks and compatible rollback in isolation.
 F-061 · T12.02a: Verify NFS mounts, consistent full and incremental backups, retention, checksums, independent keys and failure alerts.
 F-061 · T12.02b: Protect current deletion and security records outside dated backups. Prove unavailable or incomplete records prevent unsafe access.

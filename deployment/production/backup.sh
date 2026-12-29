@@ -35,13 +35,13 @@ directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 compose_settings=$(grep -hoE '\$\{CODOMAIN_[A-Z_]+:' "$directory"/compose{,.backup}.yml |
   cut -c3- | tr -d : | sort -u)
 compose() (
-  local setting backup_worker=${CODOMAIN_BACKUP_WORKER_IMAGE:-}
+  local setting backup_release=${CODOMAIN_BACKUP_RELEASE:-}
   while IFS= read -r setting; do
     unset "$setting"
   done <<<"$compose_settings"
-  if [[ -n $backup_worker ]]; then
-    [[ $backup_worker =~ ^ghcr\.io/[a-z0-9-]+/codomain-worker@sha256:[a-f0-9]{64}$ ]] || exit 2
-    export CODOMAIN_BACKUP_WORKER_IMAGE="$backup_worker"
+  if [[ -n $backup_release ]]; then
+    [[ $backup_release =~ ^[a-f0-9]{40}$ ]] || exit 2
+    export CODOMAIN_BACKUP_RELEASE="$backup_release"
   fi
   docker compose --project-name "$project" --env-file "$settings" \
     --file "$directory/compose.yml" --file "$directory/compose.backup.yml" \
@@ -58,7 +58,9 @@ if ! jq -e --arg schema "$schema" '.status == "current" and .actual == $schema' 
   echo 'The running database does not match the supplied release schema.' >&2
   exit 1
 fi
-release=$(compose config --format json | jq -er '.services.worker.image | split("@") | .[1]')
+# The recovery point names the commit, so a clean host can build the same release.
+release=$(compose config --format json |
+  jq -er '.services.worker.image | capture("^codomain-worker:(?<commit>[a-f0-9]{40})$").commit')
 
 spool=$(mktemp)
 compose exec -T postgres pg_dump \

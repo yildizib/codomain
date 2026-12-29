@@ -156,6 +156,8 @@ EOF
 cat > "$fixture/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+# The override runs this run's own images, so the fixture releases only exist here.
+if [[ "$1 ${!#}" == 'image codomain-'* ]]; then printf '%s\n' "${!#}" | cut -d: -f2; exit; fi
 if [[ $1 != compose ]]; then exec "$RESTORE_REAL_DOCKER" "$@"; fi
 shift
 if [[ $1 == version ]]; then
@@ -177,6 +179,8 @@ if [[ $RESTORE_COMPOSE == plugin ]]; then exec "$RESTORE_REAL_DOCKER" compose "$
 exec "$RESTORE_COMPOSE" "${flags[@]}" "$@"
 EOF
 cat > "$fixture/release.env" <<EOF
+CODOMAIN_RELEASE=$(printf '%040d' 1)
+CODOMAIN_POSTFIX_IMAGE=postfix@sha256:$(printf '%064d' 1)
 CODOMAIN_PANEL_ORIGIN=https://panel.codomain.test
 CODOMAIN_MCP_ORIGIN=https://mcp.codomain.test
 CODOMAIN_SITE_SUFFIX=codomain.test
@@ -194,10 +198,6 @@ CODOMAIN_DB_PASSWORD_PATH=$fixture/database
 CODOMAIN_IDENTITY_KEY_PATH=$fixture/identity
 CODOMAIN_CADDY_CONFIG=$fixture/Caddyfile
 EOF
-for service in web api mcp worker scanner postfix; do
-  printf 'CODOMAIN_%s_IMAGE=ghcr.io/yildizib/codomain-%s@sha256:%064d\n' \
-    "$(printf '%s' "$service" | tr '[:lower:]' '[:upper:]')" "$service" 1 >> "$fixture/release.env"
-done
 sed 's/172\.31\.237\./172.31.238./g' "$fixture/release.env" > "$fixture/source.env"
 cat > "$fixture/bin/check-delivery" <<'EOF'
 #!/usr/bin/env bash

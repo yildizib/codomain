@@ -1,7 +1,8 @@
 services:
   backup:
     profiles: [tools]
-    image: ${CODOMAIN_BACKUP_WORKER_IMAGE:-${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}}
+    image: codomain-worker:${CODOMAIN_BACKUP_RELEASE:-${CODOMAIN_RELEASE:?Set the release commit}}
+    pull_policy: never
     network_mode: none
     # Caddy's storage is private to root, and restored files in it belong to node.
     # Root copies both to memory, then the command runs as node without
@@ -40,7 +41,8 @@ services:
           create_host_path: false
   backup-retention:
     profiles: [tools]
-    image: ${CODOMAIN_BACKUP_WORKER_IMAGE:-${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}}
+    image: codomain-worker:${CODOMAIN_BACKUP_RELEASE:-${CODOMAIN_RELEASE:?Set the release commit}}
+    pull_policy: never
     network_mode: none
     user: node
     cap_drop: [ALL]
