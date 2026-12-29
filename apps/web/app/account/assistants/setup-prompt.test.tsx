@@ -1,68 +1,61 @@
 import { expect, it } from "vitest";
-import { clients, renderSetupPrompt } from "./setup-prompt";
+import { renderSetupPrompt } from "./setup-prompt";
 
-it("renders client-native bearer configuration and read-only connection instructions in both languages", () => {
-  const url = "https://panel.example.test/mcp";
-  const key = `cdm_${"a".repeat(43)}`;
-  const headers = { Authorization: `Bearer ${key}` };
-  const http = { type: "http", url, headers };
-  const expected = {
-    codex: `[mcp_servers.codomain]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${key}" }`,
-    claude: { mcpServers: { codomain: http } },
-    opencode: {
-      mcp: {
-        servers: { codomain: { type: "remote", url, oauth: false, headers } },
-      },
-    },
-    cursor: { mcpServers: { codomain: { url, headers } } },
-    copilot: { mcpServers: { codomain: { ...http, tools: ["*"] } } },
-    antigravity: { mcpServers: { codomain: { serverUrl: url, headers } } },
+const url = "https://panel.example.test:8443/mcp";
+const key = `cdm_${"a".repeat(43)}`;
+
+it("labels the complete connection details in both languages", () => {
+  const details = {
+    en: ["Name: codomain", "Transport: Streamable HTTP", `URL: ${url}`],
+    tr: ["Ad: codomain", "Bağlantı türü: Streamable HTTP", `Adres: ${url}`],
   };
-  expect(Object.keys(clients)).toEqual(Object.keys(expected));
-  for (const client of Object.keys(clients) as (keyof typeof clients)[]) {
-    for (const language of ["en", "tr"] as const) {
-      const prompt = renderSetupPrompt(client, language, url, key);
-      const [preamble, config, verification] = prompt.split("\n\n");
-      expect(preamble).toContain(clients[client]);
-      const shape = expected[client];
-      expect(
-        typeof shape === "string" ? config : JSON.parse(config ?? ""),
-      ).toEqual(shape);
-      expect(verification).toContain('{"name":"Atlas"}');
-      expect(verification).toContain("sites_list");
-      expect(verification).toContain("idempotencyKey");
-    }
-  }
-});
-
-it("directs Copilot to its native user configuration in both languages", () => {
+  const header = {
+    en: `Header: Authorization: Bearer ${key}`,
+    tr: `Başlık: Authorization: Bearer ${key}`,
+  };
   for (const language of ["en", "tr"] as const) {
-    const [preamble] = renderSetupPrompt(
-      "copilot",
-      language,
-      "https://panel.example.test/mcp",
-      "secret",
-    ).split("\n\n");
-    expect(preamble).toContain("$COPILOT_HOME/mcp-config.json");
-    expect(preamble).toContain("~/.copilot/mcp-config.json");
+    const [, block] = renderSetupPrompt(language, url, key).split("\n\n");
+    expect(block?.split("\n").slice(1)).toEqual([
+      ...details[language],
+      header[language],
+    ]);
   }
 });
 
-it("lets the assistant adapt the format and links the guide without the credential", () => {
-  for (const client of Object.keys(clients) as (keyof typeof clients)[]) {
-    const [en, tr] = (["en", "tr"] as const).map((language) =>
-      renderSetupPrompt(
-        client,
-        language,
-        "https://panel.example.test:8443/mcp",
-        "secret",
-      ),
+it("asks for private user configuration, no OAuth, and a hidden key in both languages", () => {
+  const [en, tr] = (["en", "tr"] as const).map((language) =>
+    renderSetupPrompt(language, url, key),
+  );
+  expect(en).toContain("current official documentation");
+  expect(en).toContain("OAuth");
+  expect(en).toContain("remain in this conversation's history");
+  expect(tr).toContain("güncel resmi belge");
+  expect(tr).toContain("OAuth");
+  expect(tr).toContain("bu sohbetin geçmişinde kalabilir");
+});
+
+it("keeps the verification text and shows the key once", () => {
+  for (const language of ["en", "tr"] as const) {
+    const prompt = renderSetupPrompt(language, url, key);
+    expect(prompt).toContain("sites_list");
+    expect(prompt).toContain('{"name":"Atlas"}');
+    expect(prompt).toContain("idempotencyKey");
+    expect(prompt.split(key)).toHaveLength(2);
+  }
+});
+
+it("links the guide on the origin of the endpoint", () => {
+  for (const language of ["en", "tr"] as const) {
+    expect(renderSetupPrompt(language, url, "secret")).toContain(
+      "https://panel.example.test:8443/mcp.md",
     );
-    expect(en).toContain("adapt it using your current official documentation");
-    expect(tr).toContain("güncel resmi belgene göre uyarla");
-    for (const prompt of [en, tr]) {
-      expect(prompt).toContain("https://panel.example.test:8443/mcp.md");
-      expect(prompt?.split("secret")).toHaveLength(2);
-    }
+  }
+});
+
+it("names no assistant product", () => {
+  for (const language of ["en", "tr"] as const) {
+    expect(renderSetupPrompt(language, url, key)).not.toMatch(
+      /codex|claude|opencode|cursor|copilot|antigravity|gemini|vs ?code/i,
+    );
   }
 });

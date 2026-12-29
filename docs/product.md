@@ -8,6 +8,8 @@ On 2026-12-15 the owner decided the responses to registration, password reset an
 
 On 2026-12-29 the owner removed Gemini CLI from the V1 clients in decision `00.238`, because Google no longer serves it to individual users. Antigravity stays supported.
 
+Later on 2026-12-29 the owner decided that V1 has no client-specific settings. Codomain gives one set of MCP connection details that works for any assistant, and each assistant configures itself from them. This replaces the list of named clients and the tested template per client; decision `00.238` is kept as history.
+
 **Find a requirement**
 
 - **Getting started:** [Customer journey](#1-the-customer-journey) · [V1 scope and addresses](#2-v1-scope-and-addresses) · [Account access](#3-account-access-and-security)
@@ -22,7 +24,7 @@ An architect wants a website for Atlas Architecture. They should never need to l
 
 1. **Register.** The architect accepts the current terms and privacy policy, verifies their email and signs in.
 2. **Choose an address.** They create Atlas Architecture and reserve `atlas.codomain.example` in one step.
-3. **Connect an assistant.** They choose their AI client, issue a token and give the client the setup prompt. The client configures the connection, tests it and discovers the site by name.
+3. **Connect an assistant.** They issue a token and give their assistant the setup prompt. The assistant configures the connection, tests it and discovers the site by name.
 4. **Build and refine.** “Build a portfolio with a home page, project gallery and contact page.” The assistant prepares static files locally. Codomain checks the upload and returns a working draft link. “Enlarge the logo” updates the same link after validation.
 5. **Share a version.** “Give me a preview for my client.” The client sees a fixed snapshot, V5. The architect can continue editing the next draft without changing V5.
 6. **Publish the approved work.** “Publish V5.” Visitors see V5 at the public address. The V5 preview expires, and the newer draft remains intact.
@@ -301,20 +303,20 @@ The responsive Dashboard supports light and dark themes. Keep the Dashboard simp
 | Overview | Usage, recent activity, current jobs and issues requiring attention |
 | Sites | Addresses, metadata, working links, versions, publishing, rollback, redirects, SEO and trash |
 | Analytics | Site and account traffic, requests and page views |
-| MCP | Client selection, token management, connection prompts and status |
+| MCP | Token management, connection prompts and status |
 | Activity | Private action history and outcomes |
 | Notifications | Announcements, alerts, read state and channel preferences |
 | Settings | Profile, language, sessions, security, exports and account deletion |
 
 ### Connect an assistant
 
-V1 supports **Codex, Claude Code, OpenCode, Cursor, VS Code (GitHub Copilot) and Antigravity**. Maintain a separately tested prompt template for each client in the repository.
+V1 has no client-specific settings and no list of supported clients. Any assistant that supports MCP over Streamable HTTP with a bearer token can connect. The prompt gives one set of connection details and each assistant configures itself from them. The customer does not choose a client.
 
-At issuance, give the customer a single copyable, client-specific prompt containing the actual token, endpoint, authentication, setup, connection test, tool discovery and examples. The assistant configures the connection with the necessary permissions. Do not require a separate manual setup flow, a one-time pairing code or a manual environment-variable step. Tell the customer the token can remain in the AI conversation history.
+At issuance, give the customer a single copyable prompt containing the actual token, endpoint, authentication, setup request, connection test, tool discovery and examples. The assistant adds the connection to its own private user configuration, in the format its current documentation gives, and asks for permission where needed. It does not use OAuth. Do not require a separate manual setup flow, a one-time pairing code or a manual environment-variable step. Tell the customer the token can remain in the AI conversation history.
 
 Show the secret only in the initial issuance response. Store only its hash. Never persist the raw token in logs, the database or idempotency records. A replay confirms issuance without revealing the secret; revoke and reissue a lost token.
 
-The prompt links a public guide at `/mcp.md` on the MCP origin. The guide contains no credentials and explains editing, file upload, fixed preview, publication and rollback for every client.
+The prompt links a public guide at `/mcp.md` on the MCP origin. The guide contains no credentials and explains editing, file upload, fixed preview, publication and rollback for any assistant.
 
 Customers can name, rename, deactivate, reactivate and revoke tokens. Offer 7, 30 or 90 days, one year or no expiry; default to 90 days. Expired tokens cannot be used and occupy no active slot. A token covers **all current and future sites of its owner**, subject to account and site restrictions. It never grants access to another account.
 
@@ -501,7 +503,7 @@ Follow the [phased CI requirements](quality-profile.md#phased-ci-k19) from the f
 
 Use these customer outcomes to evaluate a release alongside the detailed rules above:
 
-- **First publication:** a new customer can connect each supported client using its generated prompt, find a site by name and publish static content without hosting knowledge.
+- **First publication:** a new customer can connect an assistant using the generated prompt, find a site by name and publish static content without hosting knowledge.
 - **Review without surprises:** while a client reviews V5, new draft edits do not change V5. Publishing V5 shows exactly the reviewed snapshot and preserves newer work.
 - **Safe failure:** a rejected batch, stale editor, interrupted scan or failed publication leaves the last clean draft and prior publication intact as applicable. Repeating a request cannot duplicate its effects.
 - **Enforced limits:** concurrent uploads cannot spend the same free bytes. Exhausting one independent site quota does not interrupt another site. The customer can see why access stopped and when it can resume.

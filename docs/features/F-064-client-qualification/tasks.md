@@ -2,14 +2,11 @@
 
 [Plan](plan.md) · [Delivery record](delivery-record.md)
 
-- [ ] T13.01a: Record revision, image identities, client versions, environments, inputs and redacted evidence.
-  - [x] Align the setup templates with current client formats.
-    - [x] VS Code with GitHub Copilot: native user configuration.
-    - [x] Remove Gemini CLI from V1 and keep Cursor under its current name, as the owner decided.
-  - [x] Publish the shared assistant guide and link it from every prompt.
+- [ ] T13.01a: Record revision, image identities, scripted client version, environments, inputs and redacted evidence.
+  - [x] Publish the shared assistant guide and link it from the prompt.
   - [x] Prepare the disposable candidate environment and the independent browser check.
-- [ ] T13.01b: Connect each real client with its issued configuration. Verify upload through rollback over MCP and compare the result in a browser.
-  - [x] Complete the journey with a scripted MCP client.
-  - [ ] Connect each of the six clients in a container.
+  - [x] Replace the per-client templates and the client selector with one set of connection details, as the owner decided.
+- [ ] T13.01b: Connect a scripted MCP client with the issued connection details. Verify upload through rollback over MCP and compare the result in a browser.
+  - [x] Complete the journey with a scripted MCP client on a local build.
   - [ ] Repeat both checks on the frozen release candidate.
 - [x] Add a short English README, as the owner asked.

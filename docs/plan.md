@@ -19,7 +19,7 @@ Individuals, freelancers and small businesses should be able to publish a site b
 
 Use three outcomes to judge the delivery sequence:
 
-1. **The first site is easy to publish.** A customer can register, choose an address and connect a supported AI client from a single setup prompt.
+1. **The first site is easy to publish.** A customer can register, choose an address and connect an AI assistant from a single setup prompt.
 2. **The customer controls what visitors see.** Drafts, fixed previews and live versions have distinct lifecycles. Invalid edits, interrupted transfers and failed publication preserve the previous clean state.
 3. **The platform is recoverable.** Operators can enforce limits, investigate failures, roll back a release and restore a clean server without reviving deleted content or repeating uncertain operations.
 
@@ -29,7 +29,7 @@ Use three outcomes to judge the delivery sequence:
 | --- | --- | --- |
 | Identity and access | Verified customer accounts, Google or password sign-in, sessions, email OTP, separate local Super Admin accounts and recovery | 04, 11 |
 | Sites | Atomic site and address allocation, lifecycle, ownership, reservations and per-account limits | 05 |
-| AI workflow | Six supported clients, prompt-based setup, authenticated MCP tools and progress reporting | 06–09, 13 |
+| AI workflow | Prompt-based setup for any MCP assistant, authenticated MCP tools and progress reporting | 06–09, 13 |
 | Content and review | Safe upload, scanning, one shared draft, immutable versions, fixed previews, retention and rollback | 07–09 |
 | Hosting | Static delivery, HTTP platform addresses, redirects, SPA routing, indexing, SEO, traffic enforcement and analytics | 08–10 |
 | Customer control | Responsive English and Turkish Dashboard, activity, preferences, notifications, exports and account deletion | 04–10 |
@@ -42,7 +42,7 @@ Product defaults and authorization rules live in [product.md](product.md). The p
 
 ### V1 — Core Platform
 
-Deliver the [customer journey](product.md#1-the-customer-journey) on a single production VPS. Support Codex, Claude Code, OpenCode, Cursor, VS Code (GitHub Copilot) and Antigravity. A real connection and publication must be demonstrated for each supported client before release.
+Deliver the [customer journey](product.md#1-the-customer-journey) on a single production VPS. Give one set of MCP connection details that any assistant can use. Before release, a scripted MCP client must connect to the release candidate and complete the journey, with an independent browser check.
 
 Serve customer live, draft and preview sites over HTTP on an HTTP-compatible platform suffix. Serve the Dashboard, administration, REST, SSE and MCP over HTTPS on the panel origin. Customers submit static output; Codomain does not run customer builds, server-side application code or databases.
 
@@ -52,7 +52,7 @@ Serve customer live, draft and preview sites over HTTP on an HTTP-compatible pla
 - **Advanced analysis:** visitor demographics, browser and device breakdowns, headless rendering, Lighthouse and Core Web Vitals.
 - **Collaboration and integrations:** teams, organizations, granular token scopes, additional clients, webhooks and agency workflows.
 
-These candidates do not block V1. Basic usage reporting, traffic limits and all six named clients are already in V1.
+These candidates do not block V1. Basic usage reporting and traffic limits are already in V1.
 
 ## 4. Delivery phases
 
@@ -134,7 +134,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 
 **Depends on:** 05. **Outcome:** Customers can connect their assistant and operate their own sites without copying internal IDs.
 **Exit evidence**
-- For each supported client, verify prompt rendering and record connection, authentication and tool-discovery results. Demonstrate a real assistant finding an owned site by name and creating a site. Track any unverified client explicitly until phase 13.
+- Verify prompt rendering and record connection, authentication and tool-discovery results with a scripted MCP client. Demonstrate finding an owned site by name and creating a site.
 - Confirm that plaintext MCP requests, expired or revoked tokens, other owners' site IDs and panel-only actions are rejected. Replaying issuance never returns the secret.
 - Test per-account, per-token and operation limits, `429` responses, `Retry-After` and replay of identical versus conflicting requests.
 
@@ -213,7 +213,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 **Depends on:** 10, 11 and 12. **Outcome:** A specific release candidate is supported by reproducible evidence.
 **Exit evidence**
 - Record the revision, image identities, environment, test inputs, expected and observed results, unresolved defects and links to evidence. Redact all secrets.
-- For **each of the six clients**, record the client version and its connection with the issued configuration. Complete discovery, editing, fixed preview, publication and rollback through MCP with a scripted client, and verify the result independently in a browser. On 2026-12-29 the owner limited these checks to MCP, without model-driven conversations.
+- With the issued connection details, connect a scripted MCP client to the release candidate. Complete discovery, editing, fixed preview, publication and rollback through MCP with a scripted client, and verify the result independently in a browser. On 2026-12-29 the owner limited these checks to MCP, without model-driven conversations.
 - Repeat negative paths for isolation, stale writes, failed scans, interrupted publication, traffic exhaustion, revocation and restoration. Include Turkish and English, mobile and desktop, and keyboard navigation.
 - Review the actual diff, migration compatibility, dependencies, coverage and all required checks. Resolve release blockers and repeat affected tests after changes.
 
@@ -233,7 +233,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 | --- | --- | --- |
 | M1 — Product definition | 00–02 | Reviewed scope, design, engineering rules and test obligations |
 | M2 — Foundation | 03–04 | Clean startup, safe job dispatch and an approved identity reference flow |
-| M3 — Connected platform | 05–06 | Atomic site creation and real assistant connection, with per-client evidence tracked |
+| M3 — Connected platform | 05–06 | Atomic site creation and a real MCP connection |
 | M4 — Publishing engine | 07–09 | A real assistant edits, shares, publishes and rolls back; metering and failure tests pass |
 | M5 — Complete product | 10–11 | Integrated customer and administrator journeys, including restrictions and audit |
 | M6 — Production ready | 12–14 | Candidate evidence, demonstrated recovery and an explicitly authorized release |
@@ -252,7 +252,7 @@ These references retain the original D01–D25 numbering and include later decis
 | --- | --- | --- |
 | [D01](product.md#1-the-customer-journey) | Focus | AI-assisted static website creation, review, publication and recovery |
 | [D02](product.md#2-v1-scope-and-addresses) | Customers | Individuals, freelancers and small businesses |
-| [D03](product.md#11-customer-dashboard-and-mcp) | AI clients | Six supported clients with tested, client-specific setup prompts; see [MCP](product.md#11-customer-dashboard-and-mcp) |
+| [D03](product.md#11-customer-dashboard-and-mcp) | AI clients | One set of connection details for any assistant, no client-specific settings; see [MCP](product.md#11-customer-dashboard-and-mcp) |
 | [D04](architecture.md#1-runtime-topology) | Backend | NestJS and strict TypeScript; distinct API, MCP and Worker entry points |
 | [D05](architecture.md#3-interfaces-and-identity) | Frontend | Next.js App Router; no duplicate backend or direct database access |
 | [D06](architecture.md#1-runtime-topology) | Repository | pnpm workspace, one lockfile, independent application builds |
@@ -284,7 +284,7 @@ These references retain the original D01–D25 numbering and include later decis
 | End of 02 | Product scope, architecture, repository instructions and quality criteria |
 | During 04 | The first complete identity flow across browser, API, persistence, Worker and tests |
 | End of 09 | Real publication, failure preservation, rollback and measured traffic enforcement |
-| End of 13 | Candidate revision, six-client results, recovery rehearsal and release blockers |
+| End of 13 | Candidate revision, MCP qualification results, recovery rehearsal and release blockers |
 | During 14 | Actual production checks, measured clean-VPS recovery and release authorization |
 
 **Next:** review the baseline with the owner, then translate phases and acceptance dependencies into Beads. Coordinate CI/CD setup and the first production deployment with the owner.

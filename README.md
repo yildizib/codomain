@@ -11,7 +11,7 @@ Publishing a website usually means learning FTP, Git, hosting and deployment too
 Codomain hosts the static output and checks it. The customer brings the AI assistant. The assistant talks to Codomain through the Model Context Protocol (MCP). A typical journey:
 
 1. Register, create a site and choose its address on a platform subdomain.
-2. Connect an assistant. The Dashboard gives one copyable setup prompt for the chosen client.
+2. Connect an assistant. The Dashboard gives one copyable setup prompt. The assistant configures itself from it.
 3. Ask the assistant to build or change the site. It uploads the files and gets a draft link.
 4. Ask for a preview. The client sees a fixed version. Later edits do not change it.
 5. Publish the approved version. Visitors see exactly that version.
@@ -25,9 +25,9 @@ Safeguards:
 - Tokens are shown once and stored only as hashes. The customer can revoke them.
 - Storage and traffic limits are enforced on the server.
 
-## Supported assistants
+## Assistants
 
-Codex, Claude Code, OpenCode, Cursor, VS Code with GitHub Copilot and Antigravity.
+Any assistant that supports MCP over Streamable HTTP with a bearer token can connect. Codomain has not been tested with every assistant.
 
 ## Parts of the system
 
@@ -59,7 +59,7 @@ To start the local services, follow [Local operation](docs/features/F-029-local-
 
 V1 is in development and is not deployed to production.
 
-Setup prompts exist for all six assistants, but none has been qualified with a real client yet. That work is in progress as F-064 in the [task register](docs/tasks.md).
+The setup prompt gives one set of connection details for any assistant. The release candidate has not been qualified yet. That work is in progress as F-064 in the [task register](docs/tasks.md).
 
 ## Documents
 
