@@ -12,8 +12,12 @@ On 2026-12-29 the owner decided that V1 has no client-specific settings. The ear
 
 - `/mcp.md` serves the shared guide. A test checks that every tool it names exists. It also explains nested results and the new draft that follows a capture. No assistant has followed it yet.
 - The operator guide now gives a complete command for checking the Caddy storage size, a leftover note from [#191](https://github.com/yildizib/codomain/issues/191).
-- `scripts/client-trial.sh` keeps a disposable local stack open for the trials. `scripts/client-trial.ts` creates an account and site and checks every stage in a separate browser.
-- A scripted MCP client completed upload, capture, edit, publication, update and rollback on 2026-12-29 on a local build. The browser check passed all five stages and refused `published` before publication. Private links stay out of the evidence.
+- `scripts/client-trial.sh` keeps a disposable local stack open for the trials. `scripts/client-trial.ts` creates an account and site and checks every stage in a separate browser. The stack uses fixed local ports, so only one trial can run at a time.
+- `scripts/client-journey.ts` is the scripted MCP client. It uses `@modelcontextprotocol/sdk` 1.32.2 and only the issued endpoint and token. It writes the client version, revision, image identities and each step's result without tokens, private links or site identifiers.
+- With `CODOMAIN_TRIAL_VERSION`, `client-trial.sh` runs the published images by digest. It refuses images that were not built from the checked-out revision.
+- The committed client completed the journey twice on 2026-12-29: on a local build, and on `linux/amd64` images pulled by digest from a temporary local registry. The second run rehearsed the candidate round. Neither run used a published release candidate.
+- The guide says how to get a link when a capture returns none, and a failed trial step no longer leaves its panel session open.
+- An earlier scripted MCP client completed upload, capture, edit, publication, update and rollback on 2026-12-29 on a local build. The browser check passed all five stages and refused `published` before publication. Private links stay out of the evidence.
 - Before that decision, Claude Code 2.1.358 connected from a container on 2026-12-29 with its earlier template, without a model login. Cursor CLI 2026.12.23 connected and listed 30 tools in one run; a repeat without the test certificate installed failed, so the result was not confirmed. Codex, Copilot, Antigravity and OpenCode read their configuration, but no connection was shown. No assistant has used the current prompt.
 - The local stack has no NFS mount, so the Worker repeatedly reports that recovery record protection failed. These trials do not cover that protection.
 
