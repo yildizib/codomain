@@ -43,5 +43,24 @@ Disposable run `codomain-check-36a77c4d369149c5beb134668c859d8c` passed the full
 - **Panel journey:** headless Chromium signed in, reviewed the preview, authorized it by password and email code and started the recovery. The lost live page returned over HTTPS. The backup ID in the panel matched the Worker's, and the manifest and every object matched their digests. The site scope ran in the browser; account and version scopes ran through the same Worker without a browser.
 - **Defect fixed:** the password field opened with the preview digest in it, and the code field with the recovery reason. Each step now starts with empty fields.
 - **Retention:** the operator command removed 15 scoped backups aged past 30 days and kept the current one restorable. Nothing schedules this command.
-- **Open defect, not introduced here:** once Caddy has run, its storage under the TLS volume is readable only by root. The `backup` service runs as `node`, so every later backup fails and raises the failure alert. The rehearsal removes that storage before cutover, so it does not prove a backup taken after ingress has run. The fix depends on the NFS user mapping and must land before production use.
+- **Open defect, not introduced here ([#189](https://github.com/yildizib/codomain/issues/189)):** once Caddy has run, its storage under the TLS volume is readable only by root. The `backup` service runs as `node`, so every later backup fails and raises the failure alert. The rehearsal removes that storage before cutover, so it does not prove a backup taken after ingress has run. The fix depends on the NFS user mapping and must land before production use.
 - The clean-VPS check remains in [#162](https://github.com/yildizib/codomain/issues/162).
+
+## Review and final candidate
+
+An independent review of `677ad2c` found no critical defect and two important ones. Both are fixed, each with a test that failed first:
+
+- **Staged files removed during a restore (`72cce4f`):** the upload sweep deleted staging directories without an upload session, so a longer restore could never finish. Restores now stage in their own directory. Abandoned ones are removed after a day.
+- **Orphan scan stopped (`72cce4f`):** files of an account that is not committed made the scan fail before it reached other accounts. It now skips them. Files left by a failed absent-account restore stay until a retry or manual removal.
+
+The owner also approved keeping the last version number of a site that an account restore removes (`7b0e6ec`).
+
+Candidate `7b0e6ec`: 554 application tests and 806/858 changed executable production lines (93.94%). Build, typecheck, lint, formatting, documentation tests, boundaries and generated contracts passed. `codomain-check-1fd027c104b9431da3ef15dce4ebb84a` passed the full restore rehearsal, with upload sweeps running during account restores and version numbers continuing after 12 on a returned site. `codomain-check-d9f587d769da46bc8b48718c19611fcb` passed the local infrastructure checks. Cleanup was verified for both.
+
+Deferred minor findings:
+
+- Temporary files of a killed backup capture are not covered by the 30-day retention.
+- A request can be lost in the instant the recovery Worker opens its slot. The panel then reports an unknown outcome.
+- After a failed run, the panel shows the first expiry instead of the claimed 60-minute deadline.
+- The panel does not say that an absent account returns with access closed.
+- A full recovery to a point without the site loses its kept version number.
