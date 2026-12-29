@@ -43,7 +43,7 @@ Disposable run `codomain-check-36a77c4d369149c5beb134668c859d8c` passed the full
 - **Panel journey:** headless Chromium signed in, reviewed the preview, authorized it by password and email code and started the recovery. The lost live page returned over HTTPS. The backup ID in the panel matched the Worker's, and the manifest and every object matched their digests. The site scope ran in the browser; account and version scopes ran through the same Worker without a browser.
 - **Defect fixed:** the password field opened with the preview digest in it, and the code field with the recovery reason. Each step now starts with empty fields.
 - **Retention:** the operator command removed 15 scoped backups aged past 30 days and kept the current one restorable. Nothing schedules this command.
-- **Open defect, not introduced here ([#189](https://github.com/yildizib/codomain/issues/189)):** once Caddy has run, its storage under the TLS volume is readable only by root. The `backup` service runs as `node`, so every later backup fails and raises the failure alert. The rehearsal removes that storage before cutover, so it does not prove a backup taken after ingress has run. The fix depends on the NFS user mapping and must land before production use.
+- **Defect fixed after this delivery ([#189](https://github.com/yildizib/codomain/issues/189)):** once Caddy had run, its storage was readable only by root, so every later backup failed. The rehearsal of this candidate removed that storage before cutover. See [Backup after ingress](#backup-after-ingress-189).
 - The clean-VPS check remains in [#162](https://github.com/yildizib/codomain/issues/162).
 
 ## Review and final candidate
@@ -64,3 +64,17 @@ Deferred minor findings:
 - After a failed run, the panel shows the first expiry instead of the claimed 60-minute deadline.
 - The panel does not say that an absent account returns with access closed.
 - A full recovery to a point without the site loses its kept version number.
+- A full recovery to a point that holds an older record of a removed site can leave its kept version number too low (`apps/worker/src/recovery-boundary.ts`).
+- If a recovery Worker runs as root and creates the staging directory, the application Worker cannot read it and its orphan scan stops (`apps/worker/src/upload-worker.ts`).
+- The operator guide has no manual cleanup step for files left by an abandoned absent-account restore. Such a step must first confirm that no restore is running.
+
+## Backup after ingress (#189)
+
+Follow-up on `fix/189-backup-after-caddy`, from `develop` at `a80017f`. Beads: `codomain-cu0`.
+
+- **Cause:** Caddy runs as root and creates its storage with mode `0700`. The `backup` service ran as `node` and could not read it.
+- **Fix:** the service starts as root with only `CHOWN`, `SETGID` and `SETUID`, copies the read-only TLS volume to private memory and then runs the command as `node` without capabilities. Writes to the backup destination keep UID 1000, so the NFS export can keep `root_squash`.
+- **Focused test:** `scripts/verify-backup-tls.sh` failed with the previous service definition and passes now. It checks the identity, dropped capabilities, the database dump input, and that an unreadable TLS file stops the backup. Pull requests run it.
+- **Rehearsal:** `codomain-check-f7c786c9fc7742008346b6a7792cf5a9` no longer removes Caddy's storage before cutover. The backup taken after ingress ran lists every Caddy file, retention keeps it, and staging returns the same bytes. Cleanup was verified.
+- **Local checks:** 554 application tests, build, typecheck, lint, formatting, documentation tests, boundaries and generated contracts passed. No application code changed, so changed-line coverage does not apply.
+- **Not covered:** the rehearsal uses a local directory in place of a real NFS mount. The clean-VPS check in [#162](https://github.com/yildizib/codomain/issues/162) covers that.

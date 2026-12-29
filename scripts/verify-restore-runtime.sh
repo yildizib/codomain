@@ -393,19 +393,22 @@ backup_journey verify-backup "$backup_id" "$(jq -er '.sha256' <<<"$backup")"
 printf '%s\n' 'PASS: panel preview, email code and recovery returned the lost live page over HTTPS; the prior state has a verified backup.'
 
 aged=$(backup_journey age-other-backups "$backup_id")
-pruned=$(docker compose --project-name "$source" --env-file "$fixture/source.env" \
-  --file deployment/production/compose.yml --file deployment/production/compose.backup.yml \
-  --profile tools --profile ingress run -T --rm --no-deps backup \
-  node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups)
+run_retention() {
+  docker compose --project-name "$source" --env-file "$fixture/source.env" \
+    --file deployment/production/compose.yml --file deployment/production/compose.backup.yml \
+    --profile tools --profile ingress run -T --rm --no-deps backup \
+    node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups
+}
+pruned=$(run_retention)
 grep -q "^Removed $aged scoped restore backups older than 30 days" <<<"$pruned"
 backup_journey verify-backup "$backup_id" "$(jq -er '.sha256' <<<"$backup")"
 printf 'PASS: retention removed %s scoped backups older than 30 days and kept the current one restorable.\n' "$aged"
 compose_run "$source" "$fixture/source.env" rm --stop --force caddy web api worker smtp
-# Caddy keeps its storage private to root and the backup service runs as node, so
-# a backup fails once ingress has run. That is a known open defect recorded in
-# the F-063 delivery record; remove this storage only to test the cutover itself.
-docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint rm \
-  -v "${source}_caddy-data:/tls" "$project-worker:local" -rf /tls/caddy
+# Ingress has run, so the TLS volume now holds Caddy's root-only storage.
+docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint sh \
+  -v "${source}_caddy-data:/tls:ro" "$project-worker:local" \
+  -c 'cd /tls && find caddy -type f | sed "s|^|tls/|"' | LC_ALL=C sort > "$fixture/caddy-storage"
+[[ -s $fixture/caddy-storage ]]
 
 occupied_cutover() {
   bash deployment/production/restore-cutover.sh --owner-approved "$1" \
@@ -414,6 +417,25 @@ occupied_cutover() {
 occupied_cutover switch
 grep -Eq '^Verified recovery point [a-f0-9-]{36}\.$' \
   "$CODOMAIN_DEPLOYMENT_STATE/$project/pre-restore-backup.log"
+occupied_point=$(sed -nE 's/^Verified recovery point ([a-f0-9-]{36})\.$/\1/p' \
+  "$CODOMAIN_DEPLOYMENT_STATE/$project/pre-restore-backup.log")
+docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint cat \
+  -v "$fixture/backups:/backups:ro" "$project-worker:local" "/backups/manifests/$occupied_point.json" |
+  jq -r '.files | keys[] | select(startswith("tls/caddy/"))' | LC_ALL=C sort > "$fixture/archived-caddy-storage"
+diff "$fixture/caddy-storage" "$fixture/archived-caddy-storage"
+printf '%s\n' 'PASS: the backup taken after ingress ran contains all of the private Caddy storage.'
+grep -q '^Removed 0 expired recovery points' <<<"$(run_retention)"
+mkdir -m 0700 "$fixture/occupied-stage"
+occupied_stage=$(docker run --rm --network none --label "com.docker.compose.project=$source" --entrypoint node \
+  -v "$fixture/backups:/var/lib/codomain-backups:ro" -v "$fixture/occupied-stage:/stage" \
+  -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
+  "$project-worker:local" apps/worker/dist/stage-recovery-point.js \
+  --source /var/lib/codomain-backups --point "$occupied_point" --destination /stage | jq -er '.directory')
+docker run --rm --user 0:0 --network none --label "com.docker.compose.project=$source" --entrypoint bash \
+  -v "$fixture/occupied-stage:/stage:ro" -v "${source}_caddy-data:/live/tls:ro" \
+  -v "$fixture/caddy-storage:/caddy-storage:ro" "$project-worker:local" -euo pipefail -c '
+    while IFS= read -r path; do cmp "$1/$path" "/live/$path"; done < /caddy-storage' stage "$occupied_stage"
+printf '%s\n' 'PASS: retention keeps the backup taken after ingress ran, and staging returns the exact Caddy storage.'
 fixture_data "$project" "$fixture/release.env" check-floor
 [[ $(cat "$CODOMAIN_DEPLOYMENT_STATE/active-project") == "$project" ]]
 occupied_cutover switch-back
