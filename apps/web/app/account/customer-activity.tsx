@@ -1,67 +1,41 @@
 "use client";
 
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { List, ListRow } from "../../src/components/ui/list";
+import { Notice } from "../../src/components/ui/notice";
 
 const api = createPanelApi();
 const loadActivity = (signal: AbortSignal) =>
   api.GET("/api/v1/account/activity", { signal });
 type Activity = NonNullable<Awaited<ReturnType<typeof loadActivity>>["data"]>;
-
-const copy = {
-  en: {
-    title: "Recent site activity",
-    failed: "Could not load site activity.",
-    empty: "No site activity yet.",
-    loading: "Loading site activity…",
-    panel: "Dashboard",
-    mcp: "Assistant",
-    site: "Site",
-    actions: new Map([
-      ["site.created", "Site created"],
-      ["site.trashed", "Site moved to trash"],
-      ["site.restored", "Site restored"],
-      ["site.published", "Site published"],
-      ["site.unpublished", "Site taken offline"],
-      ["upload.committed", "Draft updated"],
-      ["site.indexing-enabled", "Indexing enabled"],
-      ["site.indexing-disabled", "Indexing disabled"],
-      ["draft.lease-force-released", "Draft lease released"],
-      ["upload.infected", "Unsafe upload blocked"],
-    ]),
-  },
-  tr: {
-    title: "Son site etkinlikleri",
-    failed: "Site etkinlikleri yüklenemedi.",
-    empty: "Henüz site etkinliği yok.",
-    loading: "Site etkinlikleri yükleniyor…",
-    panel: "Kontrol paneli",
-    mcp: "Asistan",
-    site: "Site",
-    actions: new Map([
-      ["site.created", "Site oluşturuldu"],
-      ["site.trashed", "Site çöpe taşındı"],
-      ["site.restored", "Site geri yüklendi"],
-      ["site.published", "Site yayınlandı"],
-      ["site.unpublished", "Site yayından kaldırıldı"],
-      ["upload.committed", "Taslak güncellendi"],
-      ["site.indexing-enabled", "Dizinleme açıldı"],
-      ["site.indexing-disabled", "Dizinleme kapatıldı"],
-      ["draft.lease-force-released", "Taslak düzenleme kilidi kaldırıldı"],
-      ["upload.infected", "Güvensiz yükleme engellendi"],
-    ]),
-  },
+const actions = {
+  "site.created": "siteCreated",
+  "site.trashed": "siteTrashed",
+  "site.restored": "siteRestored",
+  "site.published": "sitePublished",
+  "site.unpublished": "siteUnpublished",
+  "upload.committed": "uploadCommitted",
+  "site.indexing-enabled": "indexingEnabled",
+  "site.indexing-disabled": "indexingDisabled",
+  "draft.lease-force-released": "leaseReleased",
+  "upload.infected": "uploadBlocked",
 } as const;
+const isAction = (value: string): value is keyof typeof actions =>
+  value in actions;
 
+/** Who did what on the customer's sites; sites are shown by name. */
 export function CustomerActivity({
-  language,
   refresh,
 }: {
-  language: keyof typeof copy;
+  language?: "en" | "tr";
   refresh: number;
 }) {
-  const text = copy[language];
+  const t = useTranslations("notifications.activity");
+  const format = useFormatter();
   const [activity, setActivity] = useState<Activity | null>();
+  const [names, setNames] = useState(new Map<string, string>());
   useEffect(() => {
     const request = new AbortController();
     const receive = (value: Activity | null) => {
@@ -73,25 +47,52 @@ export function CustomerActivity({
     );
     return () => request.abort();
   }, [refresh]);
+  useEffect(() => {
+    const request = new AbortController();
+    void api
+      .GET("/api/v1/sites/lifecycle", { signal: request.signal })
+      .then(({ data }) => {
+        if (data && !request.signal.aborted)
+          setNames(new Map(data.map(({ id, name }) => [id, name])));
+      })
+      .catch(() => undefined);
+    return () => request.abort();
+  }, []);
   return (
-    <section aria-labelledby="customer-activity">
-      <h2 id="customer-activity">{text.title}</h2>
-      {activity === undefined && <p role="status">{text.loading}</p>}
-      {activity === null && <p role="status">{text.failed}</p>}
-      {activity?.length === 0 && <p>{text.empty}</p>}
-      {activity && (
-        <ul>
+    <section
+      className="flex flex-col gap-4"
+      aria-labelledby="customer-activity"
+    >
+      <p id="customer-activity" className="text-muted">
+        {t("description")}
+      </p>
+      {activity === undefined && <p role="status">{t("loading")}</p>}
+      {activity === null && <Notice tone="danger">{t("failed")}</Notice>}
+      {activity?.length === 0 && <p className="text-muted">{t("empty")}</p>}
+      {activity && activity.length > 0 && (
+        <List>
           {activity.map(({ id, action, channel, occurredAt, siteId }) => (
-            <li key={id}>
-              {text.actions.get(action) ?? action} — {text[channel]} —{" "}
-              <time dateTime={occurredAt}>
-                {new Date(occurredAt).toLocaleString(language)}
-              </time>
-              {" — "}
-              {text.site}: {siteId}
-            </li>
+            <ListRow key={id} className="flex-col items-start gap-0.5">
+              <p className="font-semibold">
+                {t("line", {
+                  action: isAction(action)
+                    ? t(`actions.${actions[action]}`)
+                    : action,
+                  site: names.get(siteId) ?? t("unknownSite"),
+                })}
+              </p>
+              <p className="text-small text-muted">
+                {t("meta", {
+                  who: t(channel),
+                  when: format.dateTime(new Date(occurredAt), {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }),
+                })}
+              </p>
+            </ListRow>
           ))}
-        </ul>
+        </List>
       )}
     </section>
   );

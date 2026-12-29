@@ -12,44 +12,13 @@ import type {
   CustomerAnnouncement,
   CustomerAnnouncementCommand,
 } from "@codomain/contracts/announcements";
+import { useLocale, useTranslations } from "next-intl";
 import { createPanelApi } from "../../src/api-client";
+import { Button } from "../../src/components/ui/button";
+import { Card } from "../../src/components/ui/card";
 
 const api = createPanelApi();
 const endpoint = "/api/v1/account/announcements";
-const copy = {
-  en: {
-    heading: "Announcements",
-    banner: "Announcement banner",
-    toast: "New announcement",
-    read: "Mark as read",
-    dismiss: "Dismiss",
-    close: "Close",
-    loadFailed: "Announcements could not be loaded.",
-    actionFailed: "The announcement could not be updated.",
-    severity: {
-      informational: "Information",
-      maintenance: "Maintenance",
-      warning: "Warning",
-      critical: "Critical",
-    },
-  },
-  tr: {
-    heading: "Duyurular",
-    banner: "Duyuru bandı",
-    toast: "Yeni duyuru",
-    read: "Okundu olarak işaretle",
-    dismiss: "Kapat",
-    close: "Pencereyi kapat",
-    loadFailed: "Duyurular yüklenemedi.",
-    actionFailed: "Duyuru güncellenemedi.",
-    severity: {
-      informational: "Bilgi",
-      maintenance: "Bakım",
-      warning: "Uyarı",
-      critical: "Kritik",
-    },
-  },
-};
 
 function VisibleAnnouncement({
   children,
@@ -94,6 +63,7 @@ function ModalAnnouncement({
     <dialog
       ref={dialog}
       aria-label={label}
+      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-card border border-line bg-surface p-6 text-ink shadow-overlay backdrop:bg-ink/40"
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -105,17 +75,17 @@ function ModalAnnouncement({
 }
 
 export function CustomerAnnouncements({
-  language,
   csrfToken,
   refresh,
   readOnly,
 }: {
-  language: "en" | "tr";
+  language?: "en" | "tr";
   csrfToken: string;
   refresh: number;
   readOnly: boolean;
 }) {
-  const text = copy[language];
+  const t = useTranslations("notifications.announcements");
+  const language = useLocale();
   const [rows, setRows] = useState<CustomerAnnouncement[]>([]);
   const [closed, setClosed] = useState<string[]>([]);
   const [status, setStatus] = useState<"loadFailed" | "actionFailed">();
@@ -221,55 +191,72 @@ export function CustomerAnnouncements({
     const { id, version } = row;
     return (
       <VisibleAnnouncement onView={() => view(row)}>
-        <p>{text.severity[row.severity]}</p>
+        <p className="text-small font-semibold text-muted">
+          {t(`severity.${row.severity}`)}
+        </p>
         <h3>{row.title}</h3>
-        <p style={{ whiteSpace: "pre-wrap" }}>{row.body}</p>
-        {!row.readAt && !readOnly && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (placement === "modal" || placement === "toast")
-                setClosed((ids) => [...ids, presentationKey(row)]);
-              void update({ id, version, action: "read" });
-            }}
-          >
-            {text.read}
-          </button>
-        )}
-        {dismissible && !readOnly && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void update({ id, version, action: "dismiss", placement })
-            }
-          >
-            {text.dismiss}
-          </button>
-        )}
+        <p className="whitespace-pre-wrap">{row.body}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!row.readAt && !readOnly && (
+            <Button
+              disabled={busy}
+              onClick={() => {
+                if (placement === "modal" || placement === "toast")
+                  setClosed((ids) => [...ids, presentationKey(row)]);
+                void update({ id, version, action: "read" });
+              }}
+            >
+              {t("read")}
+            </Button>
+          )}
+          {dismissible && !readOnly && (
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() =>
+                void update({ id, version, action: "dismiss", placement })
+              }
+            >
+              {t("dismiss")}
+            </Button>
+          )}
+        </div>
       </VisibleAnnouncement>
     );
   }
 
   return (
     <>
-      {status && <p role="status">{text[status]}</p>}
+      {status && <p role="status">{t(status)}</p>}
       {banners.map((row) => (
-        <aside key={row.id} aria-label={text.banner}>
+        <aside
+          key={row.id}
+          aria-label={t("banner")}
+          className="rounded-card border border-line bg-soft p-4"
+        >
           {content(row, "banner", row.dismissible.banner)}
         </aside>
       ))}
       {notices.length > 0 && (
-        <section aria-labelledby="customer-announcements">
-          <h2 id="customer-announcements">{text.heading}</h2>
+        <section
+          className="flex flex-col gap-3"
+          aria-labelledby="customer-announcements"
+        >
+          <h2 id="customer-announcements">{t("heading")}</h2>
           {notices.map((row) => (
-            <div key={row.id}>{content(row, "notification")}</div>
+            <Card padded key={row.id}>
+              {content(row, "notification")}
+            </Card>
           ))}
         </section>
       )}
       {toasts.map((row) => (
-        <aside key={row.id} role="status" aria-label={text.toast}>
+        <aside
+          key={row.id}
+          role="status"
+          aria-label={t("toast")}
+          className="rounded-card border border-line bg-soft p-4"
+        >
           {content(row, "toast")}
         </aside>
       ))}
@@ -280,12 +267,12 @@ export function CustomerAnnouncements({
           close={() => setClosed((ids) => [...ids, presentationKey(modal)])}
         >
           {content(modal, "modal", modal.dismissible.modal)}
-          <button
-            type="button"
+          <Button
+            className="mt-2"
             onClick={() => setClosed((ids) => [...ids, presentationKey(modal)])}
           >
-            {text.close}
-          </button>
+            {t("close")}
+          </Button>
         </ModalAnnouncement>
       )}
     </>

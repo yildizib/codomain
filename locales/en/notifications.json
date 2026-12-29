@@ -1,1 +1,81 @@
-{}
+{
+  "title": "Notifications",
+  "sections": "Notification sections",
+  "tabs": {
+    "notifications": "Notifications",
+    "activity": "Activity"
+  },
+  "inbox": {
+    "unread": "{count} unread",
+    "allRead": "Everything is read.",
+    "readAll": "Mark all as read",
+    "read": "Mark as read",
+    "delete": "Delete notification",
+    "unreadMark": "Unread",
+    "readMark": "Read",
+    "empty": "No notifications.",
+    "loading": "Loading notifications",
+    "failed": "Notifications could not be loaded.",
+    "actionFailed": "Notifications could not be updated.",
+    "new": "New notification",
+    "dismiss": "Dismiss",
+    "traffic": "Traffic quota",
+    "storage": "Storage quota",
+    "pool": "Account pool",
+    "site": "Site",
+    "quota": "{resource} — {scope}: {threshold, number, percent}",
+    "archive": "Your data export is ready",
+    "archiveLink": "Open My data",
+    "support": "An administrator started a read-only support session for your account.",
+    "accountSuspended": "Your account was suspended.",
+    "siteSuspended": "One of your sites was suspended.",
+    "admin": {
+      "account-deletion-scheduled": "An administrator scheduled your account for deletion.",
+      "account-deletion-cancelled": "An administrator cancelled your account deletion.",
+      "site-deletion-scheduled": "An administrator scheduled one of your sites for deletion in seven days.",
+      "site-deletion-cancelled": "An administrator cancelled the deletion of one of your sites.",
+      "sessions-ended": "An administrator ended your Codomain sessions.",
+      "password-renewal-required": "An administrator ended your sessions and required a password reset.",
+      "mcp-tokens-revoked": "An administrator permanently removed your assistant keys."
+    }
+  },
+  "announcements": {
+    "heading": "Announcements",
+    "banner": "Announcement banner",
+    "toast": "New announcement",
+    "read": "Mark as read",
+    "dismiss": "Dismiss",
+    "close": "Close",
+    "loadFailed": "Announcements could not be loaded.",
+    "actionFailed": "The announcement could not be updated.",
+    "severity": {
+      "informational": "Information",
+      "maintenance": "Maintenance",
+      "warning": "Warning",
+      "critical": "Critical"
+    }
+  },
+  "activity": {
+    "description": "Who did what on your sites. Kept for 1 year.",
+    "loading": "Loading activity",
+    "failed": "Activity could not be loaded.",
+    "empty": "No activity yet.",
+    "unknownSite": "a site",
+    "line": "{action} · {site}",
+    "meta": "{who} · {when}",
+    "panel": "Dashboard",
+    "mcp": "Assistant",
+    "actions": {
+      "siteCreated": "Site created",
+      "siteTrashed": "Site moved to trash",
+      "siteRestored": "Site restored",
+      "sitePublished": "Site published",
+      "siteUnpublished": "Site taken offline",
+      "uploadCommitted": "Draft updated",
+      "indexingEnabled": "Indexing enabled",
+      "indexingDisabled": "Indexing disabled",
+      "leaseReleased": "Draft lock released",
+      "uploadBlocked": "Unsafe upload blocked"
+    }
+  }
+}
