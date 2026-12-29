@@ -8,6 +8,7 @@
 4. Complete the first full journey with Claude Code. Fix the defects it exposes.
 5. Repeat the journey with the other clients. Split Turkish and English prompts between them.
 6. Freeze the candidate and run every client again on the same images. Record the evidence.
+7. Add a short English README that says what Codomain does, which problem it solves and how. The owner added this on 2026-12-29.
 
 ## Journey for each client
 
@@ -23,8 +24,8 @@ Record the client version, revision, image identities, environment, inputs, expe
 
 The owner approved these on 2026-12-29:
 
-- **Isolation:** client trials run under a separate macOS test user, so the owner's own client settings stay unchanged.
-- **Test certificate:** only the test user trusts the temporary local certificate authority. Remove it after the trials.
+- **Isolation:** client trials run in disposable Linux containers. This replaces the earlier plan for a separate macOS test user: the owner does not want to change anything on their Mac.
+- **Test certificate:** only those containers trust the temporary local certificate authority.
 - **Images:** early trials use locally built images. The final round uses a published release candidate, which needs separate owner approval.
 - **Guide:** the owner chose client-specific configuration plus a shared guide over a generic file alone. An "other client" option in the panel is left for later.
 - **Gemini CLI:** removed from V1, which leaves six clients. Google [stopped serving](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) free, AI Pro and AI Ultra users on 2026-06-18; only paid API keys and enterprise licences still work. Antigravity is tested as an app and as a CLI.

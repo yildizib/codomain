@@ -12,3 +12,4 @@
   - [ ] Complete the first full journey with Claude Code.
   - [ ] Complete the journey with the other clients.
   - [ ] Repeat every client on the frozen release candidate.
+- [x] Add a short English README, as the owner asked.
