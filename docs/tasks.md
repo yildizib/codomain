@@ -143,7 +143,7 @@ Start after phase 03, in parallel with product work. Only the integration checks
 
 Prerequisites: phases 10, 11 and 12. Source: [acceptance scenarios](product.md#17-v1-acceptance-scenarios).
 
-- [ ] **F-064 · T13.01 — Qualify one release candidate with all seven clients.** Includes live connection and discovery evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) for Codex, OpenCode, Cursor, VS Code with GitHub Copilot, Gemini CLI, and Antigravity.
+- [ ] **F-064 · T13.01 — Qualify one release candidate with all seven clients.** **In progress** · [#193](https://github.com/yildizib/codomain/issues/193) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md). Includes live connection and discovery evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) for Codex, OpenCode, Cursor, VS Code with GitHub Copilot, Gemini CLI, and Antigravity.
 - [ ] **F-065 · T13.02 — Review release evidence and blockers.** After T13.01.
 
 ### Phase 14 — Production release

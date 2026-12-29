@@ -1,0 +1,40 @@
+# F-064 · T13.01 — Real client qualification
+
+[Issue #193](https://github.com/yildizib/codomain/issues/193) · [Checklist](tasks.md) · [Delivery record](delivery-record.md)
+
+1. Align the setup templates with each client's current official MCP configuration format.
+2. Run the production configuration in disposable services with a test account. Check each result in a browser, separately from the client's own report.
+3. Complete the first full journey with Claude Code. Fix the defects it exposes.
+4. Repeat the journey with the other clients. Split Turkish and English prompts between them.
+5. Freeze the candidate and run every client again on the same images. Record the evidence.
+
+## Journey for each client
+
+1. Paste the prompt issued by the panel and connect.
+2. Find a named site, edit its content and upload the files.
+3. Issue a preview of the first version. Change the draft and confirm that the preview stays the same.
+4. Publish the first version, then a second one.
+5. Roll back to the first version.
+
+Record the client version, revision, image identities, environment, inputs, expected and observed results and unresolved defects. Keep credentials out of the evidence.
+
+## Approved decisions
+
+The owner approved these on 2026-12-29:
+
+- **Isolation:** client trials run under a separate macOS test user, so the owner's own client settings stay unchanged.
+- **Test certificate:** only the test user trusts the temporary local certificate authority. Remove it after the trials.
+- **Images:** early trials use locally built images. The final round uses a published release candidate, which needs separate owner approval.
+
+## Open decisions
+
+The V1 baseline names seven clients. Two of them have changed since it was approved, according to official pages read on 2026-12-29:
+
+- **Gemini CLI:** Google [stopped serving](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) free, AI Pro and AI Ultra users on 2026-06-18. Paid API keys and enterprise licences still work.
+- **Cursor:** its site now says ["Cursor is now Grok Build"](https://cursor.com/download). The [current documentation](https://docs.grok.com/build/agents-window/mcp) keeps `~/.cursor/mcp.json` and the format that our template uses.
+
+The client list and both templates stay unchanged until the owner decides.
+
+## Outside this task
+
+F-065 covers negative paths. [#162](https://github.com/yildizib/codomain/issues/162) covers real infrastructure and physical Android. Production deployment needs its own approval.

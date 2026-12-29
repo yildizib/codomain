@@ -48,7 +48,15 @@ Set `CODOMAIN_BACKUP_DIRECTORY` in the protected release environment to the moun
 
 Caddy keeps its TLS storage readable only by root. The `backup` service therefore starts as root, copies that storage to a private in-memory directory of at most 256 MB and then runs the command as `node` (UID 1000) without capabilities. Only UID 1000 writes to the backup destination, so grant that user write access on the NFS export; `root_squash` can stay on. If the copy fails, the backup stops before it writes a recovery point. The memory can be swapped, so disable or encrypt swap on the host.
 
-The 256 MB limit holds roughly 21,000 certificates. Past it, every backup stops with `No space left on device` and raises the failure alert; existing recovery points stay intact. Check the storage size before each upgrade with `docker compose exec caddy du -sh /data`, using the release's project and files. When it passes 200 MB, raise `size=` of the `backup` service's `tmpfs` in `compose.backup.yml` through a reviewed change, and confirm that the host has that much free memory during a backup.
+The 256 MB limit holds roughly 21,000 certificates. Past it, every backup stops with `No space left on device` and raises the failure alert; existing recovery points stay intact. Check the storage size before each upgrade, while Caddy is still running, from the repository root:
+
+```bash
+docker compose --project-name PROJECT --env-file RELEASE_ENV \
+  --file deployment/production/compose.yml --profile ingress \
+  exec caddy du -sh /data
+```
+
+When it passes 200 MB, raise `size=` of the `backup` service's `tmpfs` in `compose.backup.yml` through a reviewed change, and confirm that the host has that much free memory during a backup.
 
 Set `CODOMAIN_VERIFY_DEPLOYMENT_BACKUP` to the absolute path of `backup.sh` to take a full pre-upgrade backup. Set `CODOMAIN_BACKUP_FAILURE_ALERT` to the operator's absolute executable for failure alerts. It receives the project name and the redacted `backup-failed` event if the backup fails. The backup requires ingress and application writers to be stopped, checks the active schema, and uses the PostgreSQL container's native `pg_dump` and `pg_restore --list`. A private temporary file stages the database dump until the dump command succeeds; normal exit removes this file. A standalone invocation accepts the project name, release environment file, current schema fingerprint and, optionally, the ID of a verified parent for an incremental backup. Each recovery point contains a consistent database dump and a file inventory; unchanged bytes reuse previously stored compressed objects.
 

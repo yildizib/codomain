@@ -28,8 +28,8 @@ const instructions = {
     "Cursor'un özel kullanıcı MCP yapılandırmasına ekle.",
   ],
   copilot: [
-    "Merge into the VS Code editor-managed user MCP configuration, not a workspace file.",
-    "Çalışma alanı dosyası yerine VS Code düzenleyicisinin yönettiği kullanıcı MCP yapılandırmasına ekle.",
+    "Merge into Copilot's private user file $COPILOT_HOME/mcp-config.json, or ~/.copilot/mcp-config.json when COPILOT_HOME is unset, not a workspace file.",
+    "Çalışma alanı dosyası yerine Copilot'ın özel kullanıcı dosyasına ekle: $COPILOT_HOME/mcp-config.json; COPILOT_HOME tanımlı değilse ~/.copilot/mcp-config.json.",
   ],
   gemini: [
     "Merge into Gemini CLI's private user settings.json.",
@@ -72,7 +72,11 @@ function configuration(
         2,
       );
     case "copilot":
-      return JSON.stringify({ servers: { codomain: http } }, null, 2);
+      return JSON.stringify(
+        { mcpServers: { codomain: { ...http, tools: ["*"] } } },
+        null,
+        2,
+      );
     case "gemini":
       return JSON.stringify(
         { mcpServers: { codomain: { httpUrl: url, headers } } },

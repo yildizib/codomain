@@ -15,7 +15,7 @@ it("renders client-native bearer configuration and read-only connection instruct
       },
     },
     cursor: { mcpServers: { codomain: { url, headers } } },
-    copilot: { servers: { codomain: http } },
+    copilot: { mcpServers: { codomain: { ...http, tools: ["*"] } } },
     gemini: { mcpServers: { codomain: { httpUrl: url, headers } } },
     antigravity: { mcpServers: { codomain: { serverUrl: url, headers } } },
   };
@@ -32,5 +32,18 @@ it("renders client-native bearer configuration and read-only connection instruct
       expect(verification).toContain("sites_list");
       expect(verification).toContain("idempotencyKey");
     }
+  }
+});
+
+it("directs Copilot to its native user configuration in both languages", () => {
+  for (const language of ["en", "tr"] as const) {
+    const [preamble] = renderSetupPrompt(
+      "copilot",
+      language,
+      "https://panel.example.test/mcp",
+      "secret",
+    ).split("\n\n");
+    expect(preamble).toContain("$COPILOT_HOME/mcp-config.json");
+    expect(preamble).toContain("~/.copilot/mcp-config.json");
   }
 });
