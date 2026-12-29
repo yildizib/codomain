@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { createPanelApi } from "./api-client";
+import { readChoice, saveChoice } from "./saved-choice";
 
 export type CustomerLanguage = "en" | "tr";
 const languageKey = "codomain-language";
@@ -9,7 +10,7 @@ const api = createPanelApi();
 export const customerProfileRoute = "/api/v1/account/profile";
 
 export function readCustomerLanguage(): CustomerLanguage {
-  const saved = window.localStorage.getItem(languageKey);
+  const saved = readChoice(languageKey);
   if (saved === "en" || saved === "tr") return saved;
   for (const language of window.navigator.languages) {
     const base = language.toLowerCase().split("-")[0];
@@ -22,7 +23,7 @@ const changeEvent = "codomain-language-change";
 
 /** Save the language and tell every reader on the page. */
 export function rememberCustomerLanguage(language: CustomerLanguage) {
-  window.localStorage.setItem(languageKey, language);
+  saveChoice(languageKey, language);
   window.dispatchEvent(new window.Event(changeEvent));
 }
 

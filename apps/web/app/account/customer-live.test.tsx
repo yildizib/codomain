@@ -42,6 +42,7 @@ let inbox: {
   supportStarted: true;
 }[];
 let requests: string[];
+let session: string;
 let listeners: Map<string, () => void>;
 let privacy: { deletionDueAt: string | null; reauthentication: string };
 
@@ -55,6 +56,7 @@ class FakeEventSource {
 beforeEach(() => {
   window.localStorage.clear();
   requests = [];
+  session = csrfToken;
   listeners = new Map();
   inbox = [];
   privacy = { deletionDueAt: null, reauthentication: "password" };
@@ -75,7 +77,7 @@ beforeEach(() => {
     if (req.method === "GET") requests.push(path);
     switch (path) {
       case "account/session":
-        return Response.json({ verified: true, csrfToken });
+        return Response.json({ verified: true, csrfToken: session });
       case "account/announcements":
         return Response.json([announcement]);
       case "account/notifications":
@@ -125,10 +127,9 @@ it("keeps the list on the notifications page and loads each source once", async 
     await screen.findByRole("heading", { name: "Announcements" }),
   ).toBeTruthy();
   await waitFor(() =>
-    // The session hook reads the unread count once; the frame loads the inbox once.
     expect(
       requests.filter((path) => path === "account/notifications"),
-    ).toHaveLength(2),
+    ).toHaveLength(1),
   );
   expect(
     requests.filter((path) => path === "account/announcements"),
@@ -150,4 +151,38 @@ it("tells about a new notification on any page", async () => {
   ];
   await act(async () => listeners.get("notifications.changed")?.());
   expect(await screen.findByText("New notification")).toBeTruthy();
+});
+
+it("keeps the unread badge in step with the inbox", async () => {
+  mount(<SettingsPage />);
+  await screen.findByDisplayValue("ada@example.test");
+  expect(screen.queryByText("1 unread notification")).toBeNull();
+  inbox = [
+    {
+      id: crypto.randomUUID(),
+      occurredAt: new Date().toISOString(),
+      readAt: null,
+      supportStarted: true,
+    },
+  ];
+  await act(async () => listeners.get("notifications.changed")?.());
+  expect(
+    (await screen.findAllByText("1 unread notification")).length,
+  ).toBeGreaterThan(0);
+  inbox = [];
+  await act(async () => listeners.get("notifications.changed")?.());
+  await waitFor(() =>
+    expect(screen.queryByText("1 unread notification")).toBeNull(),
+  );
+});
+
+it("starts the page again when another customer signed in", async () => {
+  mount(<SettingsPage />);
+  const email = await screen.findByDisplayValue("ada@example.test");
+  await act(async () => listeners.get("refresh")?.());
+  expect(email.isConnected).toBe(true);
+  session = "d".repeat(43);
+  await act(async () => listeners.get("refresh")?.());
+  await screen.findByDisplayValue("ada@example.test");
+  expect(email.isConnected).toBe(false);
 });

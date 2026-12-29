@@ -63,6 +63,35 @@ it("opens a new stream when the server has ended the shared one", () => {
   expect(sources[1]!.readyState).toBe(2);
 });
 
+it("opens the stream again after the server closed it with an error", () => {
+  vi.useFakeTimers();
+  try {
+    const refresh = vi.fn();
+    const stop = subscribeToPanelEvents(["refresh"], refresh);
+    // While the browser reconnects by itself, there is nothing to do.
+    sources[0]!.readyState = 0;
+    sources[0]!.dispatchEvent(new Event("error"));
+    vi.runAllTimers();
+    expect(sources).toHaveLength(1);
+
+    sources[0]!.readyState = 2;
+    sources[0]!.dispatchEvent(new Event("error"));
+    expect(sources).toHaveLength(1);
+    vi.runAllTimers();
+    expect(sources).toHaveLength(2);
+    sources[1]!.dispatchEvent(new Event("refresh"));
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    sources[1]!.readyState = 2;
+    sources[1]!.dispatchEvent(new Event("error"));
+    stop();
+    vi.runAllTimers();
+    expect(sources).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("does nothing where the browser has no event streams", () => {
   vi.stubGlobal("EventSource", undefined);
   expect(() => subscribeToPanelEvents(["refresh"], vi.fn())()).not.toThrow();

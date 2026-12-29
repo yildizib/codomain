@@ -116,12 +116,12 @@ export default function AccountPage() {
       refreshOverview();
       void api
         .GET("/api/v1/account/session", { signal: request.signal })
-        .then(({ data }) => {
-          if (!request.signal.aborted) setSession(data);
+        .then(({ data, response }) => {
+          // Only 401 means "no session"; an outage keeps what is known.
+          if (!request.signal.aborted && (data || response.status === 401))
+            setSession(data);
         })
-        .catch(() => {
-          if (!request.signal.aborted) setSession(undefined);
-        });
+        .catch(() => undefined);
     };
     const unsubscribeSession = subscribeToPanelEvents(
       ["refresh", "error"],

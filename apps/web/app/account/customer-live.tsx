@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import {
   AnnouncementBanners,
   AnnouncementOverlays,
@@ -39,9 +39,12 @@ export function useCustomerLive(): Live {
  */
 export function CustomerLive({
   csrfToken,
+  onUnread,
   children,
 }: {
   csrfToken: string;
+  /** Tells the shell the unread count; 0 when this customer leaves. */
+  onUnread: (count: number) => void;
   children: ReactNode;
 }) {
   const refresh = useLiveRefresh();
@@ -49,6 +52,11 @@ export function CustomerLive({
   const readOnly = isReadOnly(status);
   const announcements = useAnnouncements({ csrfToken, refresh, readOnly });
   const inbox = useInbox({ csrfToken, refresh });
+  const unread = inbox.inbox?.unread;
+  useEffect(() => {
+    if (unread !== undefined) onUnread(unread);
+  }, [unread, onUnread]);
+  useEffect(() => () => onUnread(0), [onUnread]);
   return (
     <LiveContext.Provider value={{ refresh, readOnly, announcements, inbox }}>
       <AnnouncementBanners model={announcements} />

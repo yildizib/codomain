@@ -50,11 +50,11 @@ export default function AssistantCredentialsPage() {
   const [failed, setFailed] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [status, setStatus] = useState<
-    "secret" | "replay" | "changed" | "limit"
-  >();
-  const [secret, setSecret] = useState<string>();
-  const [endpoint, setEndpoint] = useState<string>();
+  const [status, setStatus] = useState<"replay" | "changed" | "limit">();
+  /** One-time keys, newest first. Each stays until its Done button. */
+  const [issued, setIssued] = useState<{ secret: string; endpoint: string }[]>(
+    [],
+  );
   const [limit, setLimit] = useState<number>();
   const [guideStatus, setGuideStatus] = useState<"copied" | "failed">();
   const pending = useRef<{ input: string; key: string } | undefined>(undefined);
@@ -84,8 +84,6 @@ export default function AssistantCredentialsPage() {
     setBusy(true);
     setFailed(false);
     setStatus(undefined);
-    setSecret(undefined);
-    setEndpoint(undefined);
     try {
       const { data: session } = await api.GET("/api/v1/account/session");
       if (!session?.verified) {
@@ -106,9 +104,10 @@ export default function AssistantCredentialsPage() {
       if (data || response.status < 500) pending.current = undefined;
       switch (data?.status) {
         case "issued":
-          setSecret(data.secret);
-          setEndpoint(data.endpoint);
-          setStatus(data.secret ? "secret" : "replay");
+          if (data.secret && data.endpoint) {
+            const { secret, endpoint } = data;
+            setIssued((keys) => [{ secret, endpoint }, ...keys]);
+          } else setStatus("replay");
           setCreating(false);
           reload();
           break;
@@ -130,11 +129,6 @@ export default function AssistantCredentialsPage() {
       setBusy(false);
     }
   }
-
-  const prompt =
-    secret && endpoint
-      ? renderSetupPrompt(language, endpoint, secret)
-      : undefined;
 
   function issue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -203,19 +197,18 @@ export default function AssistantCredentialsPage() {
         </Notice>
       )}
       {status === "replay" && <Notice tone="info">{t("issued.replay")}</Notice>}
-      {secret && endpoint && prompt && (
+      {issued.map(({ secret, endpoint }) => (
         <IssuedKey
+          key={secret}
           secret={secret}
           endpoint={endpoint}
-          prompt={prompt}
+          prompt={renderSetupPrompt(language, endpoint, secret)}
           onDone={() => {
-            setSecret(undefined);
-            setEndpoint(undefined);
-            setStatus(undefined);
+            setIssued((keys) => keys.filter((key) => key.secret !== secret));
             focusConnect();
           }}
         />
-      )}
+      ))}
       {creating && (
         <Card padded>
           <form

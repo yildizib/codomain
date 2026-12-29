@@ -254,6 +254,29 @@ it("refreshes the overview from the authenticated jobs event", async () => {
   await act(async () => events?.dispatchEvent(new Event("jobs.changed")));
   await expectInMain("0 pending or running");
 });
+it("stays signed in through an outage and asks to sign in once the session ended", async () => {
+  loggedIn = { ...session, verified: true };
+  await mount();
+  await expectInMain("Your sites");
+  for (const outage of [
+    async () => Response.json({}, { status: 503 }),
+    async () => Promise.reject(new Error("offline")),
+  ]) {
+    fetchReply.mockImplementation(async (input) => {
+      const request = input as Request;
+      return request.url.endsWith("/account/session")
+        ? outage()
+        : reply(request);
+    });
+    await act(async () => events?.dispatchEvent(new Event("error")));
+    expect(document.querySelector("input[name=password]")).toBeNull();
+    await expectInMain("Your sites");
+  }
+  fetchReply.mockImplementation(async (input) => reply(input as Request));
+  loggedIn = undefined;
+  await act(async () => events?.dispatchEvent(new Event("error")));
+  expect(document.querySelector("input[name=password]")).toBeTruthy();
+});
 it("resumes a skipped guide on return, restarts it, and saves completion", async () => {
   loggedIn = { ...session, verified: true };
   onboarding = { step: "connection", status: "skipped" };

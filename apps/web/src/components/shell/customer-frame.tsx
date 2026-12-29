@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useAccountLanguage } from "../../customer-language";
 import { CustomerLive } from "../../../app/account/customer-live";
 import { useCustomerSession } from "../../session/use-customer-session";
@@ -30,7 +30,8 @@ export function CustomerFrame({
   guard?: boolean;
   children: ReactNode | ((session: CustomerPageSession) => ReactNode);
 }) {
-  const { state, unread, signOut, reload } = useCustomerSession();
+  const { state, signOut, reload } = useCustomerSession();
+  const [unread, setUnread] = useState(0);
   const [language, changeLanguage] = useAccountLanguage(
     state.status === "ready" ? state.csrfToken : undefined,
   );
@@ -54,7 +55,14 @@ export function CustomerFrame({
       unreadCount={unread}
     >
       {state.status === "ready" ? (
-        <CustomerLive csrfToken={state.csrfToken}>{content}</CustomerLive>
+        // A new token can mean another customer: start the page again.
+        <CustomerLive
+          key={state.csrfToken}
+          csrfToken={state.csrfToken}
+          onUnread={setUnread}
+        >
+          {content}
+        </CustomerLive>
       ) : (
         content
       )}
