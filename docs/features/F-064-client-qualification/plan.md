@@ -29,7 +29,7 @@ The owner approved these on 2026-12-29:
 - **Scope:** the checks cover MCP, not assistants' models. A scripted MCP client completes the journey.
 - **Isolation:** the services run in disposable containers. The trials install nothing and change no settings on the owner's Mac.
 - **Test certificate:** only the trial scripts use the temporary local certificate authority. No user account trusts it.
-- **Images:** early trials use locally built images. The final round uses a published release candidate, which needs separate owner approval.
+- **Images:** early trials use locally built images. The final round uses images built from the merged `develop` commit and run by digest. The owner decided on 2026-12-29 that only code goes to GitHub for now, and that the server builds and runs the images itself from the Docker files, so no images are published. This replaces the earlier plan for a published release candidate. [F-071](../../tasks.md) prepares the server build, and F-066 repeats this journey on the images built there.
 - **Gemini CLI:** removed from V1 earlier the same day (decision `00.238`).
 
 ## Outside this task
