@@ -5,11 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../../src/api-client";
 import { useCustomerLanguage } from "../../../src/customer-language";
-import {
-  clients,
-  renderSetupPrompt,
-  type AssistantClient,
-} from "./setup-prompt";
+import { renderSetupPrompt } from "./setup-prompt";
 
 const api = createPanelApi();
 type CredentialList = NonNullable<
@@ -30,7 +26,6 @@ const copy = {
     year: "1 year",
     never: "No expiry",
     issue: "Create credential",
-    client: "Assistant client",
     setupPrompt: "Setup prompt",
     copyPrompt: "Copy setup prompt",
     copied: "Setup prompt copied.",
@@ -91,7 +86,6 @@ const copy = {
     year: "1 yıl",
     never: "Süresiz",
     issue: "Anahtar oluştur",
-    client: "Asistan istemcisi",
     setupPrompt: "Kurulum istemi",
     copyPrompt: "Kurulum istemini kopyala",
     copied: "Kurulum istemi kopyalandı.",
@@ -155,7 +149,6 @@ export default function AssistantCredentialsPage() {
   >();
   const [secret, setSecret] = useState<string>();
   const [endpoint, setEndpoint] = useState<string>();
-  const [client, setClient] = useState<AssistantClient>("codex");
   const [copied, setCopied] = useState<boolean>();
   const [limit, setLimit] = useState<number>();
   const pending = useRef<{ input: string; key: string } | undefined>(undefined);
@@ -230,7 +223,7 @@ export default function AssistantCredentialsPage() {
 
   const prompt =
     secret && endpoint
-      ? renderSetupPrompt(client, language, endpoint, secret)
+      ? renderSetupPrompt(language, endpoint, secret)
       : undefined;
 
   async function copySetupPrompt() {
@@ -318,25 +311,6 @@ export default function AssistantCredentialsPage() {
       )}
       <form onSubmit={issue}>
         <fieldset disabled={busy}>
-          <label>
-            {text.client}
-            <select
-              value={client}
-              onChange={(event) => {
-                const selected = event.target.value;
-                if (Object.hasOwn(clients, selected)) {
-                  setClient(selected as AssistantClient);
-                  setCopied(undefined);
-                }
-              }}
-            >
-              {Object.entries(clients).map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
           <label>
             {text.name}
             <input name="name" required maxLength={100} />

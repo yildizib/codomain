@@ -141,6 +141,12 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
       "https://panel.example.test/mcp",
     );
     expect(document.querySelector("textarea")?.value).toContain(secret);
+    expect(document.querySelector("textarea")?.value).toContain(
+      "Authorization: Bearer " + secret,
+    );
+    expect(document.body.textContent).not.toContain("Assistant client");
+    expect(document.querySelector("select[name=client]")).toBeNull();
+    expect(document.querySelectorAll("form select")).toHaveLength(1);
     await click("Copy setup prompt");
     expect(writeText).toHaveBeenCalledWith(
       document.querySelector("textarea")?.value,

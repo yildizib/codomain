@@ -81,7 +81,7 @@ packages/
   bootstrap/        Shared HTTP runtime startup for API and MCP
 contracts/          Public schemas, wire types and generated API client
 locales/            Language JSON grouped by language and feature
-templates/          Localized mail and supported AI-client prompt templates
+templates/          Localized mail templates and the assistant setup prompt
 deployment/         Compose, Caddy and operational configuration
 docs/               Product, architecture, planning and operating documentation
 ```
@@ -147,7 +147,7 @@ Use one application error classification across transports. Return a stable Engl
 
 REST assigns a server-generated `X-Request-Id` to each request and repeats it in each error body as `requestId`. Error messages come from the English or Turkish catalog; messages from internal exceptions and incoming correlation headers are never echoed. Event subscriptions read the opaque `__Host-codomain-session` cookie. The session adapter supplies the recipient and a revocation signal; the event source receives only that recipient and the opaque `Last-Event-ID`, and resolves replay within the recipient's scope. The route rejects all subscriptions until an identity adapter is configured.
 
-Keep wire changes additive within an API version. Test the generated client and each supported AI-client prompt against its actual transport. Never put a real credential in a repository template, fixture, URL, telemetry field or error response.
+Keep wire changes additive within an API version. Test the generated client and the assistant setup prompt against the actual transport. Never put a real credential in a repository template, fixture, URL, telemetry field or error response.
 
 ### Account isolation
 
@@ -175,7 +175,7 @@ Keep wire changes additive within an API version. Test the generated client and 
 
 **Panel sessions.** Use opaque session identifiers in host-only `Secure`, `HttpOnly`, `SameSite` cookies, CSRF protection on mutations and server-side session records in Redis. Validate the request origin for authenticated browser operations. Do not rely on sibling customer hosts being cross-site. Customer hosts may share the panel's parent domain: use `__Host-` cookie names, bind the CSRF token to the server-side session, match the exact origin and grant no CORS access to customer hosts. Expire sessions and revoke them centrally, including SSE access. Password changes end panel sessions, not independent MCP tokens.
 
-**MCP credentials.** Store only token hashes and metadata. Render the real token into the selected client's prompt once, in the initial issuance response. Mark sensitive responses non-cacheable. Replaying an issuance request returns confirmation, never the secret. Separate the token identity from the AI work-session identity used for editing leases. Authenticate the token on every request. Bind each MCP transport session and work session to the token that created it; presented with another token they are treated as missing.
+**MCP credentials.** Store only token hashes and metadata. Render the real token into the setup prompt once, in the initial issuance response. Mark sensitive responses non-cacheable. Replaying an issuance request returns confirmation, never the secret. Separate the token identity from the AI work-session identity used for editing leases. Authenticate the token on every request. Bind each MCP transport session and work session to the token that created it; presented with another token they are treated as missing.
 
 **Administration.** Super Admin accounts are local only. A single-use CLI bootstrap token grants 30 minutes of setup-wizard access, not an administrator session. Verify SMTP and email, issue hashed recovery codes and disable bootstrap. Normal sign-in requires password and email OTP. Emergency access uses a password and recovery code. CLI SMTP repair remains available independently of email.
 
@@ -396,6 +396,6 @@ Use strict TypeScript, ESLint, Prettier, dependency direction checks, raw SQL pr
 | Real delivery | Exercise Caddy compression, Range, conditional requests, SPA routing, revoked links, cache policies and quota crossing with concurrent transfers. |
 | Access separation | Test customer isolation, support read-only mode, bootstrap expiry, token replay, panel-only actions, session termination and SSE revocation. |
 | Data recovery | Restore a chain containing a subsequently deleted account and a completed external operation. Verify neither returns. Measure initial clean-VPS recovery against both targets. |
-| User journey | Verify the [V1 acceptance scenarios](product.md#17-v1-acceptance-scenarios), including real connections from every supported AI client. |
+| User journey | Verify the [V1 acceptance scenarios](product.md#17-v1-acceptance-scenarios), including a real MCP connection from a scripted client. |
 
 Use Jest or Vitest for policy tests, Testing Library for UI behavior, Supertest for HTTP contracts, Testcontainers for PostgreSQL and Redis integration, and Playwright for browser journeys. A passing unit suite does not substitute for production-like delivery, real client or recovery evidence.

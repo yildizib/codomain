@@ -143,14 +143,14 @@ Start after phase 03, in parallel with product work. Only the integration checks
 
 Prerequisites: phases 10, 11 and 12. Source: [acceptance scenarios](product.md#17-v1-acceptance-scenarios).
 
-- [ ] **F-064 · T13.01 — Qualify one release candidate with all seven clients.** Includes live connection and discovery evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) for Codex, OpenCode, Cursor, VS Code with GitHub Copilot, Gemini CLI, and Antigravity.
+- [ ] **F-064 · T13.01 — Qualify one release candidate through a scripted MCP client.** **In progress** · [#193](https://github.com/yildizib/codomain/issues/193) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md). Covers connection through rollback with a scripted MCP client, plus an independent browser check. The owner dropped per-client templates on 2026-12-29, so the client evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) is no longer needed.
 - [ ] **F-065 · T13.02 — Review release evidence and blockers.** After T13.01.
 
 ### Phase 14 — Production release
 
 Prerequisites: phase 13 and explicit owner authorization. Source: [release procedure](plan.md#phase-14--production-release).
 
-- [ ] **Final real-environment acceptance** · [#162](https://github.com/yildizib/codomain/issues/162) · `codomain-fhy`. Collect physical Android, real VPS and real external-service checks here after the local roadmap verification. T14.01 and T14.02 remain the deployment and measured recovery tasks. Track the seven MCP clients in T13.01.
+- [ ] **Final real-environment acceptance** · [#162](https://github.com/yildizib/codomain/issues/162) · `codomain-fhy`. Collect physical Android, real VPS and real external-service checks here after the local roadmap verification. T14.01 and T14.02 remain the deployment and measured recovery tasks. Track the MCP qualification in T13.01.
 - [ ] **F-066 · T14.01 — Perform the first deployment with the owner (K14).**
 - [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
 
@@ -224,8 +224,8 @@ F-062 · T12.03a: Exercise CLI recovery on verified empty and occupied targets. 
 F-062 · T12.03b: Verify deletion, revocation, suspension, password and recovery-code changes. Rebuild safe work only and prepare the timed clean-VPS procedure.
 F-063 · T12.04a: Preview and audit account, site and version restores. Protect existing state and unrelated accounts.
 F-063 · T12.04b: Test conflicts, failed validation, rollback and current restrictions. Require this evidence before closing phase 12.
-F-064 · T13.01a: Record revision, image identities, client versions, environments, inputs and redacted evidence.
-F-064 · T13.01b: Verify prompt setup through rollback for each real client and compare the result in a browser.
+F-064 · T13.01a: Record revision, image identities, scripted client version, environments, inputs and redacted evidence.
+F-064 · T13.01b: Connect a scripted MCP client with the issued connection details. Verify upload through rollback over MCP and compare the result in a browser.
 F-065 · T13.02a: Exercise negative access, concurrency, quota, interruption, recovery, accessibility and localization paths on the candidate.
 F-065 · T13.02b: Review migrations, security, coverage and cleanup. Resolve blockers, repeat affected checks and obtain candidate acceptance.
 F-066 · T14.01a: Verify the approved images, target state, DNS, SMTP, NFS, secrets, legal documents, monitoring and support access.
