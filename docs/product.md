@@ -314,6 +314,8 @@ At issuance, give the customer a single copyable, client-specific prompt contain
 
 Show the secret only in the initial issuance response. Store only its hash. Never persist the raw token in logs, the database or idempotency records. A replay confirms issuance without revealing the secret; revoke and reissue a lost token.
 
+The prompt links a public guide at `/mcp.md` on the MCP origin. The guide contains no credentials and explains editing, file upload, fixed preview, publication and rollback for every client.
+
 Customers can name, rename, deactivate, reactivate and revoke tokens. Offer 7, 30 or 90 days, one year or no expiry; default to 90 days. Expired tokens cannot be used and occupy no active slot. A token covers **all current and future sites of its owner**, subject to account and site restrictions. It never grants access to another account.
 
 ### Authority and job behavior

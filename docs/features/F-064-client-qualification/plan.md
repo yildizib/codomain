@@ -3,10 +3,11 @@
 [Issue #193](https://github.com/yildizib/codomain/issues/193) · [Checklist](tasks.md) · [Delivery record](delivery-record.md)
 
 1. Align the setup templates with each client's current official MCP configuration format.
-2. Run the production configuration in disposable services with a test account. Check each result in a browser, separately from the client's own report.
-3. Complete the first full journey with Claude Code. Fix the defects it exposes.
-4. Repeat the journey with the other clients. Split Turkish and English prompts between them.
-5. Freeze the candidate and run every client again on the same images. Record the evidence.
+2. Publish one public guide without credentials for the journey after connection, and link it from every prompt. Keep the client-specific configuration and let the assistant adapt it when its format has changed.
+3. Run the production configuration in disposable services with a test account. Check each result in a browser, separately from the client's own report.
+4. Complete the first full journey with Claude Code. Fix the defects it exposes.
+5. Repeat the journey with the other clients. Split Turkish and English prompts between them.
+6. Freeze the candidate and run every client again on the same images. Record the evidence.
 
 ## Journey for each client
 
@@ -25,6 +26,7 @@ The owner approved these on 2026-12-29:
 - **Isolation:** client trials run under a separate macOS test user, so the owner's own client settings stay unchanged.
 - **Test certificate:** only the test user trusts the temporary local certificate authority. Remove it after the trials.
 - **Images:** early trials use locally built images. The final round uses a published release candidate, which needs separate owner approval.
+- **Guide:** the owner chose client-specific configuration plus a shared guide over a generic file alone. An "other client" option in the panel is left for later.
 - **Gemini CLI:** removed from V1, which leaves six clients. Google [stopped serving](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) free, AI Pro and AI Ultra users on 2026-06-18; only paid API keys and enterprise licences still work. Antigravity is tested as an app and as a CLI.
 - **Cursor:** keeps its name in the panel and documents, although its site now says ["Cursor is now Grok Build"](https://cursor.com/download). The [current documentation](https://docs.grok.com/build/agents-window/mcp) keeps `~/.cursor/mcp.json` and the format that our template uses.
 

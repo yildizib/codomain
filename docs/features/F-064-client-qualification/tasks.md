@@ -6,6 +6,7 @@
   - [x] Align the setup templates with current client formats.
     - [x] VS Code with GitHub Copilot: native user configuration.
     - [x] Remove Gemini CLI from V1 and keep Cursor under its current name, as the owner decided.
+  - [x] Publish the shared assistant guide and link it from every prompt.
   - [ ] Prepare the disposable candidate environment and the independent browser check.
 - [ ] T13.01b: Verify prompt setup through rollback for each real client and compare the result in a browser.
   - [ ] Complete the first full journey with Claude Code.

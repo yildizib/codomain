@@ -47,3 +47,22 @@ it("directs Copilot to its native user configuration in both languages", () => {
     expect(preamble).toContain("~/.copilot/mcp-config.json");
   }
 });
+
+it("lets the assistant adapt the format and links the guide without the credential", () => {
+  for (const client of Object.keys(clients) as (keyof typeof clients)[]) {
+    const [en, tr] = (["en", "tr"] as const).map((language) =>
+      renderSetupPrompt(
+        client,
+        language,
+        "https://panel.example.test:8443/mcp",
+        "secret",
+      ),
+    );
+    expect(en).toContain("adapt it using your current official documentation");
+    expect(tr).toContain("güncel resmi belgene göre uyarla");
+    for (const prompt of [en, tr]) {
+      expect(prompt).toContain("https://panel.example.test:8443/mcp.md");
+      expect(prompt?.split("secret")).toHaveLength(2);
+    }
+  }
+});
