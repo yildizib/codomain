@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AdminSignIn } from "./sign-in";
 import { PanelIntlProvider } from "../../src/i18n/provider";
 import AdminSetupPage from "./setup/page";
-import { PanelIntlProvider } from "../../src/i18n/provider";
 import { AdministrativeActions } from "./administrative-actions";
 import { ScopedRecovery } from "./scoped-recovery";
 import { OperatorHealth } from "./operator-health";
