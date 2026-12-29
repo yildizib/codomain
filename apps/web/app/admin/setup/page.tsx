@@ -106,141 +106,145 @@ export default function AdminSetupPage() {
     </Field>
   );
   return (
-    <main
-      id="main"
-      lang={language}
-      className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-6 px-5 py-8"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <Logo />
-        <SegmentedControl
-          label={t("language")}
-          value={language}
-          options={[
-            { value: "tr", label: "TR", name: "Türkçe", lang: "tr" },
-            { value: "en", label: "EN", name: "English", lang: "en" },
-          ]}
-          onChange={rememberCustomerLanguage}
-        />
-      </div>
-      <PageHeader title={t("title")} />
-      <p>
-        <Button asChild variant="link">
-          <Link href="/admin">{t("signIn")}</Link>
-        </Button>
-      </p>
-      {status && <Notice tone="danger">{t(status)}</Notice>}
-      {step === "done" ? (
-        <>
-          <p>{t("recovery")}</p>
-          <ol className="flex flex-col gap-1">
-            {recoveryCodes.map((code) => (
-              <li key={code}>
-                <code>{code}</code>
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : (
-        <form key={step} onSubmit={submit}>
-          <fieldset disabled={busy} className="flex flex-col gap-[18px]">
-            {step === "claim" && (
-              <>
-                {field("token", t("token"), {
-                  type: "password",
-                  required: true,
-                  autoComplete: "off",
-                })}
-                <Button type="submit" variant="primary" fullWidth>
-                  {t("continue")}
-                </Button>
-              </>
-            )}
-            {step === "prepare" && (
-              <>
-                {field("email", t("email"), {
-                  type: "email",
-                  autoComplete: "email",
-                  required: true,
-                })}
-                {field("password", t("password"), {
-                  type: "password",
-                  autoComplete: "new-password",
-                  minLength: 8,
-                  maxLength: 128,
-                  required: true,
-                })}
-                <Field label={t("smtp")}>
-                  <Select
-                    value={external ? "external" : "local"}
-                    onChange={(event) =>
-                      setExternal(event.target.value === "external")
-                    }
-                  >
-                    <option value="local">{t("local")}</option>
-                    <option value="external">{t("external")}</option>
-                  </Select>
-                </Field>
-                {external && (
-                  <>
-                    {field("host", t("host"), { required: true })}
-                    {field("port", t("port"), {
-                      type: "number",
-                      min: 1,
-                      max: 65535,
-                      defaultValue: 587,
-                      required: true,
-                    })}
-                    <Field label={t("transport")}>
-                      <Select name="transport">
-                        <option value="starttls">STARTTLS</option>
-                        <option value="tls">TLS</option>
-                      </Select>
-                    </Field>
-                    {field("username", t("username"), { autoComplete: "off" })}
-                    {field("smtpPassword", t("smtpPassword"), {
-                      type: "password",
-                      autoComplete: "off",
-                    })}
-                  </>
-                )}
-                {field("senderName", t("senderName"), {
-                  defaultValue: "Codomain",
-                  required: true,
-                })}
-                {field("senderAddress", t("senderAddress"), {
-                  type: "email",
-                  required: true,
-                })}
-                {field("replyTo", t("replyTo"), { type: "email" })}
-                {field("timeout", t("timeout"), {
-                  type: "number",
-                  min: 1,
-                  max: 60,
-                  defaultValue: 10,
-                  required: true,
-                })}
-                <Button type="submit" variant="primary" fullWidth>
-                  {t("test")}
-                </Button>
-              </>
-            )}
-            {step === "verify" && (
-              <>
-                {field("code", t("code"), {
-                  inputMode: "numeric",
-                  autoComplete: "one-time-code",
-                  pattern: "[0-9]{6}",
-                  required: true,
-                })}
-                <Button type="submit" variant="primary" fullWidth>
-                  {t("verify")}
-                </Button>
-              </>
-            )}
-          </fieldset>
-        </form>
-      )}
-    </main>
+    <div>
+      <main
+        id="main"
+        lang={language}
+        className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-6 px-5 py-8"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <Logo />
+          <SegmentedControl
+            label={t("language")}
+            value={language}
+            options={[
+              { value: "tr", label: "TR", name: "Türkçe", lang: "tr" },
+              { value: "en", label: "EN", name: "English", lang: "en" },
+            ]}
+            onChange={rememberCustomerLanguage}
+          />
+        </div>
+        <PageHeader title={t("title")} />
+        <p>
+          <Button asChild variant="link">
+            <Link href="/admin">{t("signIn")}</Link>
+          </Button>
+        </p>
+        {status && <Notice tone="danger">{t(status)}</Notice>}
+        {step === "done" ? (
+          <>
+            <p>{t("recovery")}</p>
+            <ol className="flex flex-col gap-1">
+              {recoveryCodes.map((code) => (
+                <li key={code}>
+                  <code>{code}</code>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <form key={step} onSubmit={submit}>
+            <fieldset disabled={busy} className="flex flex-col gap-[18px]">
+              {step === "claim" && (
+                <>
+                  {field("token", t("token"), {
+                    type: "password",
+                    required: true,
+                    autoComplete: "off",
+                  })}
+                  <Button type="submit" variant="primary" fullWidth>
+                    {t("continue")}
+                  </Button>
+                </>
+              )}
+              {step === "prepare" && (
+                <>
+                  {field("email", t("email"), {
+                    type: "email",
+                    autoComplete: "email",
+                    required: true,
+                  })}
+                  {field("password", t("password"), {
+                    type: "password",
+                    autoComplete: "new-password",
+                    minLength: 8,
+                    maxLength: 128,
+                    required: true,
+                  })}
+                  <Field label={t("smtp")}>
+                    <Select
+                      value={external ? "external" : "local"}
+                      onChange={(event) =>
+                        setExternal(event.target.value === "external")
+                      }
+                    >
+                      <option value="local">{t("local")}</option>
+                      <option value="external">{t("external")}</option>
+                    </Select>
+                  </Field>
+                  {external && (
+                    <>
+                      {field("host", t("host"), { required: true })}
+                      {field("port", t("port"), {
+                        type: "number",
+                        min: 1,
+                        max: 65535,
+                        defaultValue: 587,
+                        required: true,
+                      })}
+                      <Field label={t("transport")}>
+                        <Select name="transport">
+                          <option value="starttls">STARTTLS</option>
+                          <option value="tls">TLS</option>
+                        </Select>
+                      </Field>
+                      {field("username", t("username"), {
+                        autoComplete: "off",
+                      })}
+                      {field("smtpPassword", t("smtpPassword"), {
+                        type: "password",
+                        autoComplete: "off",
+                      })}
+                    </>
+                  )}
+                  {field("senderName", t("senderName"), {
+                    defaultValue: "Codomain",
+                    required: true,
+                  })}
+                  {field("senderAddress", t("senderAddress"), {
+                    type: "email",
+                    required: true,
+                  })}
+                  {field("replyTo", t("replyTo"), { type: "email" })}
+                  {field("timeout", t("timeout"), {
+                    type: "number",
+                    min: 1,
+                    max: 60,
+                    defaultValue: 10,
+                    required: true,
+                  })}
+                  <Button type="submit" variant="primary" fullWidth>
+                    {t("test")}
+                  </Button>
+                </>
+              )}
+              {step === "verify" && (
+                <>
+                  {field("code", t("code"), {
+                    inputMode: "numeric",
+                    autoComplete: "one-time-code",
+                    pattern: "[0-9]{6}",
+                    required: true,
+                  })}
+                  <Button type="submit" variant="primary" fullWidth>
+                    {t("verify")}
+                  </Button>
+                </>
+              )}
+            </fieldset>
+          </form>
+        )}
+      </main>
+    </div>
   );
 }
