@@ -24,10 +24,11 @@ afterEach(cleanup);
 it("always pairs a status shape with its text", () => {
   const shapes = {
     live: "filled-square",
-    preview: "dashed-square",
-    off: "outline-square",
-    done: "filled-dot",
-    todo: "outline-dot",
+    draft: "dashed-square",
+    preview: "outline-square",
+    off: "faint-outline-square",
+    active: "filled-dot",
+    inactive: "outline-dot",
     error: "triangle",
   } as const;
   for (const [kind, shape] of Object.entries(shapes)) {
@@ -56,6 +57,20 @@ it("draws a site tile from the initial and hides it from screen readers", () => 
   ).toBe(tone);
   rerender(<SiteTile name="  ışık" />);
   expect((container.firstElementChild as HTMLElement).textContent).toBe("I");
+});
+
+it("capitalises the initial in the active language and keeps the tone", () => {
+  const { container, unmount } = render(<SiteTile name="istanbul" />);
+  const tile = () => container.firstElementChild as HTMLElement;
+  const tone = tile().getAttribute("data-tone");
+  expect(tile().textContent).toBe("I");
+  unmount();
+  window.localStorage.setItem("codomain-language", "tr");
+  const turkish = render(<SiteTile name="istanbul" />);
+  const turkishTile = turkish.container.firstElementChild as HTMLElement;
+  expect(turkishTile.textContent).toBe("İ");
+  expect(turkishTile.getAttribute("data-tone")).toBe(tone);
+  window.localStorage.clear();
 });
 
 it("spreads different site names over several colours", () => {

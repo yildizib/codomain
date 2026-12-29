@@ -7,23 +7,28 @@ const shapes = {
     name: "filled-square",
     mark: "size-3.5 rounded-[3px_7px_3px_3px] border-[1.75px] border-primary bg-primary",
   },
-  /** A preview or something in progress. */
-  preview: {
+  /** A draft: dashed outline. */
+  draft: {
     name: "dashed-square",
     mark: "size-3.5 rounded-[3px_7px_3px_3px] border-[1.75px] border-dashed border-primary",
   },
-  /** Not published or not active. */
-  off: {
+  /** A preview: solid outline. */
+  preview: {
     name: "outline-square",
+    mark: "size-3.5 rounded-[3px_7px_3px_3px] border-[1.75px] border-primary",
+  },
+  /** Not published. */
+  off: {
+    name: "faint-outline-square",
     mark: "size-3.5 rounded-[3px_7px_3px_3px] border-[1.75px] border-line-strong",
   },
-  /** A finished step. */
-  done: {
+  /** An active key or service. */
+  active: {
     name: "filled-dot",
     mark: "m-[2.5px] size-[9px] rounded-full border-[1.75px] border-primary bg-primary",
   },
-  /** A step still to do. */
-  todo: {
+  /** An inactive key or service. */
+  inactive: {
     name: "outline-dot",
     mark: "m-[2.5px] size-[9px] rounded-full border-[1.75px] border-line-strong",
   },

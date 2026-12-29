@@ -1,3 +1,6 @@
+"use client";
+
+import { useLanguageValue } from "../../customer-language";
 import { cn } from "../../cn";
 
 /** Dark enough for white text (contrast 7:1 or more) in light and dark themes. */
@@ -36,8 +39,10 @@ export function SiteTile({
   size?: keyof typeof sizes;
   className?: string;
 }) {
+  const language = useLanguageValue();
   const index = toneIndex(name);
-  const initial = Array.from(name.trim())[0]?.toUpperCase() ?? "?";
+  const initial =
+    Array.from(name.trim())[0]?.toLocaleUpperCase(language) ?? "?";
   return (
     <span
       aria-hidden="true"
