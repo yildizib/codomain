@@ -30,18 +30,30 @@ done
 "${compose[@]}" run --rm --no-deps migrate
 "${compose[@]}" up -d --wait --wait-timeout 600 clamav
 "${compose[@]}" up -d --wait --wait-timeout 90 smtp api mcp web worker caddy
+# The image's own start script splits the resolver rule at its spaces.
 docker run -d --label "com.docker.compose.project=$CODOMAIN_VERIFICATION_RUN" \
   --name "$CODOMAIN_VERIFICATION_RUN-browser" --network "${CODOMAIN_VERIFICATION_RUN}_edge" \
-  -p 127.0.0.1:9222:9222 \
+  -p 127.0.0.1:9222:9222 --entrypoint /bin/sh \
   chromedp/headless-shell@sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0 \
-  "--host-resolver-rules=MAP *.codomain.localhost:80 caddy:8080" >/dev/null
+  -c 'socat TCP4-LISTEN:9222,fork TCP4:127.0.0.1:9223 &
+    exec /headless-shell/headless-shell --no-sandbox --use-gl=angle --use-angle=swiftshader \
+      --remote-debugging-port=9223 "--host-resolver-rules=MAP *.codomain.localhost:80 caddy:8080"' \
+  >/dev/null
 
 "${compose[@]}" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt \
   > "$CODOMAIN_TRIAL_DIRECTORY/root.crt"
+# Container health does not prove that the published ports accept connections yet.
+curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost/
+curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null \
+  --cacert "$CODOMAIN_TRIAL_DIRECTORY/root.crt" https://localhost:8443/mcp.md
+curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null \
+  http://127.0.0.1:9222/json/version
 jq -n --arg run "$CODOMAIN_VERIFICATION_RUN" --arg revision "$(git rev-parse HEAD)" \
   --arg changes "$(git status --porcelain)" \
   --arg image "$(docker image inspect --format '{{.Id}}' "$CODOMAIN_VERIFICATION_RUN-workspace:local")" \
   '{run: $run, revision: $revision, changes: ($changes | split("\n")), image: $image}' \
   > "$CODOMAIN_TRIAL_DIRECTORY/environment.json"
+"${compose[@]}" exec -T worker node apps/worker/dist/admin-bootstrap.js |
+  node scripts/client-trial.ts administrator
 echo "READY: create $CODOMAIN_TRIAL_DIRECTORY/stop to end the trial."
 until [[ -e $CODOMAIN_TRIAL_DIRECTORY/stop ]]; do sleep 2; done

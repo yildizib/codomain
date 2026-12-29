@@ -64,12 +64,17 @@ async function call(
   return response;
 }
 
+const cookies = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(";")[0])
+    .join("; ");
+
 async function login({ email, password }: Pick<Trial, "email" | "password">) {
   const response = await call("/api/v1/account/login", { email, password });
   const { csrfToken } = (await response.json()) as { csrfToken: string };
-  const cookies = response.headers.getSetCookie();
   return {
-    Cookie: cookies.map((cookie) => cookie.split(";")[0]).join("; "),
+    Cookie: cookies(response),
     "X-CSRF-Token": csrfToken,
   };
 }
@@ -78,7 +83,10 @@ async function login({ email, password }: Pick<Trial, "email" | "password">) {
 const logout = (session: Record<string, string>) =>
   call("/api/v1/account/logout", {}, session);
 
-async function verificationToken(email: string) {
+async function readMail(
+  email: string,
+  find: (text: string) => string | null | undefined,
+) {
   const mail = "/development/mail/api/v1";
   for (let attempt = 0; attempt < 60; attempt++) {
     const search = await call(
@@ -90,14 +98,46 @@ async function verificationToken(email: string) {
     for (const { ID } of messages) {
       const message = await call(`${mail}/message/${ID}`);
       const { Text } = (await message.json()) as { Text: string };
-      const link = /https?:\/\/\S+/.exec(Text)?.[0];
-      const token =
-        link && new URLSearchParams(new URL(link).hash.slice(1)).get("token");
-      if (token) return token;
+      const found = find(Text);
+      if (found) return found;
     }
     await delay(500);
   }
-  throw new Error("The verification email did not arrive.");
+  throw new Error("The expected email did not arrive.");
+}
+
+const verificationToken = (email: string) =>
+  readMail(email, (text) => {
+    const link = /https?:\/\/\S+/.exec(text)?.[0];
+    return (
+      link && new URLSearchParams(new URL(link).hash.slice(1)).get("token")
+    );
+  });
+
+// A new installation accepts customers only after its first administrator exists.
+async function setUpAdministrator() {
+  const token = readFileSync(0, "utf8").trim();
+  const email = "administrator@example.test";
+  const password = `Trial-${randomBytes(9).toString("hex")}`;
+  const claim = await call("/api/v1/admin/setup/claim", { token });
+  const session = { Cookie: cookies(claim) };
+  await call(
+    "/api/v1/admin/setup/prepare",
+    {
+      email,
+      password,
+      language: "en",
+      smtp: {
+        connection: { kind: "local" },
+        sender: { name: "Codomain", address: "codomain@example.test" },
+        connectionTimeoutMs: 3000,
+      },
+    },
+    session,
+  );
+  const code = await readMail(email, (text) => /^\D+(\d{6})\b/.exec(text)?.[1]);
+  await call("/api/v1/admin/setup/finish", { code }, session);
+  save("administrator.json", `${JSON.stringify({ email, password })}\n`);
 }
 
 async function seed(client: string, language: string) {
@@ -123,14 +163,13 @@ async function seed(client: string, language: string) {
   });
   const session = await login({ email, password });
   const mutation = () => ({ ...session, "Idempotency-Key": randomUUID() });
-  await call(
-    "/api/v1/sites",
-    { name: "Atlas", label: `atlas-${client}` },
-    mutation(),
-  );
-  const [site] = (await (
-    await call("/api/v1/sites", undefined, session)
-  ).json()) as { id: string; hostname: string }[];
+  const site = (await (
+    await call(
+      "/api/v1/sites",
+      { name: "Atlas", label: `atlas-${client}` },
+      mutation(),
+    )
+  ).json()) as { siteId?: string; hostname?: string };
   const { secret } = (await (
     await call(
       "/api/v1/account/mcp-credentials",
@@ -138,14 +177,17 @@ async function seed(client: string, language: string) {
       mutation(),
     )
   ).json()) as { secret?: string };
-  assert.ok(site && secret, "The trial account is incomplete.");
+  assert.ok(
+    site.siteId && site.hostname && secret,
+    "The trial account is incomplete.",
+  );
   await logout(session);
   const trial: Trial = {
     client,
     language,
     email,
     password,
-    siteId: site.id,
+    siteId: site.siteId,
     hostname: site.hostname,
     observerToken: secret,
   };
@@ -385,9 +427,10 @@ async function check(client: string, stage: string) {
 }
 
 const [command, client = "", argument = ""] = process.argv.slice(2);
-if (command === "seed") await seed(client, argument);
+if (command === "administrator") await setUpAdministrator();
+else if (command === "seed") await seed(client, argument);
 else if (command === "check") await check(client, argument);
 else
   throw new Error(
-    "Usage: client-trial.ts seed CLIENT en|tr | check CLIENT STAGE",
+    "Usage: client-trial.ts administrator | seed CLIENT en|tr | check CLIENT STAGE",
   );
