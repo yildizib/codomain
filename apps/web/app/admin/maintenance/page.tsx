@@ -1,13 +1,17 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { AdminFrame } from "../../../src/components/shell/admin-frame";
-
+import { PageHeader } from "../../../src/components/ui/page-header";
+import { AdminPage } from "../admin-page";
+import { AdministrativeActions } from "../administrative-actions";
+import { Maintenance } from "../maintenance";
 export default function AdminMaintenancePage() {
   const t = useTranslations("common.shell.admin");
   return (
-    <AdminFrame section="maintenance">
-      <h1>{t("maintenance")}</h1>
-    </AdminFrame>
+    <AdminPage section="maintenance">
+      <PageHeader title={t("maintenance")} />
+      <Maintenance />
+      <AdministrativeActions platformOnly />
+    </AdminPage>
   );
 }

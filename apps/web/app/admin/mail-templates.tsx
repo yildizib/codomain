@@ -6,40 +6,22 @@ import {
   type MailTemplateInput,
 } from "@codomain/contracts/mail-delivery";
 import { createPanelApi } from "../../src/api-client";
-import { mailDeliveryCopy, mailTemplates } from "./mail-delivery-copy";
+import { Notice } from "../../src/components/ui/notice";
+import { useLanguageValue } from "../../src/customer-language";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Select } from "../../src/components/ui/select";
+import { AdminSection } from "./admin-section";
+import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
 const templates = mailTemplateInputSchema.shape.template.options;
-const copy = {
-  en: {
-    title: "Email templates",
-    preview: "Preview template",
-    test: "Send test email",
-    help: "Previews use example data. Test emails go to your verified administrator address.",
-    previewFailed: "The template preview could not be loaded.",
-    sent: "Test email accepted for delivery.",
-    failed: "The test email could not be sent.",
-    subject: "Subject",
-    plain: "Plain text",
-    html: "HTML preview",
-  },
-  tr: {
-    title: "E-posta şablonları",
-    preview: "Şablonu önizle",
-    test: "Sınama e-postası gönder",
-    help: "Önizlemelerde örnek veriler kullanılır. Sınama e-postaları doğrulanmış yönetici adresinize gönderilir.",
-    previewFailed: "Şablon önizlemesi yüklenemedi.",
-    sent: "Sınama e-postası teslimat için kabul edildi.",
-    failed: "Sınama e-postası gönderilemedi.",
-    subject: "Konu",
-    plain: "Düz metin",
-    html: "HTML önizlemesi",
-  },
-};
 
-export function MailTemplates({ language }: { language: "en" | "tr" }) {
-  const text = copy[language];
-  const labels = mailDeliveryCopy[language];
+export function MailTemplates() {
+  const language = useLanguageValue();
+  const text = useAdminText("mailTemplates");
+  const templateNames = useAdminText("mailTemplateNames");
+  const labels = useAdminText("mailDelivery");
   const [input, setInput] = useState<MailTemplateInput>({
     language,
     template: "verify-email",
@@ -91,13 +73,15 @@ export function MailTemplates({ language }: { language: "en" | "tr" }) {
   }
 
   return (
-    <section aria-labelledby="mail-templates-heading">
-      <h2 id="mail-templates-heading">{text.title}</h2>
+    <AdminSection id="mail-templates-heading" title={text.title}>
       <p>{text.help}</p>
-      <fieldset disabled={busy} aria-labelledby="mail-templates-heading">
-        <label>
-          {labels.template}
-          <select
+      <fieldset
+        className="grid min-w-0 gap-3 border-0 p-0"
+        disabled={busy}
+        aria-labelledby="mail-templates-heading"
+      >
+        <Field label={labels.template}>
+          <Select
             value={input.template}
             onChange={(event) => {
               const template = mailTemplateInputSchema.shape.template.parse(
@@ -108,14 +92,13 @@ export function MailTemplates({ language }: { language: "en" | "tr" }) {
           >
             {templates.map((template) => (
               <option key={template} value={template}>
-                {mailTemplates[template][language]}
+                {templateNames[template]}
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          {labels.language}
-          <select
+          </Select>
+        </Field>
+        <Field label={labels.language}>
+          <Select
             value={input.language}
             onChange={(event) => {
               const selected = mailTemplateInputSchema.shape.language.parse(
@@ -126,16 +109,16 @@ export function MailTemplates({ language }: { language: "en" | "tr" }) {
           >
             <option value="en">{labels.languages.en}</option>
             <option value="tr">{labels.languages.tr}</option>
-          </select>
-        </label>
-        <button type="button" onClick={() => void loadPreview()}>
+          </Select>
+        </Field>
+        <Button type="button" onClick={() => void loadPreview()}>
           {text.preview}
-        </button>
-        <button type="button" onClick={() => void sendTest()}>
+        </Button>
+        <Button type="button" onClick={() => void sendTest()}>
           {text.test}
-        </button>
+        </Button>
       </fieldset>
-      {status && <p role="status">{text[status]}</p>}
+      {status && <Notice>{text[status]}</Notice>}
       {preview && (
         <>
           <p>
@@ -152,6 +135,6 @@ export function MailTemplates({ language }: { language: "en" | "tr" }) {
           />
         </>
       )}
-    </section>
+    </AdminSection>
   );
 }

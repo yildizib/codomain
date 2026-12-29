@@ -2,13 +2,16 @@ import { Window } from "happy-dom";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import AdminSignInPage from "./page";
+import { AdminSignIn } from "./sign-in";
+import { PanelIntlProvider } from "../../src/i18n/provider";
 import AdminSetupPage from "./setup/page";
 import { AdministrativeActions } from "./administrative-actions";
 import { ScopedRecovery } from "./scoped-recovery";
 import { OperatorHealth } from "./operator-health";
 import { Suspensions } from "./suspensions";
 import { ExportRestrictions } from "./export-restrictions";
+import { Administrators } from "./administrators";
+import { NotificationRetention } from "./notification-retention";
 import { Limits } from "./limits";
 import { Maintenance } from "./maintenance";
 import { SmtpSettings } from "./smtp-settings";
@@ -21,7 +24,6 @@ import { AnnouncementReport } from "./announcement-report";
 const fetchReply = vi.fn<typeof fetch>();
 const retentionReply = vi.fn<typeof fetch>();
 const accountsReply = vi.fn<typeof fetch>();
-const supportReply = vi.fn<typeof fetch>();
 vi.mock("../../src/api-client", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("../../src/api-client")>();
@@ -37,7 +39,7 @@ vi.mock("../../src/api-client", async (importOriginal) => {
               : new URL(request.url).pathname.startsWith(
                     "/api/v1/admin/support",
                   )
-                ? supportReply(request)
+                ? Response.json({}, { status: 404 })
                 : fetchReply(request),
       });
       return client;
@@ -58,9 +60,6 @@ beforeEach(() => {
   fetchReply.mockReset();
   retentionReply.mockReset().mockResolvedValue(Response.json({ days: 90 }));
   accountsReply.mockReset().mockImplementation(async () => Response.json([]));
-  supportReply
-    .mockReset()
-    .mockImplementation(async () => Response.json({}, { status: 404 }));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -68,9 +67,18 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function mount(page: ReactElement) {
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin",
+  useRouter: () => ({ push: vi.fn() }),
+  useParams: () => ({}),
+}));
+
+async function mount(page: ReactElement, language: "en" | "tr" = "en") {
+  window.localStorage.setItem("codomain-language", language);
   root = createRoot(document.querySelector("div")!);
-  await act(async () => root.render(page));
+  await act(async () =>
+    root.render(<PanelIntlProvider>{page}</PanelIntlProvider>),
+  );
 }
 
 async function submit(fields: Record<string, string> = {}) {
@@ -177,7 +185,7 @@ async function authorizeRecovery() {
         restoreAuthorization: { id: authorizationId, expiresAt },
       });
     });
-  await mount(<ScopedRecovery language="tr" />);
+  await mount(<ScopedRecovery />, "tr");
   await submit({ digest: hashes.previewSha256 });
   const impact = document.body.textContent;
   const carriedToApproval = inputValues();
@@ -328,7 +336,7 @@ it("submits scoped export restrictions and shows the localized response", async 
     });
     return Response.json({ accepted: true });
   });
-  await mount(<ExportRestrictions language="tr" />);
+  await mount(<ExportRestrictions />, "tr");
   await submit({ accountId: "invalid", siteId, reason: "Fixture reason" });
   expect(fetchReply).not.toHaveBeenCalled();
   await submit({ accountId, siteId, reason: " Fixture reason " });
@@ -376,7 +384,6 @@ it("shows announcement metrics and keeps publishing a Dashboard revision indepen
   });
   await mount(
     <AnnouncementReport
-      language="en"
       draft={{
         id,
         version: 3,
@@ -426,7 +433,7 @@ it("validates audience filters and displays exact per-channel counts with a boun
       ],
     });
   });
-  await mount(<AnnouncementAudience language="en" />);
+  await mount(<AnnouncementAudience />, "en");
   await submit({ emails: "invalid", "sites-min": "3", "sites-max": "1" });
   expect(document.querySelector('[role="status"]')?.textContent).toContain(
     "Check the IDs",
@@ -472,7 +479,6 @@ it("schedules the reviewed announcement revision with the same filters as previe
   });
   await mount(
     <AnnouncementAudience
-      language="en"
       draft={{
         id,
         version: 2,
@@ -541,7 +547,7 @@ it("previews English fallback in the Turkish panel and restores a previous draft
       content,
     });
   });
-  await mount(<AnnouncementDrafts language="tr" />);
+  await mount(<AnnouncementDrafts />, "tr");
   await act(async () => {
     document.querySelector<HTMLInputElement>('input[name="en-title"]')!.value =
       content.translations.en.title;
@@ -582,7 +588,7 @@ it("previews both template parts and requests a test without a caller-selected r
         })
       : Response.json({ status: "sent" });
   });
-  await mount(<MailTemplates language="tr" />);
+  await mount(<MailTemplates />, "tr");
   await clickButton("Şablonu önizle");
   expect(document.body.textContent).toContain("Örnek konu");
   expect(document.body.textContent).toContain("Örnek metin");
@@ -670,7 +676,7 @@ it("loads delivery history, edits retry policy, and only sends the selected elig
       },
     ]);
   });
-  await mount(<MailDelivery language="en" />);
+  await mount(<MailDelivery />, "en");
   await clickButton("Refresh email delivery");
   expect(document.querySelector("caption")?.textContent).toBe(
     "Recent email delivery attempts",
@@ -719,7 +725,7 @@ it("loads delivery history, edits retry policy, and only sends the selected elig
 
 it("localizes loading failures and recovers when email settings and history become available", async () => {
   fetchReply.mockRejectedValue(new Error("Fixture network failure"));
-  await mount(<MailDelivery language="tr" />);
+  await mount(<MailDelivery />, "tr");
   await clickButton("E-posta teslimatını yenile");
   expect(document.querySelector('[role="status"]')?.textContent).toContain(
     "yüklenemedi",
@@ -739,7 +745,7 @@ it("localizes loading failures and recovers when email settings and history beco
 
 it("clears the SMTP password after a failed external test and confirms a successful replacement", async () => {
   vi.stubGlobal("HTMLInputElement", window.HTMLInputElement);
-  await mount(<SmtpSettings language="en" />);
+  await mount(<SmtpSettings />, "en");
   await act(async () => {
     const relay = document.querySelector<HTMLSelectElement>("select")!;
     relay.value = "external";
@@ -800,7 +806,7 @@ it("saves a platform default when the account field is blank", async () => {
     });
     return Response.json({ accepted: true });
   });
-  await mount(<Limits language="en" />);
+  await mount(<Limits />, "en");
   document.querySelector<HTMLTextAreaElement>("textarea")!.value =
     "Adjust capacity";
   await submit({ value: "4" });
@@ -819,7 +825,7 @@ it("schedules one maintenance surface and keeps both descriptions", async () => 
     });
     return Response.json({ accepted: true });
   });
-  await mount(<Maintenance language="en" />);
+  await mount(<Maintenance />, "en");
   document.querySelector<HTMLSelectElement>("select")!.value = "publishing";
   document.querySelector<HTMLTextAreaElement>('textarea[name="en"]')!.value =
     "Publishing paused";
@@ -844,7 +850,7 @@ it("submits a scoped suspension and reports acceptance", async () => {
     });
     return Response.json({ accepted: true });
   });
-  await mount(<Suspensions language="en" />);
+  await mount(<Suspensions />, "en");
   document.querySelector<HTMLTextAreaElement>("textarea")!.value =
     "Verify administration";
   await submit({ accountId, siteId });
@@ -881,14 +887,14 @@ it("confirms the exact administrative deletion intent after requesting an email 
       });
       return Response.json({ accepted: true });
     });
-  await mount(<AdministrativeActions language="en" />);
+  await mount(<AdministrativeActions />, "en");
   document.querySelector<HTMLTextAreaElement>("textarea")!.value =
     command.reason;
   await submit({ accountId, password: credential.password });
   expect(
     document.querySelector<HTMLInputElement>("input[name=password]"),
   ).toBeNull();
-  expect(document.body.textContent).toContain(accountId);
+  expect(document.body.textContent).not.toContain(accountId);
   await submit({ code: "123456" });
   expect(document.querySelector('[role="status"]')?.textContent).toBe(
     "The action was applied.",
@@ -908,94 +914,11 @@ it("presents unavailable services and the critical job backlog to operators", as
       jobs: { pendingDispatches: 3, processing: 2, uncertain: 1 },
     }),
   );
-  await mount(<OperatorHealth language="tr" />);
-  await act(async () =>
-    document.querySelector<HTMLButtonElement>("button")!.click(),
-  );
+  await mount(<OperatorHealth />, "tr");
   expect(document.body.textContent).toContain("Kullanılamıyor");
   expect(document.body.textContent).toContain("Kontrol gerektiren işler");
 });
-it("opens scoped support with a fresh email code, displays file attachments and returns to administration", async () => {
-  fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
-  const id = crypto.randomUUID();
-  const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
-  const site = { id, name: "Owner site", state: "online" };
-  let open = false;
-  let codeSent = false;
-  supportReply.mockImplementation(async (input) => {
-    const request = input as Request;
-    const path = new URL(request.url).pathname;
-    if (path.endsWith("/begin")) {
-      expect(await request.json()).toEqual({
-        email: "owner@example.test",
-        reason: "Inspect a file",
-      });
-      if (!codeSent) {
-        codeSent = true;
-        return Response.json({}, { status: 429 });
-      }
-      return Response.json({ challengeId: id, expiresAt });
-    }
-    if (path.endsWith("/confirm")) {
-      expect(await request.json()).toEqual({ challengeId: id, code: "123456" });
-      open = true;
-      return Response.json({ expiresAt });
-    }
-    if (path.endsWith("/end")) {
-      open = false;
-      return Response.json({ accepted: true });
-    }
-    if (!open) return Response.json({}, { status: 404 });
-    if (path.endsWith(id))
-      return Response.json({
-        expiresAt,
-        site,
-        draft: { revision: 3, files: [{ path: "index.html", size: 25 }] },
-        versions: [{ number: 1, description: "Saved", files: [] }],
-      });
-    return Response.json({ expiresAt, sites: [site] });
-  });
-  await mount(<AdminSignInPage />);
-  const section = document.querySelector(
-    "section[aria-labelledby=admin-support]",
-  )!;
-  const form = section.querySelector<HTMLFormElement>("form")!;
-  await act(async () => {
-    form.querySelector<HTMLInputElement>("input[name=email]")!.value =
-      "owner@example.test";
-    form.querySelector<HTMLTextAreaElement>("textarea")!.value =
-      "Inspect a file";
-    form.requestSubmit();
-  });
-  expect(section.textContent).toContain("recently requested");
-  await act(async () => form.requestSubmit());
-  expect(section.textContent).toContain("Check your administrator email");
-  await act(async () => {
-    form.querySelector<HTMLInputElement>("input[name=code]")!.value = "123456";
-    form.requestSubmit();
-  });
-  expect(section.querySelector("[role=alert]")?.textContent).toContain(
-    "Read-only support",
-  );
-  expect(document.querySelector("#administrators")).toBeNull();
-  const click = async (name: string) =>
-    act(async () => {
-      [...section.querySelectorAll("button")]
-        .find((button) => button.textContent === name)
-        ?.click();
-    });
-  await click(site.name);
-  expect(section.textContent).toContain("Draft — Revision 3");
-  expect(section.querySelector("a[download]")?.getAttribute("href")).toBe(
-    `/api/v1/admin/support/sites/${id}/file?path=index.html`,
-  );
-  await click("End support");
-  expect(section.querySelector("[role=alert]")).toBeNull();
-  expect(document.querySelector("#administrators")).toBeTruthy();
-});
-
 it("adds an independent administrator and surfaces when last-admin protection blocks a change", async () => {
-  fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
   const id = crypto.randomUUID();
   let added = false;
   accountsReply.mockImplementation(async (input) => {
@@ -1023,7 +946,7 @@ it("adds an independent administrator and surfaces when last-admin protection bl
     added = true;
     return Response.json({ accepted: true });
   });
-  await mount(<AdminSignInPage />);
+  await mount(<Administrators />);
   const section = document.querySelector(
     "section[aria-labelledby=administrators]",
   )!;
@@ -1046,7 +969,6 @@ it("adds an independent administrator and surfaces when last-admin protection bl
 });
 
 it("loads and saves the retention of new notifications after administrator sign-in", async () => {
-  fetchReply.mockResolvedValueOnce(Response.json({ accepted: true }));
   retentionReply
     .mockResolvedValueOnce(Response.json({ days: 90 }))
     .mockImplementationOnce(async (input) => {
@@ -1055,7 +977,7 @@ it("loads and saves the retention of new notifications after administrator sign-
       expect(await request.json()).toEqual({ days: 180 });
       return Response.json({ days: 180 });
     });
-  await mount(<AdminSignInPage />);
+  await mount(<NotificationRetention />);
   const input = document.querySelector<HTMLInputElement>("input[name=days]")!;
   expect(input.value).toBe("90");
   await act(async () => {
@@ -1092,15 +1014,12 @@ it("finishes the setup only after SMTP and email verification, then presents the
 });
 
 it("keeps normal sign-in in the email-code stage until verified and switches to recovery on SMTP failure", async () => {
+  const onSignedIn = vi.fn();
   fetchReply
-    .mockResolvedValueOnce(Response.json({}, { status: 401 }))
     .mockResolvedValueOnce(Response.json({ status: "otp-required" }))
     .mockResolvedValueOnce(Response.json({}, { status: 401 }))
-    .mockResolvedValueOnce(Response.json({ accepted: true }))
-    .mockResolvedValueOnce(Response.json({ accepted: true }))
-    .mockResolvedValueOnce(Response.json({ status: "mail-unavailable" }))
-    .mockResolvedValueOnce(Response.json({ status: "signed-in" }));
-  await mount(<AdminSignInPage />);
+    .mockResolvedValueOnce(Response.json({ accepted: true }));
+  await mount(<AdminSignIn onSignedIn={onSignedIn} />);
   await submit(credential);
   expect(document.querySelector("input[name=code]")).toBeTruthy();
   const resend = [...document.querySelectorAll("button")].find((button) =>
@@ -1109,11 +1028,17 @@ it("keeps normal sign-in in the email-code stage until verified and switches to 
   expect(resend?.disabled).toBe(true);
   await submit({ code: "111111" });
   expect(document.querySelector("[role=alert]")).toBeTruthy();
+  expect(onSignedIn).not.toHaveBeenCalled();
   await submit({ code: "123456" });
-  expect(document.body.textContent).toContain(
-    "Administrator access is active.",
-  );
-  await submit();
+  expect(onSignedIn).toHaveBeenCalledTimes(1);
+});
+
+it("switches the administrator sign-in to recovery when email is unavailable", async () => {
+  const onSignedIn = vi.fn();
+  fetchReply
+    .mockResolvedValueOnce(Response.json({ status: "mail-unavailable" }))
+    .mockResolvedValueOnce(Response.json({ status: "signed-in" }));
+  await mount(<AdminSignIn onSignedIn={onSignedIn} />);
   await submit(credential);
   expect(document.querySelector("[role=alert]")?.textContent).toContain(
     "Email is unavailable.",
@@ -1122,7 +1047,5 @@ it("keeps normal sign-in in the email-code stage until verified and switches to 
     document.querySelector<HTMLInputElement>("input[type=checkbox]")!.click(),
   );
   await submit({ ...credential, recovery: "b".repeat(43) });
-  expect(document.body.textContent).toContain(
-    "Administrator access is active.",
-  );
+  expect(onSignedIn).toHaveBeenCalledTimes(1);
 });

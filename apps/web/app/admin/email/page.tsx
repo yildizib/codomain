@@ -1,13 +1,19 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { AdminFrame } from "../../../src/components/shell/admin-frame";
-
+import { PageHeader } from "../../../src/components/ui/page-header";
+import { AdminPage } from "../admin-page";
+import { MailDelivery } from "../mail-delivery";
+import { MailTemplates } from "../mail-templates";
+import { SmtpSettings } from "../smtp-settings";
 export default function AdminEmailPage() {
   const t = useTranslations("common.shell.admin");
   return (
-    <AdminFrame section="email">
-      <h1>{t("email")}</h1>
-    </AdminFrame>
+    <AdminPage section="email">
+      <PageHeader title={t("email")} />
+      <SmtpSettings />
+      <MailDelivery />
+      <MailTemplates />
+    </AdminPage>
   );
 }
