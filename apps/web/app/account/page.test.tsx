@@ -281,7 +281,7 @@ it("resumes a skipped guide on return, restarts it, and saves completion", async
       </PanelIntlProvider>,
     ),
   );
-  await act(async () => button("Restart guide").click());
+  await act(async () => button("Open the starter guide").click());
   expect(onboarding).toEqual({ step: "intro", status: "active" });
   expect(document.body.textContent).toContain("Open the guide");
   await act(async () => root.unmount());
@@ -313,14 +313,15 @@ beforeEach(() => {
     class extends EventTarget {
       constructor() {
         super();
-        events = new EventTarget();
-        events.addEventListener("error", () =>
+        // The page and the customer frame each open a stream; both listen.
+        const shared = (events ??= new EventTarget());
+        shared.addEventListener("error", () =>
           this.dispatchEvent(new Event("error")),
         );
-        events.addEventListener("jobs.changed", () =>
+        shared.addEventListener("jobs.changed", () =>
           this.dispatchEvent(new Event("jobs.changed")),
         );
-        events.addEventListener("notifications.changed", () =>
+        shared.addEventListener("notifications.changed", () =>
           this.dispatchEvent(new Event("notifications.changed")),
         );
       }

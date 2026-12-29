@@ -1,1 +1,67 @@
-{}
+{
+  "title": "Usage",
+  "loading": "Loading usage",
+  "traffic": {
+    "title": "Traffic",
+    "used": "{used} / {limit}",
+    "usedOnly": "{used} used",
+    "label": "Traffic of {site}",
+    "warning": "If the limit runs out, only this site closes until the end of the month.",
+    "empty": "You have no sites yet.",
+    "failed": "Traffic could not be loaded.",
+    "perSite": "Each site has {limit} a month. Renews on {date}.",
+    "renews": "Traffic renews on {date}."
+  },
+  "storage": {
+    "title": "Storage",
+    "label": "Storage",
+    "note": "The same file is not counted again across versions.",
+    "failed": "Storage could not be loaded.",
+    "description": "The total of all sites and versions",
+    "of": "/ {total}"
+  },
+  "visits": {
+    "title": "Visits",
+    "site": "Site",
+    "allSites": "All sites",
+    "range": "Period",
+    "days7": "Last 7 days",
+    "days30": "Last 30 days",
+    "custom": "Custom range",
+    "pageViews": "Page views",
+    "requests": "Requests, bots included",
+    "peak": "Peak day: {count, plural, one {# view} other {# views}}",
+    "chart": "Page views per day",
+    "chartSummary": "Page views from {from} to {to}",
+    "refreshed": "Updated every 15 minutes. Last update {time}.",
+    "pending": "The first report is not ready yet.",
+    "empty": "No visits in this period.",
+    "failed": "Usage could not be loaded. Try again.",
+    "retry": "Try again",
+    "sitesFailed": "The site list could not be loaded.",
+    "more": "More filters",
+    "surface": "Where",
+    "surfaceAll": "Everywhere",
+    "surfaceLive": "Live site",
+    "surfaceDraft": "Draft",
+    "surfacePreview": "Preview",
+    "period": "Group by",
+    "periodHour": "Hour",
+    "periodDay": "Day",
+    "periodMonth": "Month",
+    "from": "From",
+    "until": "Until (not included)",
+    "invalid": "Choose an end date after the start date.",
+    "table": "Visit details",
+    "start": "Start",
+    "bytes": "Data sent (bytes)",
+    "loading": "Loading usage"
+  },
+  "notices": {
+    "title": "Traffic limit notices this month",
+    "pool": "All your sites together",
+    "site": "A site",
+    "reached": "{scope}: reached {threshold, number, percent}",
+    "amount": "{used} / {limit}"
+  }
+}

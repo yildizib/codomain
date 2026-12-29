@@ -1,1 +1,116 @@
-{}
+{
+  "title": "Assistants",
+  "description": "Create, suspend or remove access keys here.",
+  "connect": "Connect assistant",
+  "form": {
+    "title": "Connect an assistant",
+    "name": "Key name",
+    "duration": "Valid for",
+    "days": "{days} days",
+    "year": "1 year",
+    "never": "No expiry",
+    "access": "This assistant can edit and publish all your sites. It can't reach your password or account settings.",
+    "create": "Create key",
+    "cancel": "Cancel"
+  },
+  "issued": {
+    "title": "Your key is ready",
+    "replayTitle": "This key was already created",
+    "replay": "The key was already created and cannot be shown again. Remove it and create another if you lost it.",
+    "intro": "Copy the text and paste it into your assistant's chat. It sets up the connection and tests it. The same details work for every assistant.",
+    "details": "Connection details",
+    "address": "Address",
+    "key": "Key",
+    "promptLabel": "Setup prompt",
+    "copy": "Copy text",
+    "copied": "Setup prompt copied.",
+    "copyFailed": "Copy the prompt from the text field.",
+    "download": "Download as file",
+    "warning": "The key is only shown now. It can stay in your assistant's chat history. If you lose it, remove it and create a new one.",
+    "done": "Done"
+  },
+  "keys": {
+    "title": "Your keys",
+    "count": "{count} active",
+    "loading": "Loading keys",
+    "failed": "The keys could not be loaded.",
+    "empty": "No keys yet.",
+    "emptyHint": "Create a key to connect your first assistant.",
+    "expires": "Expires {date}",
+    "noExpiry": "No expiry",
+    "protectionPending": "Recovery protection pending",
+    "hint": "A suspended key stops working until you resume it. A removed key never comes back.",
+    "refresh": "Refresh",
+    "state": {
+      "active": "Active",
+      "inactive": "Suspended",
+      "expired": "Expired",
+      "revoked": "Removed"
+    },
+    "suspend": "Suspend",
+    "resume": "Resume",
+    "rename": "Rename",
+    "remove": "Remove",
+    "actionsFor": "Actions for {name}"
+  },
+  "rename": {
+    "title": "Rename key",
+    "description": "Choose a new name for this key.",
+    "save": "Save name"
+  },
+  "remove": {
+    "title": "Remove this key?",
+    "description": "The key stops working for good and cannot be brought back.",
+    "confirm": "Remove key"
+  },
+  "status": {
+    "changed": "Key updated.",
+    "limit": "Active key limit reached ({limit}).",
+    "failed": "The request could not be completed. Try again."
+  },
+  "guides": {
+    "title": "Setup guides",
+    "assistantTitle": "Guide for your assistant",
+    "assistantDescription": "Tools, rules and examples. Give it to your assistant so it can learn Codomain.",
+    "open": "Open",
+    "copy": "Copy the assistant guide",
+    "download": "Download the assistant guide",
+    "copied": "Guide copied.",
+    "copyFailed": "The guide could not be copied."
+  },
+  "operations": {
+    "title": "Recent assistant operations",
+    "unavailable": "Assistant operations could not be loaded.",
+    "empty": "Your assistants have not done anything yet.",
+    "tool": {
+      "site_create": "Create site",
+      "draft_lease_acquire": "Acquire editing lease",
+      "draft_lease_heartbeat": "Renew editing lease",
+      "draft_lease_release": "Release editing lease",
+      "upload_preflight": "Check upload manifest",
+      "upload_commit": "Verify and commit upload",
+      "draft_share": "Share draft link",
+      "draft_link_revoke": "Revoke draft link",
+      "version_capture": "Capture version",
+      "version_publish": "Publish version",
+      "draft_publish": "Publish draft",
+      "site_unpublish": "Take site offline",
+      "site_indexing_set": "Change live indexing",
+      "draft_routing_set": "Save draft routing",
+      "preview_link_issue": "Get preview link",
+      "seo_analyze": "Queue technical SEO analysis",
+      "draft_reset": "Reset draft",
+      "preview_link_revoke": "Revoke preview link",
+      "site_rename": "Change site address",
+      "site_trash": "Move site to trash",
+      "other": "Assistant task"
+    },
+    "state": {
+      "pending": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
+  }
+}

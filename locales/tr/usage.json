@@ -1,1 +1,67 @@
-{}
+{
+  "title": "Kullanım",
+  "loading": "Kullanım yükleniyor",
+  "traffic": {
+    "title": "Trafik",
+    "used": "{used} / {limit}",
+    "usedOnly": "{used} kullanıldı",
+    "label": "{site} trafiği",
+    "warning": "Hak biterse yalnızca bu site ay sonuna kadar kapanır.",
+    "empty": "Henüz siten yok.",
+    "failed": "Trafik yüklenemedi.",
+    "perSite": "Her sitenin ayda {limit} hakkı var. Yenilenme: {date}.",
+    "renews": "Trafik hakkı {date} tarihinde yenilenir."
+  },
+  "storage": {
+    "title": "Depolama",
+    "label": "Depolama",
+    "note": "Aynı dosya sürümler arasında tekrar sayılmaz.",
+    "failed": "Depolama yüklenemedi.",
+    "description": "Bütün sitelerin ve sürümlerin toplamı",
+    "of": "/ {total}"
+  },
+  "visits": {
+    "title": "Ziyaretler",
+    "site": "Site",
+    "allSites": "Tüm siteler",
+    "range": "Dönem",
+    "days7": "Son 7 gün",
+    "days30": "Son 30 gün",
+    "custom": "Özel aralık",
+    "pageViews": "Sayfa görüntüleme",
+    "requests": "İstekler, botlar dahil",
+    "peak": "En yüksek gün: {count, number} görüntüleme",
+    "chart": "Günlük sayfa görüntüleme",
+    "chartSummary": "{from} ile {to} arası sayfa görüntüleme",
+    "refreshed": "15 dakikada bir güncellenir. Son güncelleme {time}.",
+    "pending": "İlk rapor henüz hazır değil.",
+    "empty": "Bu dönemde ziyaret yok.",
+    "failed": "Kullanım yüklenemedi. Yeniden dene.",
+    "retry": "Yeniden dene",
+    "sitesFailed": "Site listesi yüklenemedi.",
+    "more": "Daha fazla filtre",
+    "surface": "Nerede",
+    "surfaceAll": "Her yerde",
+    "surfaceLive": "Canlı site",
+    "surfaceDraft": "Taslak",
+    "surfacePreview": "Önizleme",
+    "period": "Gruplama",
+    "periodHour": "Saat",
+    "periodDay": "Gün",
+    "periodMonth": "Ay",
+    "from": "Başlangıç",
+    "until": "Bitiş (dahil değil)",
+    "invalid": "Başlangıçtan sonraki bir bitiş tarihi seç.",
+    "table": "Ziyaret ayrıntıları",
+    "start": "Başlangıç",
+    "bytes": "Gönderilen veri (bayt)",
+    "loading": "Kullanım yükleniyor"
+  },
+  "notices": {
+    "title": "Bu ayın trafik hakkı uyarıları",
+    "pool": "Tüm sitelerin toplamı",
+    "site": "Bir site",
+    "reached": "{scope}: {threshold, number, percent} eşiğine ulaştı",
+    "amount": "{used} / {limit}"
+  }
+}

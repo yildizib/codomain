@@ -1,1 +1,84 @@
-{}
+{
+  "title": "Bildirimler",
+  "sections": "Bildirim bölümleri",
+  "tabs": {
+    "notifications": "Bildirimler",
+    "activity": "Hareketler"
+  },
+  "inbox": {
+    "unread": "{count} okunmamış",
+    "allRead": "Hepsi okundu.",
+    "readAll": "Tümünü okundu say",
+    "read": "Okundu say",
+    "delete": "Bildirimi sil",
+    "unreadMark": "Okunmamış",
+    "readMark": "Okundu",
+    "empty": "Bildirim yok.",
+    "loading": "Bildirimler yükleniyor",
+    "failed": "Bildirimler yüklenemedi.",
+    "actionFailed": "Bildirimler güncellenemedi.",
+    "new": "Yeni bildirim",
+    "dismiss": "Kapat",
+    "traffic": "Trafik hakkı",
+    "storage": "Depolama hakkı",
+    "pool": "Hesap havuzu",
+    "site": "Site",
+    "archive": "Veri dosyan hazır",
+    "archiveLink": "Verilerim bölümünü aç",
+    "support": "Bir yönetici hesabın için salt okunur destek oturumu başlattı.",
+    "accountSuspended": "Hesabın askıya alındı.",
+    "siteSuspended": "Sitelerinden biri askıya alındı.",
+    "admin": {
+      "account-deletion-scheduled": "Bir yönetici hesabının silinmesini planladı.",
+      "account-deletion-cancelled": "Bir yönetici hesabının silinmesini iptal etti.",
+      "site-deletion-scheduled": "Bir yönetici sitelerinden birinin yedi gün içinde silinmesini planladı.",
+      "site-deletion-cancelled": "Bir yönetici sitelerinden birinin silinmesini iptal etti.",
+      "sessions-ended": "Bir yönetici Codomain oturumlarını sonlandırdı.",
+      "password-renewal-required": "Bir yönetici oturumlarını sonlandırdı ve şifre yenilemeyi zorunlu kıldı.",
+      "mcp-tokens-revoked": "Bir yönetici asistan anahtarlarını kalıcı olarak kaldırdı."
+    },
+    "quotaPool": "{resource}: hesap havuzunun {threshold, number, percent} kadarı kullanıldı.",
+    "quotaSite": "{resource}: {site} sitesinde {threshold, number, percent} kullanıldı.",
+    "unknownSite": "sitelerinden biri"
+  },
+  "announcements": {
+    "heading": "Duyurular",
+    "banner": "Duyuru bandı",
+    "toast": "Yeni duyuru",
+    "read": "Okundu say",
+    "dismiss": "Kapat",
+    "close": "Pencereyi kapat",
+    "loadFailed": "Duyurular yüklenemedi.",
+    "actionFailed": "Duyuru güncellenemedi.",
+    "severity": {
+      "informational": "Bilgi",
+      "maintenance": "Bakım",
+      "warning": "Uyarı",
+      "critical": "Kritik"
+    }
+  },
+  "activity": {
+    "description": "Sitelerinde kimin ne yaptığı. 1 yıl saklanır.",
+    "loading": "Hareketler yükleniyor",
+    "failed": "Hareketler yüklenemedi.",
+    "empty": "Henüz hareket yok.",
+    "unknownSite": "bir site",
+    "line": "{action} · {site}",
+    "meta": "{who} · {when}",
+    "panel": "Kontrol paneli",
+    "mcp": "Asistan",
+    "actions": {
+      "siteCreated": "Site oluşturuldu",
+      "siteTrashed": "Site çöpe taşındı",
+      "siteRestored": "Site geri yüklendi",
+      "sitePublished": "Site yayınlandı",
+      "siteUnpublished": "Site yayından kaldırıldı",
+      "uploadCommitted": "Taslak güncellendi",
+      "indexingEnabled": "Dizinleme açıldı",
+      "indexingDisabled": "Dizinleme kapatıldı",
+      "leaseReleased": "Taslak kilidi kaldırıldı",
+      "uploadBlocked": "Güvensiz yükleme engellendi",
+      "other": "Site hareketi"
+    }
+  }
+}

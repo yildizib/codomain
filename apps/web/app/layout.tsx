@@ -4,6 +4,7 @@ import { appearanceBootScript } from "../src/appearance";
 import { PanelIntlProvider } from "../src/i18n/provider";
 import { ToastProvider } from "../src/components/ui/toast";
 import { RestoreAppearance } from "./appearance";
+import { PanelQueryProvider } from "./query-provider";
 import "./globals.css";
 import "./panel.css";
 
@@ -16,7 +17,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <RestoreAppearance />
         <PanelIntlProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <PanelQueryProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </PanelQueryProvider>
         </PanelIntlProvider>
       </body>
     </html>
