@@ -142,22 +142,26 @@ export function CustomerList() {
                     {customer.email}
                   </span>
                   <span className="block text-small text-muted">
-                    {fill(customer.siteCount === 1 ? text.site : text.sites, {
-                      count: customer.siteCount,
-                    })}{" "}
-                    ·{" "}
                     {fill(text.since, {
                       date: date.format(new Date(customer.createdAt)),
                     })}
                   </span>
                 </span>
+                <span className="w-16 shrink-0 text-right text-small text-muted desk:w-24">
+                  {fill(customer.siteCount === 1 ? text.site : text.sites, {
+                    count: customer.siteCount,
+                  })}
+                </span>
                 <StatusMark
+                  className="w-32 shrink-0 desk:w-44"
                   kind={
                     customer.state === "active"
                       ? "active"
                       : customer.state === "unverified"
                         ? "inactive"
-                        : "error"
+                        : customer.state === "suspended"
+                          ? "preview"
+                          : "draft"
                   }
                 >
                   {text.states[customer.state]}

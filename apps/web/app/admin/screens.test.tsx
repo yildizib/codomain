@@ -6,8 +6,9 @@ import { PanelIntlProvider } from "../../src/i18n/provider";
 import { AuditLog } from "./audit-log";
 import { CustomerPage } from "./customer-page";
 import { CustomerList } from "./customers";
+import { Maintenance } from "./maintenance";
 import { SupportGate } from "./support";
-import { TopUpDialog } from "./traffic-top-up";
+import { TopUpDialog, type PendingTopUps } from "./traffic-top-up";
 
 const reply = vi.fn<typeof fetch>();
 vi.mock("../../src/api-client", async (importOriginal) => {
@@ -36,7 +37,7 @@ const summary = {
   state: "active",
   siteCount: 1,
 };
-const gigabyte = 1024 ** 3;
+const gigabyte = 1e9;
 
 beforeEach(() => {
   window.localStorage.setItem("codomain-language", "en");
@@ -125,7 +126,7 @@ const detail = {
       liveVersion: 3,
       trafficMonth: "2026-12",
       trafficUsedBytes: String(gigabyte),
-      trafficLimitBytes: String(5 * gigabyte),
+      trafficLimitBytes: String(10 * gigabyte),
       trafficTopUpBytes: "0",
       trafficLimitSource: "default",
       storageCapBytes: null,
@@ -147,6 +148,7 @@ it("loads one customer with sites, limits and actions that start from the page",
   );
   expect(text()).toContain("owner@example.test");
   expect(text()).toContain("Owner site");
+  expect(text()).toContain("1 GB / 10 GB");
   expect(text()).toContain("Add traffic");
   expect(text()).toContain("Start support");
   expect(text()).toContain("End all sessions");
@@ -172,15 +174,22 @@ it("tells a missing customer from a failed load", async () => {
   expect(text()).toContain("This customer could not be loaded.");
 });
 
+const memory: { current: PendingTopUps } = { current: new Map() };
+const dialog = (
+  site = { id: siteId, name: "Owner site" },
+  onApplied = vi.fn(),
+) => (
+  <TopUpDialog
+    accountId={accountId}
+    site={site}
+    pending={memory.current}
+    onClose={vi.fn()}
+    onApplied={onApplied}
+  />
+);
 async function topUp(onApplied = vi.fn()) {
-  await mount(
-    <TopUpDialog
-      accountId={accountId}
-      site={{ id: siteId, name: "Owner site" }}
-      onClose={vi.fn()}
-      onApplied={onApplied}
-    />,
-  );
+  memory.current = new Map();
+  await mount(dialog(undefined, onApplied));
   fireEvent.change(document.querySelector("input[name=gigabytes]")!, {
     target: { value: "2" },
   });
@@ -275,4 +284,125 @@ it("translates audit actions and falls back to the raw code only when none exist
   });
   expect(urls().at(-1)?.searchParams.get("action")).toBe("login.email-otp");
   await settle();
+});
+
+it("keeps the exact input after an unclear result and restores it when the dialog is reopened", async () => {
+  reply
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        status: "replayed",
+        month: "2026-12",
+        totalTopUpBytes: String(2 * gigabyte),
+      }),
+    );
+  await topUp();
+  await submitTopUp();
+  expect(text()).toContain("The result is unclear");
+  expect(
+    document.querySelector<HTMLInputElement>("input[name=gigabytes]")?.disabled,
+  ).toBe(true);
+  cleanup();
+  await mount(dialog());
+  expect(text()).toContain("The result is unclear");
+  const hours = document.querySelector<HTMLInputElement>(
+    "input[name=gigabytes]",
+  )!;
+  expect([hours.disabled, hours.value]).toEqual([true, "2"]);
+  expect(
+    document.querySelector<HTMLTextAreaElement>("textarea[name=reason]")?.value,
+  ).toBe("Launch week");
+  await submitTopUp();
+  const [first, second] = await bodies();
+  expect(second).toEqual(first);
+  expect(text()).toContain("already applied");
+});
+
+it("never starts a new request id after an unclear result, even when a retry is refused with 4xx", async () => {
+  reply
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 429 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        status: "applied",
+        month: "2026-12",
+        totalTopUpBytes: String(2 * gigabyte),
+      }),
+    );
+  await topUp();
+  for (let attempt = 0; attempt < 4; attempt += 1) await submitTopUp();
+  const all = await bodies();
+  expect(new Set(all.map((body) => JSON.stringify(body))).size).toBe(1);
+  expect(memory.current.size).toBe(0);
+});
+
+it("does not carry an unclear top-up over to another site", async () => {
+  reply
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  await topUp();
+  await submitTopUp();
+  cleanup();
+  await mount(dialog({ id: crypto.randomUUID(), name: "Other site" }));
+  const field = document.querySelector<HTMLInputElement>(
+    "input[name=gigabytes]",
+  )!;
+  expect([field.disabled, field.value]).toEqual([false, ""]);
+  expect(text()).not.toContain("The result is unclear");
+  fireEvent.change(field, { target: { value: "1" } });
+  fireEvent.change(document.querySelector("textarea[name=reason]")!, {
+    target: { value: "Other" },
+  });
+  await submitTopUp();
+  const [first, second] = await bodies();
+  expect(second?.requestId).not.toBe(first?.requestId);
+});
+
+it("uses decimal units for the amount and the display", async () => {
+  reply.mockResolvedValueOnce(
+    Response.json({
+      status: "applied",
+      month: "2026-12",
+      totalTopUpBytes: "10000000000",
+    }),
+  );
+  await topUp();
+  await submitTopUp();
+  expect((await bodies())[0]?.bytes).toBe(2_000_000_000);
+  expect(text()).toContain("10 GB");
+  expect(
+    document.querySelector<HTMLInputElement>("input[name=gigabytes]")?.max,
+  ).toBe("1099.511627776");
+});
+
+it("schedules one maintenance surface from its row and keeps both descriptions", async () => {
+  reply.mockImplementation(async (input) => {
+    expect(await (input as Request).clone().json()).toMatchObject({
+      surface: "publishing",
+      window: {
+        description: { en: "Publishing paused", tr: "Yayınlama duraklatıldı" },
+      },
+    });
+    return Response.json({ accepted: true });
+  });
+  await mount(<Maintenance />);
+  const row = [...document.querySelectorAll("li")].find((item) =>
+    item.textContent?.startsWith("Publishing"),
+  );
+  await act(async () => row?.querySelector("button")?.click());
+  fireEvent.change(document.querySelector("input[name=end]")!, {
+    target: { value: "2099-01-01T14:00" },
+  });
+  fireEvent.change(document.querySelector("textarea[name=en]")!, {
+    target: { value: "Publishing paused" },
+  });
+  fireEvent.change(document.querySelector("textarea[name=tr]")!, {
+    target: { value: "Yayınlama duraklatıldı" },
+  });
+  await act(async () => {
+    fireEvent.submit(document.querySelector("form")!);
+  });
+  expect(reply).toHaveBeenCalledTimes(1);
+  expect(text()).toContain("Maintenance settings saved.");
 });

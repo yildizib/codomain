@@ -234,7 +234,14 @@
       "publishing": "Publishing",
       "draft-preview": "Draft and preview links",
       "live": "Live sites"
-    }
+    },
+    "description": "You can take each service into maintenance separately. The administration panel always stays open.",
+    "take": "Take into maintenance",
+    "dialogTitle": "{service}: maintenance",
+    "close": "Close",
+    "liveHint": "Recommended to stay open during maintenance",
+    "list": "Services",
+    "dialogHelp": "Set the window and the text customers will read."
   },
   "notificationRetention": {
     "title": "Notification retention",
@@ -496,7 +503,11 @@
     "uncertain": "Jobs requiring reconciliation",
     "serviceDown": "{service} is unavailable",
     "serviceDownHelp": "Check the service and its logs.",
-    "gib": "{value} GiB"
+    "attentionOne": "1 item needs your attention",
+    "uncertainJobsOne": "1 job has an unknown result",
+    "smtpIssue": "Email is not working",
+    "smtpIssueHelp": "Customers cannot receive sign-in and notification emails.",
+    "smtpGo": "Go to email"
   },
   "customers": {
     "title": "Customers",
@@ -591,8 +602,7 @@
     "topUpApplied": "Traffic added. This month's extra: {total}.",
     "topUpReplayed": "This top-up was already applied. This month's extra: {total}.",
     "topUpFailed": "The result is unclear. Press the button again to repeat the same request; it is applied only once.",
-    "topUpRefused": "The top-up was refused. Check the amount and try again.",
-    "gb": "{value} GB"
+    "topUpRefused": "The top-up was refused. Check the amount and try again."
   },
   "audit": {
     "title": "Audit log",

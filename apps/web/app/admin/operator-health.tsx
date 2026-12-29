@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   operatorHealthSchema,
   type OperatorHealthSnapshot,
 } from "@codomain/contracts/operator-health";
 import { createPanelApi } from "../../src/api-client";
+import { formatBytes } from "../../src/format-bytes";
 import { useLanguageValue } from "../../src/customer-language";
 import { Button } from "../../src/components/ui/button";
 import { Card } from "../../src/components/ui/card";
@@ -46,8 +48,7 @@ export function OperatorHealth() {
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
-  const gib = (bytes: number) =>
-    fill(text.gib, { value: number.format(bytes / 1024 ** 3) });
+  const gb = (bytes: number) => formatBytes(String(bytes), language);
   const when = (iso: string) =>
     new Date(iso).toLocaleString(language, {
       dateStyle: "medium",
@@ -76,10 +77,16 @@ export function OperatorHealth() {
   }, [refresh]);
 
   const down = snapshot
-    ? probes.filter((name) => snapshot[name]?.status === "unavailable")
+    ? probes.filter(
+        (name) =>
+          name !== "smtpConfiguration" &&
+          snapshot[name]?.status === "unavailable",
+      )
     : [];
+  const smtpIssue =
+    snapshot !== undefined && snapshot.smtpConfiguration.status !== "available";
   const uncertain = snapshot?.jobs?.uncertain ?? 0;
-  const issues = down.length + (uncertain > 0 ? 1 : 0);
+  const issues = down.length + (uncertain > 0 ? 1 : 0) + (smtpIssue ? 1 : 0);
   const certificateDays = snapshot?.certificateExpiresAt
     ? Math.floor(
         (new Date(snapshot.certificateExpiresAt).getTime() - Date.now()) /
@@ -94,7 +101,7 @@ export function OperatorHealth() {
           snapshot
             ? issues === 0
               ? text.allWell
-              : `${text.allWell}, ${fill(text.attention, { count: issues })}`
+              : `${text.allWell}, ${issues === 1 ? text.attentionOne : fill(text.attention, { count: issues })}`
             : text.title
         }
         description={
@@ -125,13 +132,28 @@ export function OperatorHealth() {
                 <ListRow>
                   <div className="flex-1">
                     <p className="font-semibold">
-                      {fill(text.uncertainJobs, { count: uncertain })}
+                      {uncertain === 1
+                        ? text.uncertainJobsOne
+                        : fill(text.uncertainJobs, { count: uncertain })}
                     </p>
                     <p className="text-small text-muted">
                       {text.uncertainHelp}
                     </p>
                     <p className="text-small text-muted">{text.uncertain}</p>
                   </div>
+                </ListRow>
+              )}
+              {smtpIssue && (
+                <ListRow>
+                  <div className="flex-1">
+                    <p className="font-semibold">{text.smtpIssue}</p>
+                    <p className="text-small text-muted">
+                      {text.smtpIssueHelp}
+                    </p>
+                  </div>
+                  <Button asChild>
+                    <Link href="/admin/email">{text.smtpGo}</Link>
+                  </Button>
                 </ListRow>
               )}
               {down.map((name) => (
@@ -258,10 +280,10 @@ export function OperatorHealth() {
                     }
                     total={snapshot.memory.totalBytes}
                     summary={fill(text.used, {
-                      used: gib(
+                      used: gb(
                         snapshot.memory.totalBytes - snapshot.memory.freeBytes,
                       ),
-                      total: gib(snapshot.memory.totalBytes),
+                      total: gb(snapshot.memory.totalBytes),
                     })}
                   />
                   {snapshot.disk && snapshot.disk.totalBytes > 0 ? (
@@ -270,10 +292,10 @@ export function OperatorHealth() {
                       used={snapshot.disk.totalBytes - snapshot.disk.freeBytes}
                       total={snapshot.disk.totalBytes}
                       summary={fill(text.used, {
-                        used: gib(
+                        used: gb(
                           snapshot.disk.totalBytes - snapshot.disk.freeBytes,
                         ),
-                        total: gib(snapshot.disk.totalBytes),
+                        total: gb(snapshot.disk.totalBytes),
                       })}
                     />
                   ) : (
