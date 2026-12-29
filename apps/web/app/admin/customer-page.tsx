@@ -297,12 +297,21 @@ export function CustomerPage({ accountId }: { accountId: string }) {
       >
         {(active && action !== "support") || action === "limit" ? (
           <DialogContent
-            title={active?.title ?? text.customLimit}
+            title={
+              action === "suspend"
+                ? fill(text.suspendTitle, { customer: customer.customer.email })
+                : (active?.title ?? text.customLimit)
+            }
             description={active?.help ?? text.customLimitHelp}
             closeLabel={text.close}
           >
             <BareSections.Provider value={true}>
-              {action === "suspend" && <Suspensions accountId={accountId} />}
+              {action === "suspend" && (
+                <Suspensions
+                  accountId={accountId}
+                  onCancel={() => close(false)}
+                />
+              )}
               {action === "export" && (
                 <ExportRestrictions accountId={accountId} />
               )}
@@ -335,7 +344,11 @@ export function CustomerPage({ accountId }: { accountId: string }) {
             closeLabel={text.close}
           >
             <BareSections.Provider value={true}>
-              <Suspensions accountId={accountId} siteId={suspendSite.id} />
+              <Suspensions
+                accountId={accountId}
+                siteId={suspendSite.id}
+                onCancel={() => close(false)}
+              />
             </BareSections.Provider>
           </DialogContent>
         )}

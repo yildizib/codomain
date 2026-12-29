@@ -36,7 +36,13 @@
     "pending": "Awaiting email verification",
     "failed": "Administrator management could not continue.",
     "conflict": "The address is already in use or the action would remove the last active administrator.",
-    "confirm": "Delete this administrator?"
+    "confirm": "Delete this administrator?",
+    "pageTitle": "Administrators",
+    "description": "All have the same authority. The last active administrator cannot be closed.",
+    "dialogTitle": "Add an administrator",
+    "dialogHelp": "They get their own password and must verify their email.",
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "announcementAudience": {
     "title": "Announcement audience",
@@ -100,13 +106,13 @@
   },
   "announcementDrafts": {
     "heading": "Announcement drafts",
-    "refresh": "Load recent drafts",
-    "drafts": "Recent drafts",
+    "refresh": "Refresh",
+    "drafts": "Announcements",
     "create": "Create a new draft",
     "severity": "Severity",
     "english": "English (required)",
     "turkish": "Turkish (optional)",
-    "title": "Title",
+    "title": "Announcements",
     "body": "Body",
     "preview": "Preview draft",
     "save": "Save announcement draft",
@@ -123,7 +129,18 @@
       "maintenance": "Maintenance",
       "warning": "Warning",
       "critical": "Critical"
-    }
+    },
+    "new": "New announcement",
+    "titleEn": "Title (English, required)",
+    "titleTr": "Title (Turkish)",
+    "bodyEn": "Text (English, required)",
+    "bodyTr": "Text (Turkish)",
+    "livePreview": "Preview",
+    "previewEmpty": "Start typing to see the announcement.",
+    "previewHelp": "If the Turkish text is empty, the English text is shown. Choose where it appears when you schedule it below.",
+    "draftState": "Draft",
+    "open": "Open",
+    "listEmpty": "No announcement drafts yet."
   },
   "announcementReport": {
     "heading": "Published announcement",
@@ -173,7 +190,7 @@
     "failed": "The export restriction could not be saved."
   },
   "limits": {
-    "title": "Platform defaults and account limits",
+    "title": "Limits",
     "resource": "Resource",
     "account": "Account ID (blank for platform default)",
     "value": "Limit (blank to reset)",
@@ -182,25 +199,58 @@
     "saved": "Limit saved.",
     "failed": "The limit could not be saved. Check the account and value.",
     "resources": {
-      "panel-sessions": "Dashboard sessions",
-      "mcp-tokens": "Active MCP tokens",
+      "panel-sessions": "Open sessions",
+      "mcp-tokens": "Open assistant keys",
       "site-slots": "Sites",
-      "subdomain-changes": "Subdomain changes",
-      "account-storage-bytes": "Account storage (bytes)",
-      "export-cooldown-hours": "Time between exports (hours)",
-      "upload-file-bytes": "Upload file size (bytes)",
-      "upload-batch-bytes": "Upload batch size (bytes)",
-      "upload-files-per-batch": "Files per upload batch",
-      "upload-processing-seconds": "Upload processing timeout (seconds)",
-      "draft-lease-seconds": "Draft lease inactivity timeout (seconds)",
-      "versions-per-site": "Retained versions per site",
-      "redirects-per-site": "Redirects per site",
-      "monthly-site-traffic-bytes": "Site traffic from next UTC month (bytes)",
+      "subdomain-changes": "Address changes",
+      "account-storage-bytes": "Storage",
+      "export-cooldown-hours": "Time between exports",
+      "upload-file-bytes": "File size",
+      "upload-batch-bytes": "Single upload",
+      "upload-files-per-batch": "Files in an upload",
+      "upload-processing-seconds": "Upload processing timeout",
+      "draft-lease-seconds": "Draft inactivity timeout",
+      "versions-per-site": "Versions",
+      "redirects-per-site": "Redirects",
+      "monthly-site-traffic-bytes": "Monthly traffic",
       "mcp-account-requests": "MCP requests per account per minute",
       "mcp-token-requests": "MCP requests per token per minute",
       "mcp-site-creations": "MCP site creations per hour",
       "mcp-active-operations": "Concurrent MCP operations"
-    }
+    },
+    "pageTitle": "Default limits",
+    "description": "New actions pick them up right away. A traffic change starts next month.",
+    "setting": "Setting",
+    "unit": "Unit",
+    "valueOf": "Value for {setting}",
+    "resetOf": "Reset to default: {setting}",
+    "currentUnknown": "Current values are not shown here. Leave a row blank to keep it unchanged.",
+    "saveAll": "Save changes",
+    "nothing": "Enter at least one value or mark a reset.",
+    "invalidRow": "Check the value for {setting}.",
+    "stopped": "Saving stopped at {setting}. Earlier rows were saved; check the rest and try again.",
+    "units": {
+      "site-slots": "per account",
+      "versions-per-site": "per site",
+      "account-storage-bytes": "MB, per account",
+      "monthly-site-traffic-bytes": "GB, per site, from next month",
+      "upload-file-bytes": "MB per file",
+      "upload-batch-bytes": "MB per upload",
+      "upload-files-per-batch": "files per upload",
+      "redirects-per-site": "per site",
+      "panel-sessions": "per account",
+      "mcp-tokens": "per account",
+      "subdomain-changes": "per account",
+      "export-cooldown-hours": "hours",
+      "upload-processing-seconds": "seconds",
+      "draft-lease-seconds": "seconds",
+      "mcp-account-requests": "per minute, per account",
+      "mcp-token-requests": "per minute, per key",
+      "mcp-site-creations": "per hour",
+      "mcp-active-operations": "at the same time"
+    },
+    "resetShort": "Reset to default",
+    "valueHead": "Value"
   },
   "mailTemplates": {
     "title": "Email templates",
@@ -212,7 +262,10 @@
     "failed": "The test email could not be sent.",
     "subject": "Subject",
     "plain": "Plain text",
-    "html": "HTML preview"
+    "html": "HTML preview",
+    "previewShort": "Preview",
+    "testShort": "Send me a test",
+    "close": "Close"
   },
   "maintenance": {
     "title": "Maintenance",
@@ -299,7 +352,7 @@
     "failed": "The preview or code could not be verified. Check the details or request a fresh preview."
   },
   "smtpSettings": {
-    "title": "Mail relay",
+    "title": "Sending method",
     "local": "Bundled SMTP",
     "external": "External SMTP",
     "host": "SMTP host",
@@ -313,7 +366,13 @@
     "timeout": "SMTP timeout (seconds)",
     "submit": "Send test and activate",
     "changed": "The tested settings are active.",
-    "failed": "The settings could not be activated. Check the details and try again."
+    "failed": "The settings could not be activated. Check the details and try again.",
+    "method": "Sending method",
+    "methodHelp": "A new method only becomes active after a test email arrives. The old one keeps working until then.",
+    "change": "Change method",
+    "dialogTitle": "Change the sending method",
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "support": {
     "start": "Start support",
@@ -361,12 +420,13 @@
     "saved": "Suspension change accepted.",
     "invalid": "Enter valid IDs, a reason, and a future end time if specified.",
     "missing": "The account or its site could not be found.",
-    "failed": "The suspension change could not be saved."
+    "failed": "The suspension change could not be saved.",
+    "cancel": "Cancel"
   },
   "mailDelivery": {
-    "title": "Email delivery",
-    "refresh": "Refresh email delivery",
-    "policy": "Retry and retention settings",
+    "title": "Undelivered email",
+    "refresh": "Refresh",
+    "policy": "Retry and retention",
     "retries": "Retry intervals in minutes",
     "retryHelp": "Enter up to 10 comma-separated intervals (1–1440 minutes). Leave blank to turn off automatic retries for quota email.",
     "retention": "Months to retain completed delivery records",
@@ -389,7 +449,7 @@
     "messageId": "Message ID",
     "select": "Select for resend",
     "resend": "Queue selected resends",
-    "resendHelp": "Select up to 50 failed quota emails. The server rechecks whether each email is still relevant and audits each request.",
+    "resendHelp": "The server rechecks whether each email is still relevant and audits each request.",
     "resendFailed": "Resends could not be queued.",
     "resendResult": "Queued: {queued}. No longer eligible: {rejected}.",
     "quotaWarning": "Quota warning",
@@ -408,7 +468,10 @@
     "languages": {
       "en": "English",
       "tr": "Turkish"
-    }
+    },
+    "resendEligible": "Resend all eligible",
+    "resendOne": "Resend",
+    "notResendable": "Cannot be resent"
   },
   "mailTemplateNames": {
     "announcement": "Announcement",
@@ -602,7 +665,8 @@
     "topUpApplied": "Traffic added. This month's extra: {total}.",
     "topUpReplayed": "This top-up was already applied. This month's extra: {total}.",
     "topUpFailed": "The result is unclear. Press the button again to repeat the same request; it is applied only once.",
-    "topUpRefused": "The top-up was refused. Check the amount and try again."
+    "topUpRefused": "The top-up was refused. Check the amount and try again.",
+    "suspendTitle": "Suspend {customer}?"
   },
   "audit": {
     "title": "Audit log",
@@ -656,7 +720,37 @@
       "support.ended": "Support session ended",
       "support.expired": "Support session expired",
       "support.inspected": "Support looked at a site",
-      "limit.storage": "Storage limit changed"
+      "limit.storage": "Storage limit changed",
+      "administrator.disable": "Administrator disabled",
+      "administrator.enable": "Administrator enabled",
+      "administrator.delete": "Administrator deleted",
+      "announcement.create": "Announcement draft created",
+      "announcement.edit": "Announcement draft edited",
+      "announcement.rollback": "Announcement draft rolled back",
+      "announcement.cancel": "Announcement cancelled",
+      "bootstrap.claimed": "Setup code used",
+      "emergency.end-sessions": "Sessions ended",
+      "emergency.revoke-mcp": "Assistant keys revoked",
+      "export.restriction.restrict": "Data download restricted",
+      "export.restriction.lift": "Data download restriction lifted",
+      "account.suspension.suspend": "Account suspended",
+      "account.suspension.lift": "Account suspension lifted",
+      "site.suspension.suspend": "Site suspended",
+      "site.suspension.lift": "Site suspension lifted",
+      "mail.template.test": "Mail template test sent"
+    },
+    "families": {
+      "limit": "Limit changed",
+      "maintenance": "Maintenance changed",
+      "emergency": "Emergency action taken",
+      "recovery": "Recovery step recorded",
+      "restore": "Restore step recorded",
+      "traffic.top-up": "Traffic added",
+      "traffic.policy": "Traffic policy applied",
+      "announcement": "Announcement changed",
+      "administrator": "Administrator changed",
+      "support": "Support session changed",
+      "login": "Administrator signed in"
     }
   }
 }

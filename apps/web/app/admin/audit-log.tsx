@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { auditActionName } from "./audit-action";
 import { adminAuditSchema } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
 import { useLanguageValue } from "../../src/customer-language";
@@ -26,7 +27,6 @@ export function AuditLog() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
-  const names: Record<string, string> = text.actions;
 
   const load = useCallback(
     async (next: string | undefined, replace: boolean) => {
@@ -122,7 +122,9 @@ export function AuditLog() {
             <ListRow key={entry.id} className="items-start">
               <div className="grid min-w-0 flex-1 gap-1">
                 <p className="font-semibold">
-                  {names[entry.action] ?? <code>{entry.action}</code>}
+                  {auditActionName(entry.action, text) ?? (
+                    <code>{entry.action}</code>
+                  )}
                 </p>
                 <p className="text-small text-muted">
                   <time dateTime={entry.occurredAt}>

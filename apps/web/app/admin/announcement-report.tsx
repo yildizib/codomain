@@ -75,11 +75,15 @@ export function AnnouncementReport({ draft }: { draft: AnnouncementDraft }) {
     }
   }
   return (
-    <details>
-      <summary>{text.heading}</summary>
-      <Button type="button" disabled={busy} onClick={() => void run()}>
-        {text.report}
-      </Button>
+    <details className="rounded-card border border-line bg-surface p-[18px] desk:p-6">
+      <summary className="min-h-11 cursor-pointer font-semibold">
+        {text.heading}
+      </summary>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <Button disabled={busy} onClick={() => void run()}>
+          {text.report}
+        </Button>
+      </div>
       {status !== undefined && (
         <Notice>
           {typeof status === "number"
@@ -149,20 +153,22 @@ export function AnnouncementReport({ draft }: { draft: AnnouncementDraft }) {
               {text.csv}
             </a>
           </p>
-          {actions
-            .filter(
-              (action) => action !== "resend-email" || report.emailEnabled,
-            )
-            .map((action) => (
-              <Button
-                type="button"
-                key={action}
-                disabled={busy || Date.parse(report.endsAt) <= Date.now()}
-                onClick={() => void run(action)}
-              >
-                {text.actions[action]}
-              </Button>
-            ))}
+          <div className="flex flex-wrap gap-3">
+            {actions
+              .filter(
+                (action) => action !== "resend-email" || report.emailEnabled,
+              )
+              .map((action) => (
+                <Button
+                  type="button"
+                  key={action}
+                  disabled={busy || Date.parse(report.endsAt) <= Date.now()}
+                  onClick={() => void run(action)}
+                >
+                  {text.actions[action]}
+                </Button>
+              ))}
+          </div>
         </>
       )}
     </details>

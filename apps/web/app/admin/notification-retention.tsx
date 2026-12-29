@@ -60,14 +60,14 @@ export function NotificationRetention() {
 
   return (
     <AdminSection id="notification-retention" title={text.title}>
-      <p>{text.description}</p>
+      <p className="text-muted">{text.description}</p>
       {days !== undefined && (
         <form
           className="grid gap-4"
           key={days}
           onSubmit={(event) => void save(event)}
         >
-          <Field label={text.days}>
+          <Field label={text.days} className="max-w-xs">
             <Input
               type="number"
               name="days"
@@ -77,9 +77,11 @@ export function NotificationRetention() {
               defaultValue={days}
             />
           </Field>
-          <Button variant="primary" type="submit" disabled={busy}>
-            {text.save}
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="primary" type="submit" disabled={busy}>
+              {text.save}
+            </Button>
+          </div>
         </form>
       )}
       {status && <Notice>{text[status]}</Notice>}

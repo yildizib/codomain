@@ -156,6 +156,36 @@ it("loads one customer with sites, limits and actions that start from the page",
   expect(urls()[1]?.pathname).toBe(`/api/v1/admin/customers/${accountId}`);
 });
 
+it("titles the suspension dialog with the customer email and offers a quiet cancel beside a danger confirm", async () => {
+  reply.mockImplementation(async (input) =>
+    new URL((input as Request).url).pathname.endsWith("/support")
+      ? Response.json({}, { status: 404 })
+      : Response.json(detail),
+  );
+  await mount(
+    <SupportGate>
+      <CustomerPage accountId={accountId} />
+    </SupportGate>,
+  );
+  const open = [...document.querySelectorAll("button")].filter(
+    (b) => b.textContent === "Suspend",
+  );
+  await act(async () => open.at(-1)?.click());
+  const dialogElement = document.querySelector('[role="dialog"]');
+  expect(dialogElement?.textContent).toContain("Suspend owner@example.test?");
+  const labelled = [...dialogElement!.querySelectorAll("button")].map(
+    (b) => b.textContent,
+  );
+  expect(labelled).toContain("Cancel");
+  expect(labelled).toContain("Apply restriction");
+  await act(async () => {
+    [...dialogElement!.querySelectorAll("button")]
+      .find((b) => b.textContent === "Cancel")
+      ?.click();
+  });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
 it("tells a missing customer from a failed load", async () => {
   reply.mockImplementation(async () => Response.json({}, { status: 404 }));
   await mount(

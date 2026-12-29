@@ -8,7 +8,8 @@ import { Button } from "../../src/components/ui/button";
 import { Field } from "../../src/components/ui/field";
 import { Input } from "../../src/components/ui/input";
 import { Select } from "../../src/components/ui/select";
-import { AdminSection } from "./admin-section";
+import { Card } from "../../src/components/ui/card";
+import { Dialog, DialogContent } from "../../src/components/ui/dialog";
 import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
@@ -16,6 +17,7 @@ const api = createPanelApi();
 export function SmtpSettings() {
   const text = useAdminText("smtpSettings");
   const [external, setExternal] = useState(false);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<"changed" | "failed">();
 
@@ -49,6 +51,7 @@ export function SmtpSettings() {
       if (data?.status === "changed") {
         form.reset();
         setExternal(false);
+        setOpen(false);
       }
     } catch {
       setStatus("failed");
@@ -59,79 +62,114 @@ export function SmtpSettings() {
     }
   }
 
+  function close() {
+    if (busy) return;
+    setOpen(false);
+    setExternal(false);
+    setStatus(undefined);
+  }
+
   return (
-    <AdminSection id="smtp-settings" title={text.title}>
-      <form className="grid gap-4" onSubmit={replace}>
-        <fieldset className="grid min-w-0 gap-3 border-0 p-0" disabled={busy}>
-          <Field label={text.title}>
-            <Select
-              value={external ? "external" : "local"}
-              onChange={(event) =>
-                setExternal(event.target.value === "external")
-              }
+    <section aria-labelledby="smtp-settings" className="grid min-w-0 gap-3">
+      <h2 id="smtp-settings">{text.title}</h2>
+      <Card
+        padded
+        className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+      >
+        <div className="grid min-w-0 flex-1 basis-64 gap-1">
+          <p className="font-semibold">{text.method}</p>
+          <p className="text-small text-muted">{text.methodHelp}</p>
+        </div>
+        <Button onClick={() => setOpen(true)}>{text.change}</Button>
+      </Card>
+      {!open && status && <Notice>{text[status]}</Notice>}
+      <Dialog open={open} onOpenChange={(next) => !next && close()}>
+        <DialogContent
+          title={text.dialogTitle}
+          description={text.methodHelp}
+          closeLabel={text.close}
+        >
+          <form className="grid gap-4" onSubmit={replace}>
+            <fieldset
+              className="grid min-w-0 gap-4 border-0 p-0"
+              disabled={busy}
             >
-              <option value="local">{text.local}</option>
-              <option value="external">{text.external}</option>
-            </Select>
-          </Field>
-          {external && (
-            <>
-              <Field label={text.host}>
-                <Input name="host" required />
+              <Field label={text.method}>
+                <Select
+                  value={external ? "external" : "local"}
+                  onChange={(event) =>
+                    setExternal(event.target.value === "external")
+                  }
+                >
+                  <option value="local">{text.local}</option>
+                  <option value="external">{text.external}</option>
+                </Select>
               </Field>
-              <Field label={text.port}>
+              {external && (
+                <>
+                  <Field label={text.host}>
+                    <Input name="host" required />
+                  </Field>
+                  <Field label={text.port}>
+                    <Input
+                      name="port"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      defaultValue={587}
+                      required
+                    />
+                  </Field>
+                  <Field label={text.transport}>
+                    <Select name="transport">
+                      <option value="starttls">STARTTLS</option>
+                      <option value="tls">TLS</option>
+                    </Select>
+                  </Field>
+                  <Field label={text.username}>
+                    <Input name="username" autoComplete="off" />
+                  </Field>
+                  <Field label={text.password}>
+                    <Input
+                      name="password"
+                      type="password"
+                      autoComplete="new-password"
+                    />
+                  </Field>
+                </>
+              )}
+              <Field label={text.senderName}>
+                <Input name="senderName" defaultValue="Codomain" required />
+              </Field>
+              <Field label={text.senderAddress}>
+                <Input name="senderAddress" type="email" required />
+              </Field>
+              <Field label={text.replyTo}>
+                <Input name="replyTo" type="email" />
+              </Field>
+              <Field label={text.timeout}>
                 <Input
-                  name="port"
+                  name="timeout"
                   type="number"
                   min={1}
-                  max={65535}
-                  defaultValue={587}
+                  max={60}
+                  defaultValue={10}
                   required
                 />
               </Field>
-              <Field label={text.transport}>
-                <Select name="transport">
-                  <option value="starttls">STARTTLS</option>
-                  <option value="tls">TLS</option>
-                </Select>
-              </Field>
-              <Field label={text.username}>
-                <Input name="username" autoComplete="off" />
-              </Field>
-              <Field label={text.password}>
-                <Input
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                />
-              </Field>
-            </>
-          )}
-          <Field label={text.senderName}>
-            <Input name="senderName" defaultValue="Codomain" required />
-          </Field>
-          <Field label={text.senderAddress}>
-            <Input name="senderAddress" type="email" required />
-          </Field>
-          <Field label={text.replyTo}>
-            <Input name="replyTo" type="email" />
-          </Field>
-          <Field label={text.timeout}>
-            <Input
-              name="timeout"
-              type="number"
-              min={1}
-              max={60}
-              defaultValue={10}
-              required
-            />
-          </Field>
-          <Button variant="primary" type="submit">
-            {text.submit}
-          </Button>
-        </fieldset>
-      </form>
-      {status && <Notice>{text[status]}</Notice>}
-    </AdminSection>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="primary" type="submit">
+                  {text.submit}
+                </Button>
+                <Button variant="quiet" onClick={close}>
+                  {text.cancel}
+                </Button>
+              </div>
+            </fieldset>
+          </form>
+          {open && status && <Notice>{text[status]}</Notice>}
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }
