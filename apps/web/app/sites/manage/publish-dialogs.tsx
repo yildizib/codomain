@@ -246,6 +246,9 @@ export function PublishDialog({
           </p>
         )}
         <DialogFooter>
+          <Button disabled={busy} onClick={() => void cancelDecision()}>
+            {t("publish.cancel")}
+          </Button>
           <Button
             variant="primary"
             disabled={busy || (needsSummary && !summary.trim())}
@@ -254,9 +257,6 @@ export function PublishDialog({
             {back
               ? t("publish.confirmBack", { number })
               : t("publish.confirmPublish", { number })}
-          </Button>
-          <Button disabled={busy} onClick={() => void cancelDecision()}>
-            {t("publish.cancel")}
           </Button>
         </DialogFooter>
       </DialogContent>

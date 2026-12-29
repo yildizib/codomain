@@ -298,6 +298,11 @@ it("resumes a skipped guide on return, restarts it, and saves completion", async
   await act(async () => button("Finish guide").click());
   expect(onboarding).toEqual({ step: "publish", status: "complete" });
   expect(document.body.textContent).toContain("You’ve completed the guide.");
+  await act(async () => root.unmount());
+  await mount();
+  expect(document.body.textContent).not.toContain(
+    "You’ve completed the guide.",
+  );
 });
 
 beforeEach(() => {

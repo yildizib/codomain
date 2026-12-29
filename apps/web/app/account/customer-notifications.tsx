@@ -145,7 +145,7 @@ export function InboxList({
                 const { id, occurredAt, readAt } = entry;
                 const quota = "quota" in entry ? entry.quota : undefined;
                 return (
-                  <ListRow key={id} className="items-start">
+                  <ListRow key={id} className="items-start max-desk:flex-wrap">
                     <StatusMark kind={readAt ? "inactive" : "active"}>
                       <span className="sr-only">
                         {readAt ? t("readMark") : t("unreadMark")}
@@ -207,23 +207,25 @@ export function InboxList({
                         </time>
                       </p>
                     </div>
-                    {!readOnly && !readAt && (
-                      <Button
-                        variant="quiet"
-                        disabled={busy}
-                        onClick={() => void update({ action: "read", id })}
-                      >
-                        {t("read")}
-                      </Button>
-                    )}
                     {!readOnly && (
-                      <IconButton
-                        label={t("delete")}
-                        disabled={busy}
-                        onClick={() => void update({ action: "delete", id })}
-                      >
-                        <Trash2 aria-hidden="true" size={18} />
-                      </IconButton>
+                      <div className="ml-auto flex items-center gap-1 max-desk:w-full max-desk:justify-end">
+                        {!readAt && (
+                          <Button
+                            variant="quiet"
+                            disabled={busy}
+                            onClick={() => void update({ action: "read", id })}
+                          >
+                            {t("read")}
+                          </Button>
+                        )}
+                        <IconButton
+                          label={t("delete")}
+                          disabled={busy}
+                          onClick={() => void update({ action: "delete", id })}
+                        >
+                          <Trash2 aria-hidden="true" size={18} />
+                        </IconButton>
+                      </div>
                     )}
                   </ListRow>
                 );

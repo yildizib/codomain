@@ -159,8 +159,10 @@ export function CustomerOnboarding({
     setSaveFailed(false);
     try {
       const data = await postProgress(update, csrfToken);
-      if (data) setProgress(data);
-      else setSaveFailed(true);
+      if (data) {
+        setProgress(data);
+        if (data.status === "complete") toast.show(t("complete"));
+      } else setSaveFailed(true);
     } catch {
       setSaveFailed(true);
     } finally {
@@ -221,7 +223,6 @@ export function CustomerOnboarding({
             {t("skipped")}
           </Notice>
         )}
-        {progress?.status === "complete" && <Notice>{t("complete")}</Notice>}
       </>,
     );
   }
