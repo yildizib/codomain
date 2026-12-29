@@ -1,23 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-const preferenceKey = "codomain-appearance";
-type Appearance = "system" | "light" | "dark";
-
-function savedAppearance(): Appearance {
-  const saved = window.localStorage.getItem(preferenceKey);
-  return saved === "light" || saved === "dark" ? saved : "system";
-}
-
-function applyAppearance(appearance: Appearance) {
-  if (appearance === "system")
-    delete document.documentElement.dataset.appearance;
-  else document.documentElement.dataset.appearance = appearance;
-}
+import {
+  applyAppearance,
+  readAppearance,
+  saveAppearance,
+  type Appearance,
+} from "../src/appearance";
 
 export function RestoreAppearance() {
-  useEffect(() => applyAppearance(savedAppearance()), []);
+  useEffect(() => applyAppearance(readAppearance()), []);
   return null;
 }
 
@@ -31,6 +23,7 @@ const label = {
   tr: { appearance: "Görünüm", system: "Sistem", light: "Açık", dark: "Koyu" },
 } as const;
 
+/** The legacy account page control; new screens use the shells. */
 export function AppearanceControl({
   language,
 }: {
@@ -38,7 +31,7 @@ export function AppearanceControl({
 }) {
   const [appearance, setAppearance] = useState<Appearance>("system");
   const text = label[language];
-  useEffect(() => setAppearance(savedAppearance()), []);
+  useEffect(() => setAppearance(readAppearance()), []);
   return (
     <label>
       {text.appearance}{" "}
@@ -49,8 +42,7 @@ export function AppearanceControl({
           const value = event.currentTarget.value;
           const selected =
             value === "light" || value === "dark" ? value : "system";
-          applyAppearance(selected);
-          window.localStorage.setItem(preferenceKey, selected);
+          saveAppearance(selected);
           setAppearance(selected);
         }}
       >

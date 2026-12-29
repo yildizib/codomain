@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPanelApi } from "./api-client";
 
 export type CustomerLanguage = "en" | "tr";
@@ -18,8 +18,26 @@ export function readCustomerLanguage(): CustomerLanguage {
   return "en";
 }
 
+const changeEvent = "codomain-language-change";
+
+/** Save the language and tell every reader on the page. */
 export function rememberCustomerLanguage(language: CustomerLanguage) {
   window.localStorage.setItem(languageKey, language);
+  window.dispatchEvent(new window.Event(changeEvent));
+}
+
+function subscribe(onChange: () => void) {
+  window.addEventListener(changeEvent, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(changeEvent, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+/** The current language without a profile request (browser-side source). */
+export function useLanguageValue(): CustomerLanguage {
+  return useSyncExternalStore(subscribe, readCustomerLanguage, () => "en");
 }
 
 export function useCustomerLanguage() {
@@ -33,6 +51,7 @@ export function useCustomerLanguage() {
           !request.signal.aborted &&
           (data?.language === "en" || data?.language === "tr")
         ) {
+          rememberCustomerLanguage(data.language);
           setLanguage(data.language);
         }
       },
@@ -40,7 +59,12 @@ export function useCustomerLanguage() {
         /* The browser preference remains available if the profile cannot load. */
       },
     );
-    return () => request.abort();
+    const follow = () => setLanguage(readCustomerLanguage());
+    window.addEventListener(changeEvent, follow);
+    return () => {
+      request.abort();
+      window.removeEventListener(changeEvent, follow);
+    };
   }, []);
   function update(next: CustomerLanguage) {
     rememberCustomerLanguage(next);

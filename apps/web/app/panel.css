@@ -1,25 +1,5 @@
-:root {
-  color-scheme: light dark;
-}
-
-:root[data-appearance="light"] {
-  color-scheme: light;
-}
-
-:root[data-appearance="dark"] {
-  color-scheme: dark;
-}
-
-body {
-  margin: 0;
-  background: Canvas;
-  color: CanvasText;
-  font:
-    1rem / 1.5 system-ui,
-    sans-serif;
-}
-
-main {
+/* Screens that have not been rebuilt on the shared components yet. */
+body > main {
   box-sizing: border-box;
   width: min(100%, 72rem);
   margin-inline: auto;
@@ -27,9 +7,37 @@ main {
   overflow-wrap: anywhere;
 }
 
-main :where(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
+:is(body > main, .legacy) {
+  overflow-wrap: anywhere;
+}
+
+:is(body > main, .legacy)
+  :where(
+    button,
+    select,
+    textarea,
+    input:not([type="checkbox"], [type="radio"])
+  ) {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--ln2);
+  border-radius: var(--radius-control);
+  background: var(--sf);
+}
+
+:is(body > main, .legacy) :where(ul, ol) {
+  padding-inline-start: 1.5rem;
+  list-style: revert;
+}
+
+:is(body > main, .legacy) :where(input[type="checkbox"], input[type="radio"]) {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--pr);
+}
+
+:is(body > main, .legacy) :where(p, h1, h2, h3, ul, ol, form, fieldset) {
+  margin-block: 0.75rem;
 }
 
 .customer-navigation,
@@ -49,8 +57,9 @@ main :where(a, button, input, select, textarea):focus-visible {
   max-width: 48rem;
   margin-block: 1.5rem;
   padding: 1rem;
-  border: 1px solid color-mix(in srgb, CanvasText 25%, Canvas);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ln);
+  border-radius: var(--radius-card);
+  background: var(--sf);
 }
 
 .customer-onboarding button {
