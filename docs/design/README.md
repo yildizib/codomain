@@ -32,12 +32,15 @@ References: `docs/design/wireframes/*.dc.html` (tokens, copy, layouts). Plan: `d
 - The admin shell keeps a dark/light toggle and sign out at the sidebar bottom; "Follow system" appears once a choice is saved.
 - `useCustomerSession()` returns `{ state, unread, signOut, reload }`; `useAdminSession()` returns `{ state, signOut, reload }`. `state.status` is `loading|anonymous|error|ready`.
 - `navigation.ts` holds the sections and `customerSectionFor` and `adminSectionFor`.
-- Old pages are wrapped by a `layout.tsx` and use `<div className="legacy">`; their CSS is scoped in `panel.css`.
+- `CustomerLive` (mounted by `CustomerFrame`) loads announcements, the inbox and the privacy status once and shows banners, toasts and the modal on every customer page; pages read them with `useCustomerLive()`.
+- `subscribeToPanelEvents()` in `src/session/panel-events.ts` is the only way to listen to server events. All parts of a page share one stream.
+- Pages that use TanStack Query wrap themselves in `PageQueryProvider` (`app/query-provider.tsx`). The cache leaves with the page, so no account data survives a sign-in as someone else; do not add a provider at the root.
+- `formatBytes()` in `src/format-bytes.ts` shows sizes in decimal units, like the limits.
 
 ## Routes
 
-- Customer: `/account` (overview, not yet in the shell), `/sites`, `/sites/manage`, `/account/assistants`, `/account/usage`, `/account/notifications`, `/account/settings`.
-- Admin: `/admin` (status) and `/admin/customers|announcements|email|limits|maintenance|administrators|audit`. New routes only hold a heading; screens fill them.
+- Customer: `/account` (landing, sign-in, registration, guide and overview), `/sites/manage?site=<id>` tabs for versions, SEO, redirects and settings, `/sites`, `/account/assistants`, `/account/usage`, `/account/notifications`, `/account/settings`.
+- Admin: `/admin` (status) and `/admin/customers|announcements|email|limits|maintenance|administrators|audit`. One customer is `/admin/customers/[accountId]`, always opened from the list.
 - Language is the saved account language (`customer-language.ts`), `/tr` forces Turkish. No locale prefixes.
 
 ## Messages (`locales/{en,tr}/<area>.json`)
