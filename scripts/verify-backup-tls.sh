@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Runs the production backup service against storage as Caddy leaves it: owned by
+# root and closed to everyone else.
+root=$(mktemp -d)
+project="codomain-backup-tls-$$"
+export CODOMAIN_WORKER_IMAGE=node:26.8.2-bookworm-slim@sha256:cd9f682fa2885cd1056e830424764158570061c59736a1da836bc3d73df095ae
+export CODOMAIN_CADDY_CONFIG="$root/Caddyfile" CODOMAIN_BACKUP_DIRECTORY="$root/backups"
+unset CODOMAIN_BACKUP_WORKER_IMAGE
+mkdir "$root/backups"
+chmod 0777 "$root/backups"
+echo fixture > "$CODOMAIN_CADDY_CONFIG"
+cat > "$root/volumes.yml" <<'YML'
+volumes:
+  file-data:
+  caddy-data:
+YML
+compose() {
+  docker compose --project-name "$project" --file deployment/production/compose.backup.yml \
+    --file "$root/volumes.yml" --profile tools "$@"
+}
+finish() {
+  local result=$?
+  compose down --volumes --remove-orphans >/dev/null 2>&1 || result=1
+  rm -rf -- "$root" || result=1
+  exit "$result"
+}
+trap finish EXIT
+
+compose create backup
+docker run --rm --user 0:0 --network none -v "${project}_caddy-data:/data" \
+  "$CODOMAIN_WORKER_IMAGE" sh -c '
+    umask 077
+    mkdir -p /data/caddy/certificates
+    echo private-key > /data/caddy/certificates/site.key
+    # A restore keeps the staged owner on files inside root-only directories.
+    mkdir /data/restored
+    echo restored-key > /data/restored/site.key
+    chown node:node /data/restored/site.key'
+
+received=$(echo 'dump fixture' | compose run -T --rm --no-deps backup bash -euo pipefail -c '
+  [[ $(id -u):$(id -g) == 1000:1000 ]]
+  grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+  grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status
+  [[ $(cat /var/lib/codomain-tls/caddy/certificates/site.key) == private-key ]]
+  [[ $(cat /var/lib/codomain-tls/restored/site.key) == restored-key ]]
+  touch /var/lib/codomain-backups/written
+  [[ $(stat -c %u /var/lib/codomain-backups/written) == 1000 ]]
+  node -e "process.stdout.write(require(\"node:fs\").readFileSync(\"/dev/stdin\"))"
+')
+[[ $received == 'dump fixture' ]]
+
+# Retention needs neither the content nor the TLS keys.
+compose run -T --rm --no-deps backup-retention bash -euo pipefail -c '
+  [[ $(id -u) == 1000 && ! -e /var/lib/codomain-caddy && ! -e /var/lib/codomain-tls ]]
+  rm /var/lib/codomain-backups/written' < /dev/null
+
+# An incomplete copy must stop the capture.
+docker run --rm --user 0:0 --network none -v "${project}_caddy-data:/data" \
+  "$CODOMAIN_WORKER_IMAGE" sh -c 'head -c 257M /dev/zero > /data/caddy/oversized'
+if compose run -T --rm --no-deps backup touch /var/lib/codomain-backups/incomplete \
+  < /dev/null 2> "$root/incomplete.log"; then
+  echo 'The backup command ran without the complete TLS storage.' >&2
+  exit 1
+fi
+grep -q 'No space left on device' "$root/incomplete.log" || { cat "$root/incomplete.log" >&2; exit 1; }
+[[ ! -e $root/backups/incomplete ]]
+echo 'PASS: the unprivileged backup reads private and restored TLS storage, retention cannot see it, and an incomplete copy stops the backup.'

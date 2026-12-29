@@ -69,6 +69,8 @@ openssl req -new -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=restored.codoma
   -addext 'subjectAltName=DNS:restored.codomain.test,DNS:panel.codomain.test' -keyout "$fixture/tls/site.key" \
   -out "$fixture/tls/site.crt" > "$fixture/tls-fixture.log" 2>&1
 chmod 0644 "$fixture/tls/"*
+mkdir -m 0700 "$fixture/tls/private"
+install -m 0600 "$fixture/tls/site.key" "$fixture/tls/private/site.key"
 cat > "$fixture/Caddyfile" <<'EOF'
 {
   auto_https disable_redirects
@@ -146,9 +148,10 @@ services:
 EOF
 cat > "$fixture/backup-override.yml" <<EOF
 services:
-  backup:
+  backup: &backup
     image: "$project-worker:local"
     volumes: ["$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro"]
+  backup-retention: *backup
 EOF
 cat > "$fixture/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -252,6 +255,27 @@ response=$(curl --fail --silent --show-error --retry 8 --retry-connrefused \
 test -s "$fixture/state/$project/cutover-audit-ids"
 printf 'PASS: point=%s clean restore=%s seconds, fresh Redis, verified TLS and published customer bytes.\n' \
   "$point" "$(( $(date +%s) - start ))"
+
+# Back up the restored system after its ingress has run, then restore that backup.
+tls_inventory() {
+  docker run --rm --user 0:0 --network none --label "com.docker.compose.project=$project" --entrypoint sh \
+    -v "${project}_caddy-data:/tls:ro" "$project-worker:local" \
+    -c 'cd /tls && find . -type f -exec sha256sum {} +' | LC_ALL=C sort
+}
+compose_run "$project" "$fixture/release.env" stop caddy worker mcp api
+restored_point=$(bash deployment/production/backup.sh "$project" "$fixture/release.env" "$schema" "$point" |
+  sed -nE 's/^Verified recovery point ([a-f0-9-]+)\.$/\1/p')
+[[ $restored_point =~ ^[a-f0-9-]{36}$ ]]
+tls_inventory > "$fixture/tls-before"
+grep -q ' \./caddy/' "$fixture/tls-before"
+grep -q ' \./private/site\.key$' "$fixture/tls-before"
+compose_run "$project" "$fixture/release.env" down --volumes --remove-orphans
+mkdir "$fixture/reloaded-state"
+CODOMAIN_DEPLOYMENT_STATE="$fixture/reloaded-state" \
+  bash deployment/production/restore.sh load "$project" "$fixture/release.env" "$restored_point"
+tls_inventory > "$fixture/tls-after"
+diff "$fixture/tls-before" "$fixture/tls-after"
+printf '%s\n' 'PASS: a restored system can be backed up after ingress ran, and that backup restores the exact TLS storage.'
 
 compose_run "$project" "$fixture/release.env" down --volumes --remove-orphans
 export CODOMAIN_DEPLOYMENT_STATE="$fixture/occupied-state"
@@ -393,19 +417,22 @@ backup_journey verify-backup "$backup_id" "$(jq -er '.sha256' <<<"$backup")"
 printf '%s\n' 'PASS: panel preview, email code and recovery returned the lost live page over HTTPS; the prior state has a verified backup.'
 
 aged=$(backup_journey age-other-backups "$backup_id")
-pruned=$(docker compose --project-name "$source" --env-file "$fixture/source.env" \
-  --file deployment/production/compose.yml --file deployment/production/compose.backup.yml \
-  --profile tools --profile ingress run -T --rm --no-deps backup \
-  node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups)
+run_retention() {
+  docker compose --project-name "$source" --env-file "$fixture/source.env" \
+    --file deployment/production/compose.yml --file deployment/production/compose.backup.yml \
+    --profile tools --profile ingress run -T --rm --no-deps backup-retention \
+    node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups
+}
+pruned=$(run_retention)
 grep -q "^Removed $aged scoped restore backups older than 30 days" <<<"$pruned"
 backup_journey verify-backup "$backup_id" "$(jq -er '.sha256' <<<"$backup")"
 printf 'PASS: retention removed %s scoped backups older than 30 days and kept the current one restorable.\n' "$aged"
 compose_run "$source" "$fixture/source.env" rm --stop --force caddy web api worker smtp
-# Caddy keeps its storage private to root and the backup service runs as node, so
-# a backup fails once ingress has run. That is a known open defect recorded in
-# the F-063 delivery record; remove this storage only to test the cutover itself.
-docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint rm \
-  -v "${source}_caddy-data:/tls" "$project-worker:local" -rf /tls/caddy
+# Ingress has run, so the TLS volume now holds Caddy's root-only storage.
+docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint sh \
+  -v "${source}_caddy-data:/tls:ro" "$project-worker:local" \
+  -c 'cd /tls && find caddy -type f | sed "s|^|tls/|"' | LC_ALL=C sort > "$fixture/caddy-storage"
+[[ -s $fixture/caddy-storage ]]
 
 occupied_cutover() {
   bash deployment/production/restore-cutover.sh --owner-approved "$1" \
@@ -414,6 +441,15 @@ occupied_cutover() {
 occupied_cutover switch
 grep -Eq '^Verified recovery point [a-f0-9-]{36}\.$' \
   "$CODOMAIN_DEPLOYMENT_STATE/$project/pre-restore-backup.log"
+occupied_point=$(sed -nE 's/^Verified recovery point ([a-f0-9-]{36})\.$/\1/p' \
+  "$CODOMAIN_DEPLOYMENT_STATE/$project/pre-restore-backup.log")
+docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint cat \
+  -v "$fixture/backups:/backups:ro" "$project-worker:local" "/backups/manifests/$occupied_point.json" |
+  jq -r '.files | keys[] | select(startswith("tls/caddy/"))' | LC_ALL=C sort > "$fixture/archived-caddy-storage"
+diff "$fixture/caddy-storage" "$fixture/archived-caddy-storage"
+printf '%s\n' 'PASS: the backup taken after ingress ran contains all of the private Caddy storage.'
+grep -q '^Removed 0 expired recovery points' <<<"$(run_retention)"
+printf '%s\n' 'PASS: retention keeps the backup taken after ingress ran.'
 fixture_data "$project" "$fixture/release.env" check-floor
 [[ $(cat "$CODOMAIN_DEPLOYMENT_STATE/active-project") == "$project" ]]
 occupied_cutover switch-back
