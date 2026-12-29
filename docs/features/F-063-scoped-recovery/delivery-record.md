@@ -80,3 +80,11 @@ Follow-up on `fix/189-backup-after-caddy`, from `develop` at `a80017f`. Beads: `
 - **Rehearsal:** `codomain-check-64a11ec626be48c7b46f57825750f37e` no longer removes Caddy's storage. It restores a system, runs its ingress, backs it up, restores that backup and compares every TLS file by digest. The backup before the occupied cutover lists every Caddy file, and retention keeps it. Cleanup was verified.
 - **Local checks:** 554 application tests, build, typecheck, lint, formatting, documentation tests, boundaries and generated contracts passed. No application code changed, so changed-line coverage does not apply.
 - **Not covered:** the rehearsal uses a local directory in place of a real NFS mount. The clean-VPS check in [#162](https://github.com/yildizib/codomain/issues/162) covers that.
+
+### Follow-up (#191)
+
+On `chore/191-harden-backup-retention`, from `develop` at `8f226e4`. Beads: `codomain-s60`.
+
+- `backup-retention` drops all capabilities and cannot gain new privileges. The focused test failed before this change. It now also fails if retention can see customer content or TLS keys, and it removes a file that only `node` can access.
+- The operator guide explains how to watch the 256 MB TLS copy limit, what happens when it is reached and how to raise it.
+- Rehearsal `codomain-check-e371bc03026e4df18c50e00c37bdf6cd` passed with the real retention command. Cleanup was verified. 554 application tests and all local checks passed; no application code changed.
