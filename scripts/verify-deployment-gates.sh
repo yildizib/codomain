@@ -3,6 +3,14 @@ set -euo pipefail
 
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
+# PostgreSQL's first start runs a temporary server that answers only on the local
+# socket. A socket check calls it ready, and the first migration then fails.
+for file in deployment/local/compose.yml deployment/production/compose.yml; do
+  if ! grep 'test:.*pg_isready' "$file" | grep -Eq -- '-h"?,? "?127\.0\.0\.1'; then
+    echo "$file must check PostgreSQL over TCP." >&2
+    exit 1
+  fi
+done
 export FIXTURE=$root
 export CODOMAIN_DEPLOYMENT_STATE="$root/state"
 mkdir "$root/bin" "$root/state" "$root/ledger" "$root/witness"
