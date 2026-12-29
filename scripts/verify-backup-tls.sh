@@ -22,40 +22,48 @@ compose() {
 }
 finish() {
   local result=$?
-  compose down --volumes >/dev/null 2>&1 || result=1
+  compose down --volumes --remove-orphans >/dev/null 2>&1 || result=1
   rm -rf -- "$root" || result=1
   exit "$result"
 }
 trap finish EXIT
 
-compose create backup >/dev/null 2>&1
+compose create backup
 docker run --rm --user 0:0 --network none -v "${project}_caddy-data:/data" \
   "$CODOMAIN_WORKER_IMAGE" sh -c '
     umask 077
     mkdir -p /data/caddy/certificates
-    echo private-key > /data/caddy/certificates/site.key'
+    echo private-key > /data/caddy/certificates/site.key
+    # A restore keeps the staged owner on files inside root-only directories.
+    mkdir /data/restored
+    echo restored-key > /data/restored/site.key
+    chown node:node /data/restored/site.key'
 
 received=$(echo 'dump fixture' | compose run -T --rm --no-deps backup bash -euo pipefail -c '
   [[ $(id -u):$(id -g) == 1000:1000 ]]
   grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
   grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status
   [[ $(cat /var/lib/codomain-tls/caddy/certificates/site.key) == private-key ]]
+  [[ $(cat /var/lib/codomain-tls/restored/site.key) == restored-key ]]
   touch /var/lib/codomain-backups/written
   [[ $(stat -c %u /var/lib/codomain-backups/written) == 1000 ]]
   node -e "process.stdout.write(require(\"node:fs\").readFileSync(\"/dev/stdin\"))"
 ')
 [[ $received == 'dump fixture' ]]
 
-# A command without input, such as retention, uses the same service.
-compose run -T --rm --no-deps backup node -e 'process.exitCode = process.getuid() === 1000 ? 0 : 1' < /dev/null
+# Retention needs neither the content nor the TLS keys.
+compose run -T --rm --no-deps backup-retention bash -euo pipefail -c '
+  [[ $(id -u) == 1000 && ! -e /var/lib/codomain-caddy && ! -e /var/lib/codomain-tls ]]
+  rm /var/lib/codomain-backups/written' < /dev/null
 
-# Unreadable storage must stop the capture instead of leaving it incomplete.
+# An incomplete copy must stop the capture.
 docker run --rm --user 0:0 --network none -v "${project}_caddy-data:/data" \
-  "$CODOMAIN_WORKER_IMAGE" chown -R 1234:1234 /data/caddy
+  "$CODOMAIN_WORKER_IMAGE" sh -c 'head -c 257M /dev/zero > /data/caddy/oversized'
 if compose run -T --rm --no-deps backup touch /var/lib/codomain-backups/incomplete \
-  < /dev/null 2>/dev/null; then
+  < /dev/null 2> "$root/incomplete.log"; then
   echo 'The backup command ran without the complete TLS storage.' >&2
   exit 1
 fi
+grep -q 'No space left on device' "$root/incomplete.log" || { cat "$root/incomplete.log" >&2; exit 1; }
 [[ ! -e $root/backups/incomplete ]]
-echo 'PASS: the unprivileged backup reads private Caddy storage, keeps its write identity and stops when a TLS file is unreadable.'
+echo 'PASS: the unprivileged backup reads private and restored TLS storage, retention cannot see it, and an incomplete copy stops the backup.'

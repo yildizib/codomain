@@ -73,8 +73,10 @@ Deferred minor findings:
 Follow-up on `fix/189-backup-after-caddy`, from `develop` at `a80017f`. Beads: `codomain-cu0`.
 
 - **Cause:** Caddy runs as root and creates its storage with mode `0700`. The `backup` service ran as `node` and could not read it.
-- **Fix:** the service starts as root with only `CHOWN`, `SETGID` and `SETUID`, copies the read-only TLS volume to private memory and then runs the command as `node` without capabilities. Writes to the backup destination keep UID 1000, so the NFS export can keep `root_squash`.
-- **Focused test:** `scripts/verify-backup-tls.sh` failed with the previous service definition and passes now. It checks the identity, dropped capabilities, the database dump input, and that an unreadable TLS file stops the backup. Pull requests run it.
-- **Rehearsal:** `codomain-check-f7c786c9fc7742008346b6a7792cf5a9` no longer removes Caddy's storage before cutover. The backup taken after ingress ran lists every Caddy file, retention keeps it, and staging returns the same bytes. Cleanup was verified.
+- **Fix:** the service starts as root with only `CHOWN`, `DAC_READ_SEARCH`, `SETGID` and `SETUID`, copies the read-only TLS volume to private memory (at most 256 MB) and then runs the command as `node` without capabilities. Writes to the backup destination keep UID 1000, so the NFS export can keep `root_squash`.
+- **Retention:** it now runs in `backup-retention`, which mounts only the backup destination. It cannot see the TLS keys and does not depend on copying them.
+- **Review of `4323c31`:** backups still failed on a system rebuilt with `restore.sh`, because restored files keep the staged owner inside root-only directories. The focused test reproduced this before the fix. The review also led to the retention service and the size limit.
+- **Focused test:** `scripts/verify-backup-tls.sh` covers private and restored storage, the identity, dropped capabilities, the database dump input, retention without TLS access, and an incomplete copy that stops the backup. Pull requests run it.
+- **Rehearsal:** `codomain-check-64a11ec626be48c7b46f57825750f37e` no longer removes Caddy's storage. It restores a system, runs its ingress, backs it up, restores that backup and compares every TLS file by digest. The backup before the occupied cutover lists every Caddy file, and retention keeps it. Cleanup was verified.
 - **Local checks:** 554 application tests, build, typecheck, lint, formatting, documentation tests, boundaries and generated contracts passed. No application code changed, so changed-line coverage does not apply.
 - **Not covered:** the rehearsal uses a local directory in place of a real NFS mount. The clean-VPS check in [#162](https://github.com/yildizib/codomain/issues/162) covers that.

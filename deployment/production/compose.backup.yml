@@ -3,13 +3,14 @@ services:
     profiles: [tools]
     image: ${CODOMAIN_BACKUP_WORKER_IMAGE:-${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}}
     network_mode: none
-    # Caddy's storage is readable only by root. Root copies it to memory, then the
-    # command runs as node without capabilities, so backups keep one NFS identity.
+    # Caddy's storage is private to root, and restored files in it belong to node.
+    # Root copies both to memory, then the command runs as node without
+    # capabilities, so backups keep one NFS identity.
     user: "0:0"
     cap_drop: [ALL]
-    cap_add: [CHOWN, SETGID, SETUID]
+    cap_add: [CHOWN, DAC_READ_SEARCH, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
-    tmpfs: ["/var/lib/codomain-tls:mode=0700"]
+    tmpfs: ["/var/lib/codomain-tls:mode=0700,size=256m"]
     entrypoint:
       - bash
       - -euo
@@ -19,6 +20,7 @@ services:
         cp -R /var/lib/codomain-caddy/. /var/lib/codomain-tls/
         chown -R node:node /var/lib/codomain-tls
         if [[ -p /dev/stdin ]]; then chown node /dev/stdin; fi
+        export HOME=/home/node
         exec setpriv --reuid=node --regid=node --init-groups "$$@"
       - backup
     volumes:
@@ -30,8 +32,16 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: bind
+      - &backup-destination
+        type: bind
         source: ${CODOMAIN_BACKUP_DIRECTORY:?Set the independent NFS backup destination}
         target: /var/lib/codomain-backups
         bind:
           create_host_path: false
+  backup-retention:
+    profiles: [tools]
+    image: ${CODOMAIN_BACKUP_WORKER_IMAGE:-${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}}
+    network_mode: none
+    user: node
+    volumes:
+      - *backup-destination
