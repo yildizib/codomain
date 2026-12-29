@@ -188,7 +188,10 @@ export function InboxList({
                           ) : (
                             <>
                               {t("archive")}{" "}
-                              <Link href="/account/settings#data">
+                              <Link
+                                href="/account/settings#data"
+                                className="underline underline-offset-4"
+                              >
                                 {t("archiveLink")}
                               </Link>
                             </>
