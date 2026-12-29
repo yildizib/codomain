@@ -132,7 +132,7 @@ export function TopUpDialog({
   return (
     <Dialog
       open={site !== undefined}
-      onOpenChange={(open) => !open && finish()}
+      onOpenChange={(open) => !open && !busy && finish()}
     >
       {site && (
         <DialogContent

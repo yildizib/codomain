@@ -26,7 +26,8 @@ const diff = execFileSync(
     "modules",
     "packages",
   ],
-  { encoding: "utf8" },
+  // A large change easily passes the 1 MiB default.
+  { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
 );
 
 const report = new Map<string, Map<number, number>>();
