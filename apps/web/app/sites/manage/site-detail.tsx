@@ -151,13 +151,13 @@ export function SiteDetail({
           />
           <section className="flex flex-col gap-3.5">
             <h2>{t("track.say.title")}</h2>
-            <ul className="grid grid-cols-1 gap-3 desk:grid-cols-3">
+            <ul className="grid grid-cols-1 items-stretch gap-3 desk:grid-cols-3">
               {prompts.map((prompt) => (
-                <li key={prompt}>
+                <li key={prompt} className="flex">
                   <button
                     type="button"
                     onClick={() => void copyPrompt(prompt)}
-                    className="flex min-h-16 w-full cursor-pointer items-start justify-between gap-3 rounded-tile border border-line bg-surface px-4 py-3.5 text-left hover:border-line-strong"
+                    className="flex min-h-16 w-full flex-1 cursor-pointer items-start justify-between gap-3 rounded-tile border border-line bg-surface px-4 py-3.5 text-left hover:border-line-strong"
                   >
                     <span>{prompt}</span>
                     <Copy
@@ -216,7 +216,6 @@ export function SiteDetail({
           siteId={site.id}
           version={publishing}
           liveNumber={site.liveVersion}
-          revision={draft.status === "ready" ? draft.revision : undefined}
           onClose={() => setDialog(undefined)}
           onDone={done}
         />

@@ -157,7 +157,8 @@
     "summary": "Ne değişti?",
     "confirmPublish": "V{number}'i yayınla",
     "confirmBack": "V{number}'e dön",
-    "cancel": "Vazgeç"
+    "cancel": "Vazgeç",
+    "reading": "Taslağınız okunuyor"
   },
   "seo": {
     "version": "Kontrol edilecek sürüm",

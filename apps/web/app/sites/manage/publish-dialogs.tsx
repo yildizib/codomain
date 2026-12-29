@@ -2,7 +2,7 @@
 
 import type { DraftReset } from "@codomain/contracts/sites";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../../../src/components/ui/button";
 import {
   Dialog,
@@ -40,15 +40,12 @@ export function PublishDialog({
   siteId,
   version,
   liveNumber,
-  revision,
   onClose,
   onDone,
 }: {
   siteId: string;
   version: Option;
   liveNumber: number | null;
-  /** Draft revision when known: above zero means unsaved changes. */
-  revision: number | undefined;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -60,45 +57,72 @@ export function PublishDialog({
   const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  // The draft as the customer saw it. Every replacing choice sends exactly
+  // this pair, so the server refuses it if an assistant wrote in the meantime.
   const [guard, setGuard] = useState<DraftGuard>();
+  const [unreadable, setUnreadable] = useState(false);
+  const [forced, setForced] = useState(false);
   const back = liveNumber !== null && version.number < liveNumber;
-  const forced = guard !== undefined;
-  const dirty = forced || (revision ?? 0) > 0;
+  const dirty = forced || (guard?.revision ?? 0) > 0;
+
+  async function readDraft() {
+    setGuard(undefined);
+    setUnreadable(false);
+    try {
+      const current = await api.draft();
+      setGuard({ draftId: current.draftId, revision: current.revision });
+    } catch {
+      setUnreadable(true);
+    }
+  }
+  useEffect(() => {
+    void readDraft();
+    // Read once when the dialog opens.
+  }, []);
   const number = version.number;
-  const choices: readonly Choice<PublishChoice>[] = dirty
-    ? [
-        ...(forced
-          ? []
-          : [
-              {
-                value: "keep" as const,
-                title: t("publish.keep"),
-                hint: t("publish.keepHint"),
-              },
-            ]),
-        {
-          value: "save",
-          title: t("publish.save", { number }),
-          hint: t("publish.saveHint"),
-        },
-        {
-          value: "discard",
-          title: t("publish.discard", { number }),
-          hint: t("publish.discardHint"),
-        },
-      ]
-    : [
-        {
-          value: "keep",
-          title: t("publish.keep"),
-          hint: t("publish.keepHint"),
-        },
-        {
-          value: "continue",
-          title: t("publish.continue", { number }),
-          hint: t("publish.continueHint", { number }),
-        },
-      ];
+  const keepOnly: readonly Choice<PublishChoice>[] = [
+    {
+      value: "keep",
+      title: t("publish.keep"),
+      hint: t("publish.keepHint"),
+    },
+  ];
+  const choices: readonly Choice<PublishChoice>[] = !guard
+    ? keepOnly
+    : dirty
+      ? [
+          ...(forced
+            ? []
+            : [
+                {
+                  value: "keep" as const,
+                  title: t("publish.keep"),
+                  hint: t("publish.keepHint"),
+                },
+              ]),
+          {
+            value: "save",
+            title: t("publish.save", { number }),
+            hint: t("publish.saveHint"),
+          },
+          {
+            value: "discard",
+            title: t("publish.discard", { number }),
+            hint: t("publish.discardHint"),
+          },
+        ]
+      : [
+          {
+            value: "keep",
+            title: t("publish.keep"),
+            hint: t("publish.keepHint"),
+          },
+          {
+            value: "continue",
+            title: t("publish.continue", { number }),
+            hint: t("publish.continueHint", { number }),
+          },
+        ];
   const selected =
     forced && choice !== "save" && choice !== "discard" ? "save" : choice;
   const needsSummary = selected === "save";
@@ -114,8 +138,8 @@ export function PublishDialog({
           versionId: version.id,
         });
       } else {
-        const current = guard ?? (await api.draft());
-        const base = { draftId: current.draftId, revision: current.revision };
+        if (!guard) return;
+        const base = guard;
         const decision: Decision | undefined =
           selected === "save"
             ? { action: "save", description: summary }
@@ -127,8 +151,15 @@ export function PublishDialog({
           versionId: version.id,
           replacement: { ...base, ...(decision && { decision }) },
         });
+        if (result.status === "stale") {
+          setChoice("keep");
+          setForced(false);
+          setMessage(text.status("stale"));
+          await readDraft();
+          return;
+        }
         if (needsDecision(result.status) && !decision) {
-          setGuard(base);
+          setForced(true);
           setChoice("save");
           setMessage(text.status(result.status));
           return;
@@ -148,7 +179,7 @@ export function PublishDialog({
   }
 
   async function cancelDecision() {
-    if (!guard) {
+    if (!forced || !guard) {
       onClose();
       return;
     }
@@ -198,6 +229,16 @@ export function PublishDialog({
               onChange={(event) => setSummary(event.currentTarget.value)}
             />
           </Field>
+        )}
+        {!guard && !unreadable && (
+          <p role="status" className="text-small text-muted">
+            {t("publish.reading")}
+          </p>
+        )}
+        {unreadable && (
+          <p role="alert" className="font-semibold text-danger">
+            {t("track.draft.unknown")}
+          </p>
         )}
         {message && (
           <p role="alert" className="font-semibold text-danger">

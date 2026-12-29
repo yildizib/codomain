@@ -4,6 +4,7 @@ import type {
   DraftLeaseRelease,
   SiteDraftLease,
 } from "@codomain/contracts/sites";
+import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "../../../src/components/ui/button";
@@ -76,11 +77,14 @@ export function LeaseBanner({
           </Button>
         }
       >
-        <p>
-          <strong>
-            {lease.released ? t("lease.finishing") : t("lease.held")}
-          </strong>{" "}
-          {t("lease.heldHint")}
+        <p className="flex items-start gap-2">
+          <Pencil size={18} aria-hidden="true" className="mt-0.5 flex-none" />
+          <span>
+            <strong>
+              {lease.released ? t("lease.finishing") : t("lease.held")}
+            </strong>{" "}
+            {t("lease.heldHint")}
+          </span>
         </p>
       </Notice>
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>

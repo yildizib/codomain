@@ -28,9 +28,13 @@ vi.mock("../../../src/api-client", async (importOriginal) => {
     },
   };
 });
-const navigation = vi.hoisted(() => ({ path: "/sites/manage", query: "" }));
+const navigation = vi.hoisted(() => ({
+  path: "/sites/manage",
+  query: "",
+  push: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: navigation.push }),
   usePathname: () => navigation.path,
   useSearchParams: () => new URLSearchParams(navigation.query),
 }));
@@ -85,6 +89,21 @@ const toast = (message: string) =>
       document.querySelector("div[role=status][aria-live=polite]")?.textContent,
     ).toContain(message),
   );
+
+it("keeps the site in the URL when tabs change", async () => {
+  const sites = [entry({ name: "Atlas" })];
+  siteApi(sites[0]!.id, {});
+  navigation.query = `site=${sites[0]!.id}`;
+  navigation.push.mockClear();
+  render(<SiteDetail site={sites[0]!} onChanged={vi.fn()} />);
+  await openTab("SEO");
+  await openTab("Versions");
+  expect(navigation.push).not.toHaveBeenCalled();
+  expect(navigation.query).toBe(`site=${sites[0]!.id}`);
+  expect(
+    screen.getByRole("tab", { name: "Versions" }).getAttribute("data-state"),
+  ).toBe("active");
+});
 
 it("loads localized SEO reports, compares versions and retries a failed analysis request", async () => {
   navigation.path = "/tr";
@@ -165,7 +184,7 @@ function siteApi(
   siteId: string,
   options: {
     versions?: ReturnType<typeof version>[];
-    revision?: number;
+    revision?: number | (() => number);
     lease?: unknown;
     onVersions?: () => ReturnType<typeof version>[];
     publication?: (body: Record<string, unknown>) => unknown;
@@ -181,7 +200,10 @@ function siteApi(
       return Response.json({
         status: "read",
         draftId,
-        revision: options.revision ?? 0,
+        revision:
+          typeof options.revision === "function"
+            ? options.revision()
+            : (options.revision ?? 0),
         lease: options.lease ?? null,
       });
     if (request.method === "GET") {
@@ -258,6 +280,43 @@ it("publishes the selected version, asks before replacing an edited draft and ta
       versionId: published.id,
     }),
   );
+});
+
+it("sends the draft revision read when the dialog opened and refuses a stale decision", async () => {
+  const published = version(1);
+  const site = entry();
+  let current = 3;
+  const requests: { replacement: { revision: number; decision?: unknown } }[] =
+    [];
+  siteApi(site.id, {
+    versions: [published],
+    revision: () => current,
+    publication: (body) => {
+      const request = body as (typeof requests)[number];
+      requests.push(request);
+      return request.replacement.revision === current
+        ? { status: "published", versionId: published.id }
+        : { status: "stale" };
+    },
+  });
+  render(<SiteDetail site={site} onChanged={vi.fn()} />);
+  await press("Publish");
+  fireEvent.click(await screen.findByLabelText(/Discard my draft/));
+  // An assistant writes after the dialog opened.
+  current = 4;
+  await press("Publish V1");
+  expect(await screen.findByText(/The draft changed/)).toBeDefined();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]!.replacement.revision).toBe(3);
+  expect(requests[0]!.replacement.decision).toEqual({ action: "discard" });
+  // The customer must choose again; nothing was sent meanwhile.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(requests).toHaveLength(1);
+  fireEvent.click(await screen.findByLabelText(/Discard my draft/));
+  await press("Publish V1");
+  await toast("Version published.");
+  expect(requests).toHaveLength(2);
+  expect(requests[1]!.replacement.revision).toBe(4);
 });
 
 it("sends a replacement without a decision first and then forces a save or discard choice", async () => {

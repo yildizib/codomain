@@ -157,7 +157,8 @@
     "summary": "What changed?",
     "confirmPublish": "Publish V{number}",
     "confirmBack": "Go back to V{number}",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "reading": "Reading your draft"
   },
   "seo": {
     "version": "Version to check",
