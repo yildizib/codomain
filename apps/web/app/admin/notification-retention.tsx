@@ -2,35 +2,19 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { AdminSection } from "./admin-section";
+import { useAdminText } from "./use-admin-text";
 import { notificationRetentionSchema } from "@codomain/contracts/notifications";
 
 const api = createPanelApi();
 const endpoint = "/api/v1/admin/notification-retention";
-const copy = {
-  en: {
-    title: "Notification retention",
-    days: "Days to keep new notifications",
-    description: "Existing notifications keep their original expiration dates.",
-    save: "Save retention",
-    saved: "Notification retention saved.",
-    failed: "Notification retention could not be loaded or saved.",
-  },
-  tr: {
-    title: "Bildirim saklama süresi",
-    days: "Yeni bildirimlerin saklanacağı gün sayısı",
-    description: "Mevcut bildirimlerin son kullanma tarihleri değişmez.",
-    save: "Saklama süresini kaydet",
-    saved: "Bildirim saklama süresi kaydedildi.",
-    failed: "Bildirim saklama süresi yüklenemedi veya kaydedilemedi.",
-  },
-} as const;
 
-export function NotificationRetention({
-  language,
-}: {
-  language: keyof typeof copy;
-}) {
-  const text = copy[language];
+export function NotificationRetention() {
+  const text = useAdminText("notificationRetention");
   const [days, setDays] = useState<number>();
   const [status, setStatus] = useState<"failed" | "saved">();
   const [busy, setBusy] = useState(false);
@@ -75,14 +59,16 @@ export function NotificationRetention({
   }
 
   return (
-    <section aria-labelledby="notification-retention">
-      <h2 id="notification-retention">{text.title}</h2>
+    <AdminSection id="notification-retention" title={text.title}>
       <p>{text.description}</p>
       {days !== undefined && (
-        <form key={days} onSubmit={(event) => void save(event)}>
-          <label>
-            {text.days}{" "}
-            <input
+        <form
+          className="grid gap-4"
+          key={days}
+          onSubmit={(event) => void save(event)}
+        >
+          <Field label={text.days}>
+            <Input
               type="number"
               name="days"
               min={1}
@@ -90,13 +76,13 @@ export function NotificationRetention({
               required
               defaultValue={days}
             />
-          </label>
-          <button type="submit" disabled={busy}>
+          </Field>
+          <Button variant="primary" type="submit" disabled={busy}>
             {text.save}
-          </button>
+          </Button>
         </form>
       )}
-      {status && <p role="status">{text[status]}</p>}
-    </section>
+      {status && <Notice>{text[status]}</Notice>}
+    </AdminSection>
   );
 }

@@ -1,13 +1,12 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { AdminFrame } from "../../../src/components/shell/admin-frame";
+import { AdminPage } from "../admin-page";
+import { CustomerList } from "../customers";
 
 export default function AdminCustomersPage() {
-  const t = useTranslations("common.shell.admin");
   return (
-    <AdminFrame section="customers">
-      <h1>{t("customers")}</h1>
-    </AdminFrame>
+    <AdminPage section="customers">
+      <CustomerList />
+    </AdminPage>
   );
 }

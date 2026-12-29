@@ -3,46 +3,25 @@
 import { useState, type FormEvent } from "react";
 import { adminSuspensionSchema } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Textarea } from "../../src/components/ui/textarea";
+import { Select } from "../../src/components/ui/select";
+import { AdminSection } from "./admin-section";
+import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Account and site suspensions",
-    account: "Customer account ID",
-    site: "Site ID (optional)",
-    scope: "Leave the site ID blank to apply the action to the account.",
-    action: "Action",
-    suspend: "Suspend",
-    lift: "Lift suspension",
-    endsAt: "Ends at (local time; leave blank for no expiry)",
-    reason: "Reason",
-    apply: "Apply restriction",
-    saved: "Suspension change accepted.",
-    invalid: "Enter valid IDs, a reason, and a future end time if specified.",
-    missing: "The account or its site could not be found.",
-    failed: "The suspension change could not be saved.",
-  },
-  tr: {
-    title: "Hesap ve site askıya alma",
-    account: "Müşteri hesap kimliği",
-    site: "Site kimliği (isteğe bağlı)",
-    scope: "İşlemi hesaba uygulamak için site kimliğini boş bırakın.",
-    action: "İşlem",
-    suspend: "Askıya al",
-    lift: "Askıyı kaldır",
-    endsAt: "Bitiş (yerel saat; süresiz işlem için boş bırakın)",
-    reason: "Neden",
-    apply: "Kısıtlamayı uygula",
-    saved: "Askıya alma değişikliği kabul edildi.",
-    invalid:
-      "Geçerli kimlikler, bir neden ve varsa gelecekteki bitiş zamanını girin.",
-    missing: "Hesap veya hesaba ait site bulunamadı.",
-    failed: "Askıya alma değişikliği kaydedilemedi.",
-  },
-};
 
-export function Suspensions({ language }: { language: keyof typeof copy }) {
-  const text = copy[language];
+export function Suspensions({
+  accountId,
+  siteId,
+}: {
+  accountId?: string;
+  siteId?: string;
+}) {
+  const text = useAdminText("suspensions");
   const [action, setAction] = useState<"suspend" | "lift">("suspend");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<
@@ -92,25 +71,29 @@ export function Suspensions({ language }: { language: keyof typeof copy }) {
   }
 
   return (
-    <section aria-labelledby="admin-suspensions">
-      <h2 id="admin-suspensions">{text.title}</h2>
+    <AdminSection id="admin-suspensions" title={text.title}>
       <p id="suspension-scope">{text.scope}</p>
-      <form onSubmit={(event) => void submit(event)}>
-        <label>
-          {text.account}
-          <input name="accountId" autoComplete="off" required />
-        </label>
-        <label>
-          {text.site}
-          <input
-            name="siteId"
-            autoComplete="off"
-            aria-describedby="suspension-scope"
-          />
-        </label>
-        <label>
-          {text.action}
-          <select
+      <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
+        {accountId ? (
+          <input type="hidden" name="accountId" value={accountId} />
+        ) : (
+          <Field label={text.account}>
+            <Input name="accountId" autoComplete="off" required />
+          </Field>
+        )}
+        {accountId ? (
+          siteId && <input type="hidden" name="siteId" value={siteId} />
+        ) : (
+          <Field label={text.site}>
+            <Input
+              name="siteId"
+              autoComplete="off"
+              aria-describedby="suspension-scope"
+            />
+          </Field>
+        )}
+        <Field label={text.action}>
+          <Select
             value={action}
             onChange={(event) =>
               setAction(event.target.value === "lift" ? "lift" : "suspend")
@@ -118,23 +101,21 @@ export function Suspensions({ language }: { language: keyof typeof copy }) {
           >
             <option value="suspend">{text.suspend}</option>
             <option value="lift">{text.lift}</option>
-          </select>
-        </label>
+          </Select>
+        </Field>
         {action === "suspend" && (
-          <label>
-            {text.endsAt}
-            <input name="endsAt" type="datetime-local" />
-          </label>
+          <Field label={text.endsAt}>
+            <Input name="endsAt" type="datetime-local" />
+          </Field>
         )}
-        <label>
-          {text.reason}
-          <textarea name="reason" required maxLength={500} />
-        </label>
-        <button type="submit" disabled={busy}>
+        <Field label={text.reason}>
+          <Textarea name="reason" required maxLength={500} />
+        </Field>
+        <Button variant="primary" type="submit" disabled={busy}>
           {text.apply}
-        </button>
+        </Button>
       </form>
-      {status && <p role="status">{text[status]}</p>}
-    </section>
+      {status && <Notice>{text[status]}</Notice>}
+    </AdminSection>
   );
 }

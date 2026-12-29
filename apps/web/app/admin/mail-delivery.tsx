@@ -8,7 +8,13 @@ import {
   type QuotaMailHistory,
 } from "@codomain/contracts/mail-delivery";
 import { createPanelApi } from "../../src/api-client";
-import { mailDeliveryCopy, mailTemplates } from "./mail-delivery-copy";
+import { Notice } from "../../src/components/ui/notice";
+import { useLanguageValue } from "../../src/customer-language";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { AdminSection } from "./admin-section";
+import { fill, useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
 const policyRoute = "/api/v1/admin/mail/delivery-policy";
@@ -18,8 +24,10 @@ const resendRoute = "/api/v1/admin/mail/quota/resend";
 const maxSelections = 50;
 type Attempt = QuotaMailHistory[number] | MailSubmissionHistory[number];
 
-export function MailDelivery({ language }: { language: "en" | "tr" }) {
-  const text = mailDeliveryCopy[language];
+export function MailDelivery() {
+  const language = useLanguageValue();
+  const text = useAdminText("mailDelivery");
+  const templateNames = useAdminText("mailTemplateNames");
   const [policy, setPolicy] = useState<MailDeliveryPolicy>();
   const [attempts, setAttempts] = useState<Attempt[]>();
   const [selection, setSelection] = useState<string[]>([]);
@@ -132,30 +140,28 @@ export function MailDelivery({ language }: { language: "en" | "tr" }) {
   }
 
   return (
-    <section aria-labelledby="mail-delivery-heading">
-      <h2 id="mail-delivery-heading">{text.title}</h2>
-      <button type="button" disabled={busy} onClick={() => void refresh()}>
+    <AdminSection id="mail-delivery-heading" title={text.title}>
+      <Button type="button" disabled={busy} onClick={() => void refresh()}>
         {text.refresh}
-      </button>
+      </Button>
       {policy && (
         <form
+          className="grid gap-4"
           key={`${policy.retryMinutes.join(",")}:${policy.retentionMonths}`}
           onSubmit={savePolicy}
         >
-          <fieldset disabled={busy}>
-            <legend>{text.policy}</legend>
-            <label>
-              {text.retries}
-              <input
+          <fieldset className="grid min-w-0 gap-3 border-0 p-0" disabled={busy}>
+            <legend className="mb-1 font-semibold">{text.policy}</legend>
+            <Field label={text.retries}>
+              <Input
                 name="retryMinutes"
                 aria-describedby="mail-retry-help"
                 defaultValue={policy.retryMinutes.join(", ")}
               />
-            </label>
+            </Field>
             <p id="mail-retry-help">{text.retryHelp}</p>
-            <label>
-              {text.retention}
-              <input
+            <Field label={text.retention}>
+              <Input
                 name="retentionMonths"
                 type="number"
                 min={1}
@@ -163,13 +169,15 @@ export function MailDelivery({ language }: { language: "en" | "tr" }) {
                 required
                 defaultValue={policy.retentionMonths}
               />
-            </label>
-            <button type="submit">{text.save}</button>
+            </Field>
+            <Button variant="primary" type="submit">
+              {text.save}
+            </Button>
           </fieldset>
         </form>
       )}
-      {policyStatus && <p role="status">{text[policyStatus]}</p>}
-      {historyFailed && <p role="alert">{text.historyFailed}</p>}
+      {policyStatus && <Notice>{text[policyStatus]}</Notice>}
+      {historyFailed && <Notice tone="danger">{text.historyFailed}</Notice>}
       {attempts?.length === 0 && <p>{text.empty}</p>}
       {attempts && attempts.length > 0 && (
         <>
@@ -230,7 +238,7 @@ export function MailDelivery({ language }: { language: "en" | "tr" }) {
                           ? attempt.type === "quota-warning"
                             ? text.quotaWarning
                             : text.quotaExhausted
-                          : mailTemplates[attempt.template][language]}
+                          : templateNames[attempt.template]}
                       </td>
                       <td>{text.languages[attempt.language]}</td>
                       <td>{text.states[attempt.status]}</td>
@@ -267,23 +275,26 @@ export function MailDelivery({ language }: { language: "en" | "tr" }) {
               </tbody>
             </table>
           </div>
-          <button
+          <Button
             type="button"
             disabled={busy || selection.length === 0}
             aria-describedby="mail-resend-help"
             onClick={() => void resend()}
           >
             {text.resend}
-          </button>
+          </Button>
         </>
       )}
       {resendStatus && (
-        <p role="status">
+        <Notice>
           {resendStatus === "failed"
             ? text.resendFailed
-            : text.resendResult(resendStatus.queued, resendStatus.rejected)}
-        </p>
+            : fill(text.resendResult, {
+                queued: resendStatus.queued,
+                rejected: resendStatus.rejected,
+              })}
+        </Notice>
       )}
-    </section>
+    </AdminSection>
   );
 }
