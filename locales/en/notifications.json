@@ -23,7 +23,6 @@
     "storage": "Storage quota",
     "pool": "Account pool",
     "site": "Site",
-    "quota": "{resource} — {scope}: {threshold, number, percent}",
     "archive": "Your data export is ready",
     "archiveLink": "Open My data",
     "support": "An administrator started a read-only support session for your account.",
@@ -37,7 +36,10 @@
       "sessions-ended": "An administrator ended your Codomain sessions.",
       "password-renewal-required": "An administrator ended your sessions and required a password reset.",
       "mcp-tokens-revoked": "An administrator permanently removed your assistant keys."
-    }
+    },
+    "quotaPool": "{resource}: {threshold, number, percent} of your account pool is used.",
+    "quotaSite": "{resource}: {threshold, number, percent} used on {site}.",
+    "unknownSite": "one of your sites"
   },
   "announcements": {
     "heading": "Announcements",
@@ -75,7 +77,8 @@
       "indexingEnabled": "Indexing enabled",
       "indexingDisabled": "Indexing disabled",
       "leaseReleased": "Draft lock released",
-      "uploadBlocked": "Unsafe upload blocked"
+      "uploadBlocked": "Unsafe upload blocked",
+      "other": "Site activity"
     }
   }
 }

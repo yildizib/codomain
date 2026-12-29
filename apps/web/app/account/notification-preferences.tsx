@@ -74,9 +74,7 @@ export function NotificationPreferences({
       aria-labelledby="notification-preferences"
       className="flex flex-col gap-3"
     >
-      <h2 id="notification-preferences" className="text-h3">
-        {t("title")}
-      </h2>
+      <h2 id="notification-preferences">{t("title")}</h2>
       <p className="text-small text-muted">{t("hint")}</p>
       {preferences === undefined && <p role="status">{t("loading")}</p>}
       {preferences === null && <Notice tone="danger">{t("failed")}</Notice>}

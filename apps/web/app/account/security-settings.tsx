@@ -115,9 +115,7 @@ export function SecuritySettings({
 
   return (
     <section className="flex flex-col gap-6" aria-labelledby="security-title">
-      <h2 id="security-title" className="text-h3">
-        {t("title")}
-      </h2>
+      <h2 id="security-title">{t("title")}</h2>
       {message && <Notice tone="danger">{message}</Notice>}
       {data && (
         <>

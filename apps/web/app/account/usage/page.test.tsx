@@ -52,9 +52,9 @@ function serve(queries: URLSearchParams[], failThird = false) {
       ]);
     if (url.pathname.endsWith("/account/storage"))
       return Response.json({
-        usedBytes: "327155712",
-        availableBytes: "746586112",
-        totalBytes: "1073741824",
+        usedBytes: "312000000",
+        availableBytes: "688000000",
+        totalBytes: "1000000000",
       });
     queries.push(url.searchParams);
     if (failThird && queries.length === 3)
@@ -93,7 +93,9 @@ it("shows traffic, storage and visits with text alternatives", async () => {
   serve(queries);
   mount();
   expect(screen.getByRole("heading", { level: 1, name: "Usage" })).toBeTruthy();
-  await screen.findByText("312 MB / 1 GB");
+  await screen.findByText("312 MB");
+  expect(screen.getByText("/ 1 GB")).toBeTruthy();
+  expect(screen.getByText(/Each site has 100 B a month/)).toBeTruthy();
   expect(screen.getByRole("progressbar", { name: "Storage" })).toBeTruthy();
   expect(screen.getByText("90 B / 100 B")).toBeTruthy();
   expect(screen.getByText(/only this site closes/)).toBeTruthy();

@@ -11,6 +11,7 @@ import { IconButton } from "../../src/components/ui/icon-button";
 import { List, ListRow } from "../../src/components/ui/list";
 import { Notice } from "../../src/components/ui/notice";
 import { StatusMark } from "../../src/components/ui/status-mark";
+import { useSiteNames } from "./site-names";
 import { formatBytes } from "./usage/format-bytes";
 
 const api = createPanelApi();
@@ -18,24 +19,13 @@ const endpoint = "/api/v1/account/notifications";
 const loadInbox = (signal: AbortSignal) => api.GET(endpoint, { signal });
 type Inbox = NonNullable<Awaited<ReturnType<typeof loadInbox>>["data"]>;
 
-/**
- * The inbox: quota warnings, security notices and exports. `language` is
- * accepted for the old account page and ignored; the text follows the
- * active language.
- */
-export function CustomerNotifications({
+export function useInbox({
   csrfToken,
   refresh,
-  readOnly = false,
 }: {
-  language?: "en" | "tr";
   csrfToken: string;
   refresh: number;
-  readOnly?: boolean;
 }) {
-  const t = useTranslations("notifications.inbox");
-  const locale = useLocale();
-  const format = useFormatter();
   const [inbox, setInbox] = useState<Inbox | null>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -82,16 +72,49 @@ export function CustomerNotifications({
     }
   }
 
+  return {
+    inbox,
+    busy,
+    failed,
+    toast,
+    dismissToast: () => setToast(false),
+    update,
+  };
+}
+
+export type InboxModel = ReturnType<typeof useInbox>;
+
+/** The "new notification" message: shown on every page by the customer frame. */
+export function InboxToast({ model }: { model: InboxModel }) {
+  const t = useTranslations("notifications.inbox");
+  if (!model.toast) return null;
+  return (
+    <Notice tone="info" className="flex items-center justify-between gap-3">
+      <span role="status">{t("new")}</span>
+      <Button variant="quiet" onClick={model.dismissToast}>
+        {t("dismiss")}
+      </Button>
+    </Notice>
+  );
+}
+
+/** The inbox list. `language` is accepted for the old account page. */
+export function InboxList({
+  model,
+  readOnly,
+}: {
+  model: InboxModel;
+  readOnly: boolean;
+}) {
+  const t = useTranslations("notifications.inbox");
+  const locale = useLocale();
+  const format = useFormatter();
+  const { inbox, busy, failed, update } = model;
+  const names = useSiteNames(
+    inbox?.notifications.some((entry) => "quota" in entry) ?? false,
+  );
   return (
     <section className="flex flex-col gap-4" aria-label={t("new")}>
-      {toast && (
-        <Notice tone="info" className="flex items-center justify-between gap-3">
-          <span role="status">{t("new")}</span>
-          <Button variant="quiet" onClick={() => setToast(false)}>
-            {t("dismiss")}
-          </Button>
-        </Notice>
-      )}
       {inbox === undefined && <p role="status">{t("loading")}</p>}
       {inbox === null && <Notice tone="danger">{t("failed")}</Notice>}
       {failed && <Notice tone="danger">{t("actionFailed")}</Notice>}
@@ -132,12 +155,18 @@ export function CustomerNotifications({
                       {quota ? (
                         <>
                           <p className={readAt ? "" : "font-semibold"}>
-                            {t("quota", {
-                              resource: t(quota.resource),
-                              scope:
-                                quota.scope === "site" ? t("site") : t("pool"),
-                              threshold: quota.threshold / 100,
-                            })}
+                            {quota.scope === "pool"
+                              ? t("quotaPool", {
+                                  resource: t(quota.resource),
+                                  threshold: quota.threshold / 100,
+                                })
+                              : t("quotaSite", {
+                                  resource: t(quota.resource),
+                                  threshold: quota.threshold / 100,
+                                  site:
+                                    names.get(quota.siteId ?? "") ??
+                                    t("unknownSite"),
+                                })}
                           </p>
                           <p className="text-small text-muted">
                             {formatBytes(quota.usedBytes, locale)} /{" "}
@@ -201,5 +230,25 @@ export function CustomerNotifications({
         </>
       )}
     </section>
+  );
+}
+
+/** Toast plus list with its own request; kept for the old account page. */
+export function CustomerNotifications({
+  csrfToken,
+  refresh,
+  readOnly = false,
+}: {
+  language?: "en" | "tr";
+  csrfToken: string;
+  refresh: number;
+  readOnly?: boolean;
+}) {
+  const model = useInbox({ csrfToken, refresh });
+  return (
+    <>
+      <InboxToast model={model} />
+      <InboxList model={model} readOnly={readOnly} />
+    </>
   );
 }

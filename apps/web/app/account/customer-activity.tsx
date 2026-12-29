@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createPanelApi } from "../../src/api-client";
 import { List, ListRow } from "../../src/components/ui/list";
 import { Notice } from "../../src/components/ui/notice";
+import { useSiteNames } from "./site-names";
 
 const api = createPanelApi();
 const loadActivity = (signal: AbortSignal) =>
@@ -35,7 +36,7 @@ export function CustomerActivity({
   const t = useTranslations("notifications.activity");
   const format = useFormatter();
   const [activity, setActivity] = useState<Activity | null>();
-  const [names, setNames] = useState(new Map<string, string>());
+  const names = useSiteNames();
   useEffect(() => {
     const request = new AbortController();
     const receive = (value: Activity | null) => {
@@ -47,17 +48,6 @@ export function CustomerActivity({
     );
     return () => request.abort();
   }, [refresh]);
-  useEffect(() => {
-    const request = new AbortController();
-    void api
-      .GET("/api/v1/sites/lifecycle", { signal: request.signal })
-      .then(({ data }) => {
-        if (data && !request.signal.aborted)
-          setNames(new Map(data.map(({ id, name }) => [id, name])));
-      })
-      .catch(() => undefined);
-    return () => request.abort();
-  }, []);
   return (
     <section
       className="flex flex-col gap-4"
@@ -77,7 +67,7 @@ export function CustomerActivity({
                 {t("line", {
                   action: isAction(action)
                     ? t(`actions.${actions[action]}`)
-                    : action,
+                    : t("actions.other"),
                   site: names.get(siteId) ?? t("unknownSite"),
                 })}
               </p>

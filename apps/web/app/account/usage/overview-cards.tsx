@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Card } from "../../../src/components/ui/card";
 import { Notice } from "../../../src/components/ui/notice";
 import { Progress } from "../../../src/components/ui/progress";
@@ -13,10 +13,38 @@ const nearLimit = 0.8;
 export function TrafficCard() {
   const t = useTranslations("usage");
   const locale = useLocale();
+  const format = useFormatter();
   const sites = useSites();
+  const limits = new Set(
+    sites.data?.flatMap((site) =>
+      site.traffic?.limitBytes ? [site.traffic.limitBytes] : [],
+    ),
+  );
+  const [sharedLimit] = limits;
+  const now = new Date();
+  const renewal = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+  );
+  const renews = format.dateTime(renewal, {
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
   return (
     <Card padded className="flex flex-col gap-4">
-      <h2>{t("traffic.title")}</h2>
+      <div>
+        <h2>{t("traffic.title")}</h2>
+        {sites.data && sites.data.length > 0 && (
+          <p className="text-small text-muted">
+            {limits.size === 1 && sharedLimit
+              ? t("traffic.perSite", {
+                  limit: formatBytes(sharedLimit, locale),
+                  date: renews,
+                })
+              : t("traffic.renews", { date: renews })}
+          </p>
+        )}
+      </div>
       {sites.isPending && <p role="status">{t("loading")}</p>}
       {sites.isError && <Notice tone="danger">{t("traffic.failed")}</Notice>}
       {sites.data?.length === 0 && (
@@ -52,9 +80,7 @@ export function TrafficCard() {
                 max={Number(limit)}
               />
             )}
-            {near && (
-              <p className="text-small text-danger">{t("traffic.warning")}</p>
-            )}
+            {near && <p className="text-small">{t("traffic.warning")}</p>}
           </div>
         );
       })}
@@ -69,16 +95,23 @@ export function StorageCard() {
   const storage = useStorage();
   return (
     <Card padded className="flex flex-col gap-4">
-      <h2>{t("storage.title")}</h2>
+      <div>
+        <h2>{t("storage.title")}</h2>
+        <p className="text-small text-muted">{t("storage.description")}</p>
+      </div>
       {storage.isPending && <p role="status">{t("loading")}</p>}
       {storage.isError && <Notice tone="danger">{t("storage.failed")}</Notice>}
       {storage.data && (
         <>
-          <p className="text-[22px] font-semibold">
-            {t("storage.used", {
-              used: formatBytes(storage.data.usedBytes, locale),
-              total: formatBytes(storage.data.totalBytes, locale),
-            })}
+          <p className="flex items-baseline gap-2">
+            <span className="text-[32px] font-semibold leading-tight">
+              {formatBytes(storage.data.usedBytes, locale)}
+            </span>
+            <span className="text-muted">
+              {t("storage.of", {
+                total: formatBytes(storage.data.totalBytes, locale),
+              })}
+            </span>
           </p>
           <Progress
             label={t("storage.label")}

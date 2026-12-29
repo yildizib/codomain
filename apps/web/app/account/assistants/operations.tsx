@@ -83,7 +83,7 @@ export function McpOperationHistory() {
           {operations.map((operation) => {
             const title = isKnownTool(operation.tool)
               ? t(`tool.${operation.tool}`)
-              : operation.tool;
+              : t("tool.other");
             const state = t(`state.${operation.status}`);
             return (
               <ListRow key={operation.operationId} className="flex-wrap">

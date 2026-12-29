@@ -102,7 +102,8 @@
       "draft_reset": "Reset draft",
       "preview_link_revoke": "Revoke preview link",
       "site_rename": "Change site address",
-      "site_trash": "Move site to trash"
+      "site_trash": "Move site to trash",
+      "other": "Assistant task"
     },
     "state": {
       "pending": "Queued",

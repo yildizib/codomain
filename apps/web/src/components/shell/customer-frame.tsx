@@ -5,6 +5,7 @@ import {
   rememberCustomerLanguage,
   useLanguageValue,
 } from "../../customer-language";
+import { CustomerLive } from "../../../app/account/customer-live";
 import { useCustomerSession } from "../../session/use-customer-session";
 import { CustomerShell } from "./customer-shell";
 import { FrameState } from "./frame-states";
@@ -53,7 +54,11 @@ export function CustomerFrame({
       onLanguageChange={rememberCustomerLanguage}
       unreadCount={unread}
     >
-      {content}
+      {state.status === "ready" ? (
+        <CustomerLive csrfToken={state.csrfToken}>{content}</CustomerLive>
+      ) : (
+        content
+      )}
     </CustomerShell>
   );
 }

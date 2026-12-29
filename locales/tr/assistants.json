@@ -102,7 +102,8 @@
       "upload_preflight": "Yükleme listesini doğrulama",
       "upload_commit": "Yüklemeyi doğrulama ve kaydetme",
       "site_rename": "Site adresini değiştirme",
-      "site_trash": "Siteyi çöp kutusuna taşıma"
+      "site_trash": "Siteyi çöp kutusuna taşıma",
+      "other": "Asistan işi"
     },
     "state": {
       "pending": "Sırada",

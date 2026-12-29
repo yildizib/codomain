@@ -143,9 +143,7 @@ export function OwnerPrivacy({
 
   return (
     <section aria-labelledby="owner-privacy" className="flex flex-col gap-3">
-      <h2 id="owner-privacy" className="text-h3">
-        {t("title")}
-      </h2>
+      <h2 id="owner-privacy">{t("title")}</h2>
       {!status && !notice && <p role="status">{t("loading")}</p>}
       {status && (
         <>

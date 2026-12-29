@@ -115,9 +115,8 @@ it("has one heading and a profile with appearance and sign out", async () => {
   expect(
     screen.getByRole("navigation", { name: "Settings sections" }),
   ).toBeTruthy();
-  expect(
-    document.querySelector('select:has(option[value="system"])'),
-  ).toBeTruthy();
+  const choices = screen.getByRole("group", { name: "Appearance" });
+  expect(choices.querySelectorAll("button")).toHaveLength(3);
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   await waitFor(() =>
     expect(
@@ -150,14 +149,14 @@ it("applies and remembers explicit appearance choices", async () => {
   window.localStorage.setItem("codomain-appearance", "dark");
   mount();
   await screen.findByDisplayValue("ada@example.test");
-  const appearance = document.querySelector<HTMLSelectElement>(
-    'select:has(option[value="system"])',
-  )!;
-  expect(appearance.value).toBe("dark");
-  fireEvent.change(appearance, { target: { value: "light" } });
+  const choice = (name: string) =>
+    screen.getByRole("button", { name }) as HTMLButtonElement;
+  expect(choice("Dark").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(choice("Light"));
   expect(document.documentElement.dataset.appearance).toBe("light");
   expect(window.localStorage.getItem("codomain-appearance")).toBe("light");
-  fireEvent.change(appearance, { target: { value: "system" } });
+  expect(choice("Light").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(choice("System"));
   expect(document.documentElement.dataset.appearance).toBeUndefined();
 });
 

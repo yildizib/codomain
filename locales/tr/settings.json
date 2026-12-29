@@ -20,7 +20,10 @@
     "saveFailed": "Dilin kaydedilemedi.",
     "saved": "Dil kaydedildi.",
     "languageLabel": "Profil dili",
-    "appearance": "Görünüm"
+    "appearance": "Görünüm",
+    "light": "Aydınlık",
+    "dark": "Koyu",
+    "system": "Sistem"
   },
   "security": {
     "title": "Giriş güvenliği",

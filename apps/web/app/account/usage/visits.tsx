@@ -69,44 +69,44 @@ export function Visits() {
 
   return (
     <Card padded className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-4 desk:flex-row desk:items-center desk:justify-between">
         <h2>{t("title")}</h2>
-        <div className="flex flex-wrap gap-3 max-desk:w-full max-desk:flex-col">
-          <Field label={t("site")}>
-            <Select
-              value={siteId}
-              onChange={(event) => setSiteId(event.target.value)}
-            >
-              <option value="">{t("allSites")}</option>
-              {sites.data?.map((site) => (
-                <option key={site.id} value={site.id}>
-                  {site.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t("range")}>
-            <Select
-              value={range}
-              onChange={(event) => {
-                const next = event.target.value;
-                if (next === "7" || next === "30" || next === "custom")
-                  setRange(next);
-              }}
-            >
-              <option value="7">{t("days7")}</option>
-              <option value="30">{t("days30")}</option>
-              <option value="custom">{t("custom")}</option>
-            </Select>
-          </Field>
+        <div className="flex flex-wrap gap-3">
+          <Select
+            aria-label={t("site")}
+            className="w-auto"
+            value={siteId}
+            onChange={(event) => setSiteId(event.target.value)}
+          >
+            <option value="">{t("allSites")}</option>
+            {sites.data?.map((site) => (
+              <option key={site.id} value={site.id}>
+                {site.name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label={t("range")}
+            className="w-auto"
+            value={range}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (next === "7" || next === "30" || next === "custom")
+                setRange(next);
+            }}
+          >
+            <option value="7">{t("days7")}</option>
+            <option value="30">{t("days30")}</option>
+            <option value="custom">{t("custom")}</option>
+          </Select>
         </div>
       </div>
       {sites.isError && <Notice tone="danger">{t("sitesFailed")}</Notice>}
-      <details className="rounded-control border border-line px-4 py-2">
-        <summary className="min-h-[44px] cursor-pointer py-2.5 font-semibold">
+      <details>
+        <summary className="inline-flex min-h-[44px] cursor-pointer items-center font-semibold text-primary">
           {t("more")}
         </summary>
-        <div className="grid grid-cols-1 gap-4 pb-3 desk:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 pb-3 pt-2 desk:grid-cols-2">
           <Field label={t("surface")}>
             <Select
               value={surface}
@@ -208,16 +208,16 @@ export function Visits() {
       )}
       {report.data && (
         <>
-          <dl className="grid grid-cols-1 gap-4 desk:grid-cols-2">
-            <div>
+          <dl className="flex flex-wrap gap-x-10 gap-y-4">
+            <div className="flex flex-col-reverse">
               <dt className="text-small text-muted">{t("pageViews")}</dt>
-              <dd className="text-[28px] font-semibold">
+              <dd className="text-[28px] font-semibold leading-tight">
                 {number(report.data.totals.pageViews)}
               </dd>
             </div>
-            <div>
+            <div className="flex flex-col-reverse">
               <dt className="text-small text-muted">{t("requests")}</dt>
-              <dd className="text-[28px] font-semibold">
+              <dd className="text-[28px] font-semibold leading-tight">
                 {number(report.data.totals.requests)}
               </dd>
             </div>

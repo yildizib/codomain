@@ -74,17 +74,15 @@ function ModalAnnouncement({
   );
 }
 
-export function CustomerAnnouncements({
+export function useAnnouncements({
   csrfToken,
   refresh,
   readOnly,
 }: {
-  language?: "en" | "tr";
   csrfToken: string;
   refresh: number;
   readOnly: boolean;
 }) {
-  const t = useTranslations("notifications.announcements");
   const language = useLocale();
   const [rows, setRows] = useState<CustomerAnnouncement[]>([]);
   const [closed, setClosed] = useState<string[]>([]);
@@ -183,98 +181,173 @@ export function CustomerAnnouncements({
       !closed.includes(presentationKey(row)),
   );
 
-  function content(
-    row: CustomerAnnouncement,
-    placement: AnnouncementPlacement,
-    dismissible = true,
-  ) {
-    const { id, version } = row;
-    return (
-      <VisibleAnnouncement onView={() => view(row)}>
-        <p className="text-small font-semibold text-muted">
-          {t(`severity.${row.severity}`)}
-        </p>
-        <h3>{row.title}</h3>
-        <p className="whitespace-pre-wrap">{row.body}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {!row.readAt && !readOnly && (
-            <Button
-              disabled={busy}
-              onClick={() => {
-                if (placement === "modal" || placement === "toast")
-                  setClosed((ids) => [...ids, presentationKey(row)]);
-                void update({ id, version, action: "read" });
-              }}
-            >
-              {t("read")}
-            </Button>
-          )}
-          {dismissible && !readOnly && (
-            <Button
-              variant="quiet"
-              disabled={busy}
-              onClick={() =>
-                void update({ id, version, action: "dismiss", placement })
-              }
-            >
-              {t("dismiss")}
-            </Button>
-          )}
-        </div>
-      </VisibleAnnouncement>
-    );
-  }
+  const close = (row: CustomerAnnouncement) =>
+    setClosed((ids) => [...ids, presentationKey(row)]);
+  return {
+    status,
+    busy,
+    readOnly,
+    banners,
+    notices,
+    toasts,
+    modal,
+    update,
+    view,
+    close,
+    presentationKey,
+  };
+}
 
+export type Announcements = ReturnType<typeof useAnnouncements>;
+
+function Body({
+  model,
+  row,
+  placement,
+  dismissible = true,
+}: {
+  model: Announcements;
+  row: CustomerAnnouncement;
+  placement: AnnouncementPlacement;
+  dismissible?: boolean;
+}) {
+  const t = useTranslations("notifications.announcements");
+  const { id, version } = row;
+  const { busy, readOnly, update, view, close } = model;
+  return (
+    <VisibleAnnouncement onView={() => view(row)}>
+      <p className="text-small font-semibold text-muted">
+        {t.has(`severity.${row.severity}`)
+          ? t(`severity.${row.severity}`)
+          : t("severity.informational")}
+      </p>
+      <h3>{row.title}</h3>
+      <p className="whitespace-pre-wrap">{row.body}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!row.readAt && !readOnly && (
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (placement === "modal" || placement === "toast") close(row);
+              void update({ id, version, action: "read" });
+            }}
+          >
+            {t("read")}
+          </Button>
+        )}
+        {dismissible && !readOnly && (
+          <Button
+            variant="quiet"
+            disabled={busy}
+            onClick={() =>
+              void update({ id, version, action: "dismiss", placement })
+            }
+          >
+            {t("dismiss")}
+          </Button>
+        )}
+      </div>
+    </VisibleAnnouncement>
+  );
+}
+
+/** Banners (above the page), toasts and the modal: shown on every page. */
+export function AnnouncementBanners({ model }: { model: Announcements }) {
+  const t = useTranslations("notifications.announcements");
   return (
     <>
-      {status && <p role="status">{t(status)}</p>}
-      {banners.map((row) => (
+      {model.status && <p role="status">{t(model.status)}</p>}
+      {model.banners.map((row) => (
         <aside
           key={row.id}
           aria-label={t("banner")}
           className="rounded-card border border-line bg-soft p-4"
         >
-          {content(row, "banner", row.dismissible.banner)}
+          <Body
+            model={model}
+            row={row}
+            placement="banner"
+            dismissible={row.dismissible.banner}
+          />
         </aside>
       ))}
-      {notices.length > 0 && (
-        <section
-          className="flex flex-col gap-3"
-          aria-labelledby="customer-announcements"
-        >
-          <h2 id="customer-announcements">{t("heading")}</h2>
-          {notices.map((row) => (
-            <Card padded key={row.id}>
-              {content(row, "notification")}
-            </Card>
-          ))}
-        </section>
-      )}
-      {toasts.map((row) => (
+    </>
+  );
+}
+
+export function AnnouncementOverlays({ model }: { model: Announcements }) {
+  const t = useTranslations("notifications.announcements");
+  const { modal } = model;
+  return (
+    <>
+      {model.toasts.map((row) => (
         <aside
           key={row.id}
           role="status"
           aria-label={t("toast")}
           className="rounded-card border border-line bg-soft p-4"
         >
-          {content(row, "toast")}
+          <Body model={model} row={row} placement="toast" />
         </aside>
       ))}
       {modal && (
         <ModalAnnouncement
-          key={presentationKey(modal)}
+          key={model.presentationKey(modal)}
           label={modal.title}
-          close={() => setClosed((ids) => [...ids, presentationKey(modal)])}
+          close={() => model.close(modal)}
         >
-          {content(modal, "modal", modal.dismissible.modal)}
-          <Button
-            className="mt-2"
-            onClick={() => setClosed((ids) => [...ids, presentationKey(modal)])}
-          >
+          <Body
+            model={model}
+            row={modal}
+            placement="modal"
+            dismissible={modal.dismissible.modal}
+          />
+          <Button className="mt-2" onClick={() => model.close(modal)}>
             {t("close")}
           </Button>
         </ModalAnnouncement>
       )}
+    </>
+  );
+}
+
+/** The notification placement: the list on the notifications page. */
+export function AnnouncementNotices({ model }: { model: Announcements }) {
+  const t = useTranslations("notifications.announcements");
+  if (model.notices.length === 0) return null;
+  return (
+    <section
+      className="flex flex-col gap-3"
+      aria-labelledby="customer-announcements"
+    >
+      <h2 id="customer-announcements" className="text-h3">
+        {t("heading")}
+      </h2>
+      {model.notices.map((row) => (
+        <Card padded key={row.id}>
+          <Body model={model} row={row} placement="notification" />
+        </Card>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * All placements in one place, with its own request. Kept for the old account
+ * page; the customer frame uses the pieces above instead.
+ */
+export function CustomerAnnouncements(props: {
+  language?: "en" | "tr";
+  csrfToken: string;
+  refresh: number;
+  readOnly: boolean;
+}) {
+  const model = useAnnouncements(props);
+  return (
+    <>
+      <AnnouncementBanners model={model} />
+      <AnnouncementNotices model={model} />
+      <AnnouncementOverlays model={model} />
     </>
   );
 }

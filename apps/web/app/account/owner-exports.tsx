@@ -124,9 +124,7 @@ export function OwnerExports({
   const preparing = entries.some(({ status }) => status === "queued");
   return (
     <section aria-labelledby="owner-exports" className="flex flex-col gap-3">
-      <h2 id="owner-exports" className="text-h3">
-        {t("title")}
-      </h2>
+      <h2 id="owner-exports">{t("title")}</h2>
       <p className="text-small text-muted">{t("description")}</p>
       <form
         onSubmit={(event) => void submit(event)}

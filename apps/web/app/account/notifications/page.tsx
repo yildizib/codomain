@@ -10,18 +10,15 @@ import {
   TabsTrigger,
 } from "../../../src/components/ui/tabs";
 import { CustomerActivity } from "../customer-activity";
-import { CustomerAnnouncements } from "../customer-announcements";
-import { CustomerNotifications } from "../customer-notifications";
-import { isReadOnly, usePrivacyStatus } from "../settings/privacy-status";
-import { useLiveRefresh } from "./use-live-refresh";
+import { AnnouncementNotices } from "../customer-announcements";
+import { useCustomerLive } from "../customer-live";
+import { InboxList } from "../customer-notifications";
 
-function NotificationsScreen({ csrfToken }: { csrfToken: string }) {
+function NotificationsScreen() {
   const t = useTranslations("notifications");
-  const refresh = useLiveRefresh();
-  const [status] = usePrivacyStatus();
-  const readOnly = isReadOnly(status);
+  const { refresh, readOnly, announcements, inbox } = useCustomerLive();
   return (
-    <div className="grid grid-cols-1 gap-6">
+    <>
       <PageHeader title={t("title")} />
       <Tabs defaultValue="notifications">
         <TabsList label={t("sections")}>
@@ -31,29 +28,21 @@ function NotificationsScreen({ csrfToken }: { csrfToken: string }) {
           <TabsTrigger value="activity">{t("tabs.activity")}</TabsTrigger>
         </TabsList>
         <TabsContent value="notifications" className="flex flex-col gap-6">
-          <CustomerAnnouncements
-            csrfToken={csrfToken}
-            refresh={refresh}
-            readOnly={readOnly}
-          />
-          <CustomerNotifications
-            csrfToken={csrfToken}
-            refresh={refresh}
-            readOnly={readOnly}
-          />
+          <AnnouncementNotices model={announcements} />
+          <InboxList model={inbox} readOnly={readOnly} />
         </TabsContent>
         <TabsContent value="activity">
           <CustomerActivity refresh={refresh} />
         </TabsContent>
       </Tabs>
-    </div>
+    </>
   );
 }
 
 export default function NotificationsPage() {
   return (
     <CustomerFrame section="notifications">
-      {({ csrfToken }) => <NotificationsScreen csrfToken={csrfToken} />}
+      {() => <NotificationsScreen />}
     </CustomerFrame>
   );
 }

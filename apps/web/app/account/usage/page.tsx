@@ -10,14 +10,12 @@ export default function UsagePage() {
   const t = useTranslations("usage");
   return (
     <UsageQueryProvider>
-      <div className="grid grid-cols-1 gap-6">
-        <PageHeader title={t("title")} />
-        <div className="grid grid-cols-1 gap-6 desk:grid-cols-2">
-          <TrafficCard />
-          <StorageCard />
-        </div>
-        <Visits />
+      <PageHeader title={t("title")} />
+      <div className="grid grid-cols-1 items-start gap-[26px] desk:grid-cols-2 desk:gap-8">
+        <TrafficCard />
+        <StorageCard />
       </div>
+      <Visits />
     </UsageQueryProvider>
   );
 }

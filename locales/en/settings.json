@@ -20,7 +20,10 @@
     "saveFailed": "Your language could not be saved.",
     "saved": "Language saved.",
     "languageLabel": "Profile language",
-    "appearance": "Appearance"
+    "appearance": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
   },
   "security": {
     "title": "Sign-in security",

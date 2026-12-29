@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
-import { AppearanceControl } from "../../../src/components/shell/appearance-control";
 import { CustomerFrame } from "../../../src/components/shell/customer-frame";
 import { Button } from "../../../src/components/ui/button";
 import { Notice } from "../../../src/components/ui/notice";
@@ -13,6 +12,7 @@ import { NotificationPreferences } from "../notification-preferences";
 import { OwnerExports } from "../owner-exports";
 import { OwnerPrivacy } from "../owner-privacy";
 import { SecuritySettings } from "../security-settings";
+import { AppearanceChoice } from "./appearance-choice";
 import { isReadOnly, usePrivacyStatus } from "./privacy-status";
 
 const sections = ["profile", "security", "notifications", "data"] as const;
@@ -44,7 +44,7 @@ function SettingsScreen({
     readOnly ? <Notice tone="info">{t("readOnly")}</Notice> : content;
 
   return (
-    <div className="grid grid-cols-1 gap-6">
+    <>
       <PageHeader title={t("title")} />
       <div className="grid grid-cols-1 gap-6 desk:grid-cols-[220px_minmax(0,1fr)] desk:gap-10">
         <nav aria-label={t("nav.label")}>
@@ -75,15 +75,13 @@ function SettingsScreen({
               aria-labelledby="settings-profile"
               className="flex flex-col gap-4"
             >
-              <h2 id="settings-profile" className="text-h3">
-                {t("profile.title")}
-              </h2>
+              <h2 id="settings-profile">{t("profile.title")}</h2>
               <CustomerProfile csrfToken={csrfToken} />
               <div className="flex flex-col gap-1.5">
                 <span aria-hidden="true" className="font-semibold">
                   {t("profile.appearance")}
                 </span>
-                <AppearanceControl />
+                <AppearanceChoice />
               </div>
               <div className="flex flex-wrap gap-3">
                 <Button asChild>
@@ -124,7 +122,7 @@ function SettingsScreen({
           )}
         </div>
       </div>
-    </div>
+    </>
   );
 }
 

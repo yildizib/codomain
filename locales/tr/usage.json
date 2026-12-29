@@ -8,14 +8,17 @@
     "label": "{site} trafiği",
     "warning": "Hak biterse yalnızca bu site ay sonuna kadar kapanır.",
     "empty": "Henüz siten yok.",
-    "failed": "Trafik yüklenemedi."
+    "failed": "Trafik yüklenemedi.",
+    "perSite": "Her sitenin ayda {limit} hakkı var. Yenilenme: {date}.",
+    "renews": "Trafik hakkı {date} tarihinde yenilenir."
   },
   "storage": {
     "title": "Depolama",
-    "used": "{used} / {total}",
     "label": "Depolama",
     "note": "Aynı dosya sürümler arasında tekrar sayılmaz.",
-    "failed": "Depolama yüklenemedi."
+    "failed": "Depolama yüklenemedi.",
+    "description": "Bütün sitelerin ve sürümlerin toplamı",
+    "of": "/ {total}"
   },
   "visits": {
     "title": "Ziyaretler",

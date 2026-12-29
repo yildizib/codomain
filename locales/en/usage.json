@@ -8,14 +8,17 @@
     "label": "Traffic of {site}",
     "warning": "If the limit runs out, only this site closes until the end of the month.",
     "empty": "You have no sites yet.",
-    "failed": "Traffic could not be loaded."
+    "failed": "Traffic could not be loaded.",
+    "perSite": "Each site has {limit} a month. Renews on {date}.",
+    "renews": "Traffic renews on {date}."
   },
   "storage": {
     "title": "Storage",
-    "used": "{used} / {total}",
     "label": "Storage",
     "note": "The same file is not counted again across versions.",
-    "failed": "Storage could not be loaded."
+    "failed": "Storage could not be loaded.",
+    "description": "The total of all sites and versions",
+    "of": "/ {total}"
   },
   "visits": {
     "title": "Visits",

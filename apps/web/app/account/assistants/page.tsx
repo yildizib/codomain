@@ -179,7 +179,7 @@ export default function AssistantCredentialsPage() {
   const active = rows.filter((row) => row.state === "active").length;
 
   return (
-    <div className="grid grid-cols-1 gap-6">
+    <>
       <PageHeader
         title={t("title")}
         description={t("description")}
@@ -335,6 +335,6 @@ export default function AssistantCredentialsPage() {
         )}
       </section>
       <McpOperationHistory />
-    </div>
+    </>
   );
 }

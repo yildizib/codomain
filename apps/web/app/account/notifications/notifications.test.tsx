@@ -161,7 +161,7 @@ it("shows unread notifications, reads and deletes them, and warns about a new on
     return <CustomerNotifications csrfToken={csrfToken} refresh={refresh} />;
   }
   intl(<Live />);
-  await screen.findByText("Traffic quota — Account pool: 100%");
+  await screen.findByText("Traffic quota: 100% of your account pool is used.");
   expect(screen.getByText("1 unread")).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
@@ -243,4 +243,36 @@ it("explains a failed inbox and an empty activity list", async () => {
   );
   await screen.findByText("Notifications could not be loaded.");
   await screen.findByText("No activity yet.");
+});
+
+it("names the site in a site quota notice and never shows its id", async () => {
+  const siteId = crypto.randomUUID();
+  const quota = (id: string) => ({
+    id: crypto.randomUUID(),
+    quota: {
+      resource: "traffic",
+      scope: "site",
+      siteId: id,
+      threshold: 80,
+      usedBytes: "80",
+      limitBytes: "100",
+    },
+    occurredAt: "2026-12-16T00:00:00.000Z",
+    readAt: null,
+  });
+  respond.mockImplementation(async (request) => {
+    if (!(request instanceof Request)) throw new Error("Expected request.");
+    if (request.url.endsWith("/sites/lifecycle"))
+      return Response.json([{ id: siteId, name: "Atlas", state: "online" }]);
+    return Response.json({
+      unread: 2,
+      notifications: [quota(siteId), quota(crypto.randomUUID())],
+    });
+  });
+  intl(<CustomerNotifications csrfToken={csrfToken} refresh={0} />);
+  await screen.findByText("Traffic quota: 80% used on Atlas.");
+  expect(
+    screen.getByText("Traffic quota: 80% used on one of your sites."),
+  ).toBeTruthy();
+  expect(document.body.textContent).not.toContain(siteId);
 });
