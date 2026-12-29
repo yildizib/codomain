@@ -17,6 +17,7 @@ References: `docs/design/wireframes/*.dc.html` (tokens, copy, layouts). Plan: `d
 - `StatusMark` (shape plus text): live filled square, draft dashed square, preview solid square, off faint square, active/inactive dots, error triangle.
 - `SiteTile` (decorative initial, stable colour, Turkish capitals), `SegmentedControl`, `Tabs`, `Table`.
 - `Dialog` (Radix; bottom sheet on mobile), `ToastProvider` and `useToast().show(text)`.
+- Layout gotcha: give page grids `grid-cols-1` (not an implicit column) so wide content such as tables scrolls instead of widening the page on mobile.
 - Merge classes with `cn()` from `src/cn.ts`. Add a variant to a component instead of copying markup.
 
 ## Shells and session (`src/components/shell`, `src/session`)
