@@ -105,30 +105,34 @@ it("reports an unreachable service with a retry", async () => {
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
-it("keeps content visible without a guard and signs out with the CSRF token", async () => {
+it("passes sign out to the page and returns to the sign-in link", async () => {
   replies.set("/api/v1/account/session", { verified: true, csrfToken: csrf });
+  render(
+    <CustomerFrame section="settings">
+      {(session) => (
+        <button type="button" onClick={() => void session.signOut()}>
+          Sign out
+        </button>
+      )}
+    </CustomerFrame>,
+  );
+  (await screen.findByRole("button", { name: "Sign out" })).click();
+  await waitFor(() =>
+    expect(posts).toEqual([
+      { path: "/api/v1/account/logout", headers: { "X-CSRF-Token": csrf } },
+    ]),
+  );
+  expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
+});
+
+it("keeps content visible without a guard", async () => {
   render(
     <CustomerFrame section="assistants" guard={false}>
       <p>Legacy page</p>
     </CustomerFrame>,
   );
   expect(screen.getByText("Legacy page")).toBeTruthy();
-  const signOut = await screen.findAllByRole("button", { name: "Sign out" });
-  signOut[0]?.click();
-  await waitFor(() =>
-    expect(posts).toEqual([
-      {
-        path: "/api/v1/account/logout",
-        headers: { "X-CSRF-Token": csrf },
-      },
-    ]),
-  );
-  await waitFor(() =>
-    expect(screen.queryAllByRole("button", { name: "Sign out" })).toHaveLength(
-      0,
-    ),
-  );
-  expect(screen.getByText("Legacy page")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
 });
 
 it("guards administration pages with the administrator session", async () => {

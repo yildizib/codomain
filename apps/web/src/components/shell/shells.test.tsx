@@ -17,19 +17,20 @@ import {
   customerSectionFor,
 } from "./navigation";
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  delete document.documentElement.dataset.appearance;
+});
 afterEach(cleanup);
 
 function customer(props: Partial<Parameters<typeof CustomerShell>[0]> = {}) {
   const onLanguageChange = vi.fn();
-  const onSignOut = vi.fn();
   render(
     <PanelIntlProvider>
       <CustomerShell
         current="sites"
         language="en"
         onLanguageChange={onLanguageChange}
-        onSignOut={onSignOut}
         unreadCount={2}
         {...props}
       >
@@ -37,7 +38,7 @@ function customer(props: Partial<Parameters<typeof CustomerShell>[0]> = {}) {
       </CustomerShell>
     </PanelIntlProvider>,
   );
-  return { onLanguageChange, onSignOut };
+  return { onLanguageChange };
 }
 
 it("maps paths to the section they belong to", () => {
@@ -97,24 +98,48 @@ it("offers real links with the current page marked in the sidebar", () => {
   ]);
 });
 
-it("shows notifications with the unread count, settings and sign out", () => {
-  const { onSignOut } = customer();
+it("shows notifications with a plain unread number, and settings", () => {
+  customer();
   const account = screen.getByRole("navigation", { name: "Account" });
   const notifications = within(account).getByRole("link", {
     name: /Notifications/,
   });
   expect(notifications.getAttribute("href")).toBe("/account/notifications");
-  expect(notifications.textContent).toContain("2");
   expect(notifications.textContent).toContain("2 unread notifications");
+  const number = notifications.querySelector("[aria-hidden=true]:not(svg)");
+  expect(number?.textContent).toBe("2");
+  expect(number?.className).toContain("text-primary");
+  expect(number?.className).not.toContain("bg-primary");
   expect(
     within(account)
       .getByRole("link", { name: "Settings" })
       .getAttribute("href"),
   ).toBe("/account/settings");
-  fireEvent.click(
-    screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement,
-  );
-  expect(onSignOut).toHaveBeenCalledOnce();
+});
+
+it("leaves appearance and sign out to the settings page", () => {
+  customer();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  expect(screen.queryByLabelText("Appearance")).toBeNull();
+});
+
+it("styles navigation like the design", () => {
+  customer({ current: "sites" });
+  const links = within(
+    screen.getByRole("navigation", { name: "Panel" }),
+  ).getAllByRole("link");
+  const [overview, sites] = links as [HTMLElement, HTMLElement];
+  expect(overview.className).toContain("text-muted");
+  expect(overview.className).toContain("hover:text-ink");
+  expect(sites.className).toContain("aria-[current=page]:text-ink");
+  expect(sites.className).toContain("[&[aria-current=page]_svg]:text-primary");
+  const aside = document.querySelector("aside") as HTMLElement;
+  expect(aside.className).toContain("bg-bg");
+  expect(aside.className).toContain("gap-[26px]");
+  expect(aside.className).toContain("pt-[22px]");
+  expect(
+    document.querySelector("main")?.firstElementChild?.className,
+  ).toContain("max-w-[1080px]");
 });
 
 it("shows a five-item tab bar and a bell with a dot on mobile", () => {
@@ -147,29 +172,19 @@ it("has a skip link, one main landmark and a page title", () => {
   expect(document.title).toBe("Sites · Codomain");
 });
 
-it("uses a given page title and hides sign out without a handler", () => {
-  customer({
-    pageTitle: "Atlas Mimarlık",
-    onSignOut: undefined,
-    unreadCount: 0,
-  });
+it("uses a given page title and shows no dot without unread items", () => {
+  customer({ pageTitle: "Atlas Mimarlık", unreadCount: 0 });
   expect(document.title).toBe("Atlas Mimarlık · Codomain");
-  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   expect(document.querySelector("[data-dot]")).toBeNull();
 });
 
-it("switches language and appearance", () => {
+it("switches language", () => {
   const { onLanguageChange } = customer();
   const switcher = screen.getAllByRole("group", {
     name: "Language",
   })[0] as HTMLElement;
   fireEvent.click(within(switcher).getByRole("button", { name: "Türkçe" }));
   expect(onLanguageChange).toHaveBeenCalledWith("tr");
-  const appearance = screen.getAllByLabelText(
-    "Appearance",
-  )[0] as HTMLSelectElement;
-  fireEvent.change(appearance, { target: { value: "dark" } });
-  expect(document.documentElement.dataset.appearance).toBe("dark");
 });
 
 it("speaks Turkish when the language is Turkish", () => {
@@ -177,9 +192,6 @@ it("speaks Turkish when the language is Turkish", () => {
   customer({ language: "tr" });
   expect(screen.getByRole("navigation", { name: "Panel" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Genel bakış" })).toBeTruthy();
-  expect(
-    screen.getAllByRole("button", { name: "Çıkış yap" }).length,
-  ).toBeGreaterThan(0);
   expect(document.title).toBe("Siteler · Codomain");
 });
 
@@ -229,17 +241,46 @@ it("lists the eight administration sections as real links", () => {
   expect(screen.getAllByRole("main")).toHaveLength(1);
 });
 
-it("offers appearance, sign out and language in the administration shell", () => {
+it("offers appearance and sign out as navigation items in the admin shell", () => {
   const { onSignOut, onLanguageChange } = admin();
-  fireEvent.click(
-    screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement,
-  );
+  const account = screen.getByRole("navigation", {
+    name: "Administrator account",
+  });
+  const [theme, signOut] = within(account).getAllByRole("button");
+  expect(theme?.textContent).toBe("Dark appearance");
+  expect(signOut?.textContent).toBe("Sign out");
+  expect(account.className).toContain("mt-auto");
+  fireEvent.click(signOut as HTMLElement);
   expect(onSignOut).toHaveBeenCalledOnce();
-  expect(screen.getAllByLabelText("Appearance").length).toBeGreaterThan(0);
   fireEvent.click(
     screen.getAllByRole("button", { name: "Türkçe" })[0] as HTMLElement,
   );
   expect(onLanguageChange).toHaveBeenCalledWith("tr");
+});
+
+it("toggles dark and light and can return to the system setting", () => {
+  admin();
+  const account = () =>
+    screen.getByRole("navigation", { name: "Administrator account" });
+  expect(
+    within(account()).queryByRole("button", { name: "Follow system" }),
+  ).toBeNull();
+  fireEvent.click(
+    within(account()).getByRole("button", { name: "Dark appearance" }),
+  );
+  expect(document.documentElement.dataset.appearance).toBe("dark");
+  expect(window.localStorage.getItem("codomain-appearance")).toBe("dark");
+  fireEvent.click(
+    within(account()).getByRole("button", { name: "Light appearance" }),
+  );
+  expect(document.documentElement.dataset.appearance).toBe("light");
+  fireEvent.click(
+    within(account()).getByRole("button", { name: "Follow system" }),
+  );
+  expect(document.documentElement.dataset.appearance).toBeUndefined();
+  expect(
+    within(account()).queryByRole("button", { name: "Follow system" }),
+  ).toBeNull();
 });
 
 it("moves between sections with the mobile picker", () => {

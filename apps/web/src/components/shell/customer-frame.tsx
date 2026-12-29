@@ -10,7 +10,11 @@ import { CustomerShell } from "./customer-shell";
 import { FrameState } from "./frame-states";
 import type { CustomerSection } from "./navigation";
 
-export type CustomerPageSession = { csrfToken: string };
+export type CustomerPageSession = {
+  csrfToken: string;
+  /** Ends the session on the server; the frame then shows the sign-in link. */
+  signOut: () => Promise<void>;
+};
 
 /**
  * Session guard plus shell for a customer page. Anonymous visitors are sent
@@ -30,7 +34,6 @@ export function CustomerFrame({
 }) {
   const { state, unread, signOut, reload } = useCustomerSession();
   const language = useLanguageValue();
-  const ready = state.status === "ready";
   if (guard && state.status !== "ready") {
     return (
       <FrameState kind={state.status} signInHref="/account" onRetry={reload} />
@@ -39,7 +42,7 @@ export function CustomerFrame({
   const content =
     typeof children === "function"
       ? state.status === "ready"
-        ? children({ csrfToken: state.csrfToken })
+        ? children({ csrfToken: state.csrfToken, signOut })
         : null
       : children;
   return (
@@ -48,7 +51,6 @@ export function CustomerFrame({
       {...(pageTitle ? { pageTitle } : {})}
       language={language}
       onLanguageChange={rememberCustomerLanguage}
-      onSignOut={ready ? () => void signOut().catch(() => reload()) : undefined}
       unreadCount={unread}
     >
       {content}

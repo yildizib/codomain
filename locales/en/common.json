@@ -53,7 +53,10 @@
       "limits": "Limits",
       "maintenance": "Maintenance",
       "administrators": "Administrators",
-      "audit": "Audit log"
+      "audit": "Audit log",
+      "darkAppearance": "Dark appearance",
+      "lightAppearance": "Light appearance",
+      "followSystem": "Follow system"
     }
   }
 }

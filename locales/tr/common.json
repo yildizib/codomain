@@ -53,7 +53,10 @@
       "limits": "Limitler",
       "maintenance": "Bakım",
       "administrators": "Yöneticiler",
-      "audit": "Denetim kaydı"
+      "audit": "Denetim kaydı",
+      "darkAppearance": "Koyu görünüm",
+      "lightAppearance": "Aydınlık görünüm",
+      "followSystem": "Sistemi izle"
     }
   }
 }
