@@ -2,7 +2,12 @@
 
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
+import {
+  useRef,
+  type ComponentProps,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import { cn } from "../../cn";
 
 export const Dialog = DialogPrimitive.Root;
@@ -16,6 +21,8 @@ export function DialogContent({
   closeLabel,
   className,
   children,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: Omit<ComponentProps<typeof DialogPrimitive.Content>, "title"> & {
   title: string;
@@ -24,6 +31,9 @@ export function DialogContent({
   closeLabel: string;
   children?: ReactNode;
 }) {
+  // Dialogs opened from state (no Radix trigger) would drop focus on close;
+  // remember the opener and give focus back to it.
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-[rgba(8,16,12,0.5)]" />
@@ -33,6 +43,19 @@ export function DialogContent({
             "pointer-events-auto relative flex max-h-full w-full flex-col gap-5 overflow-auto rounded-t-panel bg-surface px-5 pt-6 pb-7 shadow-overlay desk:max-w-[500px] desk:rounded-panel desk:p-7",
             className,
           )}
+          onOpenAutoFocus={(event) => {
+            opener.current =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+            onOpenAutoFocus?.(event);
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (event.defaultPrevented || !opener.current?.isConnected) return;
+            event.preventDefault();
+            opener.current.focus();
+          }}
           {...props}
         >
           <div className="flex flex-col gap-2 pr-10">

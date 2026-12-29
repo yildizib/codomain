@@ -49,7 +49,7 @@ function SettingsScreen({
       <PageHeader title={t("title")} />
       <div className="grid grid-cols-1 gap-6 desk:grid-cols-[220px_minmax(0,1fr)] desk:gap-10">
         <nav aria-label={t("nav.label")}>
-          <ul className="m-0 flex list-none gap-2 overflow-x-auto p-0 [scrollbar-width:none] desk:flex-col desk:gap-1">
+          <ul className="m-0 flex list-none gap-0.5 overflow-x-auto p-0 [scrollbar-width:none] desk:flex-col desk:gap-1">
             {sections.map((name) => (
               <li key={name} className="flex-none">
                 <button
@@ -60,7 +60,7 @@ function SettingsScreen({
                     window.history.replaceState(null, "", `#${name}`);
                   }}
                   className={cn(
-                    "min-h-11 w-full cursor-pointer whitespace-nowrap rounded-control border border-transparent px-4 text-left font-semibold text-muted hover:bg-soft hover:text-ink",
+                    "min-h-11 w-full cursor-pointer whitespace-nowrap rounded-control border border-transparent px-2.5 text-left max-desk:text-small desk:px-4 font-semibold text-muted hover:bg-soft hover:text-ink",
                     section === name && "bg-soft text-ink",
                   )}
                 >

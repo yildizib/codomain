@@ -71,20 +71,18 @@ export function LeaseBanner({
   return (
     <>
       <Notice
+        icon={Pencil}
         action={
           <Button variant="link" onClick={() => setOpen(true)}>
             {t("lease.stop")}
           </Button>
         }
       >
-        <p className="flex items-start gap-2">
-          <Pencil size={18} aria-hidden="true" className="mt-0.5 flex-none" />
-          <span>
-            <strong>
-              {lease.released ? t("lease.finishing") : t("lease.held")}
-            </strong>{" "}
-            {t("lease.heldHint")}
-          </span>
+        <p>
+          <strong>
+            {lease.released ? t("lease.finishing") : t("lease.held")}
+          </strong>{" "}
+          {t("lease.heldHint")}
         </p>
       </Notice>
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>

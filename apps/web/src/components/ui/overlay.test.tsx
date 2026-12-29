@@ -6,6 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   Dialog,
@@ -96,4 +97,33 @@ it("announces a toast in a status region and removes it later", () => {
     vi.advanceTimersByTime(6000);
   });
   expect(region.textContent).toBe("");
+});
+
+it("returns focus to the opener when a controlled dialog closes", async () => {
+  function Controlled() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open it</button>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent title="Title" description="Body" closeLabel="Close">
+            <button>Inside</button>
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+  render(<Controlled />);
+  const opener = screen.getByText("Open it");
+  opener.focus();
+  await act(async () => opener.click());
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  });
+  await act(async () => {
+    vi.runAllTimers();
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(opener);
 });

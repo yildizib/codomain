@@ -75,13 +75,13 @@ export function KeyList({
               )}
             </div>
             <div
-              className="flex flex-wrap items-center gap-2"
+              className="flex flex-wrap items-center gap-x-1 gap-y-0 max-desk:-ml-3 max-desk:w-full desk:gap-2"
               role="group"
               aria-label={t("keys.actionsFor", { name: row.name })}
             >
               <StatusMark
                 kind={row.state === "active" ? "active" : "inactive"}
-                className="min-w-[74px]"
+                className="min-w-[74px] max-desk:ml-3 max-desk:mr-2 max-desk:min-w-0"
               >
                 {t(`keys.state.${row.state}`)}
               </StatusMark>

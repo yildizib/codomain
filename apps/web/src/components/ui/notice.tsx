@@ -1,4 +1,4 @@
-import { Info, TriangleAlert } from "lucide-react";
+import { Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "../../cn";
 
@@ -7,17 +7,20 @@ export type NoticeProps = Omit<HTMLAttributes<HTMLDivElement>, "role"> & {
   tone?: "info" | "danger";
   /** An optional link or button on the right. */
   action?: ReactNode;
+  /** Replaces the default status icon. */
+  icon?: LucideIcon;
 };
 
 export function Notice({
   tone = "info",
   action,
+  icon,
   className,
   children,
   ...props
 }: NoticeProps) {
   const danger = tone === "danger";
-  const Icon = danger ? TriangleAlert : Info;
+  const Icon = icon ?? (danger ? TriangleAlert : Info);
   return (
     <div
       role={danger ? "alert" : "status"}

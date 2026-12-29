@@ -57,7 +57,7 @@ export function PolicyDialog({
               </section>
             ))}
           </div>
-          <DialogFooter>
+          <DialogFooter className="max-desk:sticky max-desk:bottom-0 max-desk:-mx-5 max-desk:-mb-7 max-desk:bg-surface max-desk:px-5 max-desk:pt-3 max-desk:pb-7">
             <Button
               variant="primary"
               onClick={() => {

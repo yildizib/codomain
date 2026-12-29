@@ -71,10 +71,10 @@ export function Visits() {
     <Card padded className="flex flex-col gap-5">
       <div className="flex flex-col gap-4 desk:flex-row desk:items-center desk:justify-between">
         <h2>{t("title")}</h2>
-        <div className="flex flex-wrap gap-3">
+        <div className="grid grid-cols-2 gap-3 desk:flex">
           <Select
             aria-label={t("site")}
-            className="w-auto"
+            className="w-full min-w-0 desk:w-auto"
             value={siteId}
             onChange={(event) => setSiteId(event.target.value)}
           >
@@ -87,7 +87,7 @@ export function Visits() {
           </Select>
           <Select
             aria-label={t("range")}
-            className="w-auto"
+            className="w-full min-w-0 desk:w-auto"
             value={range}
             onChange={(event) => {
               const next = event.target.value;

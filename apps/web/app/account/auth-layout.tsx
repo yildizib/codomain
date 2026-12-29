@@ -38,7 +38,7 @@ export function AuthLayout({
               onChange={rememberCustomerLanguage}
             />
           </div>
-          <div className="m-auto flex w-full max-w-[380px] flex-col gap-[18px]">
+          <div className="mx-auto mb-auto flex w-full max-w-[380px] flex-col gap-[18px] desk:my-auto">
             {children}
           </div>
         </div>
