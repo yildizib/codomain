@@ -154,10 +154,8 @@ export default function AccountPage() {
     if (
       registering &&
       (!policies || !fields.has("terms") || !fields.has("privacy"))
-    ) {
-      form.reportValidity();
+    )
       return;
-    }
     setBusy(true);
     setNotice(undefined);
     try {

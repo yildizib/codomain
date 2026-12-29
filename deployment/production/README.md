@@ -10,10 +10,10 @@ See [F-060](../../docs/features/F-060-controlled-deployment/plan.md). This direc
 - Set `CODOMAIN_CADDY_CONFIG` to the absolute path of the reviewed gateway configuration, normally [`Caddyfile`](Caddyfile) in this directory. It serves the panel, REST API and MCP on `CODOMAIN_PANEL_ORIGIN` over HTTPS and customer sites over HTTP, so give `CODOMAIN_MCP_ORIGIN` the same value. Caddy obtains the panel certificate itself. The `ingress` profile controls the public Caddy ports. `bash scripts/verify-production-gateway.sh` runs this file in the pinned Caddy image.
 - Set `CODOMAIN_DB_PASSWORD_PATH` and `CODOMAIN_IDENTITY_KEY_PATH` to protected host files that the intended container users can read. Use an environment-specific database password and 256-bit hexadecimal identity key. File-backed Compose secrets use host file ownership and permissions; do not grant world access. Keep key recovery copies independently of backups.
 - Set `CODOMAIN_RECOVERY_LEDGER_DIRECTORY` and `CODOMAIN_RECOVERY_WITNESS_DIRECTORY` to separate, protected NFS destinations outside dated backups. The Worker requires both copies before marking a recovery record protected. Confirm the expected mounts, independent administration and available space separately.
-
+- Set `CODOMAIN_BACKUP_DIRECTORY` to the mounted NFS backup destination. Compose needs it from step 4 of the first installation. [Independent backups](#independent-backups) describes it.
 - To offer Google sign-in, set `CODOMAIN_GOOGLE_CLIENT_ID` and `CODOMAIN_GOOGLE_CLIENT_SECRET_PATH`. Without them the Google button answers that the service is unavailable.
 
-The application containers run as UID 1000. Make that user the owner of the identity key, database password and Google secret files with mode `0400`; PostgreSQL reads the password as root. Grant UID 1000 write access to the ledger, witness and backup destinations.
+The application containers run as UID 1000. Make that user the owner of the identity key, database password and Google secret files with mode `0400`; PostgreSQL reads the password as root. Run the preflight check and `deploy.sh` as UID 1000 or root, because they read the same files. Grant UID 1000 write access to the ledger, witness and backup destinations.
 
 ## First installation
 

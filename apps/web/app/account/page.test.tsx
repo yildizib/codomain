@@ -465,8 +465,11 @@ it("starts Google only from its own button and after both approvals", async () =
   expect(postedPaths()).toEqual(["/api/v1/account/google/start"]);
   fetchReply.mockClear();
   await act(async () => button("Sign up for free").click());
+  const askedForEmail = vi.fn();
+  element("input[name=email]").addEventListener("invalid", askedForEmail);
   await act(async () => button("Sign up with Google").click());
   expect(postedPaths()).toEqual([]);
+  expect(askedForEmail).not.toHaveBeenCalled();
   expect(element("form [role=alert]").textContent).toBeTruthy();
   await act(async () => {
     element<HTMLInputElement>("input[name=terms]").click();
