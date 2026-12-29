@@ -43,5 +43,7 @@ services:
     image: ${CODOMAIN_BACKUP_WORKER_IMAGE:-${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}}
     network_mode: none
     user: node
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - *backup-destination

@@ -51,10 +51,22 @@ received=$(echo 'dump fixture' | compose run -T --rm --no-deps backup bash -euo 
 ')
 [[ $received == 'dump fixture' ]]
 
-# Retention needs neither the content nor the TLS keys.
+# Retention needs neither the content nor the TLS keys, only the private files
+# that earlier backups left on the destination.
+compose run -T --rm --no-deps backup bash -euo pipefail -c '
+  umask 077
+  mkdir /var/lib/codomain-backups/private
+  echo expired > /var/lib/codomain-backups/private/object' < /dev/null
 compose run -T --rm --no-deps backup-retention bash -euo pipefail -c '
-  [[ $(id -u) == 1000 && ! -e /var/lib/codomain-caddy && ! -e /var/lib/codomain-tls ]]
-  rm /var/lib/codomain-backups/written' < /dev/null
+  [[ $(id -u) == 1000 ]]
+  for hidden in /var/lib/codomain /var/lib/codomain-caddy /var/lib/codomain-tls; do
+    if [[ -e $hidden ]]; then echo "Retention can see $hidden." >&2; exit 1; fi
+  done
+  [[ $(cat /var/lib/codomain-backups/private/object) == expired ]]
+  rm -r /var/lib/codomain-backups/private
+  grep -E "^(CapBnd|NoNewPrivs):" /proc/self/status >&2
+  grep -Eq "^CapBnd:[[:space:]]+0+$" /proc/self/status
+  grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status' < /dev/null
 
 # An incomplete copy must stop the capture.
 docker run --rm --user 0:0 --network none -v "${project}_caddy-data:/data" \
