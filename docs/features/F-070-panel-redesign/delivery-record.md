@@ -35,7 +35,7 @@ Not checked: a production image build, a screen reader, and keyboard use of the 
 The first group of review notes is fixed:
 
 - A browser that blocks or refuses `localStorage` no longer breaks the panel. The language and appearance then last until the page is reloaded.
-- Every customer page reads the session again when the event stream reports `refresh` or fails. Sign-in as another customer starts the page again with the new session, a sign-out shows the sign-in link, and an outage changes nothing. The unread badge follows the loaded inbox.
+- Every customer page reads the session again when the event stream reports `refresh` or fails. Sign-in as another customer starts the page again with the new session, a sign-out shows the sign-in link, and an outage changes nothing. The unread badge follows the loaded inbox. A stream the server refused is opened again after ten seconds.
 - A one-time assistant key stays on the page until its Done button, also when other keys are changed or created.
 - Administration stays closed, with a retry, until the server says whether a support session is active.
 - Repeating a traffic top-up that was already applied reports that result even after the month changed. When the server refuses a repeat, the administrator can discard the request after checking the audit log.

@@ -8,6 +8,7 @@ const names: readonly PanelEventName[] = [
   "error",
 ];
 const closed = 2;
+const reopenDelay = 10_000;
 
 interface Listener {
   events: readonly PanelEventName[];
@@ -19,7 +20,7 @@ let source: EventSource | undefined;
 
 /**
  * Listens to the server's events. Every part of a page shares one stream; it
- * closes when the last listener leaves.
+ * closes when the last listener leaves and opens again after a failure.
  */
 export function subscribeToPanelEvents(
   events: readonly PanelEventName[],
@@ -43,5 +44,12 @@ function open() {
       for (const { events, notify } of [...listeners])
         if (events.includes(name)) notify();
     });
+  // The browser reconnects a dropped stream, but not one the server refused.
+  stream.addEventListener("error", () => {
+    if (stream.readyState !== closed) return;
+    setTimeout(() => {
+      if (source === stream) source = open();
+    }, reopenDelay);
+  });
   return stream;
 }
