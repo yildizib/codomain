@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { SiteDraft1765756806200 } from "../modules/content/src/infrastructure/1765756806200-site-draft";
-import { Sites1765756806100 } from "../modules/sites/src/infrastructure/1765756806100-sites";
-import { SiteCapacity1765756806000 } from "../modules/usage/src/infrastructure/1765756806000-site-capacity";
-import { SiteLifecycle1765756806500 } from "../modules/sites/src/infrastructure/1765756806500-site-lifecycle";
-import { SiteAddressLimit1765756806510 } from "../modules/usage/src/infrastructure/1765756806510-site-address-limit";
+import { SiteDraft1765756806200 } from "../modules/content/src/infrastructure/migrations/1765756806200-site-draft";
+import { Sites1765756806100 } from "../modules/sites/src/infrastructure/migrations/1765756806100-sites";
+import { SiteCapacity1765756806000 } from "../modules/usage/src/infrastructure/migrations/1765756806000-site-capacity";
+import { SiteLifecycle1765756806500 } from "../modules/sites/src/infrastructure/migrations/1765756806500-site-lifecycle";
+import { SiteAddressLimit1765756806510 } from "../modules/usage/src/infrastructure/migrations/1765756806510-site-address-limit";
 import { SiteDeletionLedger1765756806520 } from "../modules/operations/src/infrastructure/migrations/1765756806520-site-deletion-ledger";
 
 it("creates the site tables with protected ownership and refuses to roll back customer data", async () => {

@@ -158,6 +158,18 @@ it("publishes a verified recovery point and success timestamp, fail-closing on a
   expect(await readFile(status, "utf8")).toBe(originalSuccess);
 });
 
+it("reports success where the health view can read it without the backups", async () => {
+  const statusDirectory = join(root, "status");
+  await mkdir(statusDirectory);
+  await captureRecoveryPoint({ ...input, statusDirectory });
+  expect(
+    await readFile(join(statusDirectory, "last-successful-backup"), "utf8"),
+  ).toBe(
+    await readFile(join(input.destination, "last-successful-backup"), "utf8"),
+  );
+  expect(await readdir(statusDirectory)).toEqual(["last-successful-backup"]);
+});
+
 it("writes nothing if the independent destination cannot be opened", async () => {
   withRecoveryNfsMount.mockRejectedValueOnce(new Error("NFS unavailable"));
   await expect(captureRecoveryPoint(input)).rejects.toThrow("NFS unavailable");

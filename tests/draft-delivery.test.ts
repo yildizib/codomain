@@ -11,7 +11,7 @@ import {
   revokeDraftLink,
   rotateDraftLink,
 } from "../modules/publishing/src/infrastructure/draft-links";
-import { DraftLinks1765756806600 } from "../modules/publishing/src/infrastructure/1765756806600-draft-links";
+import { DraftLinks1765756806600 } from "../modules/publishing/src/infrastructure/migrations/1765756806600-draft-links";
 
 it("binds the private capability to an exact site label and platform suffix", () => {
   const token = "a".repeat(48);

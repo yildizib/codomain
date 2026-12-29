@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { versionSettingsSchema } from "../contracts/src/mcp-sites";
 import { resolveCustomerRoute } from "../modules/publishing/src/domain/customer-routes";
 import { saveDraftRouting } from "../modules/content/src/infrastructure/site-draft";
-import { SiteIndexing1765756806650 } from "../modules/sites/src/infrastructure/1765756806650-site-indexing";
+import { SiteIndexing1765756806650 } from "../modules/sites/src/infrastructure/migrations/1765756806650-site-indexing";
 
 const routes = [
   { from: "/old*", to: "/archive", status: 301, preserveQuery: false },

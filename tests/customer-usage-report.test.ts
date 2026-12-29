@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { usageRetentionStarts } from "../modules/usage/src/domain/usage-report";
-import { UsageReport1765756806680 } from "../modules/usage/src/infrastructure/1765756806680-usage-report";
+import { UsageReport1765756806680 } from "../modules/usage/src/infrastructure/migrations/1765756806680-usage-report";
 import {
   readAuthorizedCustomerUsage,
   readCustomerUsageReport,

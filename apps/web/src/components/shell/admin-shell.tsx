@@ -107,10 +107,13 @@ export function AdminShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-bg py-2 pr-2 pl-2.5 desk:hidden">
-          <Link href="/admin" className="no-underline">
-            <Logo className="px-1.5" wordmark={t("shell.admin.title")} />
+          <Link href="/admin" className="flex-none no-underline">
+            <Logo
+              className="px-1.5 max-[359px]:[&>span]:sr-only"
+              wordmark={t("shell.admin.title")}
+            />
           </Link>
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1">
             <LanguageSwitch
               language={language}
               onChange={onLanguageChange}

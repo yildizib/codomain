@@ -3,6 +3,14 @@ set -euo pipefail
 
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
+# PostgreSQL's first start runs a temporary server that answers only on the local
+# socket. A socket check calls it ready, and the first migration then fails.
+for file in deployment/local/compose.yml deployment/production/compose.yml; do
+  if ! grep 'test:.*pg_isready' "$file" | grep -Eq -- '-h"?,? "?127\.0\.0\.1'; then
+    echo "$file must check PostgreSQL over TCP." >&2
+    exit 1
+  fi
+done
 export FIXTURE=$root
 export CODOMAIN_DEPLOYMENT_STATE="$root/state"
 mkdir "$root/bin" "$root/state" "$root/ledger" "$root/witness"
@@ -129,11 +137,15 @@ for scenario in missing-image wrong-image; do
   if grep -Eq 'run|stop|up|backup verified' "$root/calls"; then exit 1; fi
 done
 
-# Every Codomain image comes from the one recorded commit.
-check_images() {
+# Every Codomain image comes from the one recorded commit, and a configured
+# Google client needs its secret.
+check_model() {
   jq "$1" "$root/model" | node deployment/production/check-config.mjs
 }
-check_images .
+check_model .
+printf 'fixture-google-client-secret\n' > "$root/google"
+check_model '.services.api.environment.CODOMAIN_GOOGLE_CLIENT_ID = "client" |
+  .secrets.google_client_secret.file = env.FIXTURE + "/google"'
 for change in \
   '.services.web.image = "codomain-web:latest"' \
   '.services.web.image = "codomain-web:" + ("b" * 40)' \
@@ -141,8 +153,10 @@ for change in \
   '.services.api.image = "codomain-web:" + ("a" * 40)' \
   '.services.migrate.image = "codomain-worker:" + ("b" * 40)' \
   '.services["clamav-signatures"].image = "codomain-scanner:" + ("b" * 40)' \
-  '.services.mcp.pull_policy = "missing"'; do
-  if check_images "$change" 2>/dev/null; then echo "Accepted: $change" >&2; exit 1; fi
+  '.services.mcp.pull_policy = "missing"' \
+  '.services.api.environment.CODOMAIN_GOOGLE_CLIENT_ID = "client"' \
+  '.services.api.environment.CODOMAIN_GOOGLE_CLIENT_ID = "client" | .secrets.google_client_secret.file = "/dev/null"'; do
+  if check_model "$change" 2>/dev/null; then echo "Accepted: $change" >&2; exit 1; fi
 done
 
 start_case incompatible upgrade

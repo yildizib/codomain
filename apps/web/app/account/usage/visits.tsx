@@ -237,7 +237,8 @@ export function Visits() {
                 className="h-[180px] w-full"
               >
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={points}>
+                  {/* The table below gives the same data to keyboards and readers. */}
+                  <BarChart data={points} accessibilityLayer={false}>
                     <XAxis dataKey="start" hide />
                     <Tooltip
                       formatter={(value) => [
@@ -266,37 +267,42 @@ export function Visits() {
             )
           )}
           {report.data.buckets.length > 0 && (
-            <table className="sr-only">
-              <caption>{t("table")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("start")}</th>
-                  <th scope="col">{t("surface")}</th>
-                  <th scope="col">{t("requests")}</th>
-                  <th scope="col">{t("pageViews")}</th>
-                  <th scope="col">{t("bytes")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.data.buckets.map((bucket) => (
-                  <tr key={`${bucket.start}:${bucket.surface}`}>
-                    <th scope="row">
-                      <time dateTime={bucket.start}>{date(bucket.start)}</time>
-                    </th>
-                    <td>
-                      {bucket.surface === "live"
-                        ? t("surfaceLive")
-                        : bucket.surface === "draft"
-                          ? t("surfaceDraft")
-                          : t("surfacePreview")}
-                    </td>
-                    <td>{number(bucket.requests)}</td>
-                    <td>{number(bucket.pageViews)}</td>
-                    <td>{number(bucket.confirmedBytes)}</td>
+            // A table ignores the one-pixel width of `sr-only`, so its box hides it.
+            <div className="sr-only">
+              <table>
+                <caption>{t("table")}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("start")}</th>
+                    <th scope="col">{t("surface")}</th>
+                    <th scope="col">{t("requests")}</th>
+                    <th scope="col">{t("pageViews")}</th>
+                    <th scope="col">{t("bytes")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {report.data.buckets.map((bucket) => (
+                    <tr key={`${bucket.start}:${bucket.surface}`}>
+                      <th scope="row">
+                        <time dateTime={bucket.start}>
+                          {date(bucket.start)}
+                        </time>
+                      </th>
+                      <td>
+                        {bucket.surface === "live"
+                          ? t("surfaceLive")
+                          : bucket.surface === "draft"
+                            ? t("surfaceDraft")
+                            : t("surfacePreview")}
+                      </td>
+                      <td>{number(bucket.requests)}</td>
+                      <td>{number(bucket.pageViews)}</td>
+                      <td>{number(bucket.confirmedBytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <p className="text-small text-muted">
             {report.data.refreshedAt

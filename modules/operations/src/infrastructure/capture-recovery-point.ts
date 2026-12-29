@@ -22,6 +22,8 @@ export interface RecoveryCapture {
   release: string;
   schema: string;
   parentId: string | null;
+  /** Also reports success here, for a reader without access to the backups. */
+  statusDirectory?: string;
 }
 
 async function collectFiles(
@@ -104,6 +106,8 @@ export function captureRecoveryPoint(input: RecoveryCapture) {
     };
     await publishRecoveryPoint(manifestDirectory, objectDirectory, point);
     await publishBackupStatus(root, point.completedAt);
+    if (input.statusDirectory)
+      await publishBackupStatus(input.statusDirectory, point.completedAt);
     return point.id;
   });
 }

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { newlyReachedTrafficThresholds } from "../modules/usage/src/domain/traffic-thresholds";
-import { TrafficNotice1765756806690 } from "../modules/usage/src/infrastructure/1765756806690-traffic-notice";
+import { TrafficNotice1765756806690 } from "../modules/usage/src/infrastructure/migrations/1765756806690-traffic-notice";
 
 it.each([
   [79n, 100n, 0, []],

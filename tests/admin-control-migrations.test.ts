@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { AdministrativeNotification1765756806970 } from "../modules/communications/src/infrastructure/1765756806970-administrative-notification";
-import { UploadPolicy1765756807030 } from "../modules/content/src/infrastructure/1765756807030-upload-policy";
+import { AdministrativeNotification1765756806970 } from "../modules/communications/src/infrastructure/migrations/1765756806970-administrative-notification";
+import { UploadPolicy1765756807030 } from "../modules/content/src/infrastructure/migrations/1765756807030-upload-policy";
 import { AdminActionChallenge1765756806940 } from "../modules/identity/src/infrastructure/migrations/1765756806940-admin-action-challenge";
 import { AdministratorDeletion1765756806950 } from "../modules/identity/src/infrastructure/migrations/1765756806950-administrator-deletion";
 import { PasswordRenewal1765756806990 } from "../modules/identity/src/infrastructure/migrations/1765756806990-password-renewal";
@@ -8,9 +8,9 @@ import { PanelSessionLimit1765756807010 } from "../modules/identity/src/infrastr
 import { AdministratorDeletionRecovery1765756806960 } from "../modules/operations/src/infrastructure/migrations/1765756806960-administrator-deletion-recovery";
 import { ScopedRestoreAuthorization1765756807000 } from "../modules/operations/src/infrastructure/migrations/1765756807000-scoped-restore-authorization";
 import { Maintenance1765756807020 } from "../modules/operations/src/infrastructure/migrations/1765756807020-maintenance";
-import { VersionLimit1765756807040 } from "../modules/publishing/src/infrastructure/1765756807040-version-limit";
-import { RetiredSite1765756807100 } from "../modules/publishing/src/infrastructure/1765756807100-retired-site";
-import { AdministratorSiteDeletion1765756806980 } from "../modules/sites/src/infrastructure/1765756806980-administrator-site-deletion";
+import { VersionLimit1765756807040 } from "../modules/publishing/src/infrastructure/migrations/1765756807040-version-limit";
+import { RetiredSite1765756807100 } from "../modules/publishing/src/infrastructure/migrations/1765756807100-retired-site";
+import { AdministratorSiteDeletion1765756806980 } from "../modules/sites/src/infrastructure/migrations/1765756806980-administrator-site-deletion";
 
 it("prevents rollback from erasing pending restrictions, notifications, or configured limits", async () => {
   const protectedMigrations = [

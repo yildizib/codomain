@@ -15,3 +15,6 @@ export type EntryFormProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onMode: (mode: Mode) => void;
 };
+
+/** Google has its own action, so Enter always submits the email fields. */
+export type GoogleEntryProps = { onGoogle: (form: HTMLFormElement) => void };

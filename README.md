@@ -59,7 +59,7 @@ To start the local services, follow [Local operation](docs/features/F-029-local-
 
 V1 is in development and is not deployed to production.
 
-The setup prompt gives one set of connection details for any assistant. The release candidate has not been qualified yet. That work is in progress as F-064 in the [task register](docs/tasks.md).
+The setup prompt gives one set of connection details for any assistant. The release candidate is under review as F-065 in the [task register](docs/tasks.md).
 
 ## Documents
 
@@ -67,3 +67,11 @@ The setup prompt gives one set of connection details for any assistant. The rele
 - [Architecture](docs/architecture.md): how it is built.
 - [Plan](docs/plan.md): the phases of the work.
 - [Task register](docs/tasks.md): the status of each task.
+
+## License
+
+Copyright (C) 2026 the Codomain authors.
+
+Codomain is free software: you can redistribute it and modify it under the terms of the [GNU Affero General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes with no warranty. If you run a modified version as a network service, section 13 of the license requires you to offer its source code to the users of that service.
+
+The license covers Codomain itself. It does not cover the websites that customers publish with it. Dependencies keep their own licenses.

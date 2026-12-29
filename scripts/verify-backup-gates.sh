@@ -30,6 +30,7 @@ case "$*" in
   *'backup node apps/worker/dist/capture-recovery-point.js'*)
     grep -Fx 'dump fixture' > "$FIXTURE/received"
     [[ $* == *"--release $FIXTURE_RELEASE "* ]] || exit 1
+    [[ $* == *'--status /var/lib/codomain-backup-status'* ]] || exit 1
     if [[ $SCENARIO == auto_parent ]]; then
       [[ $* == *'--parent latest' && ${CODOMAIN_BACKUP_RELEASE:-} == "$FIXTURE_BACKUP_RELEASE" ]] || exit 1
     fi

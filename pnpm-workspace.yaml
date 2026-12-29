@@ -4,6 +4,9 @@ packages:
   - contracts
   - packages/*
 
+# The server builds the release itself; a slow link needs more than the default 60 s per package.
+fetchTimeout: 600000
+
 allowBuilds:
   "@nestjs/core": false
   sharp: false

@@ -29,7 +29,7 @@ import {
 import { OwnerExportPolicy1765756806850 } from "../modules/operations/src/infrastructure/migrations/1765756806850-owner-export-policy";
 import { PrivateExportFiles } from "../modules/operations/src/infrastructure/private-export-files";
 import { OwnerExport1765756806830 } from "../modules/operations/src/infrastructure/migrations/1765756806830-owner-export";
-import { ArchiveReadyNotification1765756806840 } from "../modules/communications/src/infrastructure/1765756806840-archive-ready-notification";
+import { ArchiveReadyNotification1765756806840 } from "../modules/communications/src/infrastructure/migrations/1765756806840-archive-ready-notification";
 import {
   readNotificationInbox,
   recordArchiveReadyNotification,

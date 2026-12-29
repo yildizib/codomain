@@ -73,6 +73,7 @@ arguments=(
   --content /var/lib/codomain/uploads/verified
   --configuration /var/lib/codomain-configuration
   --tls /var/lib/codomain-tls
+  --status /var/lib/codomain-backup-status
   --release "$release"
   --schema "$schema"
 )

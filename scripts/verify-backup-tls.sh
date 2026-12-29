@@ -19,6 +19,7 @@ services:
 volumes:
   file-data:
   caddy-data:
+  backup-status:
 YML
 compose() {
   docker compose --project-name "$project" --file deployment/production/compose.backup.yml \

@@ -33,6 +33,8 @@ jobs:
         run: bash scripts/verify-backup-gates.sh
       - name: Verify backup access to private TLS storage
         run: bash scripts/verify-backup-tls.sh
+      - name: Verify the production gateway
+        run: bash scripts/verify-production-gateway.sh
       - name: Rehearse release container readiness and rollback when deployment changes
         env:
           CODOMAIN_VERIFICATION_STATE: ${{ runner.temp }}/codomain-verification

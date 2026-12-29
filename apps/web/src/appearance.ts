@@ -25,4 +25,4 @@ export function saveAppearance(appearance: Appearance) {
  * light and the page language is right from the start. Keep it free of
  * dependencies; it mirrors `readAppearance` and `readCustomerLanguage`.
  */
-export const appearanceBootScript = `(function(){try{var d=document.documentElement;var a=localStorage.getItem("${appearanceKey}");if(a==="light"||a==="dark")d.dataset.appearance=a;var l=location.pathname==="/tr"?"tr":localStorage.getItem("codomain-language");if(l!=="en"&&l!=="tr"){l="en";var n=navigator.languages||[];for(var i=0;i<n.length;i++){var b=String(n[i]).toLowerCase().split("-")[0];if(b==="en"||b==="tr"){l=b;break}}}d.lang=l}catch(e){}})();`;
+export const appearanceBootScript = `(function(){try{var d=document.documentElement;var a=localStorage.getItem("${appearanceKey}");if(a==="light"||a==="dark")d.dataset.appearance=a;var l=location.pathname==="/tr"?"tr":location.pathname==="/"?"en":localStorage.getItem("codomain-language");if(l!=="en"&&l!=="tr"){l="en";var n=navigator.languages||[];for(var i=0;i<n.length;i++){var b=String(n[i]).toLowerCase().split("-")[0];if(b==="en"||b==="tr"){l=b;break}}}d.lang=l}catch(e){}})();`;
