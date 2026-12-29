@@ -293,3 +293,9 @@ it("moves between sections with the mobile picker", () => {
   fireEvent.change(picker, { target: { value: "/admin/audit" } });
   expect(navigate).toHaveBeenCalledWith("/admin/audit");
 });
+
+it("names the administration area in the narrow header", () => {
+  admin();
+  const header = screen.getByRole("banner");
+  expect(within(header).getByRole("link").textContent).toBe("Administration");
+});

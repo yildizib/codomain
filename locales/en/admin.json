@@ -424,7 +424,7 @@
     "cancel": "Cancel"
   },
   "mailDelivery": {
-    "title": "Undelivered email",
+    "title": "Email deliveries",
     "refresh": "Refresh",
     "policy": "Retry and retention",
     "retries": "Retry intervals in minutes",

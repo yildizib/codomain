@@ -424,7 +424,7 @@
     "cancel": "Vazgeç"
   },
   "mailDelivery": {
-    "title": "Gönderilemeyenler",
+    "title": "E-posta teslimatları",
     "refresh": "Yenile",
     "policy": "Yeniden deneme ve saklama",
     "retries": "Dakika cinsinden yeniden deneme aralıkları",

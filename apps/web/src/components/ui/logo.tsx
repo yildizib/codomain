@@ -2,10 +2,13 @@ import { cn } from "../../cn";
 
 /** The Codomain mark (from Marka.dc.html) with the wordmark. */
 export function Logo({
+  wordmark = "Codomain",
   subtitle,
   hideWordmark = false,
   className,
 }: {
+  /** Replaces the name, for the narrow administration header. */
+  wordmark?: string;
   /** A second line under the wordmark, for example "Administration". */
   subtitle?: string;
   hideWordmark?: boolean;
@@ -39,7 +42,7 @@ export function Logo({
       </svg>
       {!hideWordmark && (
         <span className="leading-tight">
-          Codomain
+          {wordmark}
           {subtitle && (
             <span className="block text-[13px] font-medium tracking-normal text-muted">
               {subtitle}
