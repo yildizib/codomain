@@ -26,6 +26,9 @@ const { previewScopedRestore } = (await import(
 const { applyScopedAccount } = (await import(
   new URL("../dist/apply-scoped-account.js", import.meta.url).href
 )) as typeof import("../src/apply-scoped-account.js");
+const { createUploadWorker } = (await import(
+  new URL("../dist/upload-worker.js", import.meta.url).href
+)) as typeof import("../src/upload-worker.js");
 
 const [state, accountId, siteId, versionId] = process.argv.slice(2);
 assert.ok(state && accountId && siteId && versionId);
@@ -51,6 +54,29 @@ const currentRoot = "/current-content/uploads";
 const archivedRoot = "/archived-content/uploads";
 const backupDirectory = "/fixture-backups";
 const target = { scope: "account", accountId } as const;
+// The application Worker keeps sweeping uploads while a restore runs.
+let sweeps = 0;
+const sweepUploads = async () => {
+  const worker = createUploadWorker(
+    current,
+    { ...process.env, CODOMAIN_UPLOAD_DIRECTORY: currentRoot },
+    "unused",
+    { publish: async () => 0, disconnect: () => {} },
+  );
+  try {
+    await worker.sweep();
+    sweeps++;
+  } finally {
+    worker.close();
+  }
+};
+class SweptUploadFiles extends PrivateUploadFiles {
+  override async stage(...input: Parameters<PrivateUploadFiles["stage"]>) {
+    const staged = await super.stage(...input);
+    await sweepUploads();
+    return staged;
+  }
+}
 await current.initialize();
 try {
   await archived.initialize();
@@ -118,7 +144,7 @@ try {
       requestId: randomUUID(),
       command,
       evidence,
-      currentFiles: new PrivateUploadFiles(currentRoot),
+      currentFiles: new SweptUploadFiles(currentRoot, "restore-staging"),
       archivedFiles: new PrivateUploadFiles(archivedRoot),
       backupDirectory,
       verifyBoundary: async () => {},
@@ -497,7 +523,16 @@ try {
       { id: neighbourId },
       { email: `${neighbourId}@example.test` },
     );
-    const { id: backupId } = await applyScopedAccount(absent);
+    // Files are installed here, but the returning account is not committed yet.
+    let absentReads = 0;
+    const previousSweeps = sweeps;
+    const { id: backupId } = await applyScopedAccount({
+      ...absent,
+      verifyBoundary: async () => {
+        if (++absentReads === 3) await sweepUploads();
+      },
+    });
+    assert.ok(sweeps >= previousSweeps + 2);
     const empty = JSON.parse(
       await readFile(
         join(backupDirectory, "scoped-restores", `${backupId}.json`),
@@ -537,7 +572,7 @@ try {
   );
   assert.deepEqual(await snapshot(neighbourId), neighbour);
   console.log(
-    "PASS: absent account returned with closed access, kept opt-outs, and its trashed site got a fresh recovery window; permanent deletion and a reused email refused.",
+    "PASS: absent account returned with closed access, kept opt-outs, survived upload sweeps, and its trashed site got a fresh recovery window; permanent deletion and a reused email refused.",
   );
 
   // Return the fixture to the state that the cutover rehearsal expects.

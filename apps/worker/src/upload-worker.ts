@@ -29,7 +29,7 @@ import {
   readPlatformAddresses,
 } from "@codomain/sites/composition";
 import {
-  lockAccountCapacity,
+  lockExistingAccountCapacity,
   lockStorageCapacity,
 } from "@codomain/usage/composition";
 import { Redis } from "ioredis";
@@ -45,8 +45,12 @@ export function createUploadWorker(
     maxRetriesPerRequest: 1,
   }),
 ) {
-  const files = new PrivateUploadFiles(
-    env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads",
+  const uploadDirectory =
+    env.CODOMAIN_UPLOAD_DIRECTORY ?? "/var/lib/codomain/uploads";
+  const files = new PrivateUploadFiles(uploadDirectory);
+  const restoreFiles = new PrivateUploadFiles(
+    uploadDirectory,
+    "restore-staging",
   );
   const scanner = { host: env.CODOMAIN_CLAMAV_HOST ?? "clamav", port: 3310 };
   const inactivitySeconds = readDraftLeaseSeconds(
@@ -221,11 +225,17 @@ export function createUploadWorker(
         if (!(await uploadSessionExists(database.manager, uploadId)))
           await files.discardStaged(uploadId);
       if (Date.now() >= nextOrphanScan) {
+        // A restore grant lasts at most an hour, so a day-old directory is abandoned.
+        await restoreFiles.discardStagedBefore(
+          new Date(Date.now() - 24 * 60 * 60_000),
+        );
         for (const accountId of await files.verifiedAccountIds()) {
           const hashes = await files.verifiedHashes(accountId);
           if (!hashes.length) continue;
           await database.transaction(async (manager) => {
-            await lockAccountCapacity(manager, accountId);
+            // A restore installs files before its absent account is committed.
+            if (!(await lockExistingAccountCapacity(manager, accountId)))
+              return;
             await discardOrphanedUploadFiles(
               manager,
               accountId,

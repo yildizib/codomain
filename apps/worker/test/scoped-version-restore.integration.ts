@@ -120,7 +120,7 @@ try {
     requestId: randomUUID(),
     command,
     evidence,
-    currentFiles: new PrivateUploadFiles(currentRoot),
+    currentFiles: new PrivateUploadFiles(currentRoot, "restore-staging"),
     archivedFiles: new PrivateUploadFiles(archivedRoot),
     backupDirectory,
     verifyBoundary: async () => {},

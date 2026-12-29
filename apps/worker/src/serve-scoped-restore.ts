@@ -112,7 +112,7 @@ export async function serveScopedRestore({
         requestId,
         actor,
         evidence,
-        currentFiles: new PrivateUploadFiles(currentRoot),
+        currentFiles: new PrivateUploadFiles(currentRoot, "restore-staging"),
         archivedFiles: new PrivateUploadFiles(archivedRoot),
         backupDirectory,
         verifyBoundary: async (active, archive) => {
