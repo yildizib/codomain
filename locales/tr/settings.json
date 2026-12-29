@@ -19,7 +19,8 @@
     "unavailable": "Profilin yüklenemedi.",
     "saveFailed": "Dilin kaydedilemedi.",
     "saved": "Dil kaydedildi.",
-    "languageLabel": "Profil dili"
+    "languageLabel": "Profil dili",
+    "appearance": "Görünüm"
   },
   "security": {
     "title": "Giriş güvenliği",

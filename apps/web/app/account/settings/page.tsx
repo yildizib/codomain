@@ -48,7 +48,7 @@ function SettingsScreen({
       <PageHeader title={t("title")} />
       <div className="grid grid-cols-1 gap-6 desk:grid-cols-[220px_minmax(0,1fr)] desk:gap-10">
         <nav aria-label={t("nav.label")}>
-          <ul className="m-0 flex list-none gap-2 overflow-x-auto p-0 desk:flex-col desk:gap-1">
+          <ul className="m-0 flex list-none gap-2 overflow-x-auto p-0 [scrollbar-width:none] desk:flex-col desk:gap-1">
             {sections.map((name) => (
               <li key={name} className="flex-none">
                 <button
@@ -79,7 +79,12 @@ function SettingsScreen({
                 {t("profile.title")}
               </h2>
               <CustomerProfile csrfToken={csrfToken} />
-              <AppearanceControl />
+              <div className="flex flex-col gap-1.5">
+                <span aria-hidden="true" className="font-semibold">
+                  {t("profile.appearance")}
+                </span>
+                <AppearanceControl />
+              </div>
               <div className="flex flex-wrap gap-3">
                 <Button asChild>
                   <a href="/account#customer-onboarding">

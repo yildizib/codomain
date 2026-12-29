@@ -82,7 +82,7 @@ export function NotificationPreferences({
       {preferences === null && <Notice tone="danger">{t("failed")}</Notice>}
       {failed && <Notice tone="danger">{t("saveFailed")}</Notice>}
       {preferences && (
-        <Table>
+        <Table className="min-w-0">
           <TableHeader>
             <TableRow>
               <TableHead>{t("topic")}</TableHead>

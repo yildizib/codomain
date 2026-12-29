@@ -19,7 +19,8 @@
     "unavailable": "Your profile could not be loaded.",
     "saveFailed": "Your language could not be saved.",
     "saved": "Language saved.",
-    "languageLabel": "Profile language"
+    "languageLabel": "Profile language",
+    "appearance": "Appearance"
   },
   "security": {
     "title": "Sign-in security",
