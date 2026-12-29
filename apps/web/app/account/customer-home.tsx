@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { CustomerFrame } from "../../src/components/shell/customer-frame";
 import { Notice } from "../../src/components/ui/notice";
 import type { CustomerLanguage } from "../../src/customer-language";
@@ -25,7 +26,7 @@ export function CustomerHome({
   notice: string;
 }) {
   const t = useTranslations("auth");
-  return (
+  const page = (banner: ReactNode) => (
     <CustomerFrame section="overview" guard={false}>
       {notice && <Notice>{notice}</Notice>}
       {restriction === "suspended" && (
@@ -34,14 +35,22 @@ export function CustomerHome({
       {restriction === "deletion" && (
         <Notice>{t("restricted.deletion")}</Notice>
       )}
-      {restriction === "none" && (
-        <CustomerOnboarding key={`guide:${csrfToken}`} csrfToken={csrfToken} />
-      )}
+      {banner}
       <CustomerOverview
         key={`overview:${csrfToken}`}
         language={language}
         refresh={refresh}
       />
     </CustomerFrame>
+  );
+  // Only an unrestricted account is guided; the others never see the guide.
+  if (restriction !== "none") return page(null);
+  return (
+    <CustomerOnboarding
+      key={`guide:${csrfToken}`}
+      csrfToken={csrfToken}
+      language={language}
+      overview={page}
+    />
   );
 }

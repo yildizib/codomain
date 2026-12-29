@@ -49,9 +49,10 @@
       "projects": "Projects",
       "studio": "Studio",
       "contact": "Contact",
-      "headline": "Buildings shaped by light",
       "since": "Istanbul, since 2009",
-      "alt": "Preview of the example site"
+      "alt": "Preview of the example site",
+      "headlineA": "Buildings shaped",
+      "headlineB": "by light"
     }
   },
   "steps": {
@@ -85,8 +86,7 @@
     "preview": "Preview",
     "previewText": "The fixed version you send your client.",
     "live": "Live",
-    "liveText": "The site your visitors see.",
-    "more": "See versions, publish and go back"
+    "liveText": "The site your visitors see."
   },
   "free": {
     "title": "What a free account includes",
@@ -97,7 +97,10 @@
     "trafficLabel": "Each site gets",
     "trafficValue": "10 GB",
     "trafficText": "of traffic a month",
-    "note": "Default limits. An administrator can change them."
+    "note": "Default limits. An administrator can change them.",
+    "versionsLabel": "Each site keeps",
+    "versionsValue": "50 versions",
+    "versionsText": "of history"
   },
   "faq": {
     "title": "Questions",
@@ -114,5 +117,9 @@
   "footer": {
     "label": "Footer",
     "terms": "Terms and privacy"
+  },
+  "works": {
+    "title": "Works with the assistant you use",
+    "text": "Any assistant that supports MCP connects with the same details. You enter them once and your assistant sets itself up."
   }
 }

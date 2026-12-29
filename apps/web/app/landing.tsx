@@ -6,6 +6,8 @@ import { useState, type ReactNode } from "react";
 import { cn } from "../src/cn";
 import { Button } from "../src/components/ui/button";
 import { Logo } from "../src/components/ui/logo";
+import { StatusMark } from "../src/components/ui/status-mark";
+import { SiteArt, type ArtStage, type ArtText } from "./landing-art";
 import { rememberCustomerLanguage } from "../src/customer-language";
 import { messagesFor } from "../src/i18n/messages";
 
@@ -29,77 +31,76 @@ export function Landing({ locale }: { locale: Locale }) {
   );
 }
 
-function SiteMock({
-  stage,
-  label,
+function H2({
+  children,
+  id,
+  className,
 }: {
-  stage: "draft" | "preview" | "live";
-  label: string;
+  children: ReactNode;
+  id?: string;
+  className?: string;
 }) {
-  const t = useTranslations("landing.demo.site");
-  const live = stage === "live";
-  return (
-    <div
-      role="img"
-      aria-label={label}
-      className="overflow-hidden rounded-tile border border-line bg-[#f0ede6] p-4 text-[#1b1f1c]"
-    >
-      <div className="flex items-center justify-between text-[11px]">
-        <b className="text-[14px]">{live ? t("name") : "atlas"}</b>
-        <span className="flex gap-3">
-          <span>{t("projects")}</span>
-          <span>{t("studio")}</span>
-          <span>{t("contact")}</span>
-        </span>
-      </div>
-      <p className="mt-3 text-[22px] font-semibold leading-tight tracking-tight">
-        {live ? t("since") : t("headline")}
-      </p>
-      <div className="mt-3 flex h-20 items-end gap-2" aria-hidden="true">
-        <span className="h-16 w-1/4 bg-[#b9703f]" />
-        <span className="h-20 w-1/4 bg-[#8fa3ad]" />
-        <span
-          className={cn(
-            "w-1/4",
-            stage === "draft" ? "h-14 bg-[#1b1f1c]" : "h-16 bg-[#b9b09f]",
-          )}
-        />
-      </div>
-    </div>
-  );
-}
-
-function Heading({ children, id }: { children: ReactNode; id: string }) {
   return (
     <h2
       id={id}
-      className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] desk:text-[34px]"
+      className={cn(
+        "max-w-[18em] text-[31px] leading-[1.08] font-semibold tracking-[-0.032em] text-balance desk:text-[42px]",
+        className,
+      )}
     >
       {children}
     </h2>
   );
 }
 
+const lead =
+  "max-w-[34em] text-[18px] leading-normal text-muted text-pretty desk:text-[20px]";
+const band =
+  "mx-auto flex w-full max-w-[1240px] flex-col gap-[22px] px-4 pt-16 desk:px-10 desk:pt-[88px]";
+const button = "min-h-[46px] rounded-[11px] text-[16px]";
+const big = "min-h-[54px] px-[26px] text-[17px]";
+const stateKind = {
+  ask: "draft",
+  show: "preview",
+  publish: "live",
+  back: "live",
+} as const;
+const artStage: Record<Tab, ArtStage> = {
+  ask: "draft",
+  show: "preview",
+  publish: "preview",
+  back: "live",
+};
+
 function LandingPage({ locale }: { locale: Locale }) {
   const t = useTranslations("landing");
   const common = useTranslations("common");
   const [tab, setTab] = useState<Tab>("ask");
-  const stage = tab === "ask" ? "draft" : tab === "show" ? "preview" : "live";
   const account = `/account?language=${locale}`;
   const register = `/account?language=${locale}&mode=register`;
+  const art: ArtText = {
+    label: t("demo.site.alt"),
+    name: t("demo.site.name"),
+    projects: t("demo.site.projects"),
+    studio: t("demo.site.studio"),
+    contact: t("demo.site.contact"),
+    headlineA: t("demo.site.headlineA"),
+    headlineB: t("demo.site.headlineB"),
+    since: t("demo.site.since"),
+  };
   return (
     <div>
       <main
         lang={locale}
-        className="mx-auto flex max-w-[1180px] flex-col gap-20 px-5 pb-10 text-[17px] desk:gap-28 desk:px-10"
+        className="overflow-x-clip bg-bg text-[17px] leading-[1.55] text-ink"
       >
-        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+        <header className="mx-auto flex max-w-[1240px] items-center justify-between gap-6 px-4 py-3 desk:px-10 desk:py-[18px]">
           <Link href={locale === "tr" ? "/tr" : "/"} aria-label="Codomain">
-            <Logo />
+            <Logo className="text-[17px] desk:text-[21px]" />
           </Link>
           <nav
             aria-label={t("nav.label")}
-            className="hidden gap-7 text-small text-muted desk:flex"
+            className="hidden gap-7 desk:flex [&_a]:py-2.5 [&_a]:text-[16px] [&_a]:font-medium [&_a]:text-muted [&_a]:no-underline [&_a:hover]:text-ink"
           >
             <a href="#how">{t("nav.how")}</a>
             <a href="#solves">{t("nav.solves")}</a>
@@ -110,7 +111,7 @@ function LandingPage({ locale }: { locale: Locale }) {
             <span
               role="group"
               aria-label={common("language")}
-              className="inline-flex gap-1 rounded-control border border-line bg-surface p-0.5 text-small font-semibold"
+              className="inline-flex flex-none gap-0.5 rounded-xl border border-line bg-surface p-[3px] text-[13px] font-semibold desk:text-[14px]"
             >
               {(["tr", "en"] as const).map((code) => (
                 <Link
@@ -122,213 +123,263 @@ function LandingPage({ locale }: { locale: Locale }) {
                   aria-current={code === locale ? "true" : undefined}
                   onClick={() => rememberCustomerLanguage(code)}
                   className={cn(
-                    "inline-flex min-h-10 min-w-11 items-center justify-center rounded-[8px] px-2.5",
-                    code === locale ? "bg-primary text-on-primary" : "text-ink",
+                    "inline-flex min-h-9 min-w-[30px] items-center justify-center rounded-[9px] px-[5px] no-underline desk:min-w-[38px] desk:px-2",
+                    code === locale
+                      ? "bg-primary text-bg hover:text-bg"
+                      : "text-ink hover:text-ink",
                   )}
                 >
                   {code.toUpperCase()}
                 </Link>
               ))}
             </span>
-            <Button asChild variant="quiet" className="hidden desk:inline-flex">
+            <Button
+              asChild
+              variant="quiet"
+              className={cn(button, "hidden desk:inline-flex")}
+            >
               <Link href={account}>{t("signIn")}</Link>
             </Button>
-            <Button asChild variant="primary">
+            <Button
+              asChild
+              variant="primary"
+              className={cn(
+                button,
+                "px-2.5 text-[14px] desk:px-[18px] desk:text-[16px]",
+              )}
+            >
               <Link href={register}>{t("start")}</Link>
             </Button>
           </div>
         </header>
 
-        <section className="flex max-w-[820px] flex-col gap-5">
-          <h1 className="text-[42px] font-semibold leading-[1.05] tracking-[-0.035em] desk:text-[52px]">
-            {t("hero.title")}
-          </h1>
-          <p className="max-w-[640px] text-muted">{t("hero.lead")}</p>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild variant="primary">
-              <Link href={register}>{t("start")}</Link>
-            </Button>
-            <Button asChild>
-              <Link href={account}>{t("signIn")}</Link>
-            </Button>
-          </div>
-        </section>
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-10 px-4 pt-9 pb-5 desk:gap-16 desk:px-10 desk:pt-16 desk:pb-10">
+          <section className="flex max-w-[900px] flex-col gap-[26px]">
+            <h1 className="text-[42px] leading-[1.05] font-semibold tracking-[-0.042em] text-balance desk:text-[68px] desk:leading-[1.02]">
+              {t("hero.title")}
+            </h1>
+            <p className={lead}>{t("hero.lead")}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button asChild variant="primary" className={cn(button, big)}>
+                <Link href={register}>{t("start")}</Link>
+              </Button>
+              <Button asChild className={cn(button, big)}>
+                <a href="#how">{t("nav.how")}</a>
+              </Button>
+            </div>
+          </section>
 
-        <section
-          aria-label={t("demo.label")}
-          className="-mt-8 rounded-panel bg-soft p-5 desk:p-8"
-        >
-          <div role="tablist" className="mb-6 flex flex-wrap gap-1">
-            {tabs.map((name) => (
-              <button
-                key={name}
-                type="button"
-                role="tab"
-                aria-selected={tab === name}
-                onClick={() => setTab(name)}
-                className={cn(
-                  "min-h-11 rounded-control px-4 text-small font-semibold",
-                  tab === name ? "bg-surface text-ink" : "text-muted",
-                )}
+          <section
+            aria-label={t("demo.label")}
+            className="-mx-4 bg-soft px-4 pt-5 pb-7 desk:mx-0 desk:rounded-[28px] desk:p-7"
+          >
+            <div
+              role="tablist"
+              className="mb-6 flex gap-1.5 overflow-x-auto [scrollbar-width:none] desk:flex-wrap"
+            >
+              {tabs.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === name}
+                  onClick={() => setTab(name)}
+                  className={cn(
+                    "min-h-[46px] flex-none cursor-pointer rounded-[11px] px-[13px] text-[16px] font-semibold desk:px-[18px]",
+                    tab === name
+                      ? "bg-surface text-ink"
+                      : "text-muted hover:text-ink",
+                  )}
+                >
+                  {t(`demo.tabs.${name}`)}
+                </button>
+              ))}
+            </div>
+            <div
+              role="tabpanel"
+              className="grid items-center gap-[22px] desk:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] desk:gap-9"
+            >
+              <div
+                aria-live="polite"
+                className="flex min-h-[190px] flex-col justify-center gap-3.5 desk:min-h-[210px]"
               >
-                {t(`demo.tabs.${name}`)}
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel" className="grid gap-6 desk:grid-cols-2">
-            <div className="flex flex-col justify-end gap-3 text-small">
-              <p className="ml-auto max-w-[90%] rounded-tile bg-primary p-3.5 text-on-primary">
-                {t(`demo.${tab}.say`)}
-              </p>
-              <p className="max-w-[90%] rounded-tile bg-surface p-3.5">
-                {t(`demo.${tab}.answer`)}
-              </p>
+                <p className="max-w-[88%] self-end rounded-[18px_18px_5px_18px] bg-primary px-[18px] py-3.5 text-on-primary">
+                  {t(`demo.${tab}.say`)}
+                </p>
+                <p className="max-w-[88%] self-start rounded-[18px_18px_18px_5px] bg-surface px-[18px] py-3.5">
+                  {t(`demo.${tab}.answer`)}
+                </p>
+              </div>
+              <div className="flex flex-col gap-3">
+                <StatusMark
+                  kind={stateKind[tab]}
+                  className="gap-2.5 text-[17px] [&>i]:size-[17px] [&>i]:border-2"
+                >
+                  {t(`demo.${tab}.status`)}
+                </StatusMark>
+                <SiteArt stage={artStage[tab]} text={art} />
+                <p className="text-[14px] text-muted">
+                  {t(`demo.${tab}.note`)}
+                </p>
+              </div>
             </div>
-            <div className="flex flex-col gap-2">
-              <p className="text-small font-semibold">
-                {t(`demo.${tab}.status`)}
-              </p>
-              <SiteMock stage={stage} label={t("demo.site.alt")} />
-              <p className="text-caption text-muted">{t(`demo.${tab}.note`)}</p>
-            </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
-        <section
-          id="how"
-          aria-labelledby="how-title"
-          className="flex flex-col gap-6"
-        >
-          <div className="flex flex-col gap-3">
-            <Heading id="how-title">{t("steps.title")}</Heading>
-            <p className="text-muted">{t("steps.lead")}</p>
-          </div>
-          <ol className="grid gap-6 desk:grid-cols-4">
+        <section id="how" aria-labelledby="how-title" className={band}>
+          <H2 id="how-title">{t("steps.title")}</H2>
+          <p className={lead}>{t("steps.lead")}</p>
+          <ol className="mt-[18px] grid gap-8 desk:grid-cols-4 desk:gap-7">
             {steps.map((step, index) => (
-              <li key={step} className="border-t-2 border-primary pt-3">
-                <span className="text-small text-muted">{index + 1}</span>
-                <h3 className="text-[17px] font-semibold">
+              <li
+                key={step}
+                className="flex flex-col gap-1 border-t-2 border-primary pt-4"
+              >
+                <span className="font-semibold text-primary">{index + 1}</span>
+                <h3 className="text-[19px] font-semibold tracking-[-0.012em]">
                   {t(`steps.${step}`)}
                 </h3>
-                <p className="text-small text-muted">
-                  {t(`steps.${step}Text`)}
-                </p>
+                <p className="text-muted">{t(`steps.${step}Text`)}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section
-          id="solves"
-          aria-labelledby="solves-title"
-          className="flex flex-col gap-6"
-        >
-          <Heading id="solves-title">{t("solves.title")}</Heading>
-          <ul className="border-b border-line">
+        <section id="solves" aria-labelledby="solves-title" className={band}>
+          <H2 id="solves-title">{t("solves.title")}</H2>
+          <dl className="mt-3.5">
             {problems.map((n) => (
-              <li
+              <div
                 key={n}
-                className="grid gap-2 border-t border-line py-5 desk:grid-cols-2 desk:gap-10"
+                className="grid gap-2.5 border-t border-line-strong py-[22px] desk:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] desk:gap-12 desk:py-7"
               >
-                <p className="text-[19px] font-semibold tracking-tight">
+                <dt className="text-[21px] leading-tight font-semibold tracking-[-0.018em] text-balance desk:text-[24px]">
                   {t(`solves.q${n}`)}
-                </p>
-                <p className="text-small text-muted">{t(`solves.a${n}`)}</p>
-              </li>
+                </dt>
+                <dd className="text-[18px] text-muted">{t(`solves.a${n}`)}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </section>
 
-        <section
-          id="panel"
-          aria-labelledby="panel-title"
-          className="flex flex-col gap-6"
-        >
-          <div className="flex flex-col gap-3">
-            <Heading id="panel-title">{t("panel.title")}</Heading>
-            <p className="text-muted">{t("panel.lead")}</p>
-          </div>
-          <div className="grid gap-6 desk:grid-cols-3">
-            {(["draft", "preview", "live"] as const).map((name) => (
-              <figure key={name} className="flex flex-col gap-2">
-                <figcaption className="font-semibold">
+        <section id="panel" aria-labelledby="panel-title" className={band}>
+          <H2 id="panel-title">{t("panel.title")}</H2>
+          <p className={lead}>{t("panel.lead")}</p>
+          <div className="mt-3.5 grid gap-8 desk:grid-cols-3 desk:gap-6">
+            {(
+              [
+                ["draft", "draft"],
+                ["preview", "preview"],
+                ["live", "live"],
+              ] as const
+            ).map(([name, kind]) => (
+              <figure key={name} className="m-0 flex flex-col gap-3.5">
+                <StatusMark
+                  kind={kind}
+                  className="gap-2.5 text-[17px] [&>i]:size-[17px] [&>i]:border-2"
+                >
                   {t(`panel.${name}`)}
-                </figcaption>
-                <SiteMock stage={name} label={t("demo.site.alt")} />
-                <p className="text-small text-muted">
+                </StatusMark>
+                <SiteArt stage={name} text={art} />
+                <figcaption className="text-muted">
                   {t(`panel.${name}Text`)}
-                </p>
+                </figcaption>
               </figure>
             ))}
           </div>
-          <p className="text-muted">{t("panel.more")}</p>
         </section>
 
-        <section className="flex max-w-[560px] flex-col gap-3">
-          <div className="flex flex-col gap-3">
-            <h2 className="text-[27px] font-semibold tracking-tight">
-              {t("free.title")}
-            </h2>
-            <ul className="text-small">
-              <li className="border-t border-line py-3">
+        <section
+          className={cn(
+            band,
+            "grid gap-11 desk:grid-cols-2 desk:items-start desk:gap-16",
+          )}
+        >
+          <div className="flex flex-col gap-5">
+            <H2 className="text-[31px] desk:text-[30px]">{t("works.title")}</H2>
+            <p className="max-w-[28em] text-muted">{t("works.text")}</p>
+          </div>
+          <div className="flex flex-col gap-5">
+            <H2 className="text-[31px] desk:text-[30px]">{t("free.title")}</H2>
+            <ul>
+              <li className="border-t border-line py-2.5">
                 <b>{t("free.sitesValue")}</b> {t("free.sitesText")}
               </li>
-              <li className="border-t border-line py-3">
+              <li className="border-t border-line py-2.5">
                 <b>{t("free.storageValue")}</b> {t("free.storageText")}
               </li>
-              <li className="border-t border-line py-3">
+              <li className="border-t border-line py-2.5">
                 {t("free.trafficLabel")} <b>{t("free.trafficValue")}</b>{" "}
                 {t("free.trafficText")}
+              </li>
+              <li className="border-t border-line py-2.5">
+                {t("free.versionsLabel")} <b>{t("free.versionsValue")}</b>{" "}
+                {t("free.versionsText")}
               </li>
             </ul>
             <p className="text-caption text-muted">{t("free.note")}</p>
           </div>
         </section>
 
-        <section
-          id="faq"
-          aria-labelledby="faq-title"
-          className="flex flex-col gap-6"
-        >
-          <Heading id="faq-title">{t("faq.title")}</Heading>
-          <div className="border-b border-line">
+        <section id="faq" aria-labelledby="faq-title" className={band}>
+          <H2 id="faq-title">{t("faq.title")}</H2>
+          <div>
             {questions.map((n) => (
-              <details key={n} className="group border-t border-line py-4">
-                <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+              <details
+                key={n}
+                open={n === "1"}
+                className="border-t border-line-strong py-1.5"
+              >
+                <summary className="cursor-pointer py-4 text-[20px] font-semibold tracking-[-0.012em]">
                   {t(`faq.q${n}`)}
                 </summary>
-                <p className="max-w-[640px] pt-2 text-small text-muted">
-                  {t(`faq.a${n}`)}
-                </p>
+                <p className="max-w-[40em] pb-5 text-muted">{t(`faq.a${n}`)}</p>
               </details>
             ))}
           </div>
         </section>
 
-        <section className="flex flex-col items-start gap-5 rounded-panel bg-[#0f5138] p-8 text-white desk:p-14">
-          <h2 className="max-w-[420px] text-[38px] font-semibold leading-[1.05] tracking-[-0.03em] desk:text-[52px]">
+        <section className="relative mx-4 mt-[72px] flex max-w-[1160px] flex-col items-start gap-7 overflow-hidden rounded-3xl bg-[#0f5138] px-6 pt-11 pb-[190px] text-white desk:mx-auto desk:mt-[104px] desk:rounded-[32px] desk:px-14 desk:py-[72px]">
+          <h2 className="relative max-w-[9em] text-[38px] leading-[1.08] font-semibold tracking-[-0.032em] text-balance desk:text-[52px]">
             {t("cta")}
           </h2>
           <Button
             asChild
-            className="border-white bg-white text-[#0f5138] hover:bg-white hover:text-[#0f5138]"
+            className={cn(
+              button,
+              big,
+              "relative border-white bg-white text-[#14201a] hover:bg-white hover:text-[#14201a]",
+            )}
           >
             <Link href={register}>{t("start")}</Link>
           </Button>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 32 32"
+            fill="none"
+            className="absolute -right-10 -bottom-[120px] size-[300px] text-[#2b7354] desk:top-[-60px] desk:-right-[70px] desk:bottom-auto desk:size-[520px]"
+          >
+            <path
+              d="M14 4.5H8a3.5 3.5 0 00-3.5 3.5V24a3.5 3.5 0 003.5 3.5h6"
+              transform="translate(1.5 0)"
+              stroke="currentColor"
+              strokeWidth="3"
+            />
+            <path
+              d="M17 3h2a10 10 0 0110 10v11a5 5 0 01-5 5h-7z"
+              fill="currentColor"
+            />
+          </svg>
         </section>
 
         <footer
           aria-label={t("footer.label")}
-          className="flex flex-wrap items-center justify-between gap-4 text-small"
+          className="mx-auto flex max-w-[1240px] flex-col flex-wrap justify-between gap-5 px-4 py-9 desk:flex-row desk:px-10 desk:py-12"
         >
           <Logo />
-          <span className="flex gap-6">
-            <Link href={register} className="underline underline-offset-4">
-              {t("footer.terms")}
-            </Link>
-            <Link href={account} className="underline underline-offset-4">
-              {t("signIn")}
-            </Link>
+          <span className="flex items-center gap-6">
+            <Link href={register}>{t("footer.terms")}</Link>
+            <Link href={account}>{t("signIn")}</Link>
           </span>
         </footer>
       </main>

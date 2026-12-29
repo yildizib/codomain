@@ -51,5 +51,7 @@
     "site": "Create a site",
     "assistants": "Open connection details",
     "manage": "Manage sites"
-  }
+  },
+  "language": "Language",
+  "openGuide": "Open the guide"
 }

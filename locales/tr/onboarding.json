@@ -51,5 +51,7 @@
     "site": "Site oluştur",
     "assistants": "Bağlantı bilgisini aç",
     "manage": "Siteleri yönet"
-  }
+  },
+  "language": "Dil",
+  "openGuide": "Rehbere git"
 }

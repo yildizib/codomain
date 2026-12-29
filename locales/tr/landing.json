@@ -49,9 +49,10 @@
       "projects": "Projeler",
       "studio": "Ofis",
       "contact": "İletişim",
-      "headline": "Işığa göre tasarlanan yapılar",
       "since": "İstanbul, 2009’dan beri",
-      "alt": "Örnek sitenin görünümü"
+      "alt": "Örnek sitenin görünümü",
+      "headlineA": "Işığa göre tasarlanan",
+      "headlineB": "yapılar"
     }
   },
   "steps": {
@@ -85,8 +86,7 @@
     "preview": "Önizleme",
     "previewText": "Müşterine gönderdiğin sabit sürüm.",
     "live": "Canlı",
-    "liveText": "Ziyaretçilerin gördüğü site.",
-    "more": "Panelde sürümleri gör, yayına al, geri dön"
+    "liveText": "Ziyaretçilerin gördüğü site."
   },
   "free": {
     "title": "Ücretsiz hesapta neler var",
@@ -97,7 +97,10 @@
     "trafficLabel": "Site başına ayda",
     "trafficValue": "10 GB",
     "trafficText": "trafik",
-    "note": "Varsayılan sınırlar. Yönetici bunları değiştirebilir."
+    "note": "Varsayılan sınırlar. Yönetici bunları değiştirebilir.",
+    "versionsLabel": "Site başına",
+    "versionsValue": "50 sürüm",
+    "versionsText": "geçmişi"
   },
   "faq": {
     "title": "Sorular",
@@ -114,5 +117,9 @@
   "footer": {
     "label": "Alt bilgi",
     "terms": "Kullanım koşulları ve gizlilik"
+  },
+  "works": {
+    "title": "Kullandığın asistanla çalışır",
+    "text": "MCP destekleyen her asistan aynı bağlantı bilgileriyle bağlanır. Bilgileri bir kez girersin, asistanın kendini ona göre ayarlar."
   }
 }

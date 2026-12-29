@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../src/components/ui/toast";
 import { PanelIntlProvider } from "../../src/i18n/provider";
+import { RestartGuideButton } from "./customer-onboarding";
 import AccountPage from "./page";
 import type { OnboardingProgress } from "@codomain/contracts/account";
 
@@ -267,10 +268,29 @@ it("resumes a skipped guide on return, restarts it, and saves completion", async
   expect(onboarding).toEqual({ step: "connection", status: "active" });
   await act(async () => button("Skip for now").click());
   expect(onboarding).toEqual({ step: "connection", status: "skipped" });
+  expect(document.querySelector("h1")?.textContent).not.toContain(
+    "Where should",
+  );
+  expect(document.body.textContent).toContain("The guide is paused.");
   await act(async () => root.unmount());
-  await mount();
+  root = createRoot(element("div"));
+  await act(async () =>
+    root.render(
+      <PanelIntlProvider>
+        <RestartGuideButton csrfToken={session.csrfToken} />
+      </PanelIntlProvider>,
+    ),
+  );
   await act(async () => button("Restart guide").click());
   expect(onboarding).toEqual({ step: "intro", status: "active" });
+  expect(document.body.textContent).toContain("Open the guide");
+  await act(async () => root.unmount());
+  await mount();
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
+  expect(document.querySelector("nav")).toBeNull();
+  expect(document.querySelector("header")?.textContent).toContain(
+    "Skip for now",
+  );
   for (let i = 0; i < 5; i++) await act(async () => button("Continue").click());
   await act(async () => button("Finish guide").click());
   expect(onboarding).toEqual({ step: "publish", status: "complete" });
@@ -278,7 +298,7 @@ it("resumes a skipped guide on return, restarts it, and saves completion", async
 });
 
 beforeEach(() => {
-  onboarding = { step: "intro", status: "active" };
+  onboarding = { step: "intro", status: "skipped" };
   profileLanguage = "en";
   jobStatus = "running";
   current = new Window({ url: "http://localhost/account" });
