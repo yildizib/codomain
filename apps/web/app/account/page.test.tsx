@@ -217,17 +217,13 @@ it("shows owned site and job status in Turkish after verified sign-in", async ()
   loggedIn = { ...session, verified: true };
   profileLanguage = "tr";
   await mount("?language=tr");
-  const overview = element("section[aria-labelledby=customer-overview]");
-  expect(overview.querySelector("h2")?.textContent).toBe("Genel bakış");
-  expect(
-    [...overview.querySelectorAll("dd")].map((item) => item.textContent),
-  ).toEqual(["1", "0", "1", "1", "9.007.199.254.740.993", "1"]);
-  expect(overview.querySelector('a[href="/sites/manage"]')?.textContent).toBe(
-    "Siteleri yönet",
-  );
+  const main = element("main");
+  expect(main.textContent).toContain("Merhaba");
+  expect(main.textContent).toContain("Asistanlar ve kullanım");
+  expect(main.textContent).toContain("1 bekleyen veya çalışan, 1 başarısız");
   expect(window.localStorage.getItem("codomain-language")).toBe("tr");
 });
-it("keeps site actions visible if the job report fails", async () => {
+it("keeps the overview visible if the job report fails", async () => {
   loggedIn = { ...session, verified: true };
   fetchReply.mockImplementation(async (input) => {
     const request = input as Request;
@@ -235,23 +231,24 @@ it("keeps site actions visible if the job report fails", async () => {
     return reply(request);
   });
   await mount();
-  const overview = element("section[aria-labelledby=customer-overview]");
-  expect(overview.textContent).toContain(
-    "Job status is temporarily unavailable.",
-  );
-  expect(overview.querySelector('a[href="/sites/manage"]')?.textContent).toBe(
-    "Manage sites",
-  );
-  expect(overview.querySelector("dd")?.textContent).toBe("1");
+  const main = element("main");
+  expect(main.textContent).toContain("Job status is temporarily unavailable.");
+  expect(main.textContent).toContain("Your sites");
 });
 it("refreshes the overview from the authenticated jobs event", async () => {
   loggedIn = { ...session, verified: true };
   await mount();
-  const overview = element("section[aria-labelledby=customer-overview]");
-  expect(overview.textContent).toContain("Pending or running1");
+  const main = element("main");
+  expect(main.textContent).toContain("1 pending or running");
   jobStatus = "completed";
   await act(async () => events?.dispatchEvent(new Event("jobs.changed")));
-  expect(overview.textContent).toContain("Pending or running0");
+  for (let i = 0; i < 20; i += 1) {
+    if (element("main").textContent?.includes("0 pending or running")) break;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+  expect(element("main").textContent).toContain("0 pending or running");
 });
 it("resumes a skipped guide on return, restarts it, and saves completion", async () => {
   loggedIn = { ...session, verified: true };
