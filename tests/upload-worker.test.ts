@@ -200,3 +200,64 @@ it("processes durable upload receipts, keeps scanner outages retryable and recor
   }
   expect(publisher.disconnect).toHaveBeenCalledTimes(1);
 });
+
+it("reports a lost stored file and still processes the next upload", async () => {
+  const job = () => ({
+    id: crypto.randomUUID(),
+    accountId: crypto.randomUUID(),
+    tokenId: crypto.randomUUID(),
+    input: {
+      status: "queued",
+      siteId: crypto.randomUUID(),
+      uploadId: crypto.randomUUID(),
+    },
+  });
+  const lost = job();
+  const next = job();
+  const file = { path: "index.html", size: 10, sha256: "a".repeat(64) };
+  const manager = {};
+  const finished: unknown[] = [];
+  stubs.pending.mockResolvedValue([lost, next]);
+  stubs.begin.mockResolvedValue(true);
+  stubs.inspect.mockReset().mockResolvedValue({
+    status: "available",
+    upload: {
+      processingUntil: new Date(Date.now() + 10_000),
+      files: [file],
+      missing: [],
+    },
+  });
+  stubs.files.readVerified
+    .mockReset()
+    .mockRejectedValueOnce(Object.assign(new Error("gone"), { code: "ENOENT" }))
+    .mockResolvedValueOnce(Buffer.alloc(10));
+  stubs.verify.mockReset().mockResolvedValue("clean");
+  stubs.commit
+    .mockReset()
+    .mockImplementation(async (_actor, _site, _upload, verification) => ({
+      status: verification === "clean" ? "stale" : verification,
+    }));
+  stubs.finish.mockReset().mockImplementation(async (id, execute) => {
+    finished.push([id, await execute(manager)]);
+    return true;
+  });
+  stubs.files.stagedUploadIds.mockResolvedValue([]);
+  stubs.files.verifiedAccountIds.mockResolvedValue([]);
+
+  const worker = createUploadWorker(
+    { manager } as Parameters<typeof createUploadWorker>[0],
+    {},
+    "fixture",
+    { publish: vi.fn(), disconnect: vi.fn() },
+  );
+  try {
+    await worker.sweep();
+  } finally {
+    worker.close();
+  }
+
+  expect(finished).toEqual([
+    [lost.id, { status: "failed", result: { status: "files-missing" } }],
+    [next.id, { status: "failed", result: { status: "stale" } }],
+  ]);
+});

@@ -36,6 +36,13 @@ import { Redis } from "ioredis";
 import { recordCommittedStorageNotices } from "./storage-notification-delivery.js";
 import type { createWorkerDatabase } from "./database.js";
 
+// One lost file must fail its own upload, not stop every later one.
+function lostFile(error: unknown): undefined {
+  if (error instanceof Error && "code" in error && error.code === "ENOENT")
+    return undefined;
+  throw error;
+}
+
 export function createUploadWorker(
   database: ReturnType<typeof createWorkerDatabase>,
   env: NodeJS.ProcessEnv,
@@ -121,7 +128,9 @@ export function createUploadWorker(
           const staged = stagedHashes.has(file.sha256);
           const bytes = staged
             ? await files.readStaged(request.uploadId, file.sha256, signal)
-            : await files.readVerified(actor.accountId, file.sha256, signal);
+            : await files
+                .readVerified(actor.accountId, file.sha256, signal)
+                .catch(lostFile);
           if (!bytes) {
             outcome = "files-missing";
             break;
