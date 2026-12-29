@@ -1,9 +1,20 @@
-import { Window } from "happy-dom";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+// @vitest-environment happy-dom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PanelIntlProvider } from "../../../src/i18n/provider";
 import AssistantCredentialsPage from "./page";
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/account/assistants",
+}));
 const respond = vi.fn<typeof fetch>();
 vi.mock("../../../src/api-client", async (importOriginal) => {
   const original =
@@ -17,19 +28,26 @@ vi.mock("../../../src/api-client", async (importOriginal) => {
   };
 });
 
+beforeEach(() => window.localStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
 it("keeps the issuance retry key, renders a secret only when disclosed, and manages credential state", async () => {
-  const browser = new Window({ url: "http://localhost/account/assistants" });
-  browser.document.body.innerHTML = "<div></div>";
-  vi.stubGlobal("window", browser);
-  vi.stubGlobal("self", browser);
-  vi.stubGlobal("document", browser.document);
-  vi.stubGlobal("FormData", browser.FormData);
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const confirm = vi.fn().mockReturnValue(true);
-  Object.defineProperty(browser, "confirm", { value: confirm });
-  const root = createRoot(document.querySelector("div")!);
+  const eventStream = new EventTarget();
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      addEventListener = eventStream.addEventListener.bind(eventStream);
+      close = vi.fn();
+    },
+  );
   const writeText = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  Object.defineProperty(window.navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
   const id = crypto.randomUUID();
   let row = {
     id,
@@ -41,16 +59,8 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
   };
   let listed = false;
   let verified = false;
-  const requests: (string | null)[] = [];
   let completed = false;
-  const eventStream = new EventTarget();
-  const close = vi.fn();
-  Object.defineProperty(browser, "EventSource", {
-    value: class {
-      addEventListener = eventStream.addEventListener.bind(eventStream);
-      close = close;
-    },
-  });
+  const requests: (string | null)[] = [];
   const secret = `cdm_${"a".repeat(43)}`;
   respond.mockImplementation(async (request) => {
     if (!(request instanceof Request))
@@ -105,77 +115,91 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
     };
     return Response.json({ status: "changed", credential: row });
   });
-  const findButton = (name: string) =>
-    [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === name,
-    );
-  const click = (name: string) => act(async () => findButton(name)!.click());
-  const submit = (selector: string, name: string) =>
+  render(
+    <PanelIntlProvider>
+      <AssistantCredentialsPage />
+    </PanelIntlProvider>,
+  );
+  const click = (name: string) =>
     act(async () => {
-      const form = document.querySelector<HTMLFormElement>(selector)!;
-      form.querySelector<HTMLInputElement>("input[name=name]")!.value = name;
-      form.requestSubmit();
+      fireEvent.click(screen.getByRole("button", { name }));
     });
-  try {
-    await act(async () => root.render(<AssistantCredentialsPage />));
-    expect(document.querySelector("progress")).toBeNull();
-    completed = true;
-    await act(async () => eventStream.dispatchEvent(new Event("jobs.changed")));
-    expect(document.querySelector("progress")?.getAttribute("value")).toBe(
+  const create = async (name: string) => {
+    if (!screen.queryByRole("form")) await click("Connect assistant");
+    const form = screen.getByRole("form");
+    fireEvent.change(within(form).getByLabelText("Key name"), {
+      target: { value: name },
+    });
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+  };
+
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  completed = true;
+  await act(async () => eventStream.dispatchEvent(new Event("jobs.changed")));
+  await waitFor(() =>
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
       "100",
+    ),
+  );
+  await create("work");
+  expect(requests).toHaveLength(0);
+  verified = true;
+  await create("work");
+  expect(screen.getByRole("alert")).toBeTruthy();
+  await create("work");
+  expect(requests[1]).toBe(requests[0]);
+  expect(document.querySelector("code")).toBeNull();
+  expect(screen.getByRole("status").textContent).toContain("already created");
+  await create("work");
+  expect(document.querySelector("code")?.textContent).toBe(
+    "https://panel.example.test/mcp",
+  );
+  expect(document.querySelectorAll("code")[1]?.textContent).toBe(secret);
+  const prompt = screen.getByLabelText<HTMLTextAreaElement>("Setup prompt");
+  expect(prompt.value).toContain("https://panel.example.test/mcp");
+  expect(prompt.value).toContain(secret);
+  expect(prompt.value).toContain("Authorization: Bearer " + secret);
+  expect(document.body.textContent).not.toContain("Assistant client");
+  expect(document.querySelector("select[name=client]")).toBeNull();
+  await click("Copy text");
+  expect(writeText).toHaveBeenCalledWith(prompt.value);
+  expect(document.body.textContent).toContain("Setup prompt copied.");
+  writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+  await click("Copy text");
+  expect(document.body.textContent).toContain(
+    "Copy the prompt from the text field.",
+  );
+  await click("Done");
+  expect(document.querySelector("code")).toBeNull();
+  await create("extra");
+  expect(document.body.textContent).toContain("(5)");
+  expect(document.querySelector("code")).toBeNull();
+  expect(screen.queryByLabelText("Setup prompt")).toBeNull();
+  expect(document.querySelectorAll("form select")).toHaveLength(1);
+
+  await click("Rename");
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Key name"), {
+    target: { value: "Renamed" },
+  });
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save name" }));
+  });
+  await screen.findByRole("heading", { name: "Renamed" });
+  await click("Suspend");
+  await click("Resume");
+  await click("Remove");
+  const confirm = await screen.findByRole("dialog");
+  expect(requests).toHaveLength(7);
+  await act(async () => {
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "Remove key" }),
     );
-    await submit(".legacy > form", "work");
-    expect(requests).toHaveLength(0);
-    verified = true;
-    await submit(".legacy > form", "work");
-    expect(document.querySelector("[role=alert]")).not.toBeNull();
-    await submit(".legacy > form", "work");
-    expect(requests[1]).toBe(requests[0]);
-    expect(document.querySelector("code")).toBeNull();
-    expect(document.querySelector("[role=status]")?.textContent).toContain(
-      "already created",
-    );
-    await submit(".legacy > form", "work");
-    expect(document.querySelector("code")?.textContent).toBe(secret);
-    expect(document.querySelector("textarea")?.value).toContain(
-      "https://panel.example.test/mcp",
-    );
-    expect(document.querySelector("textarea")?.value).toContain(secret);
-    expect(document.querySelector("textarea")?.value).toContain(
-      "Authorization: Bearer " + secret,
-    );
-    expect(document.body.textContent).not.toContain("Assistant client");
-    expect(document.querySelector("select[name=client]")).toBeNull();
-    expect(document.querySelectorAll("form select")).toHaveLength(1);
-    await click("Copy setup prompt");
-    expect(writeText).toHaveBeenCalledWith(
-      document.querySelector("textarea")?.value,
-    );
-    expect(document.body.textContent).toContain("Setup prompt copied.");
-    writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
-    await click("Copy setup prompt");
-    expect(document.body.textContent).toContain(
-      "Copy the prompt from the text field.",
-    );
-    await submit(".legacy > form", "extra");
-    expect(document.querySelector("[role=status]")?.textContent).toContain(
-      "(5)",
-    );
-    expect(document.querySelector("code")).toBeNull();
-    expect(document.querySelector("textarea")).toBeNull();
-    await submit("section form", "Renamed");
-    expect(document.querySelector("h2")?.textContent).toBe("Renamed");
-    await click("Deactivate");
-    await click("Reactivate");
-    await click("Revoke");
-    expect(confirm).toHaveBeenCalledOnce();
-    expect(document.querySelector("section p")?.textContent).toContain(
-      "Revoked",
-    );
-    expect(findButton("Reactivate")).toBeUndefined();
-  } finally {
-    await act(async () => root.unmount());
-    await browser.happyDOM.close();
-    vi.unstubAllGlobals();
-  }
+  });
+  await waitFor(() => expect(screen.getByText("Removed")).toBeTruthy());
+  expect(requests).toHaveLength(8);
+  expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
 });

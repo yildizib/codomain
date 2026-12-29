@@ -1,1 +1,115 @@
-{}
+{
+  "title": "Asistanlar",
+  "description": "Erişim anahtarlarını buradan oluşturur, askıya alır veya kaldırırsın.",
+  "connect": "Asistan bağla",
+  "form": {
+    "title": "Asistan bağla",
+    "name": "Anahtarın adı",
+    "duration": "Geçerlilik",
+    "days": "{days} gün",
+    "year": "1 yıl",
+    "never": "Süresiz",
+    "access": "Bu asistan bütün sitelerini düzenleyebilir ve yayınlayabilir. Şifrene ve hesap ayarlarına erişemez.",
+    "create": "Anahtarı oluştur",
+    "cancel": "Vazgeç"
+  },
+  "issued": {
+    "title": "Anahtarın hazır",
+    "replayTitle": "Bu anahtar zaten oluşturuldu",
+    "replay": "Anahtar zaten oluşturuldu ve bir daha gösterilemez. Kaybettiysen kaldırıp yenisini oluştur.",
+    "intro": "Metni kopyalayıp asistanının sohbetine yapıştır. Bağlantıyı kurar ve dener. Aynı bilgiler her asistan için geçerlidir.",
+    "details": "Bağlantı bilgileri",
+    "address": "Adres",
+    "key": "Anahtar",
+    "promptLabel": "Kurulum metni",
+    "copy": "Metni kopyala",
+    "copied": "Kurulum metni kopyalandı.",
+    "copyFailed": "Metni metin alanından kopyala.",
+    "download": "Dosya olarak indir",
+    "warning": "Anahtar yalnızca şimdi görünür. Asistanının sohbet geçmişinde kalabilir. Kaybedersen kaldırıp yenisini oluşturursun.",
+    "done": "Ekledim, bitti"
+  },
+  "keys": {
+    "title": "Anahtarların",
+    "count": "{count} açık",
+    "loading": "Anahtarlar yükleniyor",
+    "failed": "Anahtarlar yüklenemedi.",
+    "empty": "Henüz anahtar yok.",
+    "emptyHint": "İlk asistanını bağlamak için bir anahtar oluştur.",
+    "expires": "{date} tarihinde biter",
+    "noExpiry": "Süresiz",
+    "protectionPending": "Kurtarma kaydı korumaya alınmayı bekliyor",
+    "hint": "Askıya aldığın anahtar çalışmaz, istediğinde aynı anahtarla devam edersin. Kaldırdığın anahtar geri gelmez.",
+    "refresh": "Yenile",
+    "state": {
+      "active": "Açık",
+      "inactive": "Askıda",
+      "expired": "Süresi doldu",
+      "revoked": "Kaldırıldı"
+    },
+    "suspend": "Askıya al",
+    "resume": "Devam ettir",
+    "rename": "Yeniden adlandır",
+    "remove": "Kaldır",
+    "actionsFor": "{name} işlemleri"
+  },
+  "rename": {
+    "title": "Anahtarı yeniden adlandır",
+    "description": "Bu anahtar için yeni bir ad seç.",
+    "save": "Adı kaydet"
+  },
+  "remove": {
+    "title": "Bu anahtar kaldırılsın mı?",
+    "description": "Anahtar kalıcı olarak çalışmaz ve geri getirilemez.",
+    "confirm": "Anahtarı kaldır"
+  },
+  "status": {
+    "changed": "Anahtar güncellendi.",
+    "limit": "Açık anahtar sınırına ulaşıldı ({limit}).",
+    "failed": "İstek tamamlanamadı. Tekrar dene."
+  },
+  "guides": {
+    "title": "Kurulum dokümanları",
+    "assistantTitle": "Asistanın okuyacağı rehber",
+    "assistantDescription": "Araçlar, kurallar ve örnekler. Asistanına ver, Codomain'i kendisi öğrensin.",
+    "open": "Aç",
+    "copy": "Asistan rehberini kopyala",
+    "download": "Asistan rehberini indir",
+    "copied": "Rehber kopyalandı.",
+    "copyFailed": "Rehber kopyalanamadı."
+  },
+  "operations": {
+    "title": "Son asistan işlemleri",
+    "unavailable": "Asistan işlemleri yüklenemedi.",
+    "empty": "Asistanların henüz bir şey yapmadı.",
+    "tool": {
+      "site_create": "Site oluşturma",
+      "draft_lease_acquire": "Düzenleme kilidini alma",
+      "draft_lease_heartbeat": "Düzenleme kilidini yenileme",
+      "draft_lease_release": "Düzenleme kilidini bırakma",
+      "draft_share": "Taslak bağlantısını paylaşma",
+      "draft_link_revoke": "Taslak bağlantısını iptal etme",
+      "version_capture": "Sürüm oluşturma",
+      "version_publish": "Sürümü yayınlama",
+      "draft_publish": "Taslağı yayınlama",
+      "site_unpublish": "Siteyi çevrimdışı alma",
+      "site_indexing_set": "Canlı dizine eklemeyi değiştirme",
+      "draft_routing_set": "Taslak yönlendirmelerini kaydetme",
+      "preview_link_issue": "Önizleme bağlantısı alma",
+      "seo_analyze": "Teknik SEO analizini sıraya alma",
+      "draft_reset": "Taslağı sıfırlama",
+      "preview_link_revoke": "Önizleme bağlantısını iptal etme",
+      "upload_preflight": "Yükleme listesini doğrulama",
+      "upload_commit": "Yüklemeyi doğrulama ve kaydetme",
+      "site_rename": "Site adresini değiştirme",
+      "site_trash": "Siteyi çöp kutusuna taşıma"
+    },
+    "state": {
+      "pending": "Sırada",
+      "running": "Çalışıyor",
+      "completed": "Tamamlandı",
+      "failed": "Başarısız",
+      "cancelled": "İptal edildi"
+    }
+  }
+}

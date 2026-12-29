@@ -6,9 +6,5 @@ export default function AssistantsLayout({
 }: {
   children: ReactNode;
 }) {
-  return (
-    <CustomerFrame section="assistants" guard={false}>
-      {children}
-    </CustomerFrame>
-  );
+  return <CustomerFrame section="assistants">{children}</CustomerFrame>;
 }
