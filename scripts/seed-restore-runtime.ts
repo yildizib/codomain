@@ -14,6 +14,7 @@ const accountId = randomUUID();
 const siteId = randomUUID();
 const versionId = randomUUID();
 const blobId = randomUUID();
+const draftId = randomUUID();
 const now = new Date();
 try {
   if (process.argv[2] === "advance-floor") {
@@ -22,6 +23,22 @@ try {
       .update({ lastVersionNumber: 1 }, { lastVersionNumber: 7 });
     if (updated.affected !== 1)
       throw new Error("Missing fixture version floor.");
+    const renamed = await database
+      .getRepository("FileReference")
+      .update({ path: "index.html" }, { path: "current-only.html" });
+    if (renamed.affected !== 1)
+      throw new Error("Missing fixture file reference.");
+  } else if (process.argv[2] === "lose-live-page") {
+    const administrators = database.getRepository("AdminAccount");
+    await administrators.remove(await administrators.find());
+    const [site] = await database.getRepository("PublishingSite").find();
+    const lost = await database
+      .getRepository("FileReference")
+      .update(
+        { snapshotId: site?.liveVersionId, path: "index.html" },
+        { path: "current-only.html" },
+      );
+    if (lost.affected !== 1) throw new Error("Missing restored live page.");
   } else if (process.argv[2] === "check-floor") {
     const sites = await database.getRepository("PublishingSite").find();
     if (sites.length !== 1 || sites[0]?.lastVersionNumber !== 7) {
@@ -87,7 +104,22 @@ try {
         blobId,
         path: "index.html",
       });
+      await manager.getRepository("SiteDraft").insert({
+        id: draftId,
+        siteId,
+        revision: 1,
+        createdAt: now,
+        settings: {},
+      });
+      await manager.getRepository("FileReference").insert({
+        snapshotId: draftId,
+        siteId,
+        accountId,
+        blobId,
+        path: "draft.html",
+      });
     });
+    console.log(JSON.stringify({ accountId, siteId, versionId }));
   }
 } finally {
   await database.destroy();

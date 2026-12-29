@@ -1,4 +1,4 @@
-import { open, readdir, unlink } from "node:fs/promises";
+import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   selectRetainedRecoveryPoints,
@@ -8,6 +8,7 @@ import {
   readRecoveryPoints,
   verifyRecoveryPoint,
 } from "./recovery-manifests.js";
+import { removeUnreferencedObjects } from "./recovery-objects.js";
 import { withRecoveryStore } from "./recovery-store.js";
 
 export const defaultRecoveryRetention: Readonly<RecoveryRetention> = {
@@ -64,20 +65,10 @@ export function pruneRecoveryPoints(
     } finally {
       await manifests.close();
     }
-    let removedObjects = 0;
-    for (const entry of await readdir(objectDirectory, {
-      withFileTypes: true,
-    })) {
-      const sha256 = entry.name.slice(0, -3);
-      if (
-        entry.isFile() &&
-        /^[a-f0-9]{64}\.gz$/.test(entry.name) &&
-        !references.has(sha256)
-      ) {
-        await unlink(join(objectDirectory, entry.name));
-        removedObjects++;
-      }
-    }
+    const removedObjects = await removeUnreferencedObjects(
+      objectDirectory,
+      references,
+    );
     return { removedPoints: expired.length, removedObjects };
   });
 }

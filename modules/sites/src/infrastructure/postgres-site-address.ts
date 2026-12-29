@@ -18,7 +18,7 @@ import {
   sites,
 } from "./site-schema.js";
 
-const reservationMs = 2 * 60 * 60 * 1000;
+export const reservationMs = 2 * 60 * 60 * 1000;
 const changeWindowMs = 24 * 60 * 60 * 1000;
 
 interface SiteAddressPorts {

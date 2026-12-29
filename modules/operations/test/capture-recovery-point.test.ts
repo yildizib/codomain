@@ -101,6 +101,34 @@ it("selects the newest verified point at or before a UTC date and reports the re
   ).rejects.toThrow("Invalid recovery point UTC date");
 });
 
+it("binds staging to the verified chain independent of JSON property order", async () => {
+  const parentId = await captureRecoveryPoint(input);
+  const pointId = await captureRecoveryPoint({ ...input, parentId });
+  const staging = join(root, "manifest-staging");
+  await mkdir(staging);
+  const stage = () => stageRecoveryPoint(input.destination, pointId, staging);
+  const first = await stage();
+  expect(first.manifestSha256).toMatch(/^[a-f0-9]{64}$/);
+
+  const path = join(input.destination, "manifests", `${parentId}.json`);
+  const parent = (
+    await readRecoveryPoints(join(input.destination, "manifests"))
+  ).get(parentId);
+  if (!parent) throw new Error("Missing captured parent");
+  const { files, ...metadata } = parent;
+  await writeFile(
+    path,
+    JSON.stringify({
+      files: Object.fromEntries(Object.entries(files).reverse()),
+      ...metadata,
+    }),
+  );
+  expect((await stage()).manifestSha256).toBe(first.manifestSha256);
+
+  await writeFile(path, JSON.stringify({ ...parent, release: "v2.0.0" }));
+  expect((await stage()).manifestSha256).not.toBe(first.manifestSha256);
+});
+
 it("publishes a verified recovery point and success timestamp, fail-closing on a corrupt ancestor", async () => {
   const id = await captureRecoveryPoint(input);
   const status = join(input.destination, "last-successful-backup");

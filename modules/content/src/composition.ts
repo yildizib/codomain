@@ -62,6 +62,8 @@ export {
   removeUnreferencedRestoredFiles,
   verifyRestoredContent,
 } from "./infrastructure/restore-content.js";
+export { replaceScopedSiteContent } from "./infrastructure/restore-site-content.js";
+export { replaceScopedVersionFiles } from "./infrastructure/restore-version-files.js";
 export {
   deleteOwnerBlobRecords,
   readExportSnapshotFiles,

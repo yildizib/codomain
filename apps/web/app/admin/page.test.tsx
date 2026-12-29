@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AdminSignInPage from "./page";
 import AdminSetupPage from "./setup/page";
 import { AdministrativeActions } from "./administrative-actions";
+import { ScopedRecovery } from "./scoped-recovery";
 import { OperatorHealth } from "./operator-health";
 import { Suspensions } from "./suspensions";
 import { ExportRestrictions } from "./export-restrictions";
@@ -90,6 +91,226 @@ async function clickButton(name: string) {
   expect(button).toBeDefined();
   await act(async () => button?.click());
 }
+
+async function authorizeRecovery() {
+  const target = {
+    scope: "version",
+    accountId: crypto.randomUUID(),
+    siteId: crypto.randomUUID(),
+    versionId: crypto.randomUUID(),
+  };
+  const hashes = {
+    backupManifestSha256: "a".repeat(64),
+    previewSha256: "b".repeat(64),
+  };
+  const expiresAt = "2026-12-16T10:00:00.000Z";
+  const challengeId = crypto.randomUUID();
+  const authorizationId = crypto.randomUUID();
+  const command = {
+    kind: "scoped-restore",
+    target,
+    ...hashes,
+    reason: "Sürümü doğrula",
+  };
+  fetchReply
+    .mockImplementationOnce(async (request) => {
+      expect(new URL((request as Request).url).pathname).toBe(
+        "/api/v1/admin/recovery/preview",
+      );
+      expect(await (request as Request).json()).toEqual({
+        previewSha256: hashes.previewSha256,
+      });
+      return Response.json({
+        target,
+        ...hashes,
+        point: crypto.randomUUID(),
+        expiresAt,
+        currentAccountPresent: null,
+        sites: [
+          {
+            siteId: target.siteId,
+            currentHostname: "example",
+            archivedHostname: "example",
+            currentSiteState: "online",
+            archivedSiteState: "online",
+            currentLiveVersionId: target.versionId,
+            archivedLiveVersionId: target.versionId,
+            minimumVersionFloor: 7,
+            draftFiles: null,
+            versions: [
+              {
+                id: target.versionId,
+                currentNumber: 1,
+                archivedNumber: 1,
+                files: {
+                  added: ["index.html"],
+                  removed: ["current-only.html"],
+                  replaced: [],
+                },
+              },
+            ],
+          },
+        ],
+      });
+    })
+    .mockImplementationOnce(async (request) => {
+      expect(new URL((request as Request).url).pathname).toBe(
+        "/api/v1/admin/actions/begin",
+      );
+      expect(await (request as Request).json()).toEqual({
+        command,
+        password: credential.password,
+      });
+      return Response.json({ challengeId, expiresAt });
+    })
+    .mockImplementationOnce(async (request) => {
+      expect(new URL((request as Request).url).pathname).toBe(
+        "/api/v1/admin/actions/confirm",
+      );
+      expect(await (request as Request).json()).toEqual({
+        command,
+        challengeId,
+        code: "123456",
+      });
+      return Response.json({
+        accepted: true,
+        restoreAuthorization: { id: authorizationId, expiresAt },
+      });
+    });
+  await mount(<ScopedRecovery language="tr" />);
+  await submit({ digest: hashes.previewSha256 });
+  const impact = document.body.textContent;
+  const carriedToApproval = inputValues();
+  await submit({ reason: command.reason, password: credential.password });
+  const carriedToCode = inputValues();
+  await submit({ code: "123456" });
+  return {
+    target,
+    command,
+    authorizationId,
+    impact,
+    carriedToApproval,
+    carriedToCode,
+  };
+}
+
+const inputValues = () =>
+  Array.from(document.querySelectorAll("input"), ({ value }) => value);
+
+const recoveryStatus = () =>
+  document.querySelector('[role="status"]')?.textContent;
+const applyRecovery = "Geri yüklemeyi başlat";
+const backupId = "7b5781ed-d27c-42a4-b178-24b685bd3575";
+
+function replyToRecovery(path: string, reply: () => Response) {
+  fetchReply.mockImplementationOnce(async (request) => {
+    expect(new URL((request as Request).url).pathname).toBe(
+      `/api/v1/admin/recovery/${path}`,
+    );
+    return reply();
+  });
+}
+
+it("renders the verified recovery impact and submits exactly the reviewed command for OTP", async () => {
+  const { impact, target } = await authorizeRecovery();
+  for (const expected of [
+    "current-only.html",
+    "index.html",
+    target.versionId,
+    "Yayında",
+  ])
+    expect(impact).toContain(expected);
+  expect(recoveryStatus()).toContain("Henüz veri geri yüklenmedi.");
+  expect(fetchReply).toHaveBeenCalledTimes(3);
+});
+
+it("starts every recovery step with empty fields", async () => {
+  const { carriedToApproval, carriedToCode } = await authorizeRecovery();
+  expect(carriedToApproval).toEqual(["", ""]);
+  expect(carriedToCode).toEqual([""]);
+});
+
+it("applies the authorized recovery once and follows it to its recorded outcome", async () => {
+  const { command, authorizationId } = await authorizeRecovery();
+  vi.useFakeTimers();
+  try {
+    let requestId: string | undefined;
+    fetchReply.mockImplementationOnce(async (request) => {
+      expect(new URL((request as Request).url).pathname).toBe(
+        "/api/v1/admin/recovery/apply",
+      );
+      const body = await (request as Request).json();
+      requestId = body.requestId;
+      expect(body).toEqual({
+        command,
+        authorizationId,
+        requestId: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      });
+      return Response.json({ status: "queued" });
+    });
+    await clickButton(applyRecovery);
+    expect(recoveryStatus()).toContain("sıraya alındı");
+    fetchReply.mockImplementationOnce(async (request) => {
+      expect(await (request as Request).json()).toEqual({ requestId });
+      return Response.json({ status: "running" });
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(recoveryStatus()).toContain("sürüyor");
+    expect(document.body.textContent).not.toContain(applyRecovery);
+    replyToRecovery("status", () =>
+      Response.json({ status: "succeeded", backupId }),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(recoveryStatus()).toContain("tamamlandı");
+    expect(recoveryStatus()).toContain(backupId);
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetchReply).toHaveBeenCalledTimes(6);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("lets the administrator try again only when no data was replaced", async () => {
+  await authorizeRecovery();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  replyToRecovery("apply", () => Response.json({}, { status: 409 }));
+  await clickButton(applyRecovery);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "Hiçbir istek gönderilmedi",
+  );
+  replyToRecovery("apply", () => Response.json({ status: "queued" }));
+  replyToRecovery("status", () => Response.json({ status: "failed" }));
+  await clickButton(applyRecovery);
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  vi.useRealTimers();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "Geri yükleme başarısız oldu",
+  );
+  replyToRecovery("apply", () => Response.json({ status: "running" }));
+  await clickButton(applyRecovery);
+  expect(recoveryStatus()).toContain("sürüyor");
+});
+
+it("never repeats an apply request whose outcome is unknown", async () => {
+  const { authorizationId } = await authorizeRecovery();
+  replyToRecovery("apply", () => {
+    throw new TypeError("Connection lost");
+  });
+  await clickButton(applyRecovery);
+  const alert = () => document.querySelector('[role="alert"]')?.textContent;
+  expect(alert()).toContain("Sonuç bilinmiyor");
+  expect(alert()).toContain(authorizationId);
+  expect(document.body.textContent).not.toContain(applyRecovery);
+  expect(fetchReply).toHaveBeenCalledTimes(4);
+  replyToRecovery("status", () => Response.json({ status: "unknown" }));
+  await clickButton("Sonucu yeniden denetle");
+  expect(alert()).toContain("Sonuç bilinmiyor");
+  replyToRecovery("status", () =>
+    Response.json({ status: "succeeded", backupId }),
+  );
+  await clickButton("Sonucu yeniden denetle");
+  expect(recoveryStatus()).toContain(backupId);
+});
 
 it("submits scoped export restrictions and shows the localized response", async () => {
   const accountId = crypto.randomUUID();

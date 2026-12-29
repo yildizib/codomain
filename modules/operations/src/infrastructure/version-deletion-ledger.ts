@@ -23,6 +23,10 @@ export const versionDeletionLedger = new EntitySchema<VersionDeletion>({
   },
 });
 
+export function hasVersionDeletion(manager: EntityManager, versionId: string) {
+  return manager.getRepository(versionDeletionLedger).existsBy({ versionId });
+}
+
 export async function recordPendingVersionDeletions(
   manager: EntityManager,
   owner: { accountId: string; siteId: string },

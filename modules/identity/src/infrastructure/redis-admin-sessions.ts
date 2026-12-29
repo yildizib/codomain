@@ -7,9 +7,16 @@ import type {
 
 export const adminSessionLifetimeSeconds = 24 * 60 * 60;
 
-function key(token: string) {
-  const digest = createHash("sha256").update(token).digest("hex");
+export function adminSessionDigest(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function digestKey(digest: string) {
   return `identity:admin-session:${digest}`;
+}
+
+function key(token: string) {
+  return digestKey(adminSessionDigest(token));
 }
 
 export class RedisAdminSessions implements AdminSessions {
@@ -31,7 +38,13 @@ export class RedisAdminSessions implements AdminSessions {
 
   async read(token: string): Promise<AdminSession | undefined> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return undefined;
-    const entry = await this.redis.get(key(token));
+    return this.readByDigest(adminSessionDigest(token));
+  }
+
+  // The recovery Worker rechecks a session without ever receiving its token.
+  async readByDigest(digest: string): Promise<AdminSession | undefined> {
+    if (!/^[a-f0-9]{64}$/.test(digest)) return undefined;
+    const entry = await this.redis.get(digestKey(digest));
     if (!entry) return undefined;
     const [adminId, version = "0"] = entry.split(":");
     if (!adminId || !/^[0-9]+$/.test(version)) return undefined;

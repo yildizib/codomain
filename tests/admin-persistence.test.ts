@@ -4,7 +4,10 @@ import { PostgresAdminManagement } from "../modules/identity/src/infrastructure/
 import { AdminLifecycle1765756806860 } from "../modules/identity/src/infrastructure/migrations/1765756806860-admin-lifecycle";
 import { AdminAuditDetails1765756806870 } from "../modules/operations/src/infrastructure/migrations/1765756806870-admin-audit-details";
 import { PostgresAdminBootstrap } from "../modules/identity/src/infrastructure/postgres-admin-bootstrap";
-import { RedisAdminSessions } from "../modules/identity/src/infrastructure/redis-admin-sessions";
+import {
+  adminSessionDigest,
+  RedisAdminSessions,
+} from "../modules/identity/src/infrastructure/redis-admin-sessions";
 import {
   activateSmtpForSetup,
   PostgresSmtpSettings,
@@ -12,6 +15,7 @@ import {
 } from "../modules/communications/src/infrastructure/smtp-settings-store";
 import {
   adminAudit,
+  findAdminAudit,
   pruneAdminAudit,
   recordAdminAudit,
 } from "../modules/operations/src/infrastructure/admin-audit";
@@ -451,6 +455,13 @@ it("uses an independent Redis key and absolute expiry for admin sessions", async
   expect(await sessions.read("invalid")).toBeUndefined();
   expect(await sessions.read(token)).toEqual({ adminId: admin.id, version: 0 });
   expect(redis.get).toHaveBeenCalledWith(key);
+  redis.get.mockResolvedValueOnce(`${admin.id}:3`);
+  expect(await sessions.readByDigest(adminSessionDigest(token))).toEqual({
+    adminId: admin.id,
+    version: 3,
+  });
+  expect(redis.get).toHaveBeenLastCalledWith(key);
+  expect(await sessions.readByDigest(token)).toBeUndefined();
   await sessions.revoke(token);
   await sessions.revoke("invalid");
   expect(redis.del).toHaveBeenCalledExactlyOnceWith(key);
@@ -458,4 +469,16 @@ it("uses an independent Redis key and absolute expiry for admin sessions", async
   await expect(
     sessions.issue({ adminId: admin.id, version: 3 }),
   ).rejects.toThrow("Unable to issue");
+});
+
+it("reads one audit record only for the administrator who owns it", async () => {
+  const findOneBy = vi.fn().mockResolvedValue(null);
+  const manager = {
+    getRepository: () => ({ findOneBy }),
+  } as unknown as Parameters<typeof findAdminAudit>[0];
+  expect(await findAdminAudit(manager, "event", admin.id)).toBeNull();
+  expect(findOneBy).toHaveBeenCalledExactlyOnceWith({
+    id: "event",
+    actor: admin.id,
+  });
 });

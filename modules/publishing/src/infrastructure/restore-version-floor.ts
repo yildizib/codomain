@@ -1,5 +1,6 @@
 import type { EntityManager } from "typeorm";
 import { publishingSites } from "./publishing-site.js";
+import { retiredSites } from "./retired-site.js";
 import { readPublishingSite, siteVersions } from "./site-version.js";
 
 export async function readVersionHighWaterMarks(manager: EntityManager) {
@@ -32,4 +33,30 @@ export async function preserveVersionHighWaterMark(
       .getRepository(publishingSites)
       .upsert({ ...restored, lastVersionNumber: floor }, ["siteId"]);
   }
+}
+
+// Call before the site row is removed, because its counter goes with it.
+export async function retireVersionCounter(
+  manager: EntityManager,
+  { accountId, siteId }: { accountId: string; siteId: string },
+) {
+  const { lastVersionNumber } = await readPublishingSite(manager, siteId);
+  if (lastVersionNumber > 0)
+    await manager
+      .getRepository(retiredSites)
+      .upsert({ siteId, accountId, lastVersionNumber }, ["siteId"]);
+}
+
+export async function readRetiredVersionFloor(
+  manager: EntityManager,
+  siteId: string,
+) {
+  const retired = await manager
+    .getRepository(retiredSites)
+    .findOneBy({ siteId });
+  return retired?.lastVersionNumber ?? 0;
+}
+
+export function listRetiredVersionCounters(manager: EntityManager) {
+  return manager.getRepository(retiredSites).find();
 }

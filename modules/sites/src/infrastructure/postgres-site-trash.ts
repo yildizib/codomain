@@ -3,7 +3,7 @@ import type { SiteOwner } from "../application/allocate-site.js";
 import { siteName } from "../domain/site-address.js";
 import { hostnameClaims, isSiteSuspended, sites } from "./site-schema.js";
 
-const trashRetentionMs = 7 * 24 * 60 * 60 * 1000;
+export const trashRetentionMs = 7 * 24 * 60 * 60 * 1000;
 
 export async function readAnnouncementSiteCounts(
   manager: EntityManager,

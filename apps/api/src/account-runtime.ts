@@ -182,6 +182,14 @@ import {
 } from "@codomain/identity/composition";
 import { readSupportDuration } from "./admin-support.js";
 import { applyAdminAction, serializeAdminAction } from "./admin-actions.js";
+import {
+  readAdminRestoreStatus,
+  requestAdminRestore,
+} from "./admin-restore-apply.js";
+import {
+  findAdminRestorePreview,
+  findMatchingAdminRestorePreview,
+} from "./admin-restore-preview.js";
 import { changeAdminSuspension } from "./admin-suspension.js";
 import { changeAdminExportRestriction } from "./admin-export-restriction.js";
 import { changeAdminLimit } from "./admin-limits.js";
@@ -1186,18 +1194,33 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       adminBootstrap,
       adminAccess,
       adminSupport,
-      beginAdminAction: (
+      findAdminRestorePreview: (digest: string) =>
+        findAdminRestorePreview(redis, digest),
+      requestAdminRestore: (
+        actor: Parameters<typeof requestAdminRestore>[2],
+        input: Parameters<typeof requestAdminRestore>[3],
+      ) => requestAdminRestore(database, redis, actor, input),
+      readAdminRestoreStatus: (adminId: string, requestId: string) =>
+        readAdminRestoreStatus(database, redis, adminId, requestId),
+      beginAdminAction: async (
         session: Parameters<typeof adminActions.begin>[0],
         command: Parameters<typeof serializeAdminAction>[0],
         password: string,
         ip: string,
-      ) =>
-        adminActions.begin(
+      ) => {
+        if (
+          command.kind === "scoped-restore" &&
+          !(await findMatchingAdminRestorePreview(redis, command))
+        ) {
+          return { status: "denied" as const };
+        }
+        return adminActions.begin(
           session,
           serializeAdminAction(command),
           password,
           ip,
-        ),
+        );
+      },
       confirmAdminAction: (
         session: Parameters<typeof adminActions.confirm>[0],
         command: Parameters<typeof serializeAdminAction>[0],
@@ -1209,7 +1232,18 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
           serializeAdminAction(command),
           challengeId,
           code,
-          (manager) => applyAdminAction(manager, session, command),
+          async (manager) => {
+            const preview =
+              command.kind === "scoped-restore"
+                ? await findMatchingAdminRestorePreview(redis, command)
+                : undefined;
+            return applyAdminAction(
+              manager,
+              session,
+              command,
+              preview?.expiresAt,
+            );
+          },
         ),
       changeSuspension: (
         actor: Parameters<typeof changeAdminSuspension>[1],

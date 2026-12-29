@@ -29,6 +29,10 @@ export async function recordPendingSiteDeletion(
   await manager.getRepository(siteDeletionLedger).insert(entry);
 }
 
+export function hasSiteDeletion(manager: EntityManager, siteId: string) {
+  return manager.getRepository(siteDeletionLedger).existsBy({ siteId });
+}
+
 export function listPendingSiteDeletions(manager: EntityManager) {
   return manager.getRepository(siteDeletionLedger).find({
     where: { protectedAt: IsNull() },

@@ -306,6 +306,211 @@ assert.equal(
   401,
 );
 assert.equal((await second.call("admin/session")).status, 200);
+const restorePreview = {
+  target: {
+    scope: "version",
+    accountId: randomUUID(),
+    siteId: randomUUID(),
+    versionId: randomUUID(),
+  },
+  point: randomUUID(),
+  backupManifestSha256: "a".repeat(64),
+  previewSha256: "b".repeat(64),
+  currentAccountPresent: null,
+  sites: [],
+  expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+};
+const otherRestorePreview = {
+  ...restorePreview,
+  backupManifestSha256: "c".repeat(64),
+  previewSha256: "d".repeat(64),
+};
+ctl(
+  [
+    ...cli,
+    "--input-type=module",
+    "-e",
+    `
+  import { readFile } from "node:fs/promises";
+  import { createRequire } from "node:module";
+  import { writeScopedRestorePreview } from "./modules/operations/dist/composition.js";
+  const { Redis } = createRequire(new URL("./apps/worker/package.json", import.meta.url))("ioredis");
+  const redis = new Redis({ host: process.env.CODOMAIN_REDIS_HOST });
+  try {
+    for (const preview of JSON.parse(await readFile("/dev/stdin", "utf8"))) {
+      await writeScopedRestorePreview(redis, preview.previewSha256, JSON.stringify(preview));
+    }
+  } finally {
+    redis.disconnect();
+  }
+`,
+  ],
+  JSON.stringify([restorePreview, otherRestorePreview]),
+);
+const lookup = { previewSha256: restorePreview.previewSha256 };
+assert.equal(
+  (await browser().call("admin/recovery/preview", lookup)).status,
+  401,
+);
+const verifiedPreview = await second.call("admin/recovery/preview", lookup);
+assert.equal(verifiedPreview.status, 200);
+assert.equal(verifiedPreview.headers.get("Cache-Control"), "no-store");
+assert.deepEqual(await verifiedPreview.json(), restorePreview);
+const restoreCommand = {
+  kind: "scoped-restore",
+  target: restorePreview.target,
+  backupManifestSha256: restorePreview.backupManifestSha256,
+  previewSha256: restorePreview.previewSha256,
+  reason: "Verify a scoped recovery fixture",
+};
+const changedRestoreCommands = [
+  {
+    ...restoreCommand,
+    target: { ...restoreCommand.target, accountId: randomUUID() },
+  },
+  {
+    ...restoreCommand,
+    target: { ...restoreCommand.target, siteId: randomUUID() },
+  },
+  {
+    ...restoreCommand,
+    target: { ...restoreCommand.target, versionId: randomUUID() },
+  },
+  {
+    ...restoreCommand,
+    target: { scope: "account", accountId: restoreCommand.target.accountId },
+  },
+  {
+    ...restoreCommand,
+    backupManifestSha256: otherRestorePreview.backupManifestSha256,
+  },
+  { ...restoreCommand, previewSha256: otherRestorePreview.previewSha256 },
+];
+for (const command of changedRestoreCommands) {
+  assert.equal(
+    (await second.call("admin/actions/begin", { command, password })).status,
+    401,
+  );
+}
+const restoreBegin = await second.call("admin/actions/begin", {
+  command: restoreCommand,
+  password,
+});
+assert.equal(restoreBegin.status, 200);
+const { challengeId: restoreChallengeId } = await restoreBegin.json();
+const restoreCode = await codeFromMail(
+  secondEmail,
+  "Codomain administrative action confirmation code",
+);
+const restoreProof = {
+  command: restoreCommand,
+  challengeId: restoreChallengeId,
+  code: restoreCode,
+};
+for (const command of [
+  ...changedRestoreCommands,
+  {
+    ...restoreCommand,
+    backupManifestSha256: otherRestorePreview.backupManifestSha256,
+    previewSha256: otherRestorePreview.previewSha256,
+  },
+]) {
+  assert.equal(
+    (await second.call("admin/actions/confirm", { ...restoreProof, command }))
+      .status,
+    401,
+  );
+}
+assert.equal(
+  (await owner.call("admin/actions/confirm", restoreProof)).status,
+  401,
+);
+const restoreGrant = await second.call("admin/actions/confirm", restoreProof);
+assert.equal(restoreGrant.status, 200);
+const { restoreAuthorization } = await restoreGrant.json();
+assert.match(restoreAuthorization.id, /^[a-f0-9-]{36}$/);
+assert.equal(
+  (await second.call("admin/actions/confirm", restoreProof)).status,
+  401,
+);
+const queue = (statement: string) =>
+  ctl([
+    ...cli,
+    "--input-type=module",
+    "-e",
+    `
+  import { createRequire } from "node:module";
+  import { awaitScopedRestoreRequest, offerScopedRestore } from "./modules/operations/dist/composition.js";
+  const { Redis } = createRequire(new URL("./apps/worker/package.json", import.meta.url))("ioredis");
+  const redis = new Redis({ host: process.env.CODOMAIN_REDIS_HOST });
+  const preview = ${JSON.stringify(restorePreview.previewSha256)};
+  try {
+    ${statement}
+  } finally {
+    redis.disconnect();
+  }
+`,
+  ]);
+const restoreRequest = {
+  command: restoreCommand,
+  authorizationId: restoreAuthorization.id,
+  requestId: randomUUID(),
+};
+const applyRoute = "admin/recovery/apply";
+assert.equal((await browser().call(applyRoute, restoreRequest)).status, 401);
+assert.equal((await second.call(applyRoute, restoreRequest)).status, 409);
+assert.equal(
+  queue("console.log(await offerScopedRestore(redis, preview));"),
+  "true",
+);
+assert.equal((await owner.call(applyRoute, restoreRequest)).status, 409);
+for (const change of [
+  { command: { ...restoreCommand, reason: "Another reason" } },
+  { authorizationId: randomUUID() },
+])
+  assert.equal(
+    (await second.call(applyRoute, { ...restoreRequest, ...change })).status,
+    409,
+  );
+const applied = await Promise.all(
+  [randomUUID(), randomUUID()].map(async (requestId) => ({
+    requestId,
+    response: await second.call(applyRoute, { ...restoreRequest, requestId }),
+  })),
+);
+assert.deepEqual(
+  applied.map(({ response }) => response.status).sort(),
+  [200, 409],
+);
+const accepted = applied.find(({ response }) => response.status === 200)!;
+assert.deepEqual(await accepted.response.json(), { status: "queued" });
+const restoreStatus = async (session: typeof second, requestId: string) =>
+  (await session.call("admin/recovery/status", { requestId })).json();
+assert.deepEqual(await restoreStatus(second, accepted.requestId), {
+  status: "queued",
+});
+assert.deepEqual(await restoreStatus(owner, accepted.requestId), {
+  status: "unknown",
+});
+const received = JSON.parse(
+  queue(
+    "console.log(await awaitScopedRestoreRequest(redis, preview, Date.now()));",
+  ),
+);
+const { adminId, version, sessionDigest, ...forwarded } = received;
+assert.deepEqual(forwarded, {
+  ...restoreRequest,
+  requestId: accepted.requestId,
+});
+assert.match(adminId, /^[a-f0-9-]{36}$/);
+assert.equal(typeof version, "number");
+assert.match(sessionDigest, /^[a-f0-9]{64}$/);
+console.log(
+  "Scoped recovery request: no waiting Worker, another session, changed input and a second submission were refused; one request reached the Worker without a session token.",
+);
+console.log(
+  "Scoped recovery: verified preview, exact target/manifest/preview OTP binding, session ownership and single use passed.",
+);
 assert.equal(
   (await owner.call(changeRoute, { id: pending.id, action: "disable" })).status,
   200,

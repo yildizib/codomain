@@ -78,10 +78,23 @@ export async function releaseSnapshotFiles(
   const selection = { ...owner, snapshotId: In(snapshotIds) };
   const references = await files.findBy(selection);
   await files.delete(selection);
-  const blobIds = [...new Set(references.map(({ blobId }) => blobId))];
+  await discardUnusedBlobs(
+    manager,
+    owner.accountId,
+    references.map(({ blobId }) => blobId),
+  );
+}
+
+// Unregistered blobs become eligible for the orphan file sweep.
+export async function discardUnusedBlobs(
+  manager: EntityManager,
+  accountId: string,
+  candidates: string[],
+) {
+  const blobIds = [...new Set(candidates)];
   if (!blobIds.length) return;
-  const retained = await files.findBy({
-    accountId: owner.accountId,
+  const retained = await manager.getRepository(fileReferences).findBy({
+    accountId,
     blobId: In(blobIds),
   });
   const pinned = await manager
@@ -92,7 +105,7 @@ export async function releaseSnapshotFiles(
   if (orphaned.length)
     await manager
       .getRepository(verifiedBlobs)
-      .delete({ accountId: owner.accountId, id: In(orphaned) });
+      .delete({ accountId, id: In(orphaned) });
 }
 
 export async function releaseSiteSnapshotFiles(

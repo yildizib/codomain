@@ -9,6 +9,7 @@ import { AdminSupport } from "./support";
 import { Suspensions } from "./suspensions";
 import { ExportRestrictions } from "./export-restrictions";
 import { AdministrativeActions } from "./administrative-actions";
+import { ScopedRecovery } from "./scoped-recovery";
 import { OperatorHealth } from "./operator-health";
 import { SmtpSettings } from "./smtp-settings";
 import { MailDelivery } from "./mail-delivery";
@@ -287,6 +288,7 @@ export default function AdminSignInPage() {
               <Suspensions language={language} />
               <ExportRestrictions language={language} />
               <AdministrativeActions language={language} />
+              <ScopedRecovery language={language} />
               <OperatorHealth language={language} />
               <SmtpSettings language={language} />
               <MailDelivery language={language} />

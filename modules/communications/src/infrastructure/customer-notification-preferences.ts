@@ -57,6 +57,25 @@ export async function readNotificationPreference(
   return resolveNotificationPreference(type, channel, override?.enabled);
 }
 
+export function readScopedNotificationPreferences(
+  manager: EntityManager,
+  accountId: string,
+) {
+  return manager
+    .getRepository(customerNotificationPreferences)
+    .findBy({ accountId });
+}
+
+export async function restoreNotificationPreferences(
+  manager: EntityManager,
+  archived: Awaited<ReturnType<typeof readScopedNotificationPreferences>>,
+) {
+  if (archived.length)
+    await manager
+      .getRepository(customerNotificationPreferences)
+      .insert(archived);
+}
+
 export async function saveNotificationPreference(
   manager: EntityManager,
   accountId: string,

@@ -18,6 +18,7 @@ const stubs = vi.hoisted(() => ({
     readVerified: vi.fn(),
     discardStaged: vi.fn(),
     stagedUploadIds: vi.fn(),
+    discardStagedBefore: vi.fn(),
     verifiedAccountIds: vi.fn(),
     verifiedHashes: vi.fn(),
     discardVerified: vi.fn(),
@@ -61,7 +62,7 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
 }));
 vi.mock("../modules/usage/dist/composition.js", () => ({
   lockStorageCapacity: stubs.lock,
-  lockAccountCapacity: stubs.lock,
+  lockExistingAccountCapacity: async () => ({}),
 }));
 vi.mock("../modules/sites/dist/composition.js", async (original) => ({
   ...(await original<typeof import("../modules/sites/src/composition")>()),

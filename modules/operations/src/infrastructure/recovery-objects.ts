@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { link, open, rm } from "node:fs/promises";
+import { link, open, readdir, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { Transform, Writable } from "node:stream";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import type { RecoveryObject } from "../domain/recovery-points.js";
@@ -62,12 +63,15 @@ export async function restoreRecoveryObject(
   }
 }
 
-export async function storeRecoveryObject(directory: string, source: string) {
+export async function storeRecoveryObject(
+  directory: string,
+  source: string | Readable,
+) {
   const temporary = join(directory, `.pending-${randomUUID()}`);
   const measured = measureObject();
   try {
     await pipeline(
-      createReadStream(source),
+      typeof source === "string" ? createReadStream(source) : source,
       measured.stream,
       createGzip(),
       createWriteStream(temporary, { flags: "wx", mode: 0o600 }),
@@ -101,4 +105,22 @@ export async function storeRecoveryObject(directory: string, source: string) {
   } finally {
     await rm(temporary, { force: true });
   }
+}
+
+export async function removeUnreferencedObjects(
+  directory: string,
+  references: ReadonlySet<string>,
+) {
+  let removed = 0;
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (
+      entry.isFile() &&
+      /^[a-f0-9]{64}\.gz$/.test(entry.name) &&
+      !references.has(entry.name.slice(0, -3))
+    ) {
+      await unlink(join(directory, entry.name));
+      removed++;
+    }
+  }
+  return removed;
 }

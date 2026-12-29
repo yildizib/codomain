@@ -10,6 +10,14 @@ RESTORE_FIXTURE=$(mktemp -d "$TMPDIR/restore-runtime.XXXXXX")
 fixture=$RESTORE_FIXTURE
 cp scripts/seed-restore-runtime.ts "$fixture/seed-restore-runtime.ts"
 chmod 0644 "$fixture/seed-restore-runtime.ts"
+cp apps/worker/test/scoped-restore-worker-fixture.ts "$fixture/"
+chmod 0644 "$fixture/scoped-restore-worker-fixture.ts"
+cp scripts/verify-scoped-recovery-journey.ts "$fixture/"
+chmod 0644 "$fixture/verify-scoped-recovery-journey.ts"
+for scope in version site account; do
+  cp "apps/worker/test/scoped-$scope-restore.integration.ts" "$fixture/"
+  chmod 0644 "$fixture/scoped-$scope-restore.integration.ts"
+done
 export RESTORE_REAL_DOCKER
 RESTORE_REAL_DOCKER=$(command -v docker)
 export RESTORE_COMPOSE=plugin
@@ -20,6 +28,10 @@ cleanup_source() {
     compose_run "$project" "$fixture/release.env" logs --no-color --tail 20 caddy api mcp worker || true
   fi
   if [[ -f $fixture/source.env ]]; then
+    docker rm --force --volumes "$source-browser" "$source-recovery-worker" >/dev/null 2>&1 || true
+    if (( result != 0 )); then
+      compose_run "$source" "$fixture/source.env" logs --no-color --tail 20 caddy api worker || true
+    fi
     compose_run "$source" "$fixture/source.env" down --volumes --remove-orphans
     test -z "$("$RESTORE_REAL_DOCKER" ps -aq --filter "label=com.docker.compose.project=$source")"
     test -z "$("$RESTORE_REAL_DOCKER" volume ls -q --filter "label=com.docker.compose.project=$source")"
@@ -54,7 +66,7 @@ openssl rand -hex 24 > "$fixture/database"
 openssl rand -hex 32 > "$fixture/identity"
 chmod 0644 "$fixture/database" "$fixture/identity"
 openssl req -new -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=restored.codomain.test \
-  -addext 'subjectAltName=DNS:restored.codomain.test' -keyout "$fixture/tls/site.key" \
+  -addext 'subjectAltName=DNS:restored.codomain.test,DNS:panel.codomain.test' -keyout "$fixture/tls/site.key" \
   -out "$fixture/tls/site.crt" > "$fixture/tls-fixture.log" 2>&1
 chmod 0644 "$fixture/tls/"*
 cat > "$fixture/Caddyfile" <<'EOF'
@@ -68,6 +80,17 @@ https://restored.codomain.test {
     header_up Host api
     header_up X-Codomain-Draft-Host {host}
     header_up X-Codomain-Draft-Uri {http.request.orig_uri}
+  }
+}
+https://panel.codomain.test {
+  tls /data/site.crt /data/site.key
+  handle /api/* {
+    reverse_proxy api:3001 {
+      header_up X-Codomain-Client-IP {client_ip}
+    }
+  }
+  handle {
+    reverse_proxy web:3000
   }
 }
 EOF
@@ -203,7 +226,7 @@ fixture_data() {
 }
 compose_run "$source" "$fixture/source.env" up -d --wait --wait-timeout 90 postgres
 compose_run "$source" "$fixture/source.env" run -T --rm --no-deps migrate
-fixture_data "$source" "$fixture/source.env"
+scope_ids=$(fixture_data "$source" "$fixture/source.env")
 compose_run "$source" "$fixture/source.env" run -T --rm --no-deps restore-tls \
   node -e 'require("node:fs").cpSync("/fixture-tls", "/var/lib/codomain-tls", {recursive:true})'
 schema=$(compose_run "$source" "$fixture/source.env" run -T --rm --no-deps migrate \
@@ -238,6 +261,152 @@ printf '%s\n' "$source" > "$CODOMAIN_DEPLOYMENT_STATE/active-project"
 fixture_data "$source" "$fixture/source.env" advance-floor
 compose_run "$source" "$fixture/source.env" up -d --no-deps --wait --wait-timeout 90 redis
 bash deployment/production/restore.sh load "$project" "$fixture/release.env" "$point"
+private_address() {
+  docker inspect "$1-$2-1" |
+    jq -er --arg network "${1}_backend" '.[0].NetworkSettings.Networks[$network].IPAddress | select(length > 0)'
+}
+current_address=$(private_address "$source" postgres)
+archived_address=$(private_address "$project" postgres)
+current_redis=$(private_address "$source" redis)
+scoped_preview() {
+  jq -c --arg scope "$1" 'if $scope == "account" then del(.siteId, .versionId)
+    elif $scope == "site" then del(.versionId) else . end | .scope = $scope' <<<"$scope_ids" |
+    docker run --rm -i --user 0:0 --label "com.docker.compose.project=$project" \
+      --network "${source}_backend" --network "${project}_backend" \
+      -e "CODOMAIN_DB_HOST=$current_address" \
+      -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$archived_address" \
+      -e "CODOMAIN_REDIS_HOST=$current_redis" \
+      -e CODOMAIN_DB_PASSWORD_FILE=/fixture-password \
+      -v "$fixture/database:/fixture-password:ro" \
+      -v "$fixture/ledger:/fixture-ledger:ro" \
+      -v "$fixture/witness:/fixture-witness:ro" \
+      -v "$CODOMAIN_DEPLOYMENT_STATE/$project:/fixture-state:ro" \
+      -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
+      "$project-worker:local" sh -ec '
+        export CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD="$CODOMAIN_DB_PASSWORD"
+        exec node apps/worker/dist/preview-scoped-restore.js /fixture-state /fixture-ledger /fixture-witness --publish
+      '
+}
+manifest=$(jq -er '.manifestSha256' "$CODOMAIN_DEPLOYMENT_STATE/$project/load-complete")
+for scope in account site version; do
+  preview=$(scoped_preview "$scope")
+  jq -e --arg scope "$scope" --arg manifest "$manifest" \
+    '.target.scope == $scope and .backupManifestSha256 == $manifest and
+     (.previewSha256 | test("^[a-f0-9]{64}$")) and
+     (.sites | length == 1) and .sites[0].minimumVersionFloor == 7 and
+     .sites[0].versions[0].files == {added:["index.html"],removed:["current-only.html"],replaced:[]}' <<<"$preview" >/dev/null
+  key="codomain:admin:scoped-restore-preview:$(jq -er '.previewSha256' <<<"$preview")"
+  [[ $(compose_run "$source" "$fixture/source.env" exec -T redis redis-cli GET "$key") == "$preview" ]]
+  ttl=$(compose_run "$source" "$fixture/source.env" exec -T redis redis-cli TTL "$key")
+  (( ttl > 0 && ttl <= 900 ))
+done
+printf '%s\n' 'PASS: scoped account, site and version previews report live file loss and publish to current Redis with expiry.'
+scope_account=$(jq -er '.accountId' <<<"$scope_ids")
+scope_site=$(jq -er '.siteId' <<<"$scope_ids")
+scope_version=$(jq -er '.versionId' <<<"$scope_ids")
+for scope in version site account; do
+  docker run --rm --user 0:0 --label "com.docker.compose.project=$project" \
+    --network "${source}_backend" --network "${project}_backend" \
+    -e "CODOMAIN_DB_HOST=$current_address" \
+    -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$archived_address" \
+    -e "CODOMAIN_REDIS_HOST=$current_redis" -e CODOMAIN_INTEGRATION_FIXTURE \
+    -e CODOMAIN_DB_PASSWORD_FILE=/fixture-password \
+    -v "$fixture/database:/fixture-password:ro" \
+    -v "$fixture/ledger:/fixture-ledger:ro" \
+    -v "$fixture/witness:/fixture-witness:ro" \
+    -v "$fixture/backups:/fixture-backups" \
+    -v "$CODOMAIN_DEPLOYMENT_STATE:/fixture-deployment" \
+    -v "${source}_file-data:/current-content" \
+    -v "${project}_file-data:/archived-content:ro" \
+    -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
+    -v "$fixture/scoped-restore-worker-fixture.ts:/workspace/apps/worker/test/scoped-restore-worker-fixture.ts:ro" \
+    -v "$fixture/scoped-$scope-restore.integration.ts:/workspace/apps/worker/test/scoped-$scope-restore.integration.ts:ro" \
+    "$project-worker:local" sh -ec '
+      export CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD="$CODOMAIN_DB_PASSWORD"
+      exec node "apps/worker/test/$0" "$@"
+    ' "scoped-$scope-restore.integration.ts" "/fixture-deployment/$project" "$scope_account" "$scope_site" "$scope_version"
+done
+# An administrator recovers a lost live page in the panel, over the same HTTPS
+# ingress that serves the customer's site.
+journey() {
+  docker run --rm -i --label "com.docker.compose.project=$source" \
+    -e CODOMAIN_INTEGRATION_FIXTURE \
+    -v "$fixture/verify-scoped-recovery-journey.ts:/workspace/scripts/verify-scoped-recovery-journey.ts:ro" \
+    "$@"
+}
+backup_journey() {
+  journey --network none --user 0:0 -v "$fixture/backups:/fixture-backups" "$project-worker:local" \
+    node scripts/verify-scoped-recovery-journey.ts "$1" /fixture-backups/scoped-restores "${@:2}"
+}
+fixture_data "$source" "$fixture/source.env" lose-live-page
+# The scoped checks above ran as root. The recovery Worker and retention below
+# run as the image's user, which must own what they share with the application.
+docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint chown \
+  -v "$fixture/backups:/fixture-backups" -v "${source}_file-data:/current-content" \
+  "$project-worker:local" -R node:node /fixture-backups/scoped-restores /current-content/uploads
+chmod a+rwx "$CODOMAIN_DEPLOYMENT_STATE"
+chmod -R a+rX "$CODOMAIN_DEPLOYMENT_STATE/$project"
+compose_run "$source" "$fixture/source.env" up -d --no-deps --wait --wait-timeout 120 smtp api web worker caddy
+setup_token=$(compose_run "$source" "$fixture/source.env" exec -T worker codomain-with-secrets node apps/worker/dist/admin-bootstrap.js)
+jq -c 'del(.versionId) | .scope = "site"' <<<"$scope_ids" |
+  docker run --rm -i --name "$source-recovery-worker" \
+    --label "com.docker.compose.project=$source" \
+    --network "${source}_backend" --network "${project}_backend" \
+    -e "CODOMAIN_DB_HOST=$current_address" \
+    -e "CODOMAIN_SCOPED_RESTORE_SOURCE_HOST=$archived_address" \
+    -e "CODOMAIN_REDIS_HOST=$current_redis" \
+    -e CODOMAIN_DB_PASSWORD_FILE=/fixture-password \
+    -v "$fixture/database:/fixture-password:ro" \
+    -v "$fixture/ledger:/fixture-ledger:ro" \
+    -v "$fixture/witness:/fixture-witness:ro" \
+    -v "$fixture/backups:/fixture-backups" \
+    -v "$CODOMAIN_DEPLOYMENT_STATE:/fixture-deployment" \
+    -v "${source}_file-data:/current-content" \
+    -v "${project}_file-data:/archived-content:ro" \
+    -v "$fixture/nfs-double.js:/workspace/modules/operations/dist/infrastructure/recovery-mount.js:ro" \
+    "$project-worker:local" sh -ec '
+      export CODOMAIN_SCOPED_RESTORE_SOURCE_PASSWORD="$CODOMAIN_DB_PASSWORD"
+      exec node apps/worker/dist/preview-scoped-restore.js "$0" /fixture-ledger /fixture-witness \
+        --serve /fixture-backups /current-content/uploads /archived-content/uploads
+    ' "/fixture-deployment/$project" > "$fixture/recovery-worker.log" &
+recovery_worker=$!
+for _ in {1..60}; do
+  if [[ -s $fixture/recovery-worker.log ]] || ! kill -0 "$recovery_worker" 2>/dev/null; then break; fi
+  sleep 1
+done
+docker run -d --name "$source-browser" --label "com.docker.compose.project=$source" \
+  --network "${source}_backend" \
+  --add-host panel.codomain.test:172.31.238.250 --add-host restored.codomain.test:172.31.238.250 \
+  chromedp/headless-shell@sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0 \
+  --ignore-certificate-errors >/dev/null
+panel_backup=$(head -n 1 "$fixture/recovery-worker.log" |
+  jq -c --arg token "$setup_token" '{token: $token, preview: .}' |
+  journey --network "container:$source-browser" -e NODE_EXTRA_CA_CERTS=/fixture-tls/site.crt \
+    -v "$fixture/tls:/fixture-tls:ro" "$project-worker:local" \
+    node scripts/verify-scoped-recovery-journey.ts panel)
+wait "$recovery_worker"
+docker rm --force --volumes "$source-browser" >/dev/null
+backup=$(tail -n 1 "$fixture/recovery-worker.log" | jq -ec '.backup')
+backup_id=$(jq -er '.id' <<<"$backup")
+[[ $panel_backup == "$backup_id" ]]
+backup_journey verify-backup "$backup_id" "$(jq -er '.sha256' <<<"$backup")"
+printf '%s\n' 'PASS: panel preview, email code and recovery returned the lost live page over HTTPS; the prior state has a verified backup.'
+
+aged=$(backup_journey age-other-backups "$backup_id")
+pruned=$(docker compose --project-name "$source" --env-file "$fixture/source.env" \
+  --file deployment/production/compose.yml --file deployment/production/compose.backup.yml \
+  --profile tools --profile ingress run -T --rm --no-deps backup \
+  node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups)
+grep -q "^Removed $aged scoped restore backups older than 30 days" <<<"$pruned"
+backup_journey verify-backup "$backup_id" "$(jq -er '.sha256' <<<"$backup")"
+printf 'PASS: retention removed %s scoped backups older than 30 days and kept the current one restorable.\n' "$aged"
+compose_run "$source" "$fixture/source.env" rm --stop --force caddy web api worker smtp
+# Caddy keeps its storage private to root and the backup service runs as node, so
+# a backup fails once ingress has run. That is a known open defect recorded in
+# the F-063 delivery record; remove this storage only to test the cutover itself.
+docker run --rm --user 0:0 --label "com.docker.compose.project=$source" --entrypoint rm \
+  -v "${source}_caddy-data:/tls" "$project-worker:local" -rf /tls/caddy
+
 occupied_cutover() {
   bash deployment/production/restore-cutover.sh --owner-approved "$1" \
     "$source" "$fixture/source.env" "$project" "$fixture/release.env"

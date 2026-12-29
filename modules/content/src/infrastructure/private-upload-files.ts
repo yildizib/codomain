@@ -15,6 +15,7 @@ import { pipeline } from "node:stream/promises";
 
 const identifier = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
+type StagingArea = "staging" | "restore-staging";
 class InvalidUploadLength extends Error {}
 
 function hasCode(error: unknown, code: string): boolean {
@@ -30,7 +31,12 @@ async function installFile(source: string, destination: string): Promise<void> {
 }
 
 export class PrivateUploadFiles {
-  constructor(private readonly root: string) {
+  // The upload sweep removes every "staging" directory without an upload session.
+  // A scoped restore has no session, so it stages in its own directory.
+  constructor(
+    private readonly root: string,
+    private readonly staging: StagingArea = "staging",
+  ) {
     if (!isAbsolute(root))
       throw new Error("Upload storage requires an absolute directory.");
   }
@@ -41,7 +47,7 @@ export class PrivateUploadFiles {
     input: AsyncIterable<Uint8Array>,
     signal: AbortSignal,
   ) {
-    const directory = this.directory("staging", uploadId);
+    const directory = this.directory(this.staging, uploadId);
     const destination = this.contentPath(directory, file.sha256);
     const temporary = join(directory, `${randomUUID()}.part`);
     await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -85,7 +91,7 @@ export class PrivateUploadFiles {
   async readStaged(uploadId: string, sha256: string, signal: AbortSignal) {
     try {
       return await readFile(
-        this.contentPath(this.directory("staging", uploadId), sha256),
+        this.contentPath(this.directory(this.staging, uploadId), sha256),
         { signal },
       );
     } catch (error) {
@@ -98,7 +104,7 @@ export class PrivateUploadFiles {
     try {
       return (
         await stat(
-          this.contentPath(this.directory("staging", uploadId), sha256),
+          this.contentPath(this.directory(this.staging, uploadId), sha256),
         )
       ).isFile();
     } catch (error) {
@@ -146,7 +152,7 @@ export class PrivateUploadFiles {
   ): Promise<void> {
     const directory = this.directory("verified", accountId);
     const source = this.contentPath(
-      this.directory("staging", uploadId),
+      this.directory(this.staging, uploadId),
       sha256,
     );
     const destination = this.contentPath(directory, sha256);
@@ -155,14 +161,26 @@ export class PrivateUploadFiles {
   }
 
   discardStaged(uploadId: string): Promise<void> {
-    return rm(this.directory("staging", uploadId), {
+    return rm(this.directory(this.staging, uploadId), {
       force: true,
       recursive: true,
     });
   }
 
   async stagedUploadIds(): Promise<string[]> {
-    return this.uploadDirectories("staging");
+    return this.uploadDirectories(this.staging);
+  }
+
+  async discardStagedBefore(cutoff: Date): Promise<void> {
+    for (const id of await this.stagedUploadIds()) {
+      try {
+        const { mtime } = await stat(this.directory(this.staging, id));
+        if (mtime < cutoff) await this.discardStaged(id);
+      } catch (error) {
+        // Its own run may remove the directory first.
+        if (!hasCode(error, "ENOENT")) throw error;
+      }
+    }
   }
 
   async verifiedAccountIds({ strict = false } = {}): Promise<string[]> {
@@ -204,7 +222,7 @@ export class PrivateUploadFiles {
   }
 
   private async uploadDirectories(
-    kind: "verified" | "staging",
+    kind: "verified" | StagingArea,
     strict = false,
   ): Promise<string[]> {
     try {
@@ -226,7 +244,7 @@ export class PrivateUploadFiles {
     }
   }
 
-  private directory(kind: "verified" | "staging", id: string): string {
+  private directory(kind: "verified" | StagingArea, id: string): string {
     if (!identifier.test(id))
       throw new Error("Invalid upload storage identifier.");
     return join(this.root, kind, id);

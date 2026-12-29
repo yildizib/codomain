@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import {
   defaultRecoveryRetention,
   pruneRecoveryPoints,
+  pruneScopedRestoreBackups,
 } from "@codomain/operations/composition";
 
 async function run() {
@@ -31,6 +32,10 @@ async function run() {
   });
   console.log(
     `Removed ${result.removedPoints} expired recovery points and ${result.removedObjects} unreferenced objects.`,
+  );
+  const scoped = await pruneScopedRestoreBackups(destination, new Date());
+  console.log(
+    `Removed ${scoped.removedBackups} scoped restore backups older than 30 days and ${scoped.removedObjects} unreferenced objects.`,
   );
 }
 
