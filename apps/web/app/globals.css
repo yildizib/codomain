@@ -105,6 +105,8 @@
  */
 @theme {
   --breakpoint-desk: 861px;
+  /* The designs are measured in pixels while the root font size is 15px, so spacing steps are px, not rem. */
+  --spacing: 4px;
 }
 
 @layer base {

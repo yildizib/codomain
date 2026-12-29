@@ -7,7 +7,7 @@ References: `docs/design/wireframes/*.dc.html` (tokens, copy, layouts). Plan: `d
 - Colours are CSS variables (`--bg --sf --ink --mut --ln --ln2 --pr --prh --on --soft --dg --dgs --sh`) for light, `:root[data-appearance="dark"]` and the system dark preference.
 - Tailwind names: `bg-bg bg-surface text-ink text-muted border-line border-line-strong bg-primary text-on-primary bg-soft text-danger bg-danger-soft shadow-overlay`.
 - Radii: `rounded-control` 10, `rounded-tile` 12, `rounded-card` 16, `rounded-panel` 20. Type: `text-small text-caption text-h2`; h1 to h3 are styled globally.
-- Breakpoint: `desk:` applies from 861px; write mobile first. Focus: 2px primary outline, never removed.
+- Spacing steps are 4px each (`--spacing: 4px`), because the designs are in px while the root font is 15px. Breakpoint: `desk:` applies from 861px; write mobile first. Focus: 2px primary outline, never removed.
 - Appearance: storage key `codomain-appearance` (`system|light|dark`), applied by a boot script in `<head>` before first paint. Font: Instrument Sans Variable, self-hosted.
 - `apps/web/app/design-tokens.test.ts` compares the tokens to the wireframe.
 
