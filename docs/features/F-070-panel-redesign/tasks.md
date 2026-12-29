@@ -10,4 +10,4 @@
 - [x] Rebuild site detail, versions and SEO.
 - [x] Rebuild assistants, usage, notifications and settings.
 - [x] Rebuild administration.
-- [ ] Compare every screen with its design and run the full checks.
+- [x] Compare every screen with its design and run the full checks.
