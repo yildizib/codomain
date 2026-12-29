@@ -39,6 +39,6 @@ On 2026-12-29 the journey was repeated on images built from the merged `develop`
 | worker  | `sha256:4a240422af5bc6db828e54b2f4ad1f1d3c47142c20682f7fe86b8dda04f33a22` |
 | scanner | `sha256:2124ed769605156c14e624b7a76e2ccceb1d0bde85e5ef0a8fac85b3a58673fe` |
 
-## Pending
+## Carried forward
 
-The approved plan runs the final round on a published release candidate. No candidate has been published, so that step is open until the owner approves publishing or accepts the local round instead.
+The owner decided on 2026-12-29 not to publish images yet. A later build of the same code can have different digests, so this round does not qualify the images that will be deployed. T14.01a publishes them with separate approval and repeats the journey on their digests before the first deployment.

@@ -144,7 +144,7 @@ Start after phase 03, in parallel with product work. Only the integration checks
 Prerequisites: phases 10, 11 and 12. Source: [acceptance scenarios](product.md#17-v1-acceptance-scenarios).
 
 - [x] **F-070 — Rebuild the panel from the agreed designs.** **Complete** · [#195](https://github.com/yildizib/codomain/issues/195) · [PR #196](https://github.com/yildizib/codomain/pull/196) · `codomain-c9b` · [Plan](features/F-070-panel-redesign/plan.md) · [Delivery record](features/F-070-panel-redesign/delivery-record.md).
-- [ ] **F-064 · T13.01 — Qualify one release candidate through a scripted MCP client.** **In progress** · [#193](https://github.com/yildizib/codomain/issues/193) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md). Covers connection through rollback with a scripted MCP client, plus an independent browser check. The owner dropped per-client templates on 2026-12-29, so the client evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) is no longer needed.
+- [x] **F-064 · T13.01 — Qualify one release candidate through a scripted MCP client.** **Complete** · [#193](https://github.com/yildizib/codomain/issues/193) · [PR #200](https://github.com/yildizib/codomain/pull/200) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md) · [Delivery record](features/F-064-client-qualification/delivery-record.md). Covers connection through rollback with a scripted MCP client, plus an independent browser check, on local images of the merged commit. No images are published yet; T14.01a covers the published ones. The owner dropped per-client templates on 2026-12-29, so the client evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) is no longer needed.
 - [ ] **F-065 · T13.02 — Review release evidence and blockers.** After T13.01.
 
 ### Phase 14 — Production release
@@ -229,7 +229,7 @@ F-064 · T13.01a: Record revision, image identities, scripted client version, en
 F-064 · T13.01b: Connect a scripted MCP client with the issued connection details. Verify upload through rollback over MCP and compare the result in a browser.
 F-065 · T13.02a: Exercise negative access, concurrency, quota, interruption, recovery, accessibility and localization paths on the candidate.
 F-065 · T13.02b: Review migrations, security, coverage and cleanup. Resolve blockers, repeat affected checks and obtain candidate acceptance.
-F-066 · T14.01a: Verify the approved images, target state, DNS, SMTP, NFS, secrets, legal documents, monitoring and support access.
+F-066 · T14.01a: With separate owner approval, publish the release images and repeat the T13.01 journey on their digests. Verify the approved images, target state, DNS, SMTP, NFS, secrets, legal documents, monitoring and support access.
 F-066 · T14.01b: Keep registration closed. Complete setup, verify administrator recovery and validate the initial full backup. Keep service closed on failure.
 F-067 · T14.02a: Verify public HTTP delivery, HTTPS management, MCP, mail, publication and rollback. Measure clean-VPS recovery against 24-hour RPO and 8-hour RTO with controlled data.
 F-067 · T14.02b: Review evidence and remaining risks with the owner. Open registration only after release approval; monitor service and backup health.
