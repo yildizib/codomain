@@ -7,7 +7,7 @@ export function Table({
   ...props
 }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0}>
       <table
         className={cn(
           "w-full min-w-[460px] desk:min-w-0 border-separate border-spacing-0 text-left",
