@@ -1,9 +1,18 @@
-import { Window } from "happy-dom";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+// @vitest-environment happy-dom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { rememberCustomerLanguage } from "../../../src/customer-language";
+import { PanelIntlProvider } from "../../../src/i18n/provider";
 import UsagePage from "./page";
 
+vi.mock("next/navigation", () => ({ usePathname: () => "/account/usage" }));
 const respond = vi.fn<typeof fetch>();
 vi.mock("../../../src/api-client", async (importOriginal) => {
   const original =
@@ -17,33 +26,39 @@ vi.mock("../../../src/api-client", async (importOriginal) => {
   };
 });
 
-it("loads an account report, applies owned-site and surface filters, and renders localized results", async () => {
-  const browser = new Window({ url: "http://localhost/account/usage" });
-  browser.document.body.innerHTML = "<div></div>";
-  vi.stubGlobal("window", browser);
-  vi.stubGlobal("self", browser);
-  vi.stubGlobal("document", browser.document);
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const root = createRoot(document.querySelector("div")!);
-  const siteId = crypto.randomUUID();
-  const queries: URLSearchParams[] = [];
-  const total = {
-    requests: "2",
-    pageViews: "1",
-    confirmedBytes: "9007199254740993",
-  };
+beforeEach(() => window.localStorage.clear());
+afterEach(cleanup);
+
+const siteId = crypto.randomUUID();
+const total = {
+  requests: "2",
+  pageViews: "1",
+  confirmedBytes: "9007199254740993",
+};
+
+function serve(queries: URLSearchParams[], failThird = false) {
   respond.mockImplementation(async (request) => {
     if (!(request instanceof Request)) throw new Error("Expected request.");
     const url = new URL(request.url);
-    if (url.pathname.endsWith("/account/profile"))
-      return Response.json({ email: "atlas@example.test", language: "en" });
     if (url.pathname.endsWith("/sites/lifecycle"))
       return Response.json([
-        { id: siteId, name: "Atlas", state: "online" },
+        {
+          id: siteId,
+          name: "Atlas",
+          state: "online",
+          traffic: { month: "2027-03", usedBytes: "90", limitBytes: "100" },
+        },
         { id: crypto.randomUUID(), name: "Trashed", state: "trash" },
       ]);
+    if (url.pathname.endsWith("/account/storage"))
+      return Response.json({
+        usedBytes: "327155712",
+        availableBytes: "746586112",
+        totalBytes: "1073741824",
+      });
     queries.push(url.searchParams);
-    if (queries.length === 3) return new Response(null, { status: 503 });
+    if (failThird && queries.length === 3)
+      return new Response(null, { status: 503 });
     return Response.json({
       refreshedAt: "2027-03-01T12:15:00.000Z",
       totals: total,
@@ -60,55 +75,88 @@ it("loads an account report, applies owned-site and surface filters, and renders
       ],
       buckets: [
         { start: "2027-03-01T00:00:00.000Z", surface: "preview", ...total },
+        { start: "2027-03-02T00:00:00.000Z", surface: "live", ...total },
       ],
     });
   });
-  try {
-    await act(async () => root.render(<UsagePage />));
-    expect(queries[0]?.has("siteId")).toBe(false);
-    expect(queries[0]?.get("period")).toBe("day");
-    expect(document.body.textContent).toContain("9,007,199,254,740,993");
-    expect(document.body.textContent).not.toContain("Trashed");
-    const [language, site, period, surface] = [
-      ...document.querySelectorAll("select"),
-    ];
-    const change = (select: HTMLSelectElement | undefined, value: string) =>
-      act(async () => {
-        if (!select) throw new Error("Expected a filter control.");
-        select.value = value;
-        select.dispatchEvent(
-          new browser.Event("change", { bubbles: true }) as unknown as Event,
-        );
-      });
-    await change(language, "tr");
-    await change(site, siteId);
-    await change(period, "month");
-    await change(surface, "preview");
-    const submit = () =>
-      act(async () => {
-        document.querySelector("form")?.dispatchEvent(
-          new browser.Event("submit", {
-            bubbles: true,
-            cancelable: true,
-          }) as unknown as Event,
-        );
-      });
-    await submit();
-    expect(queries[1]?.get("siteId")).toBe(siteId);
-    expect(queries[1]?.get("period")).toBe("month");
-    expect(queries[1]?.get("surface")).toBe("preview");
-    expect(queries[1]?.get("from")).toMatch(/T00:00:00Z$/);
-    expect(document.body.textContent).toContain("Son yenileme (UTC)");
-    expect(document.querySelector("tbody")?.textContent).toContain("Önizleme");
-    expect(document.body.textContent).toContain("Atlas: %90 eşiğine ulaştı");
-    await submit();
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-      "Kullanım yüklenemedi",
-    );
-    expect(document.querySelector("tbody")).toBeNull();
-  } finally {
-    await act(async () => root.unmount());
-    await browser.close();
-    vi.unstubAllGlobals();
-  }
+}
+
+const mount = () =>
+  render(
+    <PanelIntlProvider>
+      <UsagePage />
+    </PanelIntlProvider>,
+  );
+
+it("shows traffic, storage and visits with text alternatives", async () => {
+  const queries: URLSearchParams[] = [];
+  serve(queries);
+  mount();
+  expect(screen.getByRole("heading", { level: 1, name: "Usage" })).toBeTruthy();
+  await screen.findByText("312 MB / 1 GB");
+  expect(screen.getByRole("progressbar", { name: "Storage" })).toBeTruthy();
+  expect(screen.getByText("90 B / 100 B")).toBeTruthy();
+  expect(screen.getByText(/only this site closes/)).toBeTruthy();
+  expect(screen.queryByText("Trashed")).toBeNull();
+  await screen.findByText("Peak day: 1 view");
+  expect(queries[0]?.has("siteId")).toBe(false);
+  expect(queries[0]?.get("period")).toBe("day");
+  expect(document.body.textContent).toContain("9,007,199,254,740,993");
+  expect(screen.getByRole("img").getAttribute("aria-label")).toContain(
+    "Mar 1, 2027",
+  );
+  expect(screen.getByRole("table", { name: "Visit details" })).toBeTruthy();
+});
+
+it("applies filters as they change, localizes results and reports failures", async () => {
+  const queries: URLSearchParams[] = [];
+  serve(queries, true);
+  mount();
+  await screen.findByText("Peak day: 1 view");
+  await act(async () => rememberCustomerLanguage("tr"));
+  const choose = (label: string, value: string) =>
+    act(async () => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    });
+  await choose("Site", siteId);
+  await waitFor(() => expect(queries[1]?.get("siteId")).toBe(siteId));
+  expect(document.body.textContent).toContain("Atlas: %90 eşiğine ulaştı");
+  expect(document.body.textContent).toContain("Son güncelleme");
+  expect(
+    screen.getByRole("table", { name: "Ziyaret ayrıntıları" }).textContent,
+  ).toContain("Önizleme");
+  await choose("Nerede", "preview");
+  await waitFor(() => expect(queries[2]?.get("surface")).toBe("preview"));
+  expect(queries[1]?.get("from")).toMatch(/T00:00:00Z$/);
+  await screen.findByText(/Kullanım yüklenemedi/);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(document.querySelector("tbody")).toBeNull();
+  await choose("Gruplama", "month");
+  await waitFor(() => expect(queries[3]?.get("period")).toBe("month"));
+});
+
+it("rejects a custom range that ends before it starts", async () => {
+  const queries: URLSearchParams[] = [];
+  serve(queries);
+  mount();
+  await screen.findByText("Peak day: 1 view");
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText("Period"), {
+      target: { value: "custom" },
+    });
+  });
+  const from = screen.getByLabelText("From");
+  const until = screen.getByLabelText("Until (not included)");
+  await act(async () => {
+    fireEvent.change(from, { target: { value: "2027-03-05" } });
+    fireEvent.change(until, { target: { value: "2027-03-01" } });
+  });
+  expect(
+    screen.getByText("Choose an end date after the start date."),
+  ).toBeTruthy();
+  const count = queries.length;
+  await act(async () => {
+    fireEvent.change(until, { target: { value: "2027-03-09" } });
+  });
+  await waitFor(() => expect(queries.length).toBe(count + 1));
 });
