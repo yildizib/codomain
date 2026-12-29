@@ -17,7 +17,7 @@
 
 All runs were on 2026-12-29 in Docker on the owner's Mac (`arm64`).
 
-- The build, deployment, backup and restore gate tests pass. Seven deliberate mistakes were each caught: rebuilding a finished image, building local changes, recording a wrong commit, accepting a missing image, upgrading without a backup, a mutable tag and a mixed commit.
+- The build, deployment, backup and restore gate tests pass. Six mistakes put into the scripts on purpose were each caught: rebuilding a finished image, building local changes, recording a wrong commit, accepting a missing image, accepting any image name and upgrading without a backup.
 - Install, upgrade and the return to the previous release after a failed health check pass with real containers. So does the full backup and restore rehearsal. Both use test images in place of the tagged release images.
 - `build.sh` built `f2e91e3`, and a second run built nothing. The scripted MCP client completed the T13.01 journey on those images and all five browser checks passed.
 
