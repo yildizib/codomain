@@ -10,14 +10,16 @@
 - Each page opens one shared event stream. Cached account data stays within a page, so it cannot survive a sign-in as another customer.
 - An unclear traffic top-up keeps its exact input when the dialog is reopened, so a retry cannot credit it twice. Leaving the customer page forgets it; check the audit log before trying again.
 - Administration shows and accepts decimal MB and GB.
+- The customer page refreshes in place after a top-up, suspension or limit change, so the confirmation stays visible.
+- An unanswered publication, rollback, unpublication or draft reset repeats with the same request key after its dialog is reopened on the same site page.
 - Dialogs return focus to the control that opened them.
 
 ## Evidence
 
-Checked on 2026-12-29 on the merged branch, before this record was added:
+Checked on 2026-12-29. The build, tests and coverage ran again after the fixes for the first review; the screen comparison and the axe runs came before them:
 
-- `build`, `typecheck`, `lint`, `format:check`, `check:boundaries`, `check:contracts`, `test:docs` and `test` pass: 175 files and 762 tests.
-- Changed executable lines are 87.16% covered (2206 of 2531).
+- `build`, `typecheck`, `lint`, `format:check`, `check:boundaries`, `check:contracts`, `test:docs` and `test` pass: 175 files and 769 tests.
+- Changed executable lines are 87.77% covered (2239 of 2551).
 - Screens were rendered with sample data in an isolated browser and compared side by side with the designs.
 - The automated WCAG 2.1 A and AA check (axe) reports no violations in the final customer and administration runs. It does not replace a manual accessibility review.
 

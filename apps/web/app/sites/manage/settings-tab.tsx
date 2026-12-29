@@ -78,7 +78,7 @@ export function SettingsTab({
         ...(await credentials(indexingRoute, body)),
         body,
       });
-      settle(response);
+      settle(indexingRoute, response);
       if (!data) throw new Error("Could not change indexing.");
       setIndexing(data.enabled);
     } catch {
@@ -110,6 +110,14 @@ export function SettingsTab({
   }
 
   const { result } = lifecycle;
+  const resultText =
+    result &&
+    (result.status === "capacity"
+      ? t("settings.results.capacity", {
+          inUse: result.inUse,
+          limit: result.limit,
+        })
+      : t(`settings.results.${result.status}`));
   return (
     <div className="flex max-w-[620px] flex-col gap-8">
       <form
@@ -154,15 +162,7 @@ export function SettingsTab({
             role={lifecycle.failed ? "alert" : "status"}
             className={lifecycle.failed ? "font-semibold text-danger" : ""}
           >
-            {lifecycle.failed
-              ? t("page.failed")
-              : result &&
-                (result.status === "capacity"
-                  ? t("settings.results.capacity", {
-                      inUse: result.inUse,
-                      limit: result.limit,
-                    })
-                  : t(`settings.results.${result.status}`))}
+            {lifecycle.failed ? t("page.failed") : resultText}
           </p>
         )}
         {result?.status === "address-unavailable" && (
@@ -232,7 +232,13 @@ export function SettingsTab({
         <h3>{t("settings.dangerTitle")}</h3>
         <p className="text-small text-muted">{t("settings.dangerHint")}</p>
         <div>
-          <Button variant="danger" onClick={() => setConfirming(true)}>
+          <Button
+            variant="danger"
+            onClick={() => {
+              lifecycle.clearResult();
+              setConfirming(true);
+            }}
+          >
             {t("settings.trash")}
           </Button>
         </div>
@@ -246,9 +252,9 @@ export function SettingsTab({
           description={t("settings.trashBody")}
           closeLabel={t("versions.close")}
         >
-          {lifecycle.failed && (
+          {(lifecycle.failed || (result && result.status !== "trashed")) && (
             <p role="alert" className="font-semibold text-danger">
-              {t("page.failed")}
+              {lifecycle.failed ? t("page.failed") : resultText}
             </p>
           )}
           <DialogFooter>

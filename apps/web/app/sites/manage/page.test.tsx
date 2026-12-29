@@ -738,3 +738,66 @@ it("shows an empty state and the detail of the only site", async () => {
   render(<ManageSitesPage />);
   expect(await screen.findByText("You have no sites yet.")).toBeDefined();
 });
+
+it("repeats an unclear publication with the same key after the dialog is reopened", async () => {
+  const published = version(1);
+  const site = entry();
+  const draftId = crypto.randomUUID();
+  const keys: (string | null)[] = [];
+  respond.mockImplementation(async (input) => {
+    const request = input as Request;
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith("/session"))
+      return Response.json({ verified: true, csrfToken: "csrf" });
+    if (pathname.endsWith("/versions")) return Response.json([published]);
+    if (pathname.endsWith("/draft-lease"))
+      return Response.json({
+        status: "read",
+        draftId,
+        revision: 0,
+        lease: null,
+      });
+    if (pathname.endsWith("/publication")) {
+      keys.push(request.headers.get("Idempotency-Key"));
+      return Response.json({}, { status: 503 });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  render(<SiteDetail site={site} onChanged={vi.fn()} />);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: /^Publish/ }))[0]!,
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Publish/ }));
+    await within(dialog).findByRole("alert");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
+
+it("explains inside the dialog why a site was not moved to the trash", async () => {
+  const site = entry();
+  respond.mockImplementation(async (input) => {
+    const { pathname } = new URL((input as Request).url);
+    if (pathname.endsWith("/session"))
+      return Response.json({ verified: true, csrfToken: "csrf" });
+    if (pathname.endsWith("/versions")) return Response.json([]);
+    if (pathname.endsWith("/lifecycle"))
+      return Response.json({ status: "not-found" });
+    return Response.json({}, { status: 404 });
+  });
+  render(<SiteDetail site={site} onChanged={vi.fn()} />);
+  await openTab("Settings");
+  await press("Move to trash");
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: /trash/i }));
+  await waitFor(() =>
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "This site is no longer available.",
+    ),
+  );
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adminCustomerSchema,
   type AdminCustomer,
@@ -64,22 +64,34 @@ export function CustomerPage({ accountId }: { accountId: string }) {
   const [topUp, setTopUp] = useState<Site>();
   const [suspendSite, setSuspendSite] = useState<Site>();
 
-  const load = useCallback(async () => {
-    setState("loading");
-    try {
-      const { data, response } = await api.GET(
-        "/api/v1/admin/customers/{accountId}",
-        { params: { path: { accountId } } },
-      );
-      const parsed = adminCustomerSchema.safeParse(data);
-      if (parsed.success) {
-        setCustomer(parsed.data);
-        setState("ready");
-      } else setState(response.status === 404 ? "missing" : "failed");
-    } catch {
-      setState("failed");
-    }
-  }, [accountId]);
+  const [stale, setStale] = useState(false);
+  const latest = useRef(0);
+
+  // A refresh keeps the page, and any open dialog with its result, in place.
+  const load = useCallback(
+    async (refresh = false) => {
+      const turn = ++latest.current;
+      const fail = (next: "missing" | "failed") =>
+        refresh ? setStale(true) : setState(next);
+      setStale(false);
+      if (!refresh) setState("loading");
+      try {
+        const { data, response } = await api.GET(
+          "/api/v1/admin/customers/{accountId}",
+          { params: { path: { accountId } } },
+        );
+        if (turn !== latest.current) return;
+        const parsed = adminCustomerSchema.safeParse(data);
+        if (parsed.success) {
+          setCustomer(parsed.data);
+          setState("ready");
+        } else fail(response.status === 404 ? "missing" : "failed");
+      } catch {
+        if (turn === latest.current) fail("failed");
+      }
+    },
+    [accountId],
+  );
   useEffect(() => {
     void load();
   }, [load]);
@@ -112,6 +124,8 @@ export function CustomerPage({ accountId }: { accountId: string }) {
 
   const close = (open: boolean) => {
     if (!open) {
+      // These dialogs can change what this page shows.
+      if (suspendSite || (action && action !== "support")) void load(true);
       setAction(undefined);
       setSuspendSite(undefined);
       setTopUp(undefined);
@@ -188,6 +202,14 @@ export function CustomerPage({ accountId }: { accountId: string }) {
           </StatusMark>
         }
       />
+      {stale && (
+        <Notice
+          tone="danger"
+          action={<Button onClick={() => void load(true)}>{text.retry}</Button>}
+        >
+          {text.failed}
+        </Notice>
+      )}
       <section
         aria-labelledby="customer-sites"
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
@@ -358,7 +380,7 @@ export function CustomerPage({ accountId }: { accountId: string }) {
         accountId={accountId}
         site={topUp}
         onClose={() => setTopUp(undefined)}
-        onApplied={() => void load()}
+        onApplied={() => void load(true)}
       />
     </>
   );

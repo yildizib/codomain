@@ -26,7 +26,7 @@ import { SettingsTab } from "./settings-tab";
 import { SiteTrack, type DraftState } from "./site-track";
 import { TrashedSite } from "./trashed-site";
 import { useDraftRouting } from "./use-draft-routing";
-import { useVersionApi } from "./use-site-api";
+import { RetryContext, type Retries, useVersionApi } from "./use-site-api";
 import { useSiteLifecycle } from "./use-site-lifecycle";
 import { VersionsTab } from "./versions-tab";
 
@@ -45,6 +45,7 @@ export function SiteDetail({
 }) {
   const t = useTranslations("site-detail");
   const toast = useToast();
+  const [retries] = useState<Retries>(() => new Map());
   const api = useVersionApi(site.id);
   const lifecycle = useSiteLifecycle(onChanged);
   const routing = useDraftRouting(site.id);
@@ -124,7 +125,7 @@ export function SiteDetail({
   ];
 
   return (
-    <>
+    <RetryContext value={retries}>
       <div className="flex flex-col gap-2">
         <Link
           href="/sites"
@@ -237,6 +238,6 @@ export function SiteDetail({
           onDone={done}
         />
       )}
-    </>
+    </RetryContext>
   );
 }

@@ -5,10 +5,18 @@ import type {
   Publication,
   VersionLifecycle,
 } from "@codomain/contracts/sites";
-import { useRef } from "react";
+import { createContext, useContext, useState } from "react";
 import { createPanelApi } from "../../../src/api-client";
 
 export const api = createPanelApi();
+
+export type Retries = Map<string, { body: string; key: string }>;
+
+/**
+ * Holds the unanswered requests of one site page, so that closing and opening
+ * a dialog again still repeats the same request.
+ */
+export const RetryContext = createContext<Retries | undefined>(undefined);
 
 /**
  * Session proof plus an idempotency key. The key is kept while the same
@@ -16,23 +24,29 @@ export const api = createPanelApi();
  * the server can recognise the retry; it is dropped once the server answered.
  */
 export function useCredentials(siteId: string) {
-  const retry = useRef<{ body: string; key: string } | undefined>(undefined);
+  const shared = useContext(RetryContext);
+  const [own] = useState<Retries>(() => new Map());
+  const retries = shared ?? own;
   async function credentials(route: string, body: object) {
     const { data: session } = await api.GET("/api/v1/account/session");
     if (!session?.verified) throw new Error("Session unavailable.");
     const serialized = JSON.stringify([route, body]);
-    if (retry.current?.body !== serialized)
-      retry.current = { body: serialized, key: crypto.randomUUID() };
+    const slot = `${siteId} ${route}`;
+    let retry = retries.get(slot);
+    if (retry?.body !== serialized) {
+      retry = { body: serialized, key: crypto.randomUUID() };
+      retries.set(slot, retry);
+    }
     return {
       params: {
         path: { siteId },
-        header: { "Idempotency-Key": retry.current.key },
+        header: { "Idempotency-Key": retry.key },
       },
       headers: { "X-CSRF-Token": session.csrfToken },
     };
   }
-  function settle(response: Response) {
-    if (response.status < 500) retry.current = undefined;
+  function settle(route: string, response: Response) {
+    if (response.status < 500) retries.delete(`${siteId} ${route}`);
   }
   return { credentials, settle };
 }
@@ -75,7 +89,7 @@ export function useVersionApi(siteId: string) {
         ...(await credentials(route, body)),
         body,
       });
-      settle(response);
+      settle(route, response);
       if (!data) throw new Error("Could not update version.");
       return data;
     },
@@ -103,7 +117,7 @@ export function useVersionApi(siteId: string) {
         ...(await credentials(route, body)),
         body: payload,
       });
-      settle(response);
+      settle(route, response);
       if (!data) throw new Error("Could not update publication.");
       return data;
     },
@@ -118,7 +132,7 @@ export function useVersionApi(siteId: string) {
           ...(body.decision && { decision: body.decision }),
         },
       });
-      settle(response);
+      settle(route, response);
       if (!data) throw new Error("Could not reset draft.");
       return data;
     },

@@ -54,7 +54,10 @@ export function useSiteLifecycle(onChanged: () => void) {
     result,
     failed,
     submit,
-    clearResult: () => setResult(undefined),
+    clearResult: () => {
+      setResult(undefined);
+      setFailed(false);
+    },
   };
 }
 

@@ -436,3 +436,154 @@ it("schedules one maintenance surface from its row and keeps both descriptions",
   expect(reply).toHaveBeenCalledTimes(1);
   expect(text()).toContain("Maintenance settings saved.");
 });
+
+/** Answers the customer page; `customer` is read again on every load. */
+function customerApi(customer: () => Response | Promise<Response>) {
+  reply.mockImplementation(async (input) => {
+    const path = new URL((input as Request).url).pathname;
+    if (path.endsWith("/support")) return Response.json({}, { status: 404 });
+    if (path.endsWith("/traffic-top-ups"))
+      return Response.json({
+        status: "applied",
+        month: "2026-12",
+        totalTopUpBytes: String(2 * gigabyte),
+      });
+    return customer();
+  });
+}
+const mountCustomer = () =>
+  mount(
+    <SupportGate>
+      <CustomerPage accountId={accountId} />
+    </SupportGate>,
+  );
+const clickButton = (label: string) =>
+  act(async () => {
+    [...document.querySelectorAll("button")]
+      .find((candidate) => candidate.textContent === label)!
+      .click();
+  });
+async function addTraffic() {
+  await clickButton("Add traffic");
+  fireEvent.change(document.querySelector("input[name=gigabytes]")!, {
+    target: { value: "2" },
+  });
+  fireEvent.change(document.querySelector("textarea[name=reason]")!, {
+    target: { value: "Launch week" },
+  });
+  await submitTopUp();
+}
+
+it("keeps the top-up confirmation open while the customer page refreshes", async () => {
+  let loads = 0;
+  let answerRefresh!: (response: Response) => void;
+  customerApi(() =>
+    ++loads === 1
+      ? Response.json(detail)
+      : new Promise((resolve) => (answerRefresh = resolve)),
+  );
+  await mountCustomer();
+  await addTraffic();
+  const confirmed = () => {
+    const shown = document.querySelector("[role=dialog]");
+    expect(shown?.textContent).toContain(
+      "Traffic added. This month's extra: 2 GB.",
+    );
+    expect(shown?.querySelector("button[type=submit]")).toBeNull();
+  };
+  await settle();
+  expect(loads).toBe(2);
+  confirmed();
+  await act(async () => answerRefresh(Response.json(detail)));
+  await settle();
+  confirmed();
+});
+
+it("keeps the confirmation and says so when the refresh fails", async () => {
+  let loads = 0;
+  customerApi(() =>
+    ++loads === 1 ? Response.json(detail) : Response.json({}, { status: 503 }),
+  );
+  await mountCustomer();
+  await addTraffic();
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain(
+    "Traffic added.",
+  );
+  expect(text()).toContain("owner@example.test");
+  expect(document.querySelectorAll("[role=alert]").length).toBeGreaterThan(0);
+});
+
+it("reads the customer again after the suspension dialog closes", async () => {
+  let state = "active";
+  customerApi(() =>
+    Response.json({ ...detail, customer: { ...detail.customer, state } }),
+  );
+  await mountCustomer();
+  await act(async () =>
+    [...document.querySelectorAll("button")]
+      .filter((candidate) => candidate.textContent === "Suspend")
+      .at(-1)
+      ?.click(),
+  );
+  state = "suspended";
+  await clickButton("Cancel");
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(text()).toContain("Suspended");
+});
+
+it("ignores a slow customer list answer for an earlier filter", async () => {
+  let answerFirst!: (response: Response) => void;
+  const page = (email: string) =>
+    Response.json({ customers: [{ ...summary, email }], nextCursor: null });
+  reply
+    .mockImplementationOnce(
+      () => new Promise((resolve) => (answerFirst = resolve)),
+    )
+    .mockImplementation(async () => page("new@example.test"));
+  await mount(<CustomerList />);
+  fireEvent.change(document.querySelector("input[name=search]")!, {
+    target: { value: "new" },
+  });
+  await submitTopUp();
+  expect(text()).toContain("new@example.test");
+  await act(async () => answerFirst(page("old@example.test")));
+  await settle();
+  expect(text()).toContain("new@example.test");
+  expect(text()).not.toContain("old@example.test");
+});
+
+it("ignores a slow audit answer and empties the filter box on clear", async () => {
+  let answerFirst!: (response: Response) => void;
+  const page = (action: string) =>
+    Response.json({
+      entries: [
+        {
+          id: crypto.randomUUID(),
+          occurredAt: "2026-12-20T09:00:00.000Z",
+          actor: "admin@example.test",
+          action,
+          target: null,
+          outcome: "succeeded",
+          reason: null,
+          previous: null,
+          next: null,
+        },
+      ],
+      nextCursor: null,
+    });
+  reply
+    .mockImplementationOnce(
+      () => new Promise((resolve) => (answerFirst = resolve)),
+    )
+    .mockImplementation(async () => page("brand.new-action"));
+  await mount(<AuditLog />);
+  const input = document.querySelector<HTMLInputElement>("input[name=action]")!;
+  fireEvent.change(input, { target: { value: "brand.new-action" } });
+  await submitTopUp();
+  await act(async () => answerFirst(page("brand.old-action")));
+  await settle();
+  expect(text()).toContain("brand.new-action");
+  expect(text()).not.toContain("brand.old-action");
+  await clickButton("Clear filter");
+  expect(input.value).toBe("");
+});

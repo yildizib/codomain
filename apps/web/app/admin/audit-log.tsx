@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { auditActionName } from "./audit-action";
 import { adminAuditSchema } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
@@ -28,10 +34,15 @@ export function AuditLog() {
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  const latest = useRef(0);
+
+  // Only the newest request may change the list.
   const load = useCallback(
     async (next: string | undefined, replace: boolean) => {
+      const turn = ++latest.current;
       setBusy(true);
       setFailed(false);
+      if (replace) setCursor(null);
       try {
         const query: { limit: number; action?: string; cursor?: string } = {
           limit: 25,
@@ -41,6 +52,7 @@ export function AuditLog() {
         const { data } = await api.GET("/api/v1/admin/audit", {
           params: { query },
         });
+        if (turn !== latest.current) return;
         const parsed = adminAuditSchema.safeParse(data);
         if (!parsed.success) {
           setFailed(true);
@@ -53,9 +65,9 @@ export function AuditLog() {
         );
         setCursor(parsed.data.nextCursor);
       } catch {
-        setFailed(true);
+        if (turn === latest.current) setFailed(true);
       } finally {
-        setBusy(false);
+        if (turn === latest.current) setBusy(false);
       }
     },
     [action],
@@ -96,7 +108,8 @@ export function AuditLog() {
           <Button
             type="button"
             variant="quiet"
-            onClick={() => {
+            onClick={(event) => {
+              event.currentTarget.form?.reset();
               setAction("");
             }}
           >

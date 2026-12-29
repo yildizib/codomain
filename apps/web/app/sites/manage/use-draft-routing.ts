@@ -32,7 +32,7 @@ export function useDraftRouting(siteId: string) {
       ...(await credentials(route, body)),
       body,
     });
-    settle(response);
+    settle(route, response);
     if (!data) throw new Error("Could not save routing.");
     if (data.status === "saved" || data.status === "unchanged")
       setRouting({ ...body, draftId: data.draftId, revision: data.revision });

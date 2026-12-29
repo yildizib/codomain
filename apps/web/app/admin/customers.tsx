@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   adminCustomersSchema,
   type AdminCustomersQuery,
@@ -43,10 +49,15 @@ export function CustomerList() {
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  const latest = useRef(0);
+
+  // Only the newest request may change the list.
   const load = useCallback(
     async (next: string | undefined, replace: boolean) => {
+      const turn = ++latest.current;
       setBusy(true);
       setFailed(false);
+      if (replace) setCursor(null);
       try {
         const query: {
           limit: number;
@@ -62,6 +73,7 @@ export function CustomerList() {
         const { data } = await api.GET("/api/v1/admin/customers", {
           params: { query },
         });
+        if (turn !== latest.current) return;
         const parsed = adminCustomersSchema.safeParse(data);
         if (!parsed.success) {
           setFailed(true);
@@ -74,9 +86,9 @@ export function CustomerList() {
         );
         setCursor(parsed.data.nextCursor);
       } catch {
-        setFailed(true);
+        if (turn === latest.current) setFailed(true);
       } finally {
-        setBusy(false);
+        if (turn === latest.current) setBusy(false);
       }
     },
     [filter],

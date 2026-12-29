@@ -47,7 +47,7 @@ export function LeaseBanner({
         ...(await credentials(route, body)),
         body,
       });
-      settle(response);
+      settle(route, response);
       if (!data) {
         setFailed(true);
         return;
