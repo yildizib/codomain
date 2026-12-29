@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Keeps a disposable stack open for real client trials until the stop file appears.
+# Keeps a disposable stack open for MCP trials until the stop file appears.
+# It uses fixed local ports (80, 8443 and 9222), so only one trial can run at a time.
+# Set CODOMAIN_TRIAL_VERSION to try the published release images instead of a local build.
 set -euo pipefail
 
 : "${CODOMAIN_VERIFICATION_RUN:?Run this script through verification-run.ts}"
@@ -19,13 +21,40 @@ export CODOMAIN_PANEL_ORIGIN=http://localhost CODOMAIN_MCP_ORIGIN=https://localh
 unset CODOMAIN_ACCOUNT_LINK_LIMITS CODOMAIN_PANEL_SESSION_LIMIT
 unset CODOMAIN_GOOGLE_CLIENT_ID CODOMAIN_GOOGLE_CLIENT_SECRET
 
-compose=(docker compose -p "$CODOMAIN_VERIFICATION_RUN" -f deployment/local/compose.yml --profile tools)
-for image in workspace scanner; do
-  context=(-f deployment/local/Dockerfile .)
-  [[ $image == workspace ]] || context=(deployment/local/clamav)
-  docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" \
-    -t "$CODOMAIN_VERIFICATION_RUN-$image:local" "${context[@]}"
-done
+compose=(docker compose -p "$CODOMAIN_VERIFICATION_RUN" -f deployment/local/compose.yml)
+images='{}'
+if [[ -n ${CODOMAIN_TRIAL_VERSION:-} ]]; then
+  registry=${CODOMAIN_TRIAL_REGISTRY:-ghcr.io/yildizib/codomain}
+  candidate=$CODOMAIN_TRIAL_DIRECTORY/candidate.json
+  for service in web api mcp worker scanner; do
+    image=$registry-$service:$CODOMAIN_TRIAL_VERSION
+    docker pull --quiet --platform linux/amd64 "$image" >/dev/null
+    revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+    [[ $revision == "$(git rev-parse HEAD)" ]] ||
+      { echo "$image was built from $revision, not from this checkout." >&2; exit 1; }
+    digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" |
+      awk -v prefix="$registry-$service@" 'index($0, prefix) == 1 { print; exit }')
+    [[ -n $digest ]] || { echo "$image has no registry digest." >&2; exit 1; }
+    images=$(jq -c --arg service "$service" --arg digest "$digest" '.[$service] = $digest' <<<"$images")
+  done
+  # Compose reads JSON as YAML. Every service runs its own image by digest.
+  jq '. as $i | {services: ({web: $i.web, api: $i.api, mcp: $i.mcp, worker: $i.worker,
+    migrate: $i.worker, clamav: $i.scanner, "clamav-signatures": $i.scanner}
+    | map_values({image: ., platform: "linux/amd64", pull_policy: "never"}))}' \
+    <<<"$images" > "$candidate"
+  compose+=(-f "$candidate")
+else
+  for image in workspace scanner; do
+    context=(-f deployment/local/Dockerfile .)
+    [[ $image == workspace ]] || context=(deployment/local/clamav)
+    docker build --label "org.codomain.verification.run=$CODOMAIN_VERIFICATION_RUN" \
+      -t "$CODOMAIN_VERIFICATION_RUN-$image:local" "${context[@]}"
+    images=$(jq -c --arg image "$image" --arg id \
+      "$(docker image inspect --format '{{.Id}}' "$CODOMAIN_VERIFICATION_RUN-$image:local")" \
+      '.[$image] = $id' <<<"$images")
+  done
+fi
+compose+=(--profile tools)
 "${compose[@]}" up -d --wait --wait-timeout 45 postgres redis
 "${compose[@]}" run --rm --no-deps migrate
 "${compose[@]}" up -d --wait --wait-timeout 600 clamav
@@ -50,8 +79,8 @@ curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null \
   http://127.0.0.1:9222/json/version
 jq -n --arg run "$CODOMAIN_VERIFICATION_RUN" --arg revision "$(git rev-parse HEAD)" \
   --arg changes "$(git status --porcelain)" \
-  --arg image "$(docker image inspect --format '{{.Id}}' "$CODOMAIN_VERIFICATION_RUN-workspace:local")" \
-  '{run: $run, revision: $revision, changes: ($changes | split("\n")), image: $image}' \
+  --arg version "${CODOMAIN_TRIAL_VERSION:-local build}" --argjson images "$images" \
+  '{run: $run, revision: $revision, changes: ($changes | split("\n")), version: $version, images: $images}' \
   > "$CODOMAIN_TRIAL_DIRECTORY/environment.json"
 "${compose[@]}" exec -T worker node apps/worker/dist/admin-bootstrap.js |
   node scripts/client-trial.ts administrator

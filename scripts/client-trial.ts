@@ -27,6 +27,8 @@ interface Trial {
   password: string;
   siteId: string;
   hostname: string;
+  /** The issued connection details. */
+  endpoint: string;
   observerToken: string;
 }
 interface Page {
@@ -162,26 +164,31 @@ async function seed(client: string, language: string) {
     token: await verificationToken(email),
   });
   const session = await login({ email, password });
-  const mutation = () => ({ ...session, "Idempotency-Key": randomUUID() });
-  const site = (await (
-    await call(
-      "/api/v1/sites",
-      { name: "Atlas", label: `atlas-${client}` },
-      mutation(),
-    )
-  ).json()) as { siteId?: string; hostname?: string };
-  const { secret } = (await (
-    await call(
-      "/api/v1/account/mcp-credentials",
-      { action: "issue", name: "Trial observer", days: 7 },
-      mutation(),
-    )
-  ).json()) as { secret?: string };
+  let site: { siteId?: string; hostname?: string };
+  let issued: { secret?: string; endpoint?: string };
+  try {
+    const mutation = () => ({ ...session, "Idempotency-Key": randomUUID() });
+    site = (await (
+      await call(
+        "/api/v1/sites",
+        { name: "Atlas", label: `atlas-${client}` },
+        mutation(),
+      )
+    ).json()) as typeof site;
+    issued = (await (
+      await call(
+        "/api/v1/account/mcp-credentials",
+        { action: "issue", name: "Trial observer", days: 7 },
+        mutation(),
+      )
+    ).json()) as typeof issued;
+  } finally {
+    await logout(session);
+  }
   assert.ok(
-    site.siteId && site.hostname && secret,
+    site.siteId && site.hostname && issued.secret && issued.endpoint,
     "The trial account is incomplete.",
   );
-  await logout(session);
   const trial: Trial = {
     client,
     language,
@@ -189,7 +196,8 @@ async function seed(client: string, language: string) {
     password,
     siteId: site.siteId,
     hostname: site.hostname,
-    observerToken: secret,
+    endpoint: issued.endpoint,
+    observerToken: issued.secret,
   };
   save(`${client}.json`, `${JSON.stringify(trial, null, 2)}\n`);
   console.log(
@@ -380,11 +388,12 @@ async function check(client: string, stage: string) {
     : [];
   const session = await login(trial);
   const versionsPath = `/api/v1/sites/${trial.siteId}/versions`;
-  const retained = siteVersionsSchema
-    .parse(await (await call(versionsPath, undefined, session)).json())
-    .filter(({ trashExpiresAt }) => !trashExpiresAt);
-  const browser = await openBrowser();
+  let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
   try {
+    const retained = siteVersionsSchema
+      .parse(await (await call(versionsPath, undefined, session)).json())
+      .filter(({ trashExpiresAt }) => !trashExpiresAt);
+    browser = await openBrowser();
     const shot = (name: string) => `${client}-${stage}-${name}.png`;
     const live = await browser.read(`http://${trial.hostname}/`, shot("live"));
     const link = await draftUrl(trial);
@@ -421,7 +430,7 @@ async function check(client: string, stage: string) {
     console.log(`PASS: ${client} ${stage}`);
     console.log(JSON.stringify(current, null, 2));
   } finally {
-    await browser.close();
+    await browser?.close();
     await logout(session);
   }
 }

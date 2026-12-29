@@ -36,3 +36,8 @@ it("explains result nesting and the new draft that follows a capture", async () 
   expect(guide).toMatch(/capture.*replaces the draft.*new `draftId`/i);
   expect(guide).toContain("`no-link`");
 });
+
+it("says how to get a link when a capture returns none", async () => {
+  const guide = await GET().text();
+  expect(guide).toMatch(/`previewUrl` is `null`.*`preview_link_issue`/);
+});

@@ -178,8 +178,8 @@ F-039 · T06.01a: Expose HTTPS Streamable HTTP at `/mcp`. Implement hashed crede
 F-039 · T06.01b: Reject plaintext, cookie-only and unauthorized access. Verify issuance replay hides the secret and password changes leave MCP credentials independent.
 F-040 · T06.02a: Use shared site use cases for discovery and permitted management. Enforce owner scope, channel restrictions and layered rate limits.
 F-040 · T06.02b: Exercise idempotent retries, conflicting requests, progress, cancellation and disconnects.
-F-041 · T06.03a: Prepare separate templates for Codex, Claude Code, OpenCode, Cursor, VS Code with GitHub Copilot, Gemini CLI and Antigravity.
-F-041 · T06.03b: Record per-client connection and discovery results. Demonstrate real site discovery and creation; carry missing client evidence into T13.01.
+F-041 · T06.03a: Prepare the setup prompt. The separate templates per client were replaced by one set of connection details on 2026-12-29.
+F-041 · T06.03b: Demonstrate real site discovery and creation. T13.01 repeats the journey with a scripted MCP client instead of one check per client.
 F-042 · T07.01a: Bind leases to work sessions, revisions and draft generations. Test two assistants sharing one token.
 F-042 · T07.01b: Exercise expiry, forced release, cancellation, permitted completion and late writes after revocation.
 F-043 · T07.02a: Validate the whole manifest and reserve net unique-byte growth per account and capped site. Separate staging space from billable usage.
