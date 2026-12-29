@@ -6,7 +6,7 @@ This is the V1 product specification. It describes required behavior, not implem
 
 On 2026-12-15 the owner decided the responses to registration, password reset and verification resend. Request rate limits, support link visibility, the restricted-site visitor page, pending protection and restore behavior are a PO decision under delegated owner authority, 2026-12-15.
 
-On 2026-12-29 the owner removed Gemini CLI from the V1 clients in decision `00.238`, because Google no longer serves it to individual users. Antigravity stays supported.
+On 2026-12-29 the owner removed Gemini CLI from the V1 clients in decision `00.238`, because Google no longer serves it to individual users.
 
 Later on 2026-12-29 the owner decided that V1 has no client-specific settings. Codomain gives one set of MCP connection details that works for any assistant, and each assistant configures itself from them. This replaces the list of named clients and the tested template per client; decision `00.238` is kept as history.
 

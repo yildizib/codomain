@@ -49,7 +49,7 @@ If you cannot send HTTPS requests, ask the customer for permission. If that is n
 
 ## 3. Share a fixed preview
 
-Call \`version_capture\` with the guard and a short \`description\`. It returns \`versionId\` and a private \`previewUrl\`. That preview does not change when the draft changes. The draft link shows the current draft instead.
+Call \`version_capture\` with the guard and a short \`description\`. It returns \`versionId\` and a private \`previewUrl\`. That preview does not change when the draft changes. The draft link shows the current draft instead. If \`previewUrl\` is \`null\`, call \`preview_link_issue\` with the \`versionId\`.
 
 A capture with changes also replaces the draft with a copy that has a new \`draftId\`, and your lease ends. Before the next edit, call \`draft_read\` and \`draft_lease_acquire\` again. The status \`reused\` means that nothing changed since the last version; the draft and lease stay valid.
 
