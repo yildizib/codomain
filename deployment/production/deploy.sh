@@ -44,17 +44,11 @@ fail() {
 }
 # Every image must be on this host before anything changes, also for a rollback.
 check_model() {
-  local model release service revision
+  local model release
   model=$(compose "$1" config --format json)
   node "$directory/check-config.mjs" <<<"$model"
   release=$(jq -er '.services.worker.image | split(":")[1]' <<<"$model")
-  for service in web api mcp worker scanner; do
-    revision=$(docker image inspect \
-      --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' \
-      "codomain-$service:$release") || revision=
-    [[ $revision == "$release" ]] ||
-      fail "Build $release on this host first: codomain-$service is missing or belongs to another commit."
-  done
+  bash "$directory/check-images.sh" "$release"
 }
 target_model() {
   compose "$1" config --format json | jq -cS \

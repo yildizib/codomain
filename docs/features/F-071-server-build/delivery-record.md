@@ -8,7 +8,8 @@
 
 - `deployment/production/build.sh COMMIT` builds the Web, API, MCP, Worker and scanner images.
 - `CODOMAIN_RELEASE` replaces the five Codomain image settings. Compose uses `pull_policy: never` for them. The Postfix image keeps its own pinned digest.
-- `deploy.sh` checks the image labels of the candidate and active releases before it changes anything.
+- `deploy.sh` checks the image labels of the candidate and active releases before it changes anything. `restore-cutover.sh` checks the restored release the same way before it stops the previous one.
+- The owner decided on 2026-12-29 not to publish images. The product, architecture and plan lines that required GHCR now describe the server build.
 - Recovery points record the commit. `CODOMAIN_BACKUP_RELEASE` replaces the internal Worker image override that a cutover uses for its backup.
 - The image publishing workflow is removed. Nothing was ever published with it.
 - The gate test for a failed backup before an upgrade used an invalid project name, so it passed without testing anything. It now runs, and the existing protection holds.

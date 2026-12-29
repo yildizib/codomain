@@ -218,7 +218,7 @@ F-058 · T11.03a: Test encrypted SMTP replacement, retries, audited resends, tem
 F-058 · T11.03b: Verify localized announcements, targeting, preferences, scheduling, resurfacing, version rollback and CSV metrics.
 F-059 · T11.04a: Restrict one site after a two-site archive is ready. Deny the old ZIP immediately and verify filtered files and metadata.
 F-059 · T11.04b: Race a second restriction or permanent deletion against regeneration. Verify stale results cannot be downloaded.
-F-060 · T12.01a: Build versioned GHCR images, validate configuration and secrets, coordinate TypeORM migrations and require manual approval.
+F-060 · T12.01a: Build versioned images (built on the server since F-071), validate configuration and secrets, coordinate TypeORM migrations and require manual approval.
 F-060 · T12.01b: Rehearse empty installation, upgrades, incompatible schemas, failed health checks and compatible rollback in isolation.
 F-061 · T12.02a: Verify NFS mounts, consistent full and incremental backups, retention, checksums, independent keys and failure alerts.
 F-061 · T12.02b: Protect current deletion and security records outside dated backups. Prove unavailable or incomplete records prevent unsafe access.

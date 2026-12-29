@@ -38,6 +38,11 @@ case "$1" in
   ps|volume)
     [[ $CUTOVER_SCENARIO != unavailable ]] || exit 1
     exit 0 ;;
+  image)
+    image=${!#}
+    [[ $CUTOVER_SCENARIO != "missing_${image%%:*}" ]] || exit 1
+    printf '%s\n' "${image#*:}"
+    exit 0 ;;
   compose) shift ;;
   *) exit 1 ;;
 esac
@@ -126,6 +131,14 @@ cutover switch-back
 [[ $(cat "$CODOMAIN_DEPLOYMENT_STATE/active-project") == previous-project ]]
 test ! -e "$CODOMAIN_DEPLOYMENT_STATE/previous-project/restore-retired"
 if cutover admit; then exit 1; fi
+
+for service in web scanner; do
+  fixture "missing-$service" occupied
+  if CUTOVER_SCENARIO="missing_codomain-$service" cutover switch 2> "$root/output"; then exit 1; fi
+  grep -Fq "codomain-$service is missing" "$root/output"
+  test ! -s "$CODOMAIN_DEPLOYMENT_STATE/events"
+  test ! -e "$CODOMAIN_DEPLOYMENT_STATE/previous-project/restore-retired"
+done
 
 fixture failed-backup occupied
 if CUTOVER_SCENARIO=backup_failed cutover switch; then exit 1; fi

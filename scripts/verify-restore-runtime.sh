@@ -156,6 +156,8 @@ EOF
 cat > "$fixture/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+# The override runs this run's own images, so the fixture releases only exist here.
+if [[ "$1 ${!#}" == 'image codomain-'* ]]; then printf '%s\n' "${!#}" | cut -d: -f2; exit; fi
 if [[ $1 != compose ]]; then exec "$RESTORE_REAL_DOCKER" "$@"; fi
 shift
 if [[ $1 == version ]]; then

@@ -22,13 +22,13 @@ bash deployment/production/build.sh COMMIT
 
 The script builds `codomain-web`, `codomain-api`, `codomain-mcp`, `codomain-worker` and `codomain-scanner`, each tagged and labelled with the commit. It uses only committed files. It never rebuilds a finished image, so it can continue after a failed build. The running release is not touched, but the build uses its memory, processors and disk. See the [measured cost](../../docs/features/F-071-server-build/delivery-record.md). The server needs outbound access to Docker Hub, the npm registry and the Alpine package mirrors.
 
-`deploy.sh` stops before any change when an image is missing or its label names another commit. For an upgrade it also requires the images of the active release, because a failed upgrade returns to them without a build. Keep the images of the active and previous releases. After an upgrade is accepted, remove an older release by its commit:
+`deploy.sh` and `restore-cutover.sh` stop before any change when an image is missing or its label names another commit. For an upgrade it also requires the images of the active release, because a failed upgrade returns to them without a build. Keep the images of the active and previous releases. After an upgrade is accepted, remove an older release by its commit:
 
 ```bash
 for service in web api mcp worker scanner; do docker image rm "codomain-$service:OLD_COMMIT"; done
 ```
 
-Every recovery point records the commit as `release`, and `restore.sh stage` prints it. On a clean server, use a commit whose schema matches the point; the recorded one does. Build it, set it as `CODOMAIN_RELEASE`, then continue with the full recovery. A rebuild uses the same code, lockfile and pinned base images, but its image digests can differ. It also depends on the download sources above being reachable, so include that in the recovery time.
+Each recovery point records the commit as `release`, and `restore.sh stage` prints it. On a clean server, use a commit whose schema matches the point; the recorded one does. Build it, set it as `CODOMAIN_RELEASE`, then continue with the full recovery. A rebuild uses the same code, lockfile and pinned base images, but its image digests can differ. It also depends on the download sources above being reachable, so include that in the recovery time.
 
 ## Read-only checks
 

@@ -100,6 +100,7 @@ check_candidate() {
   jq -e --arg hash "$caddy_sha" '.caddySha256 == $hash' "$state/load-complete" >/dev/null ||
     fail 'The candidate Caddyfile changed after isolated loading.'
   recovery_release=$(jq -er '.services.migrate.image | capture("^codomain-worker:(?<commit>[a-f0-9]{40})$").commit' <<<"$config")
+  bash "$directory/check-images.sh" "$recovery_release"
   stage_parent=$(jq -er '.services["restore-stage"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
 }
 validate_ingress() {
