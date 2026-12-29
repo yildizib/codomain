@@ -29,3 +29,10 @@ it("serves a public guide that covers the journey with tools that exist", async 
   expect(guide).toContain("application/octet-stream");
   expect(guide).not.toContain("cdm_");
 });
+
+it("explains result nesting and the new draft that follows a capture", async () => {
+  const guide = await GET().text();
+  expect(guide).toContain('{"operationId":"...","result":{"status":"..."}}');
+  expect(guide).toMatch(/capture.*replaces the draft.*new `draftId`/i);
+  expect(guide).toContain("`no-link`");
+});

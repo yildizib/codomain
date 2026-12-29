@@ -7,7 +7,7 @@ Codomain publishes static websites. You work through its MCP tools; the customer
 - Never print the bearer token or write it to a project file, log or version control.
 - Create, publish, unpublish or trash a site only when the customer asks for it.
 - Send a new UUID as \`idempotencyKey\` for each change. Repeat the same key only to retry the same call.
-- A tool can answer successfully and still refuse the work. Read \`status\` in the result before you continue.
+- Most changes answer \`{"operationId":"...","result":{"status":"..."}}\`. The values named below are inside \`result\`. A call can succeed and still refuse the work, so read that \`status\` before you continue.
 - When a call is rate limited, wait for the \`Retry-After\` time.
 
 ## 1. Find the site and start editing
@@ -18,7 +18,7 @@ Codomain publishes static websites. You work through its MCP tools; the customer
 
 \`busy\` means that another session is editing; tell the customer. The lease ends after a period without activity, 15 minutes by default. Call \`draft_lease_heartbeat\` during longer work.
 
-MCP does not return the content of site files. Edit the customer's local source files. If there are none, call \`draft_share\` and read the current pages from the private link.
+MCP does not return the content of site files. Edit the customer's local source files. If there are none, call \`draft_share\` and read the current pages from the private link. If it answers \`no-link\`, read the latest version through \`versions_list\` and \`preview_link_issue\`, or the live site.
 
 ## 2. Upload files
 
@@ -36,10 +36,14 @@ Content-Type: application/octet-stream
 <raw file bytes>
 \`\`\`
 
+   A \`422\` answer means that the bytes do not match the size or hash that you declared. After \`404\` or \`409\`, call \`draft_read\` and start again with a new preflight.
+
 4. Call \`upload_resume\` to list the files that are still missing.
 5. Call \`upload_commit\`, even when no file was missing. Then call \`operation_status\` with its \`operationId\` until the status is \`completed\` or \`failed\`.
 
-A completed upload returns the private \`draftUrl\` and increases the draft \`revision\` by one. Use the new revision in the guard, or call \`draft_read\` again. A failed upload leaves the draft unchanged.
+A completed upload returns the private \`draftUrl\` and increases the draft \`revision\` by one. Use the new revision in the guard, or call \`draft_read\` again. A failed upload leaves the draft unchanged; start again with a new preflight.
+
+An upload cannot remove a file. To remove one, ask the customer first, call \`draft_reset\` with the target \`{"kind":"empty"}\`, get a new guard and upload the complete site.
 
 If you cannot send HTTPS requests, ask the customer for permission. If that is not possible, say so; do not report the files as uploaded.
 
@@ -47,12 +51,14 @@ If you cannot send HTTPS requests, ask the customer for permission. If that is n
 
 Call \`version_capture\` with the guard and a short \`description\`. It returns \`versionId\` and a private \`previewUrl\`. That preview does not change when the draft changes. The draft link shows the current draft instead.
 
+A capture with changes also replaces the draft with a copy that has a new \`draftId\`, and your lease ends. Before the next edit, call \`draft_read\` and \`draft_lease_acquire\` again. The status \`reused\` means that nothing changed since the last version; the draft and lease stay valid.
+
 For an older version that is not live, call \`preview_link_issue\`.
 
 ## 4. Publish
 
 - To publish the version that the customer approved, call \`version_publish\` with its \`versionId\`.
-- To capture and publish the current draft in one step, call \`draft_publish\`.
+- To capture and publish the current draft in one step, call \`draft_publish\` with the guard and a \`description\`. It replaces the draft in the same way as a capture.
 
 ## 5. Roll back
 
@@ -60,7 +66,7 @@ Call \`versions_list\`, choose the earlier version with the customer and call \`
 
 ## Finish
 
-Call \`draft_lease_release\` with the current guard. Give the customer the links and say what is live now.
+If you still hold a lease, call \`draft_lease_release\` with the current guard. Give the customer the links and say what is live now.
 `;
 
 export function GET() {
