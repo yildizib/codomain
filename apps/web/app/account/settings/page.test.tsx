@@ -96,7 +96,7 @@ beforeEach(() => {
   language = "en";
   privacy = { deletionDueAt: null, reauthentication: "password" };
   respond.mockReset();
-  respond.mockImplementation(async (request) => reply(request));
+  respond.mockImplementation(async (request) => reply(request as Request));
 });
 afterEach(cleanup);
 
