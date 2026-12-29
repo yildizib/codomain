@@ -193,6 +193,7 @@ function admin(props: Partial<Parameters<typeof AdminShell>[0]> = {}) {
         language="en"
         onLanguageChange={onLanguageChange}
         onSignOut={onSignOut}
+        onNavigate={vi.fn()}
         {...props}
       >
         <h1>Admin page</h1>

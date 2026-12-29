@@ -33,13 +33,20 @@ export function useCustomerSession(): CustomerSession {
     const request = new AbortController();
     setState({ status: "loading" });
     api.GET("/api/v1/account/session", { signal: request.signal }).then(
-      ({ data }) => {
+      ({ data, response }) => {
         if (request.signal.aborted) return;
-        setState(
-          data?.verified === true
-            ? { status: "ready", csrfToken: data.csrfToken }
-            : { status: "anonymous" },
-        );
+        if (data) {
+          setState(
+            data.verified
+              ? { status: "ready", csrfToken: data.csrfToken }
+              : { status: "anonymous" },
+          );
+        } else {
+          // Only 401 means "no session"; any other failure is an outage.
+          setState({
+            status: response.status === 401 ? "anonymous" : "error",
+          });
+        }
       },
       () => {
         if (!request.signal.aborted) setState({ status: "error" });

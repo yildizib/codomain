@@ -23,7 +23,10 @@ vi.mock("../../api-client", () => ({
     GET: (path: string) => {
       const reply = replies.get(path);
       if (reply instanceof Error) return Promise.reject(reply);
-      return Promise.resolve({ data: reply });
+      return Promise.resolve({
+        data: reply,
+        response: { status: reply === undefined ? 401 : 200 },
+      });
     },
     POST: (path: string, options?: { params?: { header?: unknown } }) => {
       posts.push({ path, headers: options?.params?.header });

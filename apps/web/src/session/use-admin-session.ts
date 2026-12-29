@@ -26,9 +26,14 @@ export function useAdminSession(): AdminSession {
     const request = new AbortController();
     setState({ status: "loading" });
     api.GET("/api/v1/admin/session", { signal: request.signal }).then(
-      ({ data }) => {
+      ({ data, response }) => {
         if (request.signal.aborted) return;
-        setState({ status: data?.accepted ? "ready" : "anonymous" });
+        if (data?.accepted) setState({ status: "ready" });
+        else
+          // Only 401 means "no session"; any other failure is an outage.
+          setState({
+            status: response.status === 401 ? "anonymous" : "error",
+          });
       },
       () => {
         if (!request.signal.aborted) setState({ status: "error" });
