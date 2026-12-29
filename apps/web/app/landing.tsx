@@ -73,7 +73,7 @@ function Heading({ children, id }: { children: ReactNode; id: string }) {
   return (
     <h2
       id={id}
-      className="text-[31px] font-semibold leading-[1.1] tracking-[-0.03em] desk:text-[42px]"
+      className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] desk:text-[34px]"
     >
       {children}
     </h2>
@@ -84,7 +84,6 @@ function LandingPage({ locale }: { locale: Locale }) {
   const t = useTranslations("landing");
   const common = useTranslations("common");
   const [tab, setTab] = useState<Tab>("ask");
-  const other = locale === "en" ? "tr" : "en";
   const stage = tab === "ask" ? "draft" : tab === "show" ? "preview" : "live";
   const account = `/account?language=${locale}`;
   const register = `/account?language=${locale}&mode=register`;
@@ -108,16 +107,29 @@ function LandingPage({ locale }: { locale: Locale }) {
             <a href="#faq">{t("nav.questions")}</a>
           </nav>
           <div className="flex items-center gap-2">
-            <Link
-              href={other === "tr" ? "/tr" : "/"}
-              hrefLang={other}
-              lang={other}
-              aria-label={common(`languages.${other}`)}
-              onClick={() => rememberCustomerLanguage(other)}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-line-strong px-3 text-small font-semibold"
+            <span
+              role="group"
+              aria-label={common("language")}
+              className="inline-flex gap-1 rounded-control border border-line bg-surface p-0.5 text-small font-semibold"
             >
-              {other.toUpperCase()}
-            </Link>
+              {(["tr", "en"] as const).map((code) => (
+                <Link
+                  key={code}
+                  href={code === "tr" ? "/tr" : "/"}
+                  hrefLang={code}
+                  lang={code}
+                  aria-label={common(`languages.${code}`)}
+                  aria-current={code === locale ? "true" : undefined}
+                  onClick={() => rememberCustomerLanguage(code)}
+                  className={cn(
+                    "inline-flex min-h-10 min-w-11 items-center justify-center rounded-[8px] px-2.5",
+                    code === locale ? "bg-primary text-on-primary" : "text-ink",
+                  )}
+                >
+                  {code.toUpperCase()}
+                </Link>
+              ))}
+            </span>
             <Button asChild variant="quiet" className="hidden desk:inline-flex">
               <Link href={account}>{t("signIn")}</Link>
             </Button>
@@ -128,7 +140,7 @@ function LandingPage({ locale }: { locale: Locale }) {
         </header>
 
         <section className="flex max-w-[820px] flex-col gap-5">
-          <h1 className="text-[42px] font-semibold leading-[1.05] tracking-[-0.035em] desk:text-[68px]">
+          <h1 className="text-[42px] font-semibold leading-[1.05] tracking-[-0.035em] desk:text-[52px]">
             {t("hero.title")}
           </h1>
           <p className="max-w-[640px] text-muted">{t("hero.lead")}</p>
@@ -252,12 +264,7 @@ function LandingPage({ locale }: { locale: Locale }) {
           <p className="text-muted">{t("panel.more")}</p>
         </section>
 
-        <section className="grid gap-10 desk:grid-cols-2">
-          <div className="flex flex-col gap-3">
-            <h2 className="text-[27px] font-semibold tracking-tight">
-              {t("panel.works")}
-            </h2>
-          </div>
+        <section className="flex max-w-[560px] flex-col gap-3">
           <div className="flex flex-col gap-3">
             <h2 className="text-[27px] font-semibold tracking-tight">
               {t("free.title")}
