@@ -16,7 +16,7 @@ mkdir -p "$root/staged/configuration"
 cp "$root/Caddyfile" "$root/staged/configuration/Caddyfile"
 jq -n --arg root "$root" '{
   services: {
-    migrate: {image: "fixture@sha256:test"},
+    migrate: {image: ("codomain-worker:" + ("a" * 40))},
     caddy: {volumes: [{target: "/etc/caddy/Caddyfile", read_only: true, source: ($root + "/Caddyfile")}]},
     "restore-stage": {volumes: [{target: "/var/lib/codomain-restore-stage", source: $root}]}
   },

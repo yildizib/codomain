@@ -1,7 +1,8 @@
 services:
   restore-audit:
     profiles: [tools]
-    image: ${CODOMAIN_WORKER_IMAGE:?Set the verified recovery Worker image digest}
+    image: codomain-worker:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     network_mode: none
     volumes:
       - type: bind
@@ -11,7 +12,8 @@ services:
           create_host_path: false
   restore-stage:
     profiles: [tools]
-    image: ${CODOMAIN_WORKER_IMAGE:?Set the verified recovery Worker image digest}
+    image: codomain-worker:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     network_mode: none
     volumes:
       - type: bind
@@ -52,7 +54,8 @@ services:
           create_host_path: false
   restore-content:
     profiles: [tools]
-    image: ${CODOMAIN_WORKER_IMAGE:?Set the verified recovery Worker image digest}
+    image: codomain-worker:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     network_mode: none
     volumes:
       - file-data:/var/lib/codomain
@@ -65,7 +68,8 @@ services:
           create_host_path: false
   restore-tls:
     profiles: [tools]
-    image: ${CODOMAIN_WORKER_IMAGE:?Set the verified recovery Worker image digest}
+    image: codomain-worker:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     user: "0:0"
     network_mode: none
     volumes:

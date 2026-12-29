@@ -38,8 +38,23 @@ compose() (
 inspect_schema() {
   compose "$1" run -T --rm --no-deps migrate node apps/worker/dist/release-schema.js
 }
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+# Every image must be on this host before anything changes, also for a rollback.
 check_model() {
-  compose "$1" config --format json | node "$directory/check-config.mjs"
+  local model release service revision
+  model=$(compose "$1" config --format json)
+  node "$directory/check-config.mjs" <<<"$model"
+  release=$(jq -er '.services.worker.image | split(":")[1]' <<<"$model")
+  for service in web api mcp worker scanner; do
+    revision=$(docker image inspect \
+      --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' \
+      "codomain-$service:$release") || revision=
+    [[ $revision == "$release" ]] ||
+      fail "Build $release on this host first: codomain-$service is missing or belongs to another commit."
+  done
 }
 target_model() {
   compose "$1" config --format json | jq -cS \
@@ -47,13 +62,13 @@ target_model() {
          .services.worker.image, .services.migrate.image,
          .services.clamav.image, .services["clamav-signatures"].image)'
 }
-fail() {
-  printf '%s\n' "$1" >&2
-  exit 1
-}
 
 [[ ! -e "$next" ]] || fail 'A previous candidate requires operator recovery.'
 check_model "$candidate"
+if [[ $mode == upgrade ]]; then
+  [[ -f $active ]] || fail 'An upgrade requires the recorded active release.'
+  check_model "$active"
+fi
 cp -- "$candidate" "$next"
 
 if [[ $mode == install ]]; then
@@ -65,8 +80,6 @@ if [[ $mode == install ]]; then
   before=$(inspect_schema "$next")
   jq -e '.status == "empty"' <<<"$before" >/dev/null || fail 'Installation requires a verified empty schema.'
 else
-  [[ -f $active ]] || fail 'An upgrade requires the recorded active release.'
-  check_model "$active"
   old_target=$(target_model "$active")
   new_target=$(target_model "$next")
   [[ $old_target == "$new_target" ]] ||

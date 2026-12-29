@@ -47,7 +47,8 @@ services:
         ipv4_address: ${CODOMAIN_TRUSTED_PROXY_IP:?Set the ingress proxy address}
   web:
     <<: *app-service
-    image: ${CODOMAIN_WEB_IMAGE:?Set the web image digest}
+    image: codomain-web:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     healthcheck:
       <<: *http-health
       test:
@@ -59,7 +60,8 @@ services:
         ]
   api:
     <<: *app-service
-    image: ${CODOMAIN_API_IMAGE:?Set the API image digest}
+    image: codomain-api:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     networks: [backend, api-egress]
     environment:
       <<: *identity-environment
@@ -80,7 +82,8 @@ services:
         ]
   mcp:
     <<: *app-service
-    image: ${CODOMAIN_MCP_IMAGE:?Set the MCP image digest}
+    image: codomain-mcp:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     environment: *application-environment
     secrets: [database_password]
     volumes:
@@ -96,7 +99,8 @@ services:
         ]
   worker:
     <<: *app-service
-    image: ${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}
+    image: codomain-worker:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     environment:
       <<: *identity-environment
       CODOMAIN_SMTP_HOST: ${CODOMAIN_SMTP_HOST:?Set the SMTP service hostname}
@@ -130,7 +134,8 @@ services:
           redis.get(workerDispatchHeartbeat).then(status => { if (status !== 'ready') process.exitCode = 1; }).finally(() => redis.disconnect());
   migrate:
     profiles: [tools]
-    image: ${CODOMAIN_WORKER_IMAGE:?Set the Worker image digest}
+    image: codomain-worker:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     command: ["node", "apps/worker/dist/migrate.js"]
     environment: *database-environment
     secrets: [database_password]
@@ -160,7 +165,8 @@ services:
       <<: *http-health
       test: ["CMD", "redis-cli", "ping"]
   clamav:
-    image: ${CODOMAIN_SCANNER_IMAGE:?Set the Codomain scanner image digest}
+    image: codomain-scanner:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     restart: unless-stopped
     command:
       - /bin/sh
@@ -183,7 +189,8 @@ services:
         ]
       start_period: 5m
   clamav-signatures:
-    image: ${CODOMAIN_SCANNER_IMAGE:?Set the Codomain scanner image digest}
+    image: codomain-scanner:${CODOMAIN_RELEASE:?Set the release commit}
+    pull_policy: never
     restart: unless-stopped
     command:
       [

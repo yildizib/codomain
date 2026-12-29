@@ -5,20 +5,24 @@ set -euo pipefail
 # root and closed to everyone else.
 root=$(mktemp -d)
 project="codomain-backup-tls-$$"
-export CODOMAIN_WORKER_IMAGE=node:26.8.2-bookworm-slim@sha256:cd9f682fa2885cd1056e830424764158570061c59736a1da836bc3d73df095ae
+image=node:26.8.2-bookworm-slim@sha256:cd9f682fa2885cd1056e830424764158570061c59736a1da836bc3d73df095ae
 export CODOMAIN_CADDY_CONFIG="$root/Caddyfile" CODOMAIN_BACKUP_DIRECTORY="$root/backups"
-unset CODOMAIN_BACKUP_WORKER_IMAGE
+export CODOMAIN_RELEASE=fixture
+unset CODOMAIN_BACKUP_RELEASE
 mkdir "$root/backups"
 chmod 0777 "$root/backups"
 echo fixture > "$CODOMAIN_CADDY_CONFIG"
-cat > "$root/volumes.yml" <<'YML'
+cat > "$root/fixture.yml" <<YML
+services:
+  backup: {image: "$image", pull_policy: missing}
+  backup-retention: {image: "$image", pull_policy: missing}
 volumes:
   file-data:
   caddy-data:
 YML
 compose() {
   docker compose --project-name "$project" --file deployment/production/compose.backup.yml \
-    --file "$root/volumes.yml" --profile tools "$@"
+    --file "$root/fixture.yml" --profile tools "$@"
 }
 finish() {
   local result=$?
@@ -30,7 +34,7 @@ trap finish EXIT
 
 compose create backup
 docker run --rm --user 0:0 --network none -v "${project}_caddy-data:/data" \
-  "$CODOMAIN_WORKER_IMAGE" sh -c '
+  "$image" sh -c '
     umask 077
     mkdir -p /data/caddy/certificates
     echo private-key > /data/caddy/certificates/site.key
@@ -70,7 +74,7 @@ compose run -T --rm --no-deps backup-retention bash -euo pipefail -c '
 
 # An incomplete copy must stop the capture.
 docker run --rm --user 0:0 --network none -v "${project}_caddy-data:/data" \
-  "$CODOMAIN_WORKER_IMAGE" sh -c 'head -c 257M /dev/zero > /data/caddy/oversized'
+  "$image" sh -c 'head -c 257M /dev/zero > /data/caddy/oversized'
 if compose run -T --rm --no-deps backup touch /var/lib/codomain-backups/incomplete \
   < /dev/null 2> "$root/incomplete.log"; then
   echo 'The backup command ran without the complete TLS storage.' >&2

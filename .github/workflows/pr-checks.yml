@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: "26.8.2"
           package-manager-cache: false
+      - name: Verify the release build on the server
+        run: bash scripts/verify-release-build.sh
       - name: Verify controlled deployment gates
         run: bash scripts/verify-deployment-gates.sh
       - name: Verify backup command gates

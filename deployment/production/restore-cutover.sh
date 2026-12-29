@@ -63,7 +63,7 @@ compose_for() (
   local files=(--file "$directory/compose.yml")
   if [[ $variant != base ]]; then files+=(--file "$directory/compose.restore.yml"); fi
   if [[ $variant == boundary-source ]]; then
-    export CODOMAIN_WORKER_IMAGE="$recovery_worker"
+    export CODOMAIN_RELEASE="$recovery_release"
     export CODOMAIN_RESTORE_STAGE_DIRECTORY="$stage_parent"
   fi
   "${compose_cli[@]}" --project-name "$project" --env-file "$settings" \
@@ -99,7 +99,7 @@ check_candidate() {
   caddy_sha=$(openssl dgst -sha256 -r < "$caddy_config" | awk '{print $1}')
   jq -e --arg hash "$caddy_sha" '.caddySha256 == $hash' "$state/load-complete" >/dev/null ||
     fail 'The candidate Caddyfile changed after isolated loading.'
-  recovery_worker=$(jq -er '.services.migrate.image' <<<"$config")
+  recovery_release=$(jq -er '.services.migrate.image | capture("^codomain-worker:(?<commit>[a-f0-9]{40})$").commit' <<<"$config")
   stage_parent=$(jq -er '.services["restore-stage"].volumes[] | select(.target == "/var/lib/codomain-restore-stage") | .source' <<<"$config")
 }
 validate_ingress() {
@@ -149,7 +149,7 @@ if [[ $phase == switch ]]; then
     if [[ -n ${CODOMAIN_VERIFY_DEPLOYMENT_BACKUP:-} ]]; then
       "$CODOMAIN_VERIFY_DEPLOYMENT_BACKUP" "$previous" "$previous_env" "$schema" > "$state/pre-restore-backup.log" 2>&1
     else
-      CODOMAIN_BACKUP_WORKER_IMAGE="$recovery_worker" \
+      CODOMAIN_BACKUP_RELEASE="$recovery_release" \
         bash "$directory/backup.sh" "$previous" "$previous_env" "$schema" latest > "$state/pre-restore-backup.log" 2>&1
     fi
     compose_for boundary-source "$previous" "$previous_env" run -T --rm --no-deps migrate \

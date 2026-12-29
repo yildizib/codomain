@@ -7,7 +7,8 @@ export FIXTURE=$root
 export PATH="$root:$PATH"
 export TMPDIR="$root/spool"
 mkdir "$TMPDIR"
-export SCHEMA
+export SCHEMA FIXTURE_RELEASE
+FIXTURE_RELEASE=$(printf '%040d' 1)
 SCHEMA=$(printf '%064d' 1)
 export CODOMAIN_BACKUP_FAILURE_ALERT="$root/alert"
 
@@ -20,7 +21,7 @@ case "$*" in
   *'migrate node apps/worker/dist/release-schema.js')
     printf '{"status":"current","actual":"%s"}\n' "$SCHEMA" ;;
   *'config --format json')
-    printf '{"services":{"worker":{"image":"image@sha256:%s"}}}\n' "$SCHEMA" ;;
+    printf '{"services":{"worker":{"image":"codomain-worker:%s"}}}\n' "$FIXTURE_RELEASE" ;;
   *'exec -T postgres pg_dump '*)
     printf 'dump fixture\n'
     if [[ $SCENARIO == dump_failure ]]; then exit 1; fi ;;
@@ -28,8 +29,9 @@ case "$*" in
     grep -Fx 'dump fixture' ;;
   *'backup node apps/worker/dist/capture-recovery-point.js'*)
     grep -Fx 'dump fixture' > "$FIXTURE/received"
+    [[ $* == *"--release $FIXTURE_RELEASE "* ]] || exit 1
     if [[ $SCENARIO == auto_parent ]]; then
-      [[ $* == *'--parent latest' && ${CODOMAIN_BACKUP_WORKER_IMAGE:-} == "$FIXTURE_WORKER_IMAGE" ]]
+      [[ $* == *'--parent latest' && ${CODOMAIN_BACKUP_RELEASE:-} == "$FIXTURE_BACKUP_RELEASE" ]] || exit 1
     fi
     if [[ $SCENARIO == mount_failure ]]; then exit 1; fi ;;
   *) echo 'Unexpected backup operation.' >&2; exit 1 ;;
@@ -57,7 +59,8 @@ for scenario in running dump_failure mount_failure success; do
   fi
   test -z "$(ls -A "$TMPDIR")"
 done
-export FIXTURE_WORKER_IMAGE="ghcr.io/fixture/codomain-worker@sha256:$SCHEMA"
-SCENARIO=auto_parent CODOMAIN_BACKUP_WORKER_IMAGE="$FIXTURE_WORKER_IMAGE" \
+export FIXTURE_BACKUP_RELEASE
+FIXTURE_BACKUP_RELEASE=$(printf '%040d' 2)
+SCENARIO=auto_parent CODOMAIN_BACKUP_RELEASE="$FIXTURE_BACKUP_RELEASE" \
   bash deployment/production/backup.sh fixture-project "$root/settings.env" "$SCHEMA" latest
 echo 'PASS: backup rejects active writers, never publishes a partial dump, and alerts on capture failure after spool cleanup.'

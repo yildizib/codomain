@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Keeps a disposable stack open for MCP trials until the stop file appears.
 # It uses fixed local ports (80, 8443 and 9222), so only one trial can run at a time.
-# Set CODOMAIN_TRIAL_VERSION to try the published release images instead of a local build.
-# Private packages need an earlier `docker login ghcr.io` with permission to read packages.
+# Set CODOMAIN_TRIAL_RELEASE to the checked-out commit to try the images that
+# deployment/production/build.sh made for it, instead of a separate local build.
 set -euo pipefail
 
 : "${CODOMAIN_VERIFICATION_RUN:?Run this script through verification-run.ts}"
@@ -24,26 +24,23 @@ unset CODOMAIN_GOOGLE_CLIENT_ID CODOMAIN_GOOGLE_CLIENT_SECRET
 
 compose=(docker compose -p "$CODOMAIN_VERIFICATION_RUN" -f deployment/local/compose.yml)
 images='{}'
-if [[ -n ${CODOMAIN_TRIAL_VERSION:-} ]]; then
-  registry=${CODOMAIN_TRIAL_REGISTRY:-ghcr.io/yildizib/codomain}
-  candidate=$CODOMAIN_TRIAL_DIRECTORY/candidate.json
+if [[ -n ${CODOMAIN_TRIAL_RELEASE:-} ]]; then
+  [[ $CODOMAIN_TRIAL_RELEASE == "$(git rev-parse HEAD)" ]] ||
+    { echo 'Check out the release commit first.' >&2; exit 1; }
+  release=$CODOMAIN_TRIAL_DIRECTORY/release.json
   for service in web api mcp worker scanner; do
-    image=$registry-$service:$CODOMAIN_TRIAL_VERSION
-    docker pull --quiet --platform linux/amd64 "$image" >/dev/null
+    image=codomain-$service:$CODOMAIN_TRIAL_RELEASE
     revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
-    [[ $revision == "$(git rev-parse HEAD)" ]] ||
-      { echo "$image was built from $revision, not from this checkout." >&2; exit 1; }
-    digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" |
-      awk -v prefix="$registry-$service@" 'index($0, prefix) == 1 { print; exit }')
-    [[ -n $digest ]] || { echo "$image has no registry digest." >&2; exit 1; }
-    images=$(jq -c --arg service "$service" --arg digest "$digest" '.[$service] = $digest' <<<"$images")
+    [[ $revision == "$CODOMAIN_TRIAL_RELEASE" ]] ||
+      { echo "$image was not built from this commit." >&2; exit 1; }
+    images=$(jq -c --arg service "$service" --arg id \
+      "$(docker image inspect --format '{{.Id}}' "$image")" '.[$service] = $id' <<<"$images")
   done
-  # Compose reads JSON as YAML. Every service runs its own image by digest.
-  jq '. as $i | {services: ({web: $i.web, api: $i.api, mcp: $i.mcp, worker: $i.worker,
-    migrate: $i.worker, clamav: $i.scanner, "clamav-signatures": $i.scanner}
-    | map_values({image: ., platform: "linux/amd64", pull_policy: "never"}))}' \
-    <<<"$images" > "$candidate"
-  compose+=(-f "$candidate")
+  # Compose reads JSON as YAML. Every service runs its own release image.
+  jq -n --arg release "$CODOMAIN_TRIAL_RELEASE" '{services: ({web: "web", api: "api", mcp: "mcp",
+    worker: "worker", migrate: "worker", clamav: "scanner", "clamav-signatures": "scanner"}
+    | map_values({image: "codomain-\(.):\($release)", pull_policy: "never"}))}' > "$release"
+  compose+=(-f "$release")
 else
   for image in workspace scanner; do
     context=(-f deployment/local/Dockerfile .)
@@ -80,8 +77,8 @@ curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null \
   http://127.0.0.1:9222/json/version
 jq -n --arg run "$CODOMAIN_VERIFICATION_RUN" --arg revision "$(git rev-parse HEAD)" \
   --arg changes "$(git status --porcelain)" \
-  --arg version "${CODOMAIN_TRIAL_VERSION:-local build}" --argjson images "$images" \
-  '{run: $run, revision: $revision, changes: ($changes | split("\n")), version: $version, images: $images}' \
+  --arg release "${CODOMAIN_TRIAL_RELEASE:-local build}" --argjson images "$images" \
+  '{run: $run, revision: $revision, changes: ($changes | split("\n")), release: $release, images: $images}' \
   > "$CODOMAIN_TRIAL_DIRECTORY/environment.json"
 "${compose[@]}" exec -T worker node apps/worker/dist/admin-bootstrap.js |
   node scripts/client-trial.ts administrator

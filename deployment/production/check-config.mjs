@@ -16,24 +16,26 @@ function isHttpsOrigin(value) {
 try {
   const chunks = await Array.fromAsync(stdin);
   const { services, secrets } = JSON.parse(Buffer.concat(chunks).toString());
-  for (const service of ["web", "api", "mcp", "worker"]) {
-    const repository = `ghcr\\.io/[a-z0-9]+(?:-[a-z0-9]+)*/codomain-${service}`;
-    const digest = new RegExp(`^${repository}@sha256:[a-f0-9]{64}$`);
+  const release = /^codomain-worker:([a-f0-9]{40})$/.exec(
+    services.worker?.image,
+  )?.[1];
+  requireValue(release, "Set the release to one full commit.");
+  for (const [service, name] of [
+    ["web", "web"],
+    ["api", "api"],
+    ["mcp", "mcp"],
+    ["worker", "worker"],
+    ["migrate", "worker"],
+    ["clamav", "scanner"],
+    ["clamav-signatures", "scanner"],
+  ]) {
     requireValue(
-      digest.test(services[service]?.image),
-      `Pin the ${service} release image by digest.`,
+      services[service]?.image === `codomain-${name}:${release}` &&
+        services[service].pull_policy === "never",
+      `Run ${service} from the image built here for the release commit.`,
     );
   }
-  requireValue(
-    services.migrate?.image === services.worker.image,
-    "Run migrations with the candidate Worker image.",
-  );
   const digest = /@sha256:[a-f0-9]{64}$/;
-  requireValue(
-    digest.test(services.clamav?.image) &&
-      services["clamav-signatures"]?.image === services.clamav.image,
-    "Pin the same scanner image digest for ClamAV and its updater.",
-  );
   requireValue(
     digest.test(services.smtp?.image),
     "Pin the configured Postfix image by digest.",

@@ -14,11 +14,11 @@ printf 'candidate\n' > "$root/current.env"
 
 node --input-type=module > "$root/model" <<'NODE'
 const root = process.env.FIXTURE;
-const digest = "a".repeat(64);
-const image = service => `ghcr.io/yildizib/codomain-${service}@sha256:${digest}`;
+const image = service => `codomain-${service}:${"a".repeat(40)}`;
 const services = Object.fromEntries(["web", "api", "mcp", "worker", "migrate", "clamav", "clamav-signatures", "smtp", "caddy"].map(service => [service, { image: image(service) }]));
 services.migrate.image = services.worker.image;
-services["clamav-signatures"].image = services.clamav.image;
+services.clamav.image = services["clamav-signatures"].image = image("scanner");
+services.smtp.image = `postfix@sha256:${"a".repeat(64)}`;
 services.api.environment = {
   CODOMAIN_PANEL_ORIGIN: "https://panel.codomain.test",
   CODOMAIN_MCP_ORIGIN: "https://mcp.codomain.test",
@@ -31,6 +31,8 @@ services.worker.volumes = [
 ];
 services.caddy.volumes = [{ target: "/etc/caddy/Caddyfile", source: `${root}/Caddyfile` }];
 const secrets = { database_password: { file: `${root}/database` }, identity_key: { file: `${root}/identity` } };
+for (const service of Object.values(services))
+  if (service.image.startsWith("codomain-")) service.pull_policy = "never";
 console.log(JSON.stringify({ services, secrets }));
 NODE
 
@@ -39,6 +41,12 @@ cat > "$root/bin/docker" <<'SH'
 set -euo pipefail
 if [[ $1 == ps || $1 == volume ]]; then
   if [[ $SCENARIO == occupied ]]; then echo 'existing-resource'; fi
+  exit 0
+fi
+if [[ $1 == image ]]; then
+  if [[ $SCENARIO == missing_image && ${!#} == codomain-mcp:* ]]; then exit 1; fi
+  if [[ $SCENARIO == wrong_image && ${!#} == codomain-mcp:* ]]; then printf '%040d\n' 0; exit 0; fi
+  printf '%s\n' "${!#}" | cut -d: -f2
   exit 0
 fi
 shift
@@ -109,6 +117,30 @@ start_case upgrade upgrade
 deploy --owner-approved upgrade upgrade "$root/current.env"
 grep -Fx candidate "$root/state/upgrade/active.env"
 awk '/^backup verified$/ { verified=1 } /candidate run -T --rm --no-deps migrate$/ { if (!verified) exit 1; migrated=1 } END { if (!migrated) exit 1 }' "$root/calls"
+
+for scenario in missing_image wrong_image; do
+  start_case "$scenario" upgrade
+  expect_failure --owner-approved upgrade "$scenario" "$root/current.env"
+  test ! -f "$root/migrated"
+  test ! -e "$root/state/$scenario/candidate.env"
+  if grep -Eq 'run|stop|up|backup verified' "$root/calls"; then exit 1; fi
+done
+
+# Every Codomain image comes from the one recorded commit.
+check_images() {
+  jq "$1" "$root/model" | node deployment/production/check-config.mjs
+}
+check_images .
+for change in \
+  '.services.web.image = "codomain-web:latest"' \
+  '.services.web.image = "codomain-web:" + ("b" * 40)' \
+  '.services.web.image = "ghcr.io/fixture/codomain-web:" + ("a" * 40)' \
+  '.services.api.image = "codomain-web:" + ("a" * 40)' \
+  '.services.migrate.image = "codomain-worker:" + ("b" * 40)' \
+  '.services["clamav-signatures"].image = "codomain-scanner:" + ("b" * 40)' \
+  '.services.mcp.pull_policy = "missing"'; do
+  if check_images "$change" 2>/dev/null; then echo "Accepted: $change" >&2; exit 1; fi
+done
 
 start_case incompatible upgrade
 expect_failure --owner-approved upgrade incompatible "$root/current.env"
