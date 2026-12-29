@@ -116,7 +116,7 @@ export default function CreateSitePage() {
   }
 
   return (
-    <main lang={language}>
+    <div className="legacy" lang={language}>
       <Link href="/account">{text.account}</Link>
       <nav aria-label={text.manage}>
         <Link href="/sites/manage">{text.manage}</Link>
@@ -182,6 +182,6 @@ export default function CreateSitePage() {
           )}
         </fieldset>
       </form>
-    </main>
+    </div>
   );
 }

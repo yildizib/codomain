@@ -113,7 +113,7 @@ export default function ManageSitesPage() {
   }
 
   return (
-    <main lang={language}>
+    <div className="legacy" lang={language}>
       <Link href="/sites">{text.create}</Link>
       <h1>{text.title}</h1>
       <select
@@ -140,7 +140,7 @@ export default function ManageSitesPage() {
           refresh={refresh}
         />
       ))}
-    </main>
+    </div>
   );
 }
 

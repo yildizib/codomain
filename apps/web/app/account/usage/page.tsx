@@ -166,7 +166,7 @@ export default function UsagePage() {
   const number = (value: string) => BigInt(value).toLocaleString(language);
 
   return (
-    <main lang={language}>
+    <div className="legacy" lang={language}>
       <Link href="/account">{text.back}</Link>
       <h1>{text.title}</h1>
       <select
@@ -332,6 +332,6 @@ export default function UsagePage() {
           )}
         </section>
       )}
-    </main>
+    </div>
   );
 }

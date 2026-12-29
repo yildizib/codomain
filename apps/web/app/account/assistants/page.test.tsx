@@ -124,18 +124,18 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
     expect(document.querySelector("progress")?.getAttribute("value")).toBe(
       "100",
     );
-    await submit("main > form", "work");
+    await submit(".legacy > form", "work");
     expect(requests).toHaveLength(0);
     verified = true;
-    await submit("main > form", "work");
+    await submit(".legacy > form", "work");
     expect(document.querySelector("[role=alert]")).not.toBeNull();
-    await submit("main > form", "work");
+    await submit(".legacy > form", "work");
     expect(requests[1]).toBe(requests[0]);
     expect(document.querySelector("code")).toBeNull();
     expect(document.querySelector("[role=status]")?.textContent).toContain(
       "already created",
     );
-    await submit("main > form", "work");
+    await submit(".legacy > form", "work");
     expect(document.querySelector("code")?.textContent).toBe(secret);
     expect(document.querySelector("textarea")?.value).toContain(
       "https://panel.example.test/mcp",
@@ -157,7 +157,7 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
     expect(document.body.textContent).toContain(
       "Copy the prompt from the text field.",
     );
-    await submit("main > form", "extra");
+    await submit(".legacy > form", "extra");
     expect(document.querySelector("[role=status]")?.textContent).toContain(
       "(5)",
     );

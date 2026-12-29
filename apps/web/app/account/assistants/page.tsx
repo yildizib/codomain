@@ -258,7 +258,7 @@ export default function AssistantCredentialsPage() {
   }
 
   return (
-    <main lang={language}>
+    <div className="legacy" lang={language}>
       <Link href="/account">{text.account}</Link>
       <h1>{text.title}</h1>
       <select
@@ -408,7 +408,7 @@ export default function AssistantCredentialsPage() {
         </section>
       ))}
       <McpOperationHistory language={language} />
-    </main>
+    </div>
   );
 }
 

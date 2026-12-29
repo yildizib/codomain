@@ -76,12 +76,12 @@ it("keeps the retry key after a lost response and requires explicit selection an
       );
     });
     await submit();
-    expect(document.querySelector("main [role=alert]")?.textContent).toMatch(
+    expect(document.querySelector(".legacy [role=alert]")?.textContent).toMatch(
       /Sign in/,
     );
     verified = true;
     await submit();
-    expect(document.querySelector("main [role=alert]")?.textContent).toMatch(
+    expect(document.querySelector(".legacy [role=alert]")?.textContent).toMatch(
       /Try again/,
     );
     await submit();
@@ -100,9 +100,9 @@ it("keeps the retry key after a lost response and requires explicit selection an
       "atlas-2.example.test",
     );
     await submit();
-    expect(document.querySelector("main [role=alert]")?.textContent).toContain(
-      "(5/5)",
-    );
+    expect(
+      document.querySelector(".legacy [role=alert]")?.textContent,
+    ).toContain("(5/5)");
   } finally {
     await act(async () => root.unmount());
     await browser.happyDOM.close();
