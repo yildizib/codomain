@@ -1,159 +1,357 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { Button } from "../../src/components/ui/button";
+import { List, ListRow } from "../../src/components/ui/list";
+import { Notice } from "../../src/components/ui/notice";
+import { PageHeader } from "../../src/components/ui/page-header";
 import { recentUsageWindow } from "../../src/recent-usage";
+import { NewSiteDialog } from "../sites/new-site-dialog";
+import { SiteRow, siteHref } from "../sites/site-row";
+import {
+  SitesQueryProvider,
+  formatBytes,
+  useSiteCatalog,
+} from "../sites/site-data";
 
 const api = createPanelApi();
-const loadSites = (signal: AbortSignal) =>
-  api.GET("/api/v1/sites/lifecycle", { signal });
-const loadJobs = (signal: AbortSignal) =>
-  api.GET("/api/v1/account/mcp-operations", { signal });
-function loadUsage(signal: AbortSignal) {
-  const { from, until } = recentUsageWindow();
-  return api.GET("/api/v1/account/usage", {
-    params: {
-      query: {
-        period: "day",
-        from: `${from}T00:00:00Z`,
-        until: `${until}T00:00:00Z`,
-      },
+
+function useActivity() {
+  return useQuery({
+    queryKey: ["account", "activity"],
+    queryFn: async ({ signal }) => {
+      const { data } = await api.GET("/api/v1/account/activity", { signal });
+      if (!data) throw new Error("Activity could not be loaded.");
+      return data;
     },
-    signal,
   });
 }
-type Sites = NonNullable<Awaited<ReturnType<typeof loadSites>>["data"]>;
-type Jobs = NonNullable<Awaited<ReturnType<typeof loadJobs>>["data"]>;
-type Usage = NonNullable<Awaited<ReturnType<typeof loadUsage>>["data"]>;
 
-const copy = {
-  en: {
-    title: "Overview",
-    sites: "Sites",
-    manage: "Manage sites",
-    jobs: "Assistant jobs",
-    operations: "View assistant activity",
-    usage: "Usage over the last seven UTC days",
-    analytics: "View usage details",
-    traffic: "Confirmed bytes",
-    warnings: "Traffic quota notices this UTC month",
-    usageUnavailable: "Usage is temporarily unavailable.",
-    loading: "Loading overview…",
-    sitesUnavailable: "Site status is temporarily unavailable.",
-    jobsUnavailable: "Job status is temporarily unavailable.",
-    online: "Online",
-    offline: "Offline",
-    active: "Pending or running",
-    failed: "Failed in recent activity",
-  },
-  tr: {
-    title: "Genel bakış",
-    sites: "Siteler",
-    manage: "Siteleri yönet",
-    jobs: "Asistan işleri",
-    operations: "Asistan etkinliğini görüntüle",
-    usage: "Son yedi UTC günündeki kullanım",
-    analytics: "Kullanım ayrıntılarını görüntüle",
-    traffic: "Doğrulanmış bayt",
-    warnings: "Bu UTC ayındaki trafik kotası bildirimleri",
-    usageUnavailable: "Kullanım bilgisine şu anda ulaşılamıyor.",
-    loading: "Genel bakış yükleniyor…",
-    sitesUnavailable: "Site durumuna şu anda ulaşılamıyor.",
-    jobsUnavailable: "İş durumuna şu anda ulaşılamıyor.",
-    online: "Yayında",
-    offline: "Yayın dışı",
-    active: "Bekleyen veya çalışan",
-    failed: "Son etkinliklerde başarısız",
-  },
+function useJobs() {
+  return useQuery({
+    queryKey: ["account", "mcp-operations"],
+    queryFn: async ({ signal }) => {
+      const { data } = await api.GET("/api/v1/account/mcp-operations", {
+        signal,
+      });
+      if (!data) throw new Error("Jobs could not be loaded.");
+      return data;
+    },
+  });
+}
+
+function useUsage() {
+  return useQuery({
+    queryKey: ["account", "usage", "recent"],
+    queryFn: async ({ signal }) => {
+      const { from, until } = recentUsageWindow();
+      const { data } = await api.GET("/api/v1/account/usage", {
+        params: {
+          query: {
+            period: "day",
+            from: `${from}T00:00:00Z`,
+            until: `${until}T00:00:00Z`,
+          },
+        },
+        signal,
+      });
+      if (!data) throw new Error("Usage could not be loaded.");
+      return data;
+    },
+  });
+}
+
+/** Message keys for the activity actions the panel can describe. */
+const activityKeys = {
+  "site.created": "site-created",
+  "site.trashed": "site-trashed",
+  "site.restored": "site-restored",
+  "site.published": "site-published",
+  "site.unpublished": "site-unpublished",
+  "upload.committed": "upload-committed",
+  "site.indexing-enabled": "site-indexing-enabled",
+  "site.indexing-disabled": "site-indexing-disabled",
+  "draft.lease-force-released": "draft-lease-force-released",
+  "upload.infected": "upload-infected",
 } as const;
+const isActivityAction = (
+  action: string,
+): action is keyof typeof activityKeys => Object.hasOwn(activityKeys, action);
 
-export function CustomerOverview({
-  language,
-  refresh,
-}: {
-  language: keyof typeof copy;
+export function CustomerOverview(props: {
+  language: "en" | "tr";
   refresh: number;
 }) {
-  const text = copy[language];
-  const [sites, setSites] = useState<Sites | null>();
-  const [jobs, setJobs] = useState<Jobs | null>();
-  const [usage, setUsage] = useState<Usage | null>();
+  return (
+    <SitesQueryProvider>
+      <Overview refresh={props.refresh} />
+    </SitesQueryProvider>
+  );
+}
+
+function Overview({ refresh }: { refresh: number }) {
+  const t = useTranslations("overview");
+  const ts = useTranslations("sites");
+  const language = useLocale();
+  const queryClient = useQueryClient();
+  const catalog = useSiteCatalog();
+  const activity = useActivity();
+  const jobs = useJobs();
+  const usage = useUsage();
+  const [creating, setCreating] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const first = useRef(refresh);
 
   useEffect(() => {
-    const request = new AbortController();
-    function ifActive<T>(save: (value: T) => void) {
-      return (value: T) => {
-        if (!request.signal.aborted) save(value);
-      };
-    }
-    const saveSites = ifActive(setSites);
-    const saveJobs = ifActive(setJobs);
-    const saveUsage = ifActive(setUsage);
-    void loadSites(request.signal).then(
-      ({ data }) => saveSites(data ?? null),
-      () => saveSites(null),
+    if (first.current === refresh) return;
+    first.current = refresh;
+    void queryClient.invalidateQueries();
+  }, [refresh, queryClient]);
+
+  const sites = (catalog.data ?? []).filter(
+    ({ state }) => state === "online" || state === "offline",
+  );
+  const names = new Map((catalog.data ?? []).map(({ id, name }) => [id, name]));
+  const recent = [...(activity.data ?? [])]
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    .slice(0, 4);
+
+  function when(iso: string) {
+    const date = new Date(iso);
+    const now = new Date();
+    const minutes = Math.round((now.getTime() - date.getTime()) / 60_000);
+    if (minutes >= 0 && minutes < 60)
+      return new Intl.RelativeTimeFormat(language, { style: "short" }).format(
+        -Math.max(minutes, 1),
+        "minute",
+      );
+    const time = new Intl.DateTimeFormat(language, {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+    const startOfDay = (value: Date) =>
+      new Date(value.getFullYear(), value.getMonth(), value.getDate());
+    const days = Math.round(
+      (startOfDay(now).getTime() - startOfDay(date).getTime()) / 86_400_000,
     );
-    void loadJobs(request.signal).then(
-      ({ data }) => saveJobs(data ?? null),
-      () => saveJobs(null),
-    );
-    void loadUsage(request.signal).then(
-      ({ data }) => saveUsage(data ?? null),
-      () => saveUsage(null),
-    );
-    return () => request.abort();
-  }, [refresh]);
+    if (days === 0) return t("when.today", { time });
+    if (days === 1) return t("when.yesterday", { time });
+    return new Intl.DateTimeFormat(language, {
+      day: "numeric",
+      month: "long",
+    }).format(date);
+  }
 
   return (
-    <section className="customer-overview" aria-labelledby="customer-overview">
-      <h2 id="customer-overview">{text.title}</h2>
-      {(sites === undefined || jobs === undefined || usage === undefined) && (
-        <p role="status">{text.loading}</p>
+    <>
+      <PageHeader title={t("greeting")} />
+      {message && <Notice>{message}</Notice>}
+      {catalog.isPending ? (
+        <p role="status">{t("loading")}</p>
+      ) : catalog.isError ? (
+        <Notice
+          tone="danger"
+          action={
+            <Button onClick={() => void catalog.refetch()}>{t("retry")}</Button>
+          }
+        >
+          {t("unavailable.sites")}
+        </Notice>
+      ) : (
+        <Hero sites={sites} onNewSite={() => setCreating(true)} />
       )}
-      <h3>{text.sites}</h3>
-      {sites === null && <p role="status">{text.sitesUnavailable}</p>}
-      {sites && (
-        <dl>
-          <dt>{text.online}</dt>
-          <dd>{sites.filter(({ state }) => state === "online").length}</dd>
-          <dt>{text.offline}</dt>
-          <dd>{sites.filter(({ state }) => state === "offline").length}</dd>
-        </dl>
-      )}
-      <Link href="/sites/manage">{text.manage}</Link>
-      <h3>{text.jobs}</h3>
-      {jobs === null && <p role="status">{text.jobsUnavailable}</p>}
-      {jobs && (
-        <dl>
-          <dt>{text.active}</dt>
-          <dd>
-            {
-              jobs.filter(
-                ({ status }) => status === "pending" || status === "running",
-              ).length
-            }
-          </dd>
-          <dt>{text.failed}</dt>
-          <dd>{jobs.filter(({ status }) => status === "failed").length}</dd>
-        </dl>
-      )}
-      <Link href="/account/assistants">{text.operations}</Link>
-      <h3>{text.usage}</h3>
-      {usage === null && <p role="status">{text.usageUnavailable}</p>}
-      {usage && (
-        <dl>
-          <dt>{text.traffic}</dt>
-          <dd>
-            {new Intl.NumberFormat(language).format(
-              BigInt(usage.totals.confirmedBytes),
-            )}
-          </dd>
-          <dt>{text.warnings}</dt>
-          <dd>{usage.trafficNotices.length}</dd>
-        </dl>
-      )}
-      <Link href="/account/usage">{text.analytics}</Link>
+      <div className="grid grid-cols-1 items-start gap-6 desk:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <section className="flex min-w-0 flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-4">
+            <h2>{t("sites")}</h2>
+            <Button variant="link" onClick={() => setCreating(true)}>
+              {t("newSite")}
+            </Button>
+          </div>
+          {catalog.data && sites.length === 0 && (
+            <p className="text-muted">{t("sitesEmpty")}</p>
+          )}
+          {sites.length > 0 && (
+            <List aria-label={t("sites")}>
+              {sites.map((site) => (
+                <SiteRow key={site.id} site={site} />
+              ))}
+            </List>
+          )}
+        </section>
+        <section className="flex min-w-0 flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-4">
+            <h2>{t("recent")}</h2>
+            <Button asChild variant="link">
+              <Link href="/account/notifications">{t("all")}</Link>
+            </Button>
+          </div>
+          {activity.isError && (
+            <Notice tone="danger">{t("unavailable.activity")}</Notice>
+          )}
+          {activity.data && recent.length === 0 && (
+            <p className="text-muted">{t("activityEmpty")}</p>
+          )}
+          {recent.length > 0 && (
+            <List aria-label={t("recent")}>
+              {recent.map(({ id, action, occurredAt, siteId }) => (
+                <ListRow
+                  key={id}
+                  className="flex-col items-start gap-0.5 desk:gap-0.5"
+                >
+                  <p>
+                    {t(
+                      `action.${isActivityAction(action) ? activityKeys[action] : "other"}`,
+                      {
+                        site: names.get(siteId) ?? t("unknownSite"),
+                      },
+                    )}
+                  </p>
+                  <p className="text-small text-muted">
+                    <time dateTime={occurredAt}>{when(occurredAt)}</time>
+                  </p>
+                </ListRow>
+              ))}
+            </List>
+          )}
+        </section>
+      </div>
+      <section className="flex flex-col gap-3.5">
+        <h2>{t("glance.title")}</h2>
+        <List>
+          <ListRow className="flex-wrap justify-between">
+            <div className="min-w-0">
+              <p className="font-semibold">{t("glance.jobs")}</p>
+              {jobs.isError && (
+                <p role="status" className="text-small text-muted">
+                  {t("unavailable.jobs")}
+                </p>
+              )}
+              {jobs.data && (
+                <p className="text-small text-muted">
+                  {t("glance.jobsValue", {
+                    active: jobs.data.filter(
+                      ({ status }) =>
+                        status === "pending" || status === "running",
+                    ).length,
+                    failed: jobs.data.filter(
+                      ({ status }) => status === "failed",
+                    ).length,
+                  })}
+                </p>
+              )}
+            </div>
+            <Button asChild variant="link">
+              <Link href="/account/assistants">{t("glance.jobsLink")}</Link>
+            </Button>
+          </ListRow>
+          <ListRow className="flex-wrap justify-between">
+            <div className="min-w-0">
+              <p className="font-semibold">{t("glance.usage")}</p>
+              {usage.isError && (
+                <p role="status" className="text-small text-muted">
+                  {t("unavailable.usage")}
+                </p>
+              )}
+              {usage.data && (
+                <p className="text-small text-muted">
+                  {t("glance.usageValue", {
+                    bytes: formatBytes(
+                      usage.data.totals.confirmedBytes,
+                      language,
+                    ),
+                    notices: usage.data.trafficNotices.length,
+                  })}
+                </p>
+              )}
+            </div>
+            <Button asChild variant="link">
+              <Link href="/account/usage">{t("glance.usageLink")}</Link>
+            </Button>
+          </ListRow>
+        </List>
+      </section>
+      <NewSiteDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(hostname) => setMessage(ts("create.created", { hostname }))}
+      />
+    </>
+  );
+}
+
+function Hero({
+  sites,
+  onNewSite,
+}: {
+  sites: NonNullable<ReturnType<typeof useSiteCatalog>["data"]>;
+  onNewSite: () => void;
+}) {
+  const t = useTranslations("overview");
+  const ready = sites.find(
+    ({ previewVersion, liveVersion }) =>
+      previewVersion !== null && previewVersion !== liveVersion,
+  );
+  const empty = sites.find(
+    ({ previewVersion, liveVersion }) =>
+      previewVersion === null && liveVersion === null,
+  );
+  const content = ready
+    ? {
+        title: t("hero.readyTitle", {
+          site: ready.name,
+          version: ready.previewVersion ?? 0,
+        }),
+        text: t("hero.readyText"),
+        action: t("hero.readyAction", { version: ready.previewVersion ?? 0 }),
+        href: siteHref(ready.id),
+      }
+    : empty
+      ? {
+          title: t("hero.waitingTitle", { site: empty.name }),
+          text: t("hero.waitingText"),
+          action: t("hero.waitingAction"),
+          href: siteHref(empty.id),
+        }
+      : sites.length === 0
+        ? {
+            title: t("hero.firstTitle"),
+            text: t("hero.firstText"),
+            action: t("newSite"),
+          }
+        : {
+            title: t("hero.doneTitle"),
+            text: t("hero.doneText"),
+            action: t("hero.doneAction"),
+            href: "/sites",
+          };
+  return (
+    <section
+      aria-labelledby="overview-next"
+      className="flex flex-col gap-5 rounded-panel bg-soft p-[22px] desk:p-9"
+    >
+      <div className="flex flex-col gap-2">
+        <p className="text-small font-semibold text-primary">{t("nextStep")}</p>
+        <h2 id="overview-next" className="text-[23px] desk:text-[27px]">
+          {content.title}
+        </h2>
+        <p>{content.text}</p>
+      </div>
+      <div>
+        {content.href ? (
+          <Button asChild variant="primary">
+            <Link href={content.href}>{content.action}</Link>
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={onNewSite}>
+            {content.action}
+          </Button>
+        )}
+      </div>
     </section>
   );
 }
