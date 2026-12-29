@@ -1,0 +1,58 @@
+{
+  "brand": "Codomain",
+  "skipToContent": "İçeriğe geç",
+  "language": "Dil",
+  "languages": {
+    "en": "English",
+    "tr": "Türkçe"
+  },
+  "appearance": {
+    "label": "Görünüm",
+    "system": "Sistem",
+    "light": "Açık",
+    "dark": "Koyu"
+  },
+  "actions": {
+    "close": "Kapat",
+    "cancel": "Vazgeç",
+    "retry": "Yeniden dene",
+    "signOut": "Çıkış yap",
+    "dismiss": "Gizle"
+  },
+  "status": {
+    "loading": "Yükleniyor",
+    "unavailable": "Hizmet geçici olarak kullanılamıyor.",
+    "signedOut": "Devam etmek için giriş yap."
+  },
+  "shell": {
+    "pageTitle": "{page} · Codomain",
+    "customer": {
+      "primaryNavigation": "Panel",
+      "accountNavigation": "Hesap",
+      "mobileNavigation": "Panel bölümleri",
+      "overview": "Genel bakış",
+      "overviewShort": "Özet",
+      "sites": "Siteler",
+      "assistants": "Asistanlar",
+      "usage": "Kullanım",
+      "notifications": "Bildirimler",
+      "settings": "Ayarlar",
+      "unread": "{count, plural, one {# okunmamış bildirim} other {# okunmamış bildirim}}",
+      "notificationsLink": "Bildirimler"
+    },
+    "admin": {
+      "title": "Yönetim",
+      "primaryNavigation": "Yönetim bölümleri",
+      "accountNavigation": "Yönetici hesabı",
+      "sectionPicker": "Bölüm",
+      "status": "Durum",
+      "customers": "Müşteriler",
+      "announcements": "Duyurular",
+      "email": "E-posta",
+      "limits": "Limitler",
+      "maintenance": "Bakım",
+      "administrators": "Yöneticiler",
+      "audit": "Denetim kaydı"
+    }
+  }
+}
