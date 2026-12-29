@@ -2,6 +2,7 @@
 # Keeps a disposable stack open for MCP trials until the stop file appears.
 # It uses fixed local ports (80, 8443 and 9222), so only one trial can run at a time.
 # Set CODOMAIN_TRIAL_VERSION to try the published release images instead of a local build.
+# Private packages need an earlier `docker login ghcr.io` with permission to read packages.
 set -euo pipefail
 
 : "${CODOMAIN_VERIFICATION_RUN:?Run this script through verification-run.ts}"

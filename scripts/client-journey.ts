@@ -64,6 +64,7 @@ function stage(expected: string) {
 }
 
 await client.connect(transport);
+let completed = false;
 try {
   const { tools } = await client.listTools();
   record("tools/list", `${tools.length} tools`);
@@ -172,11 +173,13 @@ try {
   stage("rolled-back");
   const open = await edit();
   await change("draft_lease_release", open, "released");
+  completed = true;
 } finally {
   writeFileSync(
     join(directory, `${name}-journey.json`),
     `${JSON.stringify(
       {
+        completed,
         client: `@modelcontextprotocol/sdk ${sdkVersion}`,
         node: process.version,
         protocol: transport.protocolVersion,
