@@ -1,1 +1,119 @@
-{}
+{
+  "nav": {
+    "label": "Sayfa",
+    "how": "Nasıl çalışır",
+    "solves": "Ne çözer",
+    "panel": "Panel",
+    "questions": "Sorular"
+  },
+  "signIn": "Giriş yap",
+  "start": "Ücretsiz başla",
+  "hero": {
+    "title": "Siteni asistanın yapsın, yayın kararı sende kalsın.",
+    "lead": "İstediğini yapay zekâ asistanına anlat. Codomain onu güvenle saklar, müşterine gösterir ve onayladığın sürümü birebir yayına alır."
+  },
+  "demo": {
+    "label": "Örnek akış",
+    "tabs": {
+      "ask": "İste",
+      "show": "Göster",
+      "publish": "Yayınla",
+      "back": "Geri dön"
+    },
+    "ask": {
+      "say": "Mimarlık ofisim için proje galerisi ve iletişim bölümü olan bir site hazırla.",
+      "answer": "Taslağın hazır. Bağlantısını açıp bakabilirsin, değiştirmek istediğin bir şey olursa söyle.",
+      "status": "Taslak",
+      "note": "Yalnızca bağlantıyı bilenler görür"
+    },
+    "show": {
+      "say": "Müşterime göstermek için bir önizleme ver.",
+      "answer": "V5 hazır. Bu bağlantı sabit, taslakta çalışmaya devam etsek de değişmez.",
+      "status": "V5 önizlemede",
+      "note": "Müşterin tam olarak bunu görür"
+    },
+    "publish": {
+      "say": "Onayladı. V5'i yayınla.",
+      "answer": "V5 yayında: atlas.codomain.example. Yeni taslağın yerinde duruyor.",
+      "status": "V5 canlı",
+      "note": "Önizlemedekinin aynısı"
+    },
+    "back": {
+      "say": "Önceki sürümü geri getir ama taslağıma dokunma.",
+      "answer": "V4 yeniden yayında. Taslağın korundu.",
+      "status": "V4 canlı",
+      "note": "V5 geçmişte duruyor"
+    },
+    "site": {
+      "name": "Atlas Mimarlık",
+      "projects": "Projeler",
+      "studio": "Ofis",
+      "contact": "İletişim",
+      "headline": "Işığa göre tasarlanan yapılar",
+      "since": "İstanbul, 2009’dan beri",
+      "alt": "Örnek sitenin görünümü"
+    }
+  },
+  "steps": {
+    "title": "Sohbet ederek site yap",
+    "lead": "Asistanını bir kez bağlarsın. Sonrası normal bir konuşma.",
+    "one": "Adresini seç",
+    "oneText": "Ücretsiz hesabını aç, sitene bir ad ver.",
+    "two": "Asistanını bağla",
+    "twoText": "Hazır metni sohbete yapıştır. Ayarı o yapar.",
+    "three": "Ne istediğini söyle",
+    "threeText": "Taslağın bir bağlantı olarak gelir.",
+    "four": "Onayla ve yayınla",
+    "fourText": "Müşterine göster, beğenince yayına al."
+  },
+  "solves": {
+    "title": "Seni yoran işleri üstünden alır",
+    "q1": "“Müşterim onayladı ama yayına başka hâli çıktı.”",
+    "a1": "Önizleme sabittir. Müşterinin gördüğü V5 ile yayına çıkan V5 aynıdır, sen o sırada yeni taslakta çalışsan bile.",
+    "q2": "“Bir değişiklik siteyi bozdu, eskisi yok.”",
+    "a2": "Sürümlerin saklanır, varsayılan olarak son 50 tanesi. Eskisine istediğin an dönersin, üzerinde çalıştığın taslak kaybolmaz.",
+    "q3": "“Sunucu, FTP, kurulum… ben bunları bilmiyorum.”",
+    "a3": "Bilmen gerekmez. Adresin hazırdır, dosyalar virüs taramasından geçer, yükleme yarım kalırsa siten etkilenmez.",
+    "q4": "“Yapay zekâ kendi başına bir şey yayınlarsa?”",
+    "a4": "Kurulum metni asistanına sen istemeden yayınlamamasını söyler. Her işlem panelde görünür, bağlantı anahtarını istediğin an kapatırsın."
+  },
+  "panel": {
+    "title": "Panel sade, çünkü işi asistanın yapıyor",
+    "lead": "Üç şeyi gösterir: ne değişiyor, müşterin neyi görüyor, yayında ne var.",
+    "draft": "Taslak",
+    "draftText": "Asistanın çalıştıkça değişir.",
+    "preview": "Önizleme",
+    "previewText": "Müşterine gönderdiğin sabit sürüm.",
+    "live": "Canlı",
+    "liveText": "Ziyaretçilerin gördüğü site.",
+    "more": "Panelde sürümleri gör, yayına al, geri dön",
+    "works": "Kendi yapay zekâ asistanınla çalışır"
+  },
+  "free": {
+    "title": "Ücretsiz hesapta neler var",
+    "sitesValue": "5 site",
+    "sitesText": "ve hazır adres",
+    "storageValue": "1 GB",
+    "storageText": "depolama",
+    "trafficLabel": "Site başına ayda",
+    "trafficValue": "10 GB",
+    "trafficText": "trafik",
+    "note": "Varsayılan sınırlar. Yönetici bunları değiştirebilir."
+  },
+  "faq": {
+    "title": "Sorular",
+    "q1": "Yapay zekâ asistanı Codomain'in içinde mi?",
+    "a1": "Hayır. Kendi asistanını bağlarsın. Codomain adres, saklama, önizleme ve yayın tarafını üstlenir.",
+    "q2": "Kendi alan adımı bağlayabilir miyim?",
+    "a2": "Henüz değil. Şimdilik siten bir Codomain adresinde yayınlanır.",
+    "q3": "Ne tür siteler yapabilirim?",
+    "a3": "Tanıtım, portfolyo, menü ve kampanya sayfaları gibi statik siteler. Üyelik sistemi veya veritabanı isteyen siteler için uygun değil.",
+    "q4": "Müşterim önizlemeyi nasıl onaylar?",
+    "a4": "Bağlantıyı açar, siteyi görür ve sana söyler. Yayınlama kararını sen verirsin."
+  },
+  "cta": "İlk siteni bugün yayına al.",
+  "footer": {
+    "label": "Alt bilgi",
+    "terms": "Kullanım koşulları ve gizlilik"
+  }
+}
