@@ -209,9 +209,10 @@ export function AnnouncementDrafts() {
             className="grid min-w-0 gap-4"
             key={formKey}
             onSubmit={submit}
-            onChange={(event) =>
-              setLive(readLive(event.currentTarget, language))
-            }
+            onChange={(event) => {
+              setPreview(undefined);
+              setLive(readLive(event.currentTarget, language));
+            }}
           >
             <fieldset
               className="grid min-w-0 gap-4 border-0 p-0"

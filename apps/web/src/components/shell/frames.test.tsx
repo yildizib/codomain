@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {
   cleanup,
+  fireEvent,
   render as bare,
   screen,
   waitFor,
@@ -17,7 +18,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 const replies = vi.hoisted(() => new Map<string, unknown>());
-const posts = vi.hoisted(() => [] as { path: string; headers: unknown }[]);
+const posts = vi.hoisted(
+  () => [] as { path: string; headers: unknown; body?: unknown }[],
+);
 vi.mock("../../api-client", () => ({
   createPanelApi: () => ({
     GET: (path: string) => {
@@ -28,8 +31,19 @@ vi.mock("../../api-client", () => ({
         response: { status: reply === undefined ? 401 : 200 },
       });
     },
-    POST: (path: string, options?: { params?: { header?: unknown } }) => {
-      posts.push({ path, headers: options?.params?.header });
+    POST: (
+      path: string,
+      options?: {
+        params?: { header?: unknown };
+        headers?: unknown;
+        body?: unknown;
+      },
+    ) => {
+      posts.push({
+        path,
+        headers: options?.params?.header ?? options?.headers,
+        ...(options?.body ? { body: options.body } : {}),
+      });
       return Promise.resolve({ data: { accepted: true }, error: undefined });
     },
   }),
@@ -67,6 +81,35 @@ it("shows a signed-in customer the shell, content and unread count", async () =>
     expect(
       screen.getAllByText("3 unread notifications").length,
     ).toBeGreaterThan(0),
+  );
+});
+
+it("shows the panel in the language saved on the account and saves a new choice there", async () => {
+  replies.set("/api/v1/account/session", { verified: true, csrfToken: csrf });
+  replies.set("/api/v1/account/profile", {
+    email: "owner@example.test",
+    language: "tr",
+  });
+  render(
+    <CustomerFrame section="usage">
+      <p>Content</p>
+    </CustomerFrame>,
+  );
+  await waitFor(() =>
+    expect(screen.getAllByRole("link", { name: "Kullanım" })).not.toHaveLength(
+      0,
+    ),
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "English" })[0]!);
+  expect(screen.getAllByRole("link", { name: "Usage" })).not.toHaveLength(0);
+  await waitFor(() =>
+    expect(posts).toEqual([
+      {
+        path: "/api/v1/account/profile",
+        headers: { "X-CSRF-Token": csrf },
+        body: { language: "en" },
+      },
+    ]),
   );
 });
 

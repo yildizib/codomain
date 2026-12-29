@@ -13,13 +13,16 @@
 - The customer page refreshes in place after a top-up, suspension or limit change, so the confirmation stays visible.
 - An unanswered publication, rollback, unpublication or draft reset repeats with the same request key after its dialog is reopened on the same site page.
 - Dialogs return focus to the control that opened them.
+- The language saved on the account applies on every customer page, and the language switch saves to the account.
+- Saving redirects or the single-page setting after the draft changed elsewhere takes the new revision. Unsaved redirects stay unless the stored ones changed too.
+- The status page counts an expired certificate and a missing backup, and does not say the system is running while a service is down.
 
 ## Evidence
 
-Checked on 2026-12-29. The build, tests and coverage ran again after the fixes for the first review; the screen comparison and the axe runs came before them:
+Checked on 2026-12-29. The build, tests and coverage ran again after the fixes for both reviews; the screen comparison and the axe runs came before them:
 
-- `build`, `typecheck`, `lint`, `format:check`, `check:boundaries`, `check:contracts`, `test:docs` and `test` pass: 175 files and 769 tests.
-- Changed executable lines are 87.77% covered (2239 of 2551).
+- `build`, `typecheck`, `lint`, `format:check`, `check:boundaries`, `check:contracts`, `test:docs` and `test` pass: 175 files and 775 tests.
+- Changed executable lines are 87.75% covered (2242 of 2555).
 - Screens were rendered with sample data in an isolated browser and compared side by side with the designs.
 - The automated WCAG 2.1 A and AA check (axe) reports no violations in the final customer and administration runs. It does not replace a manual accessibility review.
 
@@ -32,6 +35,7 @@ Not checked: a production image build, a screen reader, and keyboard use of the 
 - The landing page has no videos. Onboarding has six steps.
 - The overview has an assistants and usage section and no copy-link button.
 - Site detail has no buttons to create a version or open the draft.
+- The traffic warning does not say that only this site closes, because a shared pool can close every site.
 - Settings have no name field or password change.
 - The limits page cannot show the current defaults because the API does not return them.
 - Administrators have no name, last sign-in or recovery-code renewal. Announcements have no read rate.

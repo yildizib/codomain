@@ -21,6 +21,7 @@ export function RedirectsTab({ state }: { state: DraftRoutingState }) {
   const t = useTranslations("site-detail");
   const toast = useToast();
   const { routing, load } = state;
+  const redirects = routing?.settings.redirects;
   const [rules, setRules] = useState<Rule[]>();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -34,8 +35,8 @@ export function RedirectsTab({ state }: { state: DraftRoutingState }) {
     // Load once when the tab opens.
   }, []);
   useEffect(() => {
-    if (routing) setRules(routing.settings.redirects);
-  }, [routing]);
+    if (redirects) setRules(redirects);
+  }, [redirects]);
 
   if (state.state === "failed")
     return (

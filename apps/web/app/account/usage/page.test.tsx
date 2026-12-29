@@ -98,7 +98,11 @@ it("shows traffic, storage and visits with text alternatives", async () => {
   expect(screen.getByText(/Each site has 100 B a month/)).toBeTruthy();
   expect(screen.getByRole("progressbar", { name: "Storage" })).toBeTruthy();
   expect(screen.getByText("90 B / 100 B")).toBeTruthy();
-  expect(screen.getByText(/only this site closes/)).toBeTruthy();
+  // With a shared pool other sites can close too, so "only" would be wrong.
+  expect(screen.getByText(/this site closes until/).textContent).not.toContain(
+    "only",
+  );
+  expect(await screen.findByText(/Last update 12:15 PM \(UTC\)/)).toBeTruthy();
   expect(screen.queryByText("Trashed")).toBeNull();
   await screen.findByText("Peak day: 1 view");
   expect(queries[0]?.has("siteId")).toBe(false);
@@ -135,6 +139,13 @@ it("applies filters as they change, localizes results and reports failures", asy
   expect(document.querySelector("tbody")).toBeNull();
   await choose("Gruplama", "month");
   await waitFor(() => expect(queries[3]?.get("period")).toBe("month"));
+  expect(await screen.findByText(/En yüksek ay/)).toBeTruthy();
+  await choose("Gruplama", "hour");
+  expect(await screen.findByText(/En yüksek saat/)).toBeTruthy();
+  expect(screen.getByRole("img").getAttribute("aria-label")).toContain("00:00");
+  await choose("Dönem", "custom");
+  expect(screen.getByLabelText("Başlangıç (UTC)")).toBeTruthy();
+  expect(screen.getByLabelText("Bitiş (UTC, dahil değil)")).toBeTruthy();
 });
 
 it("rejects a custom range that ends before it starts", async () => {
@@ -147,8 +158,8 @@ it("rejects a custom range that ends before it starts", async () => {
       target: { value: "custom" },
     });
   });
-  const from = screen.getByLabelText("From");
-  const until = screen.getByLabelText("Until (not included)");
+  const from = screen.getByLabelText("From (UTC)");
+  const until = screen.getByLabelText("Until (UTC, not included)");
   await act(async () => {
     fireEvent.change(from, { target: { value: "2027-03-05" } });
     fireEvent.change(until, { target: { value: "2027-03-01" } });

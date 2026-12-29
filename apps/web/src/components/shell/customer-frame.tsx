@@ -1,10 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import {
-  rememberCustomerLanguage,
-  useLanguageValue,
-} from "../../customer-language";
+import { useAccountLanguage } from "../../customer-language";
 import { CustomerLive } from "../../../app/account/customer-live";
 import { useCustomerSession } from "../../session/use-customer-session";
 import { CustomerShell } from "./customer-shell";
@@ -34,7 +31,9 @@ export function CustomerFrame({
   children: ReactNode | ((session: CustomerPageSession) => ReactNode);
 }) {
   const { state, unread, signOut, reload } = useCustomerSession();
-  const language = useLanguageValue();
+  const [language, changeLanguage] = useAccountLanguage(
+    state.status === "ready" ? state.csrfToken : undefined,
+  );
   if (guard && state.status !== "ready") {
     return (
       <FrameState kind={state.status} signInHref="/account" onRetry={reload} />
@@ -51,7 +50,7 @@ export function CustomerFrame({
       current={section}
       {...(pageTitle ? { pageTitle } : {})}
       language={language}
-      onLanguageChange={rememberCustomerLanguage}
+      onLanguageChange={changeLanguage}
       unreadCount={unread}
     >
       {state.status === "ready" ? (

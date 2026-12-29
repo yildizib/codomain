@@ -449,7 +449,7 @@
     "messageId": "Message ID",
     "select": "Select for resend",
     "resend": "Queue selected resends",
-    "resendHelp": "The server rechecks whether each email is still relevant and audits each request.",
+    "resendHelp": "The server rechecks whether each email is still relevant and audits each request. At most 50 are sent at once.",
     "resendFailed": "Resends could not be queued.",
     "resendResult": "Queued: {queued}. No longer eligible: {rejected}.",
     "quotaWarning": "Quota warning",
@@ -570,7 +570,12 @@
     "uncertainJobsOne": "1 job has an unknown result",
     "smtpIssue": "Email is not working",
     "smtpIssueHelp": "Customers cannot receive sign-in and notification emails.",
-    "smtpGo": "Go to email"
+    "smtpGo": "Go to email",
+    "outage": "The system has a problem",
+    "certificateIssue": "The TLS certificate has expired",
+    "certificateIssueHelp": "Visitors see a security warning. Check the certificate renewal of the gateway.",
+    "backupIssue": "There is no successful backup",
+    "backupIssueHelp": "Check the backup schedule and its logs."
   },
   "customers": {
     "title": "Customers",

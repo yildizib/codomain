@@ -3,7 +3,6 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   rememberCustomerLanguage,
-  useCustomerLanguage,
   useLanguageValue,
 } from "./customer-language";
 
@@ -17,16 +16,15 @@ afterEach(cleanup);
 function Value() {
   return <p>{useLanguageValue()}</p>;
 }
-function Hook() {
-  const [language] = useCustomerLanguage();
-  return <output>{language}</output>;
+function Other() {
+  return <output>{useLanguageValue()}</output>;
 }
 
 it("keeps every reader of the language in step", () => {
   render(
     <>
       <Value />
-      <Hook />
+      <Other />
     </>,
   );
   expect(screen.getByText("en", { selector: "p" })).toBeTruthy();

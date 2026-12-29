@@ -449,7 +449,7 @@
     "messageId": "İleti kimliği",
     "select": "Yeniden göndermek için seç",
     "resend": "Seçilen e-postaları yeniden gönder",
-    "resendHelp": "Sunucu her e-postanın hâlâ geçerli olup olmadığını denetler ve isteği kaydeder.",
+    "resendHelp": "Sunucu her e-postanın hâlâ geçerli olup olmadığını denetler ve isteği kaydeder. Tek seferde en çok 50 e-posta gönderilir.",
     "resendFailed": "Yeniden gönderimler kuyruğa alınamadı.",
     "resendResult": "Kuyruğa alınan: {queued}. Artık uygun olmayan: {rejected}.",
     "quotaWarning": "Kota uyarısı",
@@ -570,7 +570,12 @@
     "uncertainJobsOne": "Sonucu belirsiz 1 iş var",
     "smtpIssue": "E-posta çalışmıyor",
     "smtpIssueHelp": "Müşteriler giriş ve bildirim e-postalarını alamıyor.",
-    "smtpGo": "E-postaya git"
+    "smtpGo": "E-postaya git",
+    "outage": "Sistemde bir sorun var",
+    "certificateIssue": "TLS sertifikasının süresi dolmuş",
+    "certificateIssueHelp": "Ziyaretçiler güvenlik uyarısı görür. Ağ geçidinin sertifika yenilemesini kontrol et.",
+    "backupIssue": "Başarılı bir yedek yok",
+    "backupIssueHelp": "Yedekleme zamanlamasını ve kayıtlarını kontrol et."
   },
   "customers": {
     "title": "Müşteriler",

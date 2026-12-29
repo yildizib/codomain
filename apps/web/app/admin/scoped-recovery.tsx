@@ -341,7 +341,7 @@ export function ScopedRecovery() {
                   required
                 />
               </Field>
-              <Button variant="primary" disabled={busy}>
+              <Button variant="primary" type="submit" disabled={busy}>
                 {text.load}
               </Button>
             </>
@@ -356,7 +356,7 @@ export function ScopedRecovery() {
                   required
                 />
               </Field>
-              <Button variant="primary" disabled={busy}>
+              <Button variant="primary" type="submit" disabled={busy}>
                 {text.confirm}
               </Button>
             </>
@@ -373,7 +373,7 @@ export function ScopedRecovery() {
                   required
                 />
               </Field>
-              <Button variant="primary" disabled={busy}>
+              <Button variant="primary" type="submit" disabled={busy}>
                 {text.send}
               </Button>
             </>

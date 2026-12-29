@@ -43,6 +43,7 @@ export function SettingsTab({
   const [confirming, setConfirming] = useState(false);
   const { routing: draft, load } = routing;
 
+  const draftSpa = draft?.settings.spa;
   useEffect(() => {
     let ignore = false;
     void (async () => {
@@ -65,8 +66,8 @@ export function SettingsTab({
     // Load once when the tab opens.
   }, []);
   useEffect(() => {
-    if (draft) setSpa(draft.settings.spa);
-  }, [draft]);
+    if (draftSpa !== undefined) setSpa(draftSpa);
+  }, [draftSpa]);
   useEffect(() => setLabel(site.label), [site.label]);
 
   async function changeIndexing(enabled: boolean) {

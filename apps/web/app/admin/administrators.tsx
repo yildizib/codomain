@@ -95,7 +95,13 @@ export function Administrators() {
         title={text.pageTitle}
         description={text.description}
         action={
-          <Button variant="primary" onClick={() => setAdding(true)}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setNotice(undefined);
+              setAdding(true);
+            }}
+          >
             {text.add}
           </Button>
         }

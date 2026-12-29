@@ -173,6 +173,9 @@ export function MailDelivery() {
             </Button>
           </div>
         </div>
+        {eligible.length > 0 && (
+          <p className="text-small text-muted">{text.resendHelp}</p>
+        )}
         {historyFailed && <Notice tone="danger">{text.historyFailed}</Notice>}
         {attempts?.length === 0 && <p className="text-muted">{text.empty}</p>}
         {attempts && attempts.length > 0 && (

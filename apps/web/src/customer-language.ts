@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { createPanelApi } from "./api-client";
 
 export type CustomerLanguage = "en" | "tr";
@@ -40,35 +40,41 @@ export function useLanguageValue(): CustomerLanguage {
   return useSyncExternalStore(subscribe, readCustomerLanguage, () => "en");
 }
 
-export function useCustomerLanguage() {
-  const [language, setLanguage] = useState<CustomerLanguage>("en");
+/**
+ * The language of a signed-in customer: the one saved on the account replaces
+ * the browser's, and a new choice is saved on the account. Without a session
+ * only the browser remembers it.
+ */
+export function useAccountLanguage(csrfToken: string | undefined) {
+  const language = useLanguageValue();
   useEffect(() => {
+    if (!csrfToken) return;
     const request = new AbortController();
-    setLanguage(readCustomerLanguage());
+    const before = readCustomerLanguage();
     void api.GET(customerProfileRoute, { signal: request.signal }).then(
       ({ data }) => {
-        if (
-          !request.signal.aborted &&
-          (data?.language === "en" || data?.language === "tr")
-        ) {
+        // A choice made while this was loading is newer than the answer.
+        if (request.signal.aborted || readCustomerLanguage() !== before) return;
+        if (data?.language === "en" || data?.language === "tr")
           rememberCustomerLanguage(data.language);
-          setLanguage(data.language);
-        }
       },
       () => {
         /* The browser preference remains available if the profile cannot load. */
       },
     );
-    const follow = () => setLanguage(readCustomerLanguage());
-    window.addEventListener(changeEvent, follow);
-    return () => {
-      request.abort();
-      window.removeEventListener(changeEvent, follow);
-    };
-  }, []);
-  function update(next: CustomerLanguage) {
+    return () => request.abort();
+  }, [csrfToken]);
+  function change(next: CustomerLanguage) {
     rememberCustomerLanguage(next);
-    setLanguage(next);
+    if (!csrfToken) return;
+    void api
+      .POST(customerProfileRoute, {
+        body: { language: next },
+        headers: { "X-CSRF-Token": csrfToken },
+      })
+      .catch(() => {
+        /* The choice still applies in this browser. */
+      });
   }
-  return [language, update] as const;
+  return [language, change] as const;
 }

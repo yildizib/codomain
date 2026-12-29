@@ -49,6 +49,7 @@ export function Visits() {
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale, {
       dateStyle: "medium",
+      ...(period === "hour" ? { timeStyle: "short" as const } : {}),
       timeZone: "UTC",
     }).format(new Date(value));
 
@@ -225,7 +226,7 @@ export function Visits() {
           {points.length > 0 && first && last ? (
             <>
               <p className="text-small text-muted">
-                {t("peak", { count: peak })}
+                {t(`peak.${period}`, { count: peak })}
               </p>
               <div
                 role="img"
@@ -239,7 +240,10 @@ export function Visits() {
                   <BarChart data={points}>
                     <XAxis dataKey="start" hide />
                     <Tooltip
-                      formatter={(value) => [number(Number(value)), t("chart")]}
+                      formatter={(value) => [
+                        number(Number(value)),
+                        t(`chart.${period}`),
+                      ]}
                       labelFormatter={(label) => date(String(label))}
                     />
                     <Bar

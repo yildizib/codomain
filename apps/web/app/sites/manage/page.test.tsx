@@ -437,6 +437,70 @@ it("keeps indexing, single-page routing and redirects in the draft with the stor
   await toast("Redirects saved.");
 });
 
+it("recovers from a draft that changed elsewhere and keeps the redirects being edited", async () => {
+  const site = entry();
+  const draftId = crypto.randomUUID();
+  const theirs = {
+    from: "/theirs",
+    to: "/new",
+    status: 302,
+    preserveQuery: false,
+  };
+  let revision = 2;
+  let redirects: unknown[] = [];
+  const sent: number[] = [];
+  respond.mockImplementation(async (request) => {
+    if (!(request instanceof Request)) throw new Error("Expected request");
+    if (request.url.endsWith("/account/session"))
+      return Response.json({ verified: true, csrfToken: "proof" });
+    if (request.url.endsWith("/draft-lease"))
+      return Response.json({ status: "read", draftId, revision, lease: null });
+    if (!request.url.endsWith("/draft-routing")) return Response.json([]);
+    if (request.method === "GET")
+      return Response.json({
+        draftId,
+        revision,
+        settings: { spa: false, redirects, sitemapRoutes: [] },
+      });
+    const body = (await request.json()) as {
+      revision: number;
+      settings: { redirects: unknown[] };
+    };
+    sent.push(body.revision);
+    if (body.revision !== revision) return Response.json({ status: "stale" });
+    redirects = body.settings.redirects;
+    return Response.json({ status: "saved", draftId, revision: ++revision });
+  });
+  render(<SiteDetail site={site} onChanged={vi.fn()} />);
+  await openTab("Redirects");
+  const add = async (from: string) => {
+    fireEvent.change(await screen.findByLabelText("Old address"), {
+      target: { value: from },
+    });
+    fireEvent.change(screen.getByLabelText("New address"), {
+      target: { value: "/new" },
+    });
+    await press("Add");
+  };
+  await add("/mine");
+  // An assistant changed a file: the redirects are the same.
+  revision = 5;
+  await press("Save redirects");
+  expect((await screen.findByRole("alert")).textContent).toContain("changed");
+  expect(screen.getByText("/mine")).toBeTruthy();
+  await press("Save redirects");
+  await toast("Redirects saved.");
+  expect(sent).toEqual([2, 5]);
+  // An assistant changed the redirects: show those instead of overwriting them.
+  redirects = [theirs];
+  revision = 9;
+  await add("/late");
+  await press("Save redirects");
+  expect(await screen.findByText("/theirs")).toBeTruthy();
+  expect(screen.queryByText("/late")).toBeNull();
+  expect(redirects).toEqual([theirs]);
+});
+
 it("confirms version deletion and requires a separate choice to replace edited drafts", async () => {
   const site = entry();
   const second = version(2, { description: "Second" });

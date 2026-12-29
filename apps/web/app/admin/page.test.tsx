@@ -80,7 +80,12 @@ async function submit(fields: Record<string, string> = {}) {
     for (const [name, value] of Object.entries(fields))
       document.querySelector<HTMLInputElement>(`input[name=${name}]`)!.value =
         value;
-    document.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    // Clicking catches a step whose button does not submit its form.
+    const send = document.querySelector<HTMLButtonElement>(
+      'form button[type="submit"]',
+    );
+    expect(send).not.toBeNull();
+    send?.click();
   });
 }
 
@@ -647,6 +652,46 @@ it("presents unavailable services and the critical job backlog to operators", as
   await mount(<OperatorHealth />, "tr");
   expect(document.body.textContent).toContain("Kullanılamıyor");
   expect(document.body.textContent).toContain("Kontrol gerektiren işler");
+});
+const healthy = {
+  observedAt: "2026-12-15T09:00:00.000Z",
+  cpuLoad: [1, 2, 3],
+  memory: { freeBytes: 1024, totalBytes: 2048 },
+  disk: null,
+  database: { status: "available", durationMs: 1 },
+  redis: { status: "available", durationMs: 1 },
+  smtpConfiguration: { status: "available", durationMs: null },
+  certificateExpiresAt: "2099-01-01T00:00:00.000Z",
+  lastSuccessfulBackupAt: "2026-12-15T03:00:00.000Z",
+  jobs: { pendingDispatches: 0, processing: 0, uncertain: 0 },
+};
+it.each([
+  ["nothing is wrong", {}, "The system is running", undefined],
+  [
+    "the certificate has expired",
+    { certificateExpiresAt: "2020-01-01T00:00:00.000Z" },
+    "The system is running, 1 item needs your attention",
+    "The TLS certificate has expired",
+  ],
+  [
+    "no backup was ever recorded",
+    { lastSuccessfulBackupAt: null },
+    "The system is running, 1 item needs your attention",
+    "There is no successful backup",
+  ],
+  [
+    "a service is down",
+    { redis: { status: "unavailable", durationMs: 8 } },
+    "The system has a problem, 1 item needs your attention",
+    "Redis is unavailable",
+  ],
+])("summarizes the status when %s", async (_, change, title, item) => {
+  fetchReply.mockResolvedValueOnce(Response.json({ ...healthy, ...change }));
+  await mount(<OperatorHealth />);
+  expect(document.querySelector("h1")?.textContent).toBe(title);
+  const attention = document.querySelector('[aria-label="Needs attention"]');
+  if (item) expect(attention?.textContent).toContain(item);
+  else expect(attention).toBeNull();
 });
 it("loads and saves the retention of new notifications after administrator sign-in", async () => {
   retentionReply

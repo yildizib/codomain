@@ -86,13 +86,21 @@ export function OperatorHealth() {
   const smtpIssue =
     snapshot !== undefined && snapshot.smtpConfiguration.status !== "available";
   const uncertain = snapshot?.jobs?.uncertain ?? 0;
-  const issues = down.length + (uncertain > 0 ? 1 : 0) + (smtpIssue ? 1 : 0);
   const certificateDays = snapshot?.certificateExpiresAt
     ? Math.floor(
         (new Date(snapshot.certificateExpiresAt).getTime() - Date.now()) /
           dayMs,
       )
     : undefined;
+  const certificateExpired =
+    certificateDays !== undefined && certificateDays < 0;
+  // An absent field means "not reported"; null means no backup is recorded.
+  const backupMissing = snapshot?.lastSuccessfulBackupAt === null;
+  const issues =
+    down.length +
+    [uncertain > 0, smtpIssue, certificateExpired, backupMissing].filter(
+      Boolean,
+    ).length;
 
   return (
     <>
@@ -101,7 +109,7 @@ export function OperatorHealth() {
           snapshot
             ? issues === 0
               ? text.allWell
-              : `${text.allWell}, ${issues === 1 ? text.attentionOne : fill(text.attention, { count: issues })}`
+              : `${down.length > 0 ? text.outage : text.allWell}, ${issues === 1 ? text.attentionOne : fill(text.attention, { count: issues })}`
             : text.title
         }
         description={
@@ -168,6 +176,26 @@ export function OperatorHealth() {
                   </div>
                 </ListRow>
               ))}
+              {certificateExpired && (
+                <ListRow>
+                  <div className="flex-1">
+                    <p className="font-semibold">{text.certificateIssue}</p>
+                    <p className="text-small text-muted">
+                      {text.certificateIssueHelp}
+                    </p>
+                  </div>
+                </ListRow>
+              )}
+              {backupMissing && (
+                <ListRow>
+                  <div className="flex-1">
+                    <p className="font-semibold">{text.backupIssue}</p>
+                    <p className="text-small text-muted">
+                      {text.backupIssueHelp}
+                    </p>
+                  </div>
+                </ListRow>
+              )}
             </List>
           )}
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8 desk:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">

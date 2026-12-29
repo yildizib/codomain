@@ -61,7 +61,12 @@ function type(selector: string, value: string) {
 }
 async function submit(root: ParentNode = document) {
   await act(async () => {
-    fireEvent.submit(root.querySelector("form")!);
+    // Clicking catches a form whose button does not submit it.
+    const send = root.querySelector<HTMLButtonElement>(
+      'form button[type="submit"]',
+    );
+    expect(send).not.toBeNull();
+    send?.click();
   });
 }
 const posted = () =>
@@ -80,6 +85,7 @@ it("converts limit input to whole bytes in decimal units", () => {
 it("saves only the changed platform limits, in bytes, with the shared reason", async () => {
   reply.mockImplementation(async () => Response.json({ accepted: true }));
   await mount(<Limits />);
+  type("textarea", "Adjust capacity");
   await submit();
   expect(text()).toContain("Enter at least one value");
   expect(posted()).toHaveLength(0);
@@ -166,6 +172,7 @@ it("loads the email delivery report on open and resends one row or all eligible 
 
   await click(/^Resend: owner@example.test/);
   expect(await posted()[0]?.json()).toEqual({ ids: [mailId] });
+  expect(text()).toContain("rechecks whether each email is still relevant");
   await click("Resend all eligible");
   expect(await posted()[1]?.json()).toEqual({ ids: [mailId, otherId] });
   expect(text()).toContain("Queued: 2. No longer eligible: 0.");
@@ -318,6 +325,11 @@ it("adds an administrator from a dialog and surfaces last-admin protection", asy
   expect(document.querySelector("[role=alert]")?.textContent).toContain(
     "last active administrator",
   );
+  await click("Add administrator");
+  expect(
+    document.querySelector('[role="dialog"] [role=alert]'),
+    "an earlier failure does not belong to the new form",
+  ).toBeNull();
 });
 
 it("lists drafts on open, resets with New announcement and previews while typing", async () => {
@@ -342,6 +354,9 @@ it("lists drafts on open, resets with New announcement and previews while typing
   type('textarea[name="en-body"]', "Typed body");
   const preview = document.querySelector('article[aria-label="Preview draft"]');
   expect(preview?.textContent).toContain("Typed title");
+  await click("Preview draft");
+  type('input[name="en-title"]', "Changed title");
+  expect(preview?.textContent).toContain("Changed title");
   await click("New announcement");
   expect(
     document.querySelector<HTMLInputElement>('input[name="en-title"]')?.value,

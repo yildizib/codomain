@@ -26,6 +26,28 @@ export function useDraftRouting(siteId: string) {
     }
   }
 
+  /**
+   * The draft changed elsewhere: take its revision so the next save can work.
+   * Unchanged redirects keep their identity, so unsaved edits stay on screen.
+   */
+  async function refresh() {
+    const { data } = await api.GET(route, { params: { path: { siteId } } });
+    if (!data) return;
+    setRouting((previous) =>
+      previous &&
+      JSON.stringify(previous.settings.redirects) ===
+        JSON.stringify(data.settings.redirects)
+        ? {
+            ...data,
+            settings: {
+              ...data.settings,
+              redirects: previous.settings.redirects,
+            },
+          }
+        : data,
+    );
+  }
+
   /** Returns the result status; throws when the outcome is uncertain. */
   async function save(body: DraftRouting) {
     const { data, response } = await api.POST(route, {
@@ -36,6 +58,8 @@ export function useDraftRouting(siteId: string) {
     if (!data) throw new Error("Could not save routing.");
     if (data.status === "saved" || data.status === "unchanged")
       setRouting({ ...body, draftId: data.draftId, revision: data.revision });
+    // A failed refresh changes nothing: the next save reports "stale" again.
+    if (data.status === "stale") await refresh().catch(() => undefined);
     return data.status;
   }
 
