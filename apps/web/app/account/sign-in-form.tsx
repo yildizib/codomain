@@ -5,7 +5,7 @@ import { Button } from "../../src/components/ui/button";
 import { Checkbox } from "../../src/components/ui/checkbox";
 import { Field } from "../../src/components/ui/field";
 import { Input } from "../../src/components/ui/input";
-import type { EntryFormProps } from "./entry-types";
+import type { EntryFormProps, GoogleEntryProps } from "./entry-types";
 
 /** The divider between the Google button and the email fields. */
 export function OrDivider() {
@@ -17,18 +17,20 @@ export function OrDivider() {
   );
 }
 
-export function SignInForm({ busy, onSubmit, onMode }: EntryFormProps) {
+export function SignInForm({
+  busy,
+  onSubmit,
+  onMode,
+  onGoogle,
+}: EntryFormProps & GoogleEntryProps) {
   const t = useTranslations("auth");
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-[18px]">
       <h1>{t("login.title")}</h1>
       <Button
-        type="submit"
-        name="provider"
-        value="google"
-        formNoValidate
         fullWidth
         disabled={busy}
+        onClick={(event) => onGoogle(event.currentTarget.form!)}
       >
         {t("login.google")}
       </Button>

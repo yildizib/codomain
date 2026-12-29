@@ -13,8 +13,15 @@ x-identity-environment: &identity-environment
   <<: *application-environment
   CODOMAIN_IDENTITY_KEY_FILE: /run/secrets/identity_key
 
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 x-app-service: &app-service
   restart: unless-stopped
+  logging: *logging
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   networks: [backend]
   stop_grace_period: 45s
 
@@ -28,8 +35,10 @@ services:
     profiles: [ingress]
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     restart: unless-stopped
+    logging: *logging
     environment:
       CODOMAIN_SITE_SUFFIX: ${CODOMAIN_SITE_SUFFIX:?Set the customer site suffix}
+      CODOMAIN_PANEL_ORIGIN: ${CODOMAIN_PANEL_ORIGIN:?Set the HTTPS panel origin}
     ports: ["80:80", "443:443"]
     volumes:
       - type: bind
@@ -68,9 +77,13 @@ services:
       CODOMAIN_TERMS_VERSION: ${CODOMAIN_TERMS_VERSION:?Set the terms version}
       CODOMAIN_PRIVACY_VERSION: ${CODOMAIN_PRIVACY_VERSION:?Set the privacy version}
       CODOMAIN_TRUSTED_PROXY_IP: ${CODOMAIN_TRUSTED_PROXY_IP:?Set the ingress proxy address}
-    secrets: [database_password, identity_key]
+      CODOMAIN_BACKUP_STATUS_DIRECTORY: /var/lib/codomain-backup-status
+      CODOMAIN_GOOGLE_CLIENT_ID: ${CODOMAIN_GOOGLE_CLIENT_ID:-}
+      CODOMAIN_GOOGLE_CLIENT_SECRET_FILE: ${CODOMAIN_GOOGLE_CLIENT_ID:+/run/secrets/google_client_secret}
+    secrets: [database_password, identity_key, google_client_secret]
     volumes:
       - file-data:/var/lib/codomain:ro
+      - backup-status:/var/lib/codomain-backup-status:ro
     healthcheck:
       <<: *http-health
       test:
@@ -142,6 +155,7 @@ services:
     networks: [backend]
   postgres:
     restart: unless-stopped
+    logging: *logging
     image: postgres:17.5-alpine@sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa
     environment:
       POSTGRES_DB: codomain
@@ -156,6 +170,7 @@ services:
       test: ["CMD", "pg_isready", "-U", "codomain", "-d", "codomain"]
   redis:
     restart: unless-stopped
+    logging: *logging
     image: redis:8.2-alpine@sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -168,6 +183,7 @@ services:
     image: codomain-scanner:${CODOMAIN_RELEASE:?Set the release commit}
     pull_policy: never
     restart: unless-stopped
+    logging: *logging
     command:
       - /bin/sh
       - -ec
@@ -192,6 +208,7 @@ services:
     image: codomain-scanner:${CODOMAIN_RELEASE:?Set the release commit}
     pull_policy: never
     restart: unless-stopped
+    logging: *logging
     command:
       [
         "freshclam",
@@ -206,6 +223,7 @@ services:
   smtp:
     image: ${CODOMAIN_POSTFIX_IMAGE:?Set the configured Postfix image digest}
     restart: unless-stopped
+    logging: *logging
     networks: [backend, mail-egress]
 
 networks:
@@ -222,6 +240,7 @@ volumes:
   postgres-data:
   redis-data:
   file-data:
+  backup-status:
   caddy-data:
   caddy-config:
   clamav-data:
@@ -230,3 +249,6 @@ secrets:
     file: ${CODOMAIN_DB_PASSWORD_PATH:?Set the database password file path}
   identity_key:
     file: ${CODOMAIN_IDENTITY_KEY_PATH:?Set the identity key file path}
+  # Used only when CODOMAIN_GOOGLE_CLIENT_ID is set.
+  google_client_secret:
+    file: ${CODOMAIN_GOOGLE_CLIENT_SECRET_PATH:-/dev/null}

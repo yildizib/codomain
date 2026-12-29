@@ -7,9 +7,56 @@ See [F-060](../../docs/features/F-060-controlled-deployment/plan.md). This direc
 - Set `CODOMAIN_RELEASE` in the operator-managed environment file to the full 40-character commit of the approved revision. All Codomain images come from this commit. Build them on this host first, as described below; Compose never pulls them.
 - Set `CODOMAIN_POSTFIX_IMAGE` to the configured Postfix image for this environment, pinned by digest.
 - Configure `CODOMAIN_PANEL_ORIGIN`, `CODOMAIN_MCP_ORIGIN`, `CODOMAIN_SITE_SUFFIX`, `CODOMAIN_TERMS_VERSION`, `CODOMAIN_PRIVACY_VERSION`, `CODOMAIN_MAIL_FROM` and `CODOMAIN_SMTP_HOST`. Set a distinct `CODOMAIN_BACKEND_SUBNET` for each project that can coexist during recovery. Choose an unallocated Caddy address as `CODOMAIN_TRUSTED_PROXY_IP`, with room for the other containers to start before Caddy (for example, `.250` in a dedicated `/24`).
-- Set `CODOMAIN_CADDY_CONFIG` to the reviewed production Caddyfile. It must handle TLS, panel/API and MCP routing, and the internal customer resolver and read-only delivery routes. The `ingress` profile controls the public Caddy ports.
+- Set `CODOMAIN_CADDY_CONFIG` to the absolute path of the reviewed gateway configuration, normally [`Caddyfile`](Caddyfile) in this directory. It serves the panel, REST API and MCP on `CODOMAIN_PANEL_ORIGIN` over HTTPS and customer sites over HTTP, so give `CODOMAIN_MCP_ORIGIN` the same value. Caddy obtains the panel certificate itself. The `ingress` profile controls the public Caddy ports. `bash scripts/verify-production-gateway.sh` runs this file in the pinned Caddy image.
 - Set `CODOMAIN_DB_PASSWORD_PATH` and `CODOMAIN_IDENTITY_KEY_PATH` to protected host files that the intended container users can read. Use an environment-specific database password and 256-bit hexadecimal identity key. File-backed Compose secrets use host file ownership and permissions; do not grant world access. Keep key recovery copies independently of backups.
 - Set `CODOMAIN_RECOVERY_LEDGER_DIRECTORY` and `CODOMAIN_RECOVERY_WITNESS_DIRECTORY` to separate, protected NFS destinations outside dated backups. The Worker requires both copies before marking a recovery record protected. Confirm the expected mounts, independent administration and available space separately.
+
+- To offer Google sign-in, set `CODOMAIN_GOOGLE_CLIENT_ID` and `CODOMAIN_GOOGLE_CLIENT_SECRET_PATH`. Without them the Google button answers that the service is unavailable.
+
+The application containers run as UID 1000. Make that user the owner of the identity key, database password and Google secret files with mode `0400`; PostgreSQL reads the password as root. Grant UID 1000 write access to the ledger, witness and backup destinations.
+
+## First installation
+
+The server needs Docker with Compose v2, Git, Node.js 22.1 or later, `jq`, the mounted NFS destinations and DNS records for the panel, the customer suffix (`*.SUFFIX`) and mail. Until step 8, let the firewall admit ports 80 and 443 only from the operator, because customers can register as soon as the first administrator exists. The panel certificate needs port 80 or 443 reachable from the certificate issuer; open them briefly for step 4 if the firewall blocks it.
+
+1. Prepare the release inputs above in a protected `RELEASE_ENV` file and [build the approved commit](#build-on-the-server).
+2. Run the [read-only checks](#read-only-checks).
+3. Install. `deploy.sh` proves the target is empty, migrates the database and starts the services without public access:
+
+   ```bash
+   export CODOMAIN_DEPLOYMENT_STATE=/protected/absolute/directory
+   bash deployment/production/deploy.sh --owner-approved install PROJECT RELEASE_ENV
+   ```
+
+4. Define this helper in the operator's shell, open the gateway and check that the panel answers over HTTPS:
+
+   ```bash
+   codomain() { docker compose --project-name PROJECT --env-file RELEASE_ENV \
+     --file deployment/production/compose.yml --file deployment/production/compose.backup.yml \
+     --profile ingress --profile tools "$@"; }
+   codomain up -d --no-deps caddy
+   ```
+
+5. Issue the single-use administrator token. It is valid for 30 minutes. Enter it at `/admin/setup`, complete the email check and store the recovery codes:
+
+   ```bash
+   codomain run -T --rm --no-deps worker node apps/worker/dist/admin-bootstrap.js
+   ```
+
+6. In the panel, take **Registration** into maintenance. Check mail delivery, publication, rollback and MCP with controlled data.
+7. Take the initial full backup, then start the same containers again:
+
+   ```bash
+   export CODOMAIN_BACKUP_FAILURE_ALERT=/absolute/path/to/alert
+   schema=$(codomain run -T --rm --no-deps migrate node apps/worker/dist/release-schema.js | jq -er .actual)
+   codomain stop caddy worker mcp api
+   bash deployment/production/backup.sh PROJECT RELEASE_ENV "$schema"
+   codomain start api mcp worker caddy
+   ```
+
+   The administration status page then shows the time of this backup.
+
+8. After the owner authorizes the release, open the firewall and end the registration maintenance.
 
 ## Build on the server
 
@@ -63,7 +110,7 @@ Use `upgrade` with the same project name after an accepted install. The script s
 
 ## Independent backups
 
-Set `CODOMAIN_BACKUP_DIRECTORY` in the protected release environment to the mounted NFS destination. Its object and manifest directories are created only inside the verified mount. Give the Worker read access to verified content, the reviewed Caddyfile and the Caddy TLS volume, and write access only to the backup destination. The backup tool does not mount Redis, application encryption keys or the current security ledger.
+Set `CODOMAIN_BACKUP_DIRECTORY` in the protected release environment to the mounted NFS destination. Its object and manifest directories are created only inside the verified mount. The time of the last success is also written to the `backup-status` volume, which is all the API can read. Give the Worker read access to verified content, the reviewed Caddyfile and the Caddy TLS volume, and write access only to the backup destination. The backup tool does not mount Redis, application encryption keys or the current security ledger.
 
 Caddy keeps its TLS storage readable only by root. The `backup` service therefore starts as root, copies that storage to a private in-memory directory of at most 256 MB and then runs the command as `node` (UID 1000) without capabilities. Only UID 1000 writes to the backup destination, so grant that user write access on the NFS export; `root_squash` can stay on. If the copy fails, the backup stops before it writes a recovery point. The memory can be swapped, so disable or encrypt swap on the host.
 
@@ -79,7 +126,7 @@ When it passes 200 MB, raise `size=` of the `backup` service's `tmpfs` in `compo
 
 Set `CODOMAIN_VERIFY_DEPLOYMENT_BACKUP` to the absolute path of `backup.sh` to take a full pre-upgrade backup. Set `CODOMAIN_BACKUP_FAILURE_ALERT` to the operator's absolute executable for failure alerts. It receives the project name and the redacted `backup-failed` event if the backup fails. The backup requires ingress and application writers to be stopped, checks the active schema, and uses the PostgreSQL container's native `pg_dump` and `pg_restore --list`. A private temporary file stages the database dump until the dump command succeeds; normal exit removes this file. A standalone invocation accepts the project name, release environment file, current schema fingerprint and, optionally, the ID of a verified parent for an incremental backup. Each recovery point contains a consistent database dump and a file inventory; unchanged bytes reuse previously stored compressed objects.
 
-An explicit retention run uses the `backup-retention` service in `compose.backup.yml`, which mounts only the backup destination, and the Worker command `node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups`. The defaults are 7 daily, 4 weekly and 6 monthly points. Retention verifies the remaining chains and preserves their ancestors before removing expired manifests or unreferenced objects. The same run then removes scoped pre-restore backups older than 30 days. Nothing schedules this run, so older backups remain until an operator starts it.
+An explicit retention run uses the `backup-retention` service in `compose.backup.yml`, which mounts only the backup destination, and the Worker command `node apps/worker/dist/prune-recovery-points.js --destination /var/lib/codomain-backups`. The defaults are 7 daily, 4 weekly and 6 monthly points. Retention verifies the remaining chains and preserves their ancestors before removing expired manifests or unreferenced objects. The same run then removes scoped pre-restore backups older than 30 days. Nothing schedules this run, so older backups remain until an operator starts it. Nothing schedules backups either, and each one stops the published sites while it runs.
 
 With application writers stopped, the Worker command `node apps/worker/dist/recovery-ledger-checkpoint.js --directory /var/lib/codomain-recovery --witness /var/lib/codomain-recovery-witness` compares the two independent copies. It rejects a lost tail, an empty witness and mismatched records. An independently retained expected fingerprint may be provided instead with `--expected`. A fingerprint obtained from the same ledger without independent evidence is an observation, not authorization to reopen access.
 

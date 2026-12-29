@@ -200,6 +200,26 @@ async function fillAndSubmit(fields: Record<string, string | boolean> = {}) {
   });
 }
 
+/** Browsers submit a form with its first submit button when Enter is pressed. */
+async function pressEnter(fields: Record<string, string | boolean>) {
+  await act(async () => {
+    for (const [name, value] of Object.entries(fields)) {
+      const input = element<HTMLInputElement>(`input[name=${name}]`);
+      if (typeof value === "boolean") input.click();
+      else input.value = value;
+    }
+    element<HTMLFormElement>("form").requestSubmit(
+      element<HTMLButtonElement>("form [type=submit]"),
+    );
+  });
+}
+
+const postedPaths = () =>
+  fetchReply.mock.calls
+    .map(([request]) => request as Request)
+    .filter((request) => request.method === "POST")
+    .map((request) => new URL(request.url).pathname);
+
 /** The overview loads its parts on its own time, so wait for the text. */
 async function expectInMain(text: string) {
   for (let i = 0; i < 50; i += 1) {
@@ -426,6 +446,34 @@ it("registers with current policy versions and switches to the unverified sessio
   await act(async () => button("Send again").click());
   await fillAndSubmit({ email: address });
   expect(document.body.textContent).toContain("If this address is eligible");
+});
+
+it("uses the email and password when Enter is pressed", async () => {
+  await mount();
+  await act(async () => button("Sign up for free").click());
+  await pressEnter({ email: address, password, terms: true, privacy: true });
+  expect(postedPaths()).toEqual(["/api/v1/account/register"]);
+  fetchReply.mockClear();
+  await act(async () => button("I clicked the link, continue").click());
+  await pressEnter({ email: address, password });
+  expect(postedPaths()).toEqual(["/api/v1/account/login"]);
+});
+
+it("starts Google only from its own button and after both approvals", async () => {
+  await mount();
+  await act(async () => button("Sign in with Google").click());
+  expect(postedPaths()).toEqual(["/api/v1/account/google/start"]);
+  fetchReply.mockClear();
+  await act(async () => button("Sign up for free").click());
+  await act(async () => button("Sign up with Google").click());
+  expect(postedPaths()).toEqual([]);
+  expect(element("form [role=alert]").textContent).toBeTruthy();
+  await act(async () => {
+    element<HTMLInputElement>("input[name=terms]").click();
+    element<HTMLInputElement>("input[name=privacy]").click();
+  });
+  await act(async () => button("Sign up with Google").click());
+  expect(postedPaths()).toEqual(["/api/v1/account/google/start"]);
 });
 
 it("removes the verification secret from the URL and reconciles an expired verified session", async () => {

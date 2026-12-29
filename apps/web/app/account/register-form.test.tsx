@@ -13,6 +13,7 @@ function renderForm(policies?: { terms: string; privacy: string }) {
     <PanelIntlProvider>
       <RegisterForm
         busy={false}
+        onGoogle={() => undefined}
         onSubmit={onSubmit}
         onMode={() => undefined}
         policies={policies}

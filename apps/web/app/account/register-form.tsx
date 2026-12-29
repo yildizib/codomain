@@ -7,7 +7,7 @@ import { Checkbox } from "../../src/components/ui/checkbox";
 import { Field } from "../../src/components/ui/field";
 import { Input } from "../../src/components/ui/input";
 import { Notice } from "../../src/components/ui/notice";
-import type { EntryFormProps, Policies } from "./entry-types";
+import type { EntryFormProps, GoogleEntryProps, Policies } from "./entry-types";
 import { PolicyDialog } from "./policy-dialog";
 import { OrDivider } from "./sign-in-form";
 
@@ -15,8 +15,9 @@ export function RegisterForm({
   busy,
   onSubmit,
   onMode,
+  onGoogle,
   policies,
-}: EntryFormProps & { policies: Policies | undefined }) {
+}: EntryFormProps & GoogleEntryProps & { policies: Policies | undefined }) {
   const t = useTranslations("auth");
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -32,12 +33,12 @@ export function RegisterForm({
     >
       <h1>{t("register.title")}</h1>
       <Button
-        type="submit"
-        name="provider"
-        value="google"
-        formNoValidate
         fullWidth
         disabled={busy || unavailable}
+        onClick={(event) => {
+          setAttempted(true);
+          onGoogle(event.currentTarget.form!);
+        }}
       >
         {t("register.google")}
       </Button>

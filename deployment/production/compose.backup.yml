@@ -20,6 +20,7 @@ services:
       - |
         cp -R /var/lib/codomain-caddy/. /var/lib/codomain-tls/
         chown -R node:node /var/lib/codomain-tls
+        chown node:node /var/lib/codomain-backup-status
         if [[ -p /dev/stdin ]]; then chown node /dev/stdin; fi
         export HOME=/home/node
         exec setpriv --reuid=node --regid=node --init-groups "$$@"
@@ -27,6 +28,8 @@ services:
     volumes:
       - file-data:/var/lib/codomain:ro
       - caddy-data:/var/lib/codomain-caddy:ro
+      # The API reads the last success here and never sees the backups.
+      - backup-status:/var/lib/codomain-backup-status
       - type: bind
         source: ${CODOMAIN_CADDY_CONFIG:?Set the reviewed production Caddyfile path}
         target: /var/lib/codomain-configuration/Caddyfile

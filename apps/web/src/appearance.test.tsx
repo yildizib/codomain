@@ -46,9 +46,15 @@ it("sets the page language from the saved language, then the browser", () => {
   boot();
   expect(document.documentElement.lang).toBe("tr");
   window.localStorage.clear();
-  boot("/", ["de-DE", "tr-TR"]);
+  boot("/account", ["de-DE", "tr-TR"]);
   expect(document.documentElement.lang).toBe("tr");
-  boot("/", ["de-DE"]);
+  boot("/account", ["de-DE"]);
+  expect(document.documentElement.lang).toBe("en");
+});
+
+it("uses English on the English landing page", () => {
+  window.localStorage.setItem("codomain-language", "tr");
+  boot("/", ["tr-TR"]);
   expect(document.documentElement.lang).toBe("en");
 });
 

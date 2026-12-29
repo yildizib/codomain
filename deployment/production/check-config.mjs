@@ -97,7 +97,9 @@ try {
       !witness.startsWith(`${ledger}${sep}`),
     "The recovery witness must be separate from the recovery ledger.",
   );
-  for (const name of ["database_password", "identity_key"]) {
+  const required = ["database_password", "identity_key"];
+  if (api.CODOMAIN_GOOGLE_CLIENT_ID) required.push("google_client_secret");
+  for (const name of required) {
     const file = secrets[name]?.file;
     const details =
       typeof file === "string" && isAbsolute(file)

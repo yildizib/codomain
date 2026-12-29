@@ -12,6 +12,7 @@ async function run() {
       release: { type: "string" },
       schema: { type: "string" },
       parent: { type: "string" },
+      status: { type: "string" },
     },
   });
   const {
@@ -23,6 +24,7 @@ async function run() {
     release,
     schema,
     parent,
+    status,
   } = values;
   if (
     !destination ||
@@ -44,6 +46,7 @@ async function run() {
     release,
     schema,
     parentId: parent ?? null,
+    ...(status && { statusDirectory: status }),
   });
   console.log(`Verified recovery point ${id}.`);
 }

@@ -147,6 +147,40 @@ export default function AccountPage() {
     }
   }
 
+  async function startGoogle(form: HTMLFormElement) {
+    const fields = new FormData(form);
+    const remember = fields.has("remember");
+    const registering = mode === "register";
+    if (
+      registering &&
+      (!policies || !fields.has("terms") || !fields.has("privacy"))
+    ) {
+      form.reportValidity();
+      return;
+    }
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const { data, error } = await api.POST("/api/v1/account/google/start", {
+        headers,
+        body:
+          registering && policies
+            ? {
+                kind: "register",
+                remember,
+                registration: { language, policies },
+              }
+            : { kind: "login", remember },
+      });
+      if (data) window.location.assign(data.url);
+      else say(error?.message ?? t("notice.unavailable"), "danger");
+    } catch {
+      say(t("notice.unavailable"), "danger");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -157,33 +191,6 @@ export default function AccountPage() {
     setBusy(true);
     setNotice(undefined);
     try {
-      const submitter = (event.nativeEvent as SubmitEvent).submitter;
-      if (
-        submitter?.getAttribute("value") === "google" &&
-        (mode === "register" || mode === "login")
-      ) {
-        if (
-          mode === "register" &&
-          (!policies || !fields.has("terms") || !fields.has("privacy"))
-        ) {
-          form.reportValidity();
-          return;
-        }
-        const { data, error } = await api.POST("/api/v1/account/google/start", {
-          headers,
-          body:
-            mode === "register" && policies
-              ? {
-                  kind: "register",
-                  remember,
-                  registration: { language, policies },
-                }
-              : { kind: "login", remember },
-        });
-        if (data) window.location.assign(data.url);
-        else say(error?.message ?? t("notice.unavailable"), "danger");
-        return;
-      }
       switch (mode) {
         case "login": {
           const { data, error } = await api.POST("/api/v1/account/login", {
@@ -312,6 +319,7 @@ export default function AccountPage() {
     onSubmit: (e: FormEvent<HTMLFormElement>) => void submit(e),
     onMode: change,
   };
+  const onGoogle = (form: HTMLFormElement) => void startGoogle(form);
 
   if (session?.verified && !fromEmailLink) {
     return (
@@ -361,14 +369,14 @@ export default function AccountPage() {
           />
         )
       ) : mode === "register" ? (
-        <RegisterForm {...formProps} policies={policies} />
+        <RegisterForm {...formProps} onGoogle={onGoogle} policies={policies} />
       ) : mode === "reset-request" || mode === "resend" ? (
         <EmailForm
           {...formProps}
           kind={mode === "resend" ? "resend" : "reset"}
         />
       ) : (
-        <SignInForm {...formProps} />
+        <SignInForm {...formProps} onGoogle={onGoogle} />
       )}
     </AuthLayout>
   );
