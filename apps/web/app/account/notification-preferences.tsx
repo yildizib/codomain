@@ -1,8 +1,18 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { NotificationPreferenceChange } from "@codomain/contracts/notifications";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../../src/components/ui/table";
 
 const api = createPanelApi();
 const endpoint = "/api/v1/account/notification-preferences";
@@ -10,53 +20,15 @@ const loadPreferences = (signal: AbortSignal) => api.GET(endpoint, { signal });
 type Preferences = NonNullable<
   Awaited<ReturnType<typeof loadPreferences>>["data"]
 >;
-const copy = {
-  en: {
-    title: "Notification preferences",
-    dashboard: "Dashboard",
-    email: "Email",
-    required: "Required",
-    loading: "Loading notification preferences…",
-    failed: "Notification preferences are temporarily unavailable.",
-    saveFailed: "The preference could not be saved.",
-    security: "Account security",
-    "account-deletion": "Account deletion",
-    "quota-warning": "Approaching quota",
-    "quota-exhausted": "Quota exhausted",
-    "archive-ready": "Archive ready",
-    maintenance: "Maintenance",
-    publication: "Publication",
-    announcement: "Announcements",
-    "usage-summary": "Usage summaries",
-  },
-  tr: {
-    title: "Bildirim tercihleri",
-    dashboard: "Kontrol paneli",
-    email: "E-posta",
-    required: "Zorunlu",
-    loading: "Bildirim tercihleri yükleniyor…",
-    failed: "Bildirim tercihlerine şu anda ulaşılamıyor.",
-    saveFailed: "Tercih kaydedilemedi.",
-    security: "Hesap güvenliği",
-    "account-deletion": "Hesap silme",
-    "quota-warning": "Kotaya yaklaşılıyor",
-    "quota-exhausted": "Kota doldu",
-    "archive-ready": "Arşiv hazır",
-    maintenance: "Bakım",
-    publication: "Yayınlama",
-    announcement: "Duyurular",
-    "usage-summary": "Kullanım özetleri",
-  },
-} as const;
+type PreferenceType = Preferences[number]["type"];
 
 export function NotificationPreferences({
-  language,
   csrfToken,
 }: {
-  language: keyof typeof copy;
+  language?: string;
   csrfToken: string;
 }) {
-  const text = copy[language];
+  const t = useTranslations("settings.preferences");
   const [preferences, setPreferences] = useState<Preferences | null>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -89,35 +61,86 @@ export function NotificationPreferences({
     }
   }
 
+  const types = preferences
+    ? [...new Set(preferences.map((entry) => entry.type))]
+    : [];
+  const find = (type: PreferenceType, channel: "email" | "dashboard") =>
+    preferences?.find(
+      (entry) => entry.type === type && entry.channel === channel,
+    );
+
   return (
-    <section aria-labelledby="notification-preferences">
-      <h2 id="notification-preferences">{text.title}</h2>
-      {preferences === undefined && <p role="status">{text.loading}</p>}
-      {preferences === null && <p role="status">{text.failed}</p>}
-      {failed && <p role="alert">{text.saveFailed}</p>}
+    <section
+      aria-labelledby="notification-preferences"
+      className="flex flex-col gap-3"
+    >
+      <h2 id="notification-preferences" className="text-h3">
+        {t("title")}
+      </h2>
+      <p className="text-small text-muted">{t("hint")}</p>
+      {preferences === undefined && <p role="status">{t("loading")}</p>}
+      {preferences === null && <Notice tone="danger">{t("failed")}</Notice>}
+      {failed && <Notice tone="danger">{t("saveFailed")}</Notice>}
       {preferences && (
-        <ul>
-          {preferences.map(({ type, channel, enabled, required }) => (
-            <li key={`${type}:${channel}`}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  disabled={busy || required}
-                  onChange={(event) =>
-                    void save({
-                      type,
-                      channel,
-                      enabled: event.currentTarget.checked,
-                    })
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("topic")}</TableHead>
+              <TableHead>{t("email")}</TableHead>
+              <TableHead>{t("dashboard")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {types.map((type) => (
+              <TableRow key={type}>
+                <TableCell>{t(`type.${type}`)}</TableCell>
+                {(["email", "dashboard"] as const).map((channel) => {
+                  const entry = find(type, channel);
+                  if (!entry) {
+                    return (
+                      <TableCell key={channel}>
+                        <span aria-label={t("none")}>–</span>
+                      </TableCell>
+                    );
                   }
-                />{" "}
-                {text[type]} — {text[channel]}
-                {required && ` (${text.required})`}
-              </label>
-            </li>
-          ))}
-        </ul>
+                  const label = t("cell", {
+                    topic: t(`type.${type}`),
+                    channel: t(channel),
+                  });
+                  return (
+                    <TableCell key={channel}>
+                      <label className="flex min-h-11 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="size-5 accent-primary"
+                          aria-label={
+                            entry.required
+                              ? `${label} (${t("required")})`
+                              : label
+                          }
+                          checked={entry.enabled}
+                          disabled={busy || entry.required}
+                          onChange={(event) =>
+                            void save({
+                              type,
+                              channel,
+                              enabled: event.currentTarget.checked,
+                            })
+                          }
+                        />
+                        {entry.required && (
+                          <span className="text-small text-muted">
+                            {t("required")}
+                          </span>
+                        )}
+                      </label>
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </section>
   );

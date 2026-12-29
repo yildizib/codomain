@@ -1,75 +1,29 @@
 "use client";
 
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import type {
   OwnerActionChallenge,
   OwnerPrivacyStatus,
 } from "@codomain/contracts/privacy";
 import { createPanelApi } from "../../src/api-client";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Notice } from "../../src/components/ui/notice";
 
 const api = createPanelApi();
 
-const copy = {
-  en: {
-    title: "Privacy and account deletion",
-    loading: "Loading privacy settings…",
-    unavailable:
-      "The privacy action could not continue. Check your details or try again.",
-    sent: "Check your email to confirm this action.",
-    description:
-      "Deleting your account takes your sites offline immediately. You have seven days to cancel before your account and content are permanently deleted.",
-    pending:
-      "Deletion is pending. Your Dashboard is read-only. Cancelling preserves your content and addresses; sites and assistant credentials stay offline until you restore them.",
-    deadline: "Scheduled deletion",
-    administratorPending:
-      "An administrator scheduled this deletion. You can export your data. Only an administrator can cancel this deletion.",
-    remaining: (days: number) =>
-      days === 0 ? "Deletion is due now." : `${days} day(s) remaining.`,
-    request: "Send deletion code",
-    cancel: "Send cancellation code",
-    confirmDeletion: "Confirm account deletion",
-    confirmCancellation: "Confirm cancellation",
-    expired: "This code expired. Request a new one.",
-    password: "Current password",
-    code: "Email verification code",
-    verifyGoogle: "Sign in again with Google",
-  },
-  tr: {
-    title: "Gizlilik ve hesap silme",
-    loading: "Gizlilik ayarları yükleniyor…",
-    unavailable:
-      "Gizlilik işlemi tamamlanamadı. Bilgilerinizi kontrol edin veya yeniden deneyin.",
-    sent: "Bu işlemi onaylamak için e-postanızı kontrol edin.",
-    description:
-      "Hesap silme işlemi sitelerinizi hemen yayından kaldırır. Hesabınız ve içeriğiniz kalıcı olarak silinmeden önce işlemi iptal etmek için yedi gününüz var.",
-    pending:
-      "Silme işlemi bekliyor. Kontrol paneli salt okunurdur. İptal, içeriğinizi ve adreslerinizi korur; siteler ve asistan anahtarları siz yeniden etkinleştirene kadar devre dışı kalır.",
-    deadline: "Planlanan silme tarihi",
-    administratorPending:
-      "Bu silme işlemini bir yönetici planladı. Verilerinizi dışa aktarabilirsiniz. İşlemi yalnızca bir yönetici iptal edebilir.",
-    remaining: (days: number) =>
-      days === 0 ? "Silme zamanı geldi." : `${days} gün kaldı.`,
-    request: "Silme kodu gönder",
-    cancel: "İptal kodu gönder",
-    confirmDeletion: "Hesabı silmeyi onayla",
-    confirmCancellation: "İptali onayla",
-    expired: "Kodun süresi doldu. Yeni bir kod isteyin.",
-    password: "Mevcut parola",
-    code: "E-posta doğrulama kodu",
-    verifyGoogle: "Google ile yeniden giriş yap",
-  },
-};
-
 export function OwnerPrivacy({
-  language,
   csrfToken,
   onStatus,
 }: {
-  language: keyof typeof copy;
+  language?: string;
   csrfToken: string;
   onStatus: (status: OwnerPrivacyStatus) => void;
 }) {
-  const text = copy[language];
+  const t = useTranslations("settings.privacy");
+  const format = useFormatter();
   const [status, setStatus] = useState<OwnerPrivacyStatus>();
   const [challenge, setChallenge] = useState<OwnerActionChallenge>();
   const [notice, setNotice] = useState<"sent" | "unavailable" | "expired">();
@@ -188,80 +142,103 @@ export function OwnerPrivacy({
   }
 
   return (
-    <section aria-labelledby="owner-privacy">
-      <h2 id="owner-privacy">{text.title}</h2>
-      {!status && !notice && <p role="status">{text.loading}</p>}
+    <section aria-labelledby="owner-privacy" className="flex flex-col gap-3">
+      <h2 id="owner-privacy" className="text-h3">
+        {t("title")}
+      </h2>
+      {!status && !notice && <p role="status">{t("loading")}</p>}
       {status && (
         <>
-          <p>
+          <p className="text-small text-muted">
             {status.administratorDeletion
-              ? text.administratorPending
+              ? t("administratorPending")
               : dueAt
-                ? text.pending
-                : text.description}
+                ? t("pending")
+                : t("description")}
           </p>
           {dueAt && (
             <p>
-              {text.deadline}:{" "}
+              {t("deadline")}:{" "}
               <time dateTime={dueAt}>
-                {new Date(dueAt).toLocaleString(language)}
+                {format.dateTime(new Date(dueAt), {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
               </time>
-              {" — "}
-              {text.remaining(
-                Math.max(0, Math.ceil((Date.parse(dueAt) - now) / 86_400_000)),
-              )}
+              {" · "}
+              {t("remaining", {
+                days: Math.max(
+                  0,
+                  Math.ceil((Date.parse(dueAt) - now) / 86_400_000),
+                ),
+              })}
             </p>
           )}
           {status.administratorDeletion ? null : !dueAt &&
             status.reauthentication === "google" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void verifyGoogle()}
-            >
-              {text.verifyGoogle}
-            </button>
+            <div>
+              <Button
+                variant="danger"
+                disabled={busy}
+                onClick={() => void verifyGoogle()}
+              >
+                {t("verifyGoogle")}
+              </Button>
+            </div>
           ) : (
-            <form onSubmit={(event) => void submit(event)}>
+            <form
+              onSubmit={(event) => void submit(event)}
+              className="flex flex-col items-start gap-3"
+            >
               {challenge ? (
                 <>
-                  <label>
-                    {text.code}{" "}
-                    <input
+                  <Field label={t("code")}>
+                    <Input
                       name="code"
                       autoComplete="one-time-code"
                       inputMode="numeric"
                       pattern="[0-9]{6}"
                       required
                     />
-                  </label>
-                  <button type="submit" disabled={busy}>
-                    {dueAt ? text.confirmCancellation : text.confirmDeletion}
-                  </button>
+                  </Field>
+                  <Button
+                    type="submit"
+                    variant={dueAt ? "primary" : "danger"}
+                    disabled={busy}
+                  >
+                    {dueAt ? t("confirmCancellation") : t("confirmDeletion")}
+                  </Button>
                 </>
               ) : (
                 <>
                   {!dueAt && status.reauthentication === "password" && (
-                    <label>
-                      {text.password}{" "}
-                      <input
+                    <Field label={t("password")}>
+                      <Input
                         name="password"
                         type="password"
                         autoComplete="current-password"
                         required
                       />
-                    </label>
+                    </Field>
                   )}
-                  <button type="submit" disabled={busy}>
-                    {dueAt ? text.cancel : text.request}
-                  </button>
+                  <Button
+                    type="submit"
+                    variant={dueAt ? "primary" : "danger"}
+                    disabled={busy}
+                  >
+                    {dueAt ? t("cancel") : t("request")}
+                  </Button>
                 </>
               )}
             </form>
           )}
         </>
       )}
-      {notice && <p role="status">{text[notice]}</p>}
+      {notice && (
+        <Notice tone={notice === "sent" ? "info" : "danger"}>
+          {t(notice)}
+        </Notice>
+      )}
     </section>
   );
 }

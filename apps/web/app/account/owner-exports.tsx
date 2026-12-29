@@ -1,58 +1,33 @@
 "use client";
 
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import type {
   OwnerActionChallenge,
   OwnerExport,
 } from "@codomain/contracts/privacy";
 import { createPanelApi } from "../../src/api-client";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { List, ListRow } from "../../src/components/ui/list";
+import { Notice } from "../../src/components/ui/notice";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Data exports",
-    request: "Send export code",
-    confirm: "Request export",
-    code: "Email verification code",
-    sent: "Check your email for the export code.",
-    expiredCode: "The export code expired. Request another code.",
-    unavailable: "The export action could not continue.",
-    cooldown:
-      "An export or verification code was recently requested. Try again later.",
-    download: "Download ZIP",
-    until: "Download deadline",
-    queued: "Preparing",
-    ready: "Ready",
-    failed: "Preparation failed",
-    expired: "Expired",
-  },
-  tr: {
-    title: "Veri dışa aktarma",
-    request: "Dışa aktarma kodu gönder",
-    confirm: "Dışa aktarmayı iste",
-    code: "E-posta doğrulama kodu",
-    sent: "Kod için e-postanızı kontrol edin.",
-    expiredCode: "Dışa aktarma kodunun süresi doldu. Yeni kod isteyin.",
-    unavailable: "Dışa aktarma işlemi tamamlanamadı.",
-    cooldown:
-      "Yakın zamanda bir dışa aktarma veya doğrulama kodu istendi. Daha sonra yeniden deneyin.",
-    download: "ZIP’i indir",
-    until: "Son indirme tarihi",
-    queued: "Hazırlanıyor",
-    ready: "Hazır",
-    failed: "Hazırlanamadı",
-    expired: "Süresi doldu",
-  },
-};
 
 export function OwnerExports({
-  language,
   csrfToken,
 }: {
-  language: keyof typeof copy;
+  language?: string;
   csrfToken: string;
 }) {
-  const text = copy[language];
+  const t = useTranslations("settings.exports");
+  const format = useFormatter();
+  const when = (value: string) =>
+    format.dateTime(new Date(value), {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
   const [entries, setEntries] = useState<OwnerExport[]>([]);
   const [refresh, setRefresh] = useState(0);
   const [challenge, setChallenge] = useState<OwnerActionChallenge>();
@@ -146,55 +121,71 @@ export function OwnerExports({
     }
   }
 
+  const preparing = entries.some(({ status }) => status === "queued");
   return (
-    <section aria-labelledby="owner-exports">
-      <h2 id="owner-exports">{text.title}</h2>
-      <form onSubmit={(event) => void submit(event)}>
+    <section aria-labelledby="owner-exports" className="flex flex-col gap-3">
+      <h2 id="owner-exports" className="text-h3">
+        {t("title")}
+      </h2>
+      <p className="text-small text-muted">{t("description")}</p>
+      <form
+        onSubmit={(event) => void submit(event)}
+        className="flex flex-col items-start gap-3"
+      >
         {challenge && (
-          <label>
-            {text.code}{" "}
-            <input
+          <Field label={t("code")}>
+            <Input
               name="code"
               autoComplete="one-time-code"
               inputMode="numeric"
               pattern="[0-9]{6}"
               required
             />
-          </label>
+          </Field>
         )}
-        <button type="submit" disabled={busy}>
-          {challenge ? text.confirm : text.request}
-        </button>
+        <Button type="submit" variant="primary" disabled={busy}>
+          {challenge ? t("confirm") : t("request")}
+        </Button>
       </form>
-      {notice && <p role="status">{text[notice]}</p>}
+      {notice && (
+        <Notice tone={notice === "sent" ? "info" : "danger"}>
+          {t(notice)}
+        </Notice>
+      )}
+      {preparing && <Notice tone="info">{t("preparing")}</Notice>}
       {entries.length > 0 && (
-        <ul>
+        <List>
           {entries.map(({ id, requestedAt, status, expiresAt }) => (
-            <li key={id}>
-              <time dateTime={requestedAt}>
-                {new Date(requestedAt).toLocaleString(language)}
-              </time>
-              {" — "}
-              {text[status]}
-              {status === "ready" && expiresAt && (
-                <>
-                  {" — "}
-                  {text.until}:{" "}
-                  <time dateTime={expiresAt}>
-                    {new Date(expiresAt).toLocaleString(language)}
+            <ListRow key={id}>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{t(`status.${status}`)}</p>
+                <p className="text-small text-muted">
+                  <time dateTime={requestedAt}>
+                    {t("requested", { date: when(requestedAt) })}
                   </time>
-                  {" — "}
+                  {status === "ready" && expiresAt && (
+                    <>
+                      {" · "}
+                      <time dateTime={expiresAt}>
+                        {t("until", { date: when(expiresAt) })}
+                      </time>
+                    </>
+                  )}
+                </p>
+              </div>
+              {status === "ready" && expiresAt && (
+                <Button asChild>
                   <a
                     href={`/api/v1/account/privacy/exports/${id}/download`}
                     download
                   >
-                    {text.download}
+                    {t("download")}
                   </a>
-                </>
+                </Button>
               )}
-            </li>
+            </ListRow>
           ))}
-        </ul>
+        </List>
       )}
     </section>
   );
