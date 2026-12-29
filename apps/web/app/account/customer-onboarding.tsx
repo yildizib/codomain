@@ -1,9 +1,20 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { OnboardingProgress } from "@codomain/contracts/account";
 import { createPanelApi } from "../../src/api-client";
+import { cn } from "../../src/cn";
+import { Button } from "../../src/components/ui/button";
+import { Logo } from "../../src/components/ui/logo";
+import { Notice } from "../../src/components/ui/notice";
+import { SegmentedControl } from "../../src/components/ui/segmented-control";
+import { useToast } from "../../src/components/ui/toast";
+import {
+  rememberCustomerLanguage,
+  type CustomerLanguage,
+} from "../../src/customer-language";
 
 const api = createPanelApi();
 const route = "/api/v1/account/onboarding";
@@ -15,103 +26,117 @@ const steps = [
   "prompt",
   "publish",
 ] as const;
-const copy = {
-  en: {
-    title: "Get your first site online",
-    loading: "Loading your guide…",
-    failed: "Could not load your progress.",
-    saveFailed: "Could not save your progress. Try again.",
-    retry: "Retry",
-    next: "Next",
-    back: "Back",
-    skip: "Skip guide",
-    resume: "Resume guide",
-    restart: "Restart guide",
-    finish: "Finish guide",
-    complete: "You’ve completed the guide.",
-    skipped: "The guide is paused.",
-    step: (current: number, total: number) => `Step ${current} of ${total}`,
-    intro: [
-      "How Codomain works",
-      "Your assistant edits a draft. You can check a private preview before publishing a version.",
-    ],
-    site: [
-      "Create your first site",
-      "Choose a name and address. You can see the address under Manage sites.",
-    ],
-    credential: [
-      "Create an assistant credential",
-      "Select your assistant, create a credential and copy the setup prompt shown when it is issued.",
-    ],
-    connection: [
-      "Verify the connection",
-      "Paste the setup prompt into your assistant. Ask it to list your sites and check that your new site appears. You can review assistant activity in Codomain.",
-    ],
-    prompt: [
-      "Try a starter prompt",
-      "Create a simple home page in my site's draft, then give me a private preview link. Wait for me to approve publication.",
-    ],
-    publish: [
-      "Preview and publish",
-      "Open the preview and ask your assistant to make any changes. When you’re ready, ask it to publish. Check the public address in your browser.",
-    ],
-    create: "Create a site",
-    assistants: "Open assistant settings",
-    manage: "Manage sites",
-  },
-  tr: {
-    title: "İlk siteni yayına al",
-    loading: "Rehberin yükleniyor…",
-    failed: "İlerlemen yüklenemedi.",
-    saveFailed: "İlerlemen kaydedilemedi. Tekrar dene.",
-    retry: "Tekrar dene",
-    next: "İleri",
-    back: "Geri",
-    skip: "Rehberi atla",
-    resume: "Rehbere devam et",
-    restart: "Rehberi yeniden başlat",
-    finish: "Rehberi bitir",
-    complete: "Rehberi tamamladın.",
-    skipped: "Rehber duraklatıldı.",
-    step: (current: number, total: number) => `${current}. adım / ${total}`,
-    intro: [
-      "Codomain nasıl çalışır?",
-      "Asistanın bir taslağı düzenler. Bir sürümü yayınlamadan önce özel önizlemeyi inceleyebilirsin.",
-    ],
-    site: [
-      "İlk siteni oluştur",
-      "Bir ad ve adres seç. Adresi Siteleri yönet bölümünde görebilirsin.",
-    ],
-    credential: [
-      "Asistan erişim anahtarı oluştur",
-      "Asistanını seç, bir erişim anahtarı oluştur ve gösterilen kurulum metnini kopyala.",
-    ],
-    connection: [
-      "Bağlantıyı doğrula",
-      "Kurulum metnini asistanına yapıştır. Sitelerini listelemesini iste ve yeni sitenin listede olduğunu kontrol et. Asistan etkinliğini Codomain'de görebilirsin.",
-    ],
-    prompt: [
-      "Bir örnek istem dene",
-      "Sitemin taslağına basit bir ana sayfa ekle ve özel bir önizleme bağlantısı ver. Yayınlamadan önce onayımı bekle.",
-    ],
-    publish: [
-      "Önizle ve yayınla",
-      "Önizlemeyi aç ve gerekiyorsa asistanından değişiklik iste. Hazır olduğunda yayınlamasını iste. Herkese açık adresi tarayıcında kontrol et.",
-    ],
-    create: "Site oluştur",
-    assistants: "Asistan ayarlarını aç",
-    manage: "Siteleri yönet",
-  },
-} as const;
+type Step = (typeof steps)[number];
+const links: Partial<Record<Step, { href: string; label: string }>> = {
+  site: { href: "/sites", label: "action.site" },
+  credential: { href: "/account/assistants", label: "action.assistants" },
+  connection: { href: "/account/assistants", label: "action.assistants" },
+  publish: { href: "/sites/manage", label: "action.manage" },
+};
 
+function StepList({ current, status }: { current: number; status: string }) {
+  const t = useTranslations("onboarding");
+  return (
+    <ol
+      aria-label={t("stepsLabel")}
+      className="flex gap-1.5 desk:flex-col desk:gap-0"
+    >
+      {steps.map((step, index) => {
+        const state =
+          status === "complete" || index < current
+            ? "done"
+            : index === current
+              ? "now"
+              : "later";
+        return (
+          <li
+            key={step}
+            {...(state === "now" ? { "aria-current": "step" as const } : {})}
+            className={cn(
+              "flex flex-1 items-center gap-3.5 desk:min-h-12 desk:flex-none",
+              state === "later" ? "text-muted" : "text-ink",
+              state === "now" ? "font-semibold" : "font-medium",
+            )}
+          >
+            <i
+              aria-hidden="true"
+              className={cn(
+                "h-2 w-full rounded-[3px_5px_3px_3px] border-[1.5px] desk:size-5 desk:flex-none desk:rounded-[4px_10px_4px_4px] desk:border-2",
+                state === "later" && "border-dashed border-line-strong",
+                state !== "later" && "border-solid border-primary",
+                state === "done" && "bg-primary",
+              )}
+            />
+            <span className="sr-only desk:not-sr-only">
+              {t(`${step}.label`)}
+            </span>
+            {state === "done" && <span className="sr-only">✓</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+async function postProgress(update: OnboardingProgress, csrfToken: string) {
+  const { data } = await api.POST(route, {
+    body: update,
+    headers: { "X-CSRF-Token": csrfToken },
+  });
+  return data;
+}
+
+/** Settings entry: starts the guide again from its first step. */
+export function RestartGuideButton({ csrfToken }: { csrfToken: string }) {
+  const t = useTranslations("onboarding");
+  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">(
+    "idle",
+  );
+  async function restart() {
+    setState("busy");
+    try {
+      const data = await postProgress(
+        { step: "intro", status: "active" },
+        csrfToken,
+      );
+      setState(data ? "done" : "failed");
+    } catch {
+      setState("failed");
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3" aria-live="polite">
+      {state === "done" ? (
+        <Button asChild variant="primary">
+          <Link href="/account">{t("openGuide")}</Link>
+        </Button>
+      ) : (
+        <Button disabled={state === "busy"} onClick={() => void restart()}>
+          {t("restart")}
+        </Button>
+      )}
+      {state === "failed" && <Notice tone="danger">{t("saveFailed")}</Notice>}
+    </div>
+  );
+}
+
+/**
+ * The first-site guide. While it is active it is a full page of its own;
+ * otherwise the normal overview is shown. It never names an
+ * assistant: one connection detail.
+ */
 export function CustomerOnboarding({
-  language,
   csrfToken,
+  language,
+  overview,
 }: {
-  language: keyof typeof copy;
   csrfToken: string;
+  language: CustomerLanguage;
+  /** The normal page; `banner` carries the guide's own notices. */
+  overview: (banner: ReactNode) => ReactNode;
 }) {
-  const text = copy[language];
+  const t = useTranslations("onboarding");
+  const toast = useToast();
   const [progress, setProgress] = useState<OnboardingProgress | null>();
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -133,12 +158,11 @@ export function CustomerOnboarding({
     setBusy(true);
     setSaveFailed(false);
     try {
-      const { data } = await api.POST(route, {
-        body: update,
-        headers: { "X-CSRF-Token": csrfToken },
-      });
-      if (data) setProgress(data);
-      else setSaveFailed(true);
+      const data = await postProgress(update, csrfToken);
+      if (data) {
+        setProgress(data);
+        if (data.status === "complete") toast.show(t("complete"));
+      } else setSaveFailed(true);
     } catch {
       setSaveFailed(true);
     } finally {
@@ -146,102 +170,159 @@ export function CustomerOnboarding({
     }
   }
 
-  const index = progress ? steps.indexOf(progress.step) : 0;
-  const previous = steps[index - 1];
-  const next = steps[index + 1];
-  return (
-    <section
-      className="customer-onboarding"
-      aria-labelledby="customer-onboarding"
-    >
-      <h2 id="customer-onboarding">{text.title}</h2>
-      {progress === undefined && <p role="status">{text.loading}</p>}
-      {progress === null && (
-        <>
-          <p role="status">{text.failed}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setProgress(undefined);
-              setReload(reload + 1);
-            }}
-          >
-            {text.retry}
-          </button>
-        </>
-      )}
-      {saveFailed && <p role="alert">{text.saveFailed}</p>}
-      {progress?.status === "active" && (
-        <>
-          <div aria-live="polite">
-            <p>{text.step(index + 1, steps.length)}</p>
-            <h3>{text[progress.step][0]}</h3>
-            <p>{text[progress.step][1]}</p>
-            {progress.step === "site" && (
-              <Link href="/sites">{text.create}</Link>
-            )}
-            {(progress.step === "credential" ||
-              progress.step === "connection") && (
-              <Link href="/account/assistants">{text.assistants}</Link>
-            )}
-            {progress.step === "publish" && (
-              <Link href="/sites/manage">{text.manage}</Link>
-            )}
-          </div>
-          {previous && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void save({ step: previous, status: "active" })}
-            >
-              {text.back}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void save(
-                next
-                  ? { step: next, status: "active" }
-                  : { ...progress, status: "complete" },
-              )
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(t("prompt.text"));
+      toast.show(t("prompt.copied"));
+    } catch {
+      /* Copying is a convenience; the text stays visible to select. */
+    }
+  }
+
+  if (progress === undefined) {
+    return (
+      <p role="status" className="p-5 text-muted">
+        {t("loading")}
+      </p>
+    );
+  }
+  if (progress === null || progress.status !== "active") {
+    return overview(
+      <>
+        {progress === null && (
+          <Notice
+            tone="danger"
+            action={
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  setProgress(undefined);
+                  setReload(reload + 1);
+                }}
+              >
+                {t("retry")}
+              </Button>
             }
           >
-            {next ? text.next : text.finish}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void save({ ...progress, status: "skipped" })}
-          >
-            {text.skip}
-          </button>
-        </>
-      )}
-      {progress?.status === "skipped" && (
-        <>
-          <p>{text.skipped}</p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void save({ ...progress, status: "active" })}
-          >
-            {text.resume}
-          </button>
-        </>
-      )}
-      {progress?.status === "complete" && <p>{text.complete}</p>}
-      {progress &&
-        (progress.step !== "intro" || progress.status !== "active") && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void save({ step: "intro", status: "active" })}
-          >
-            {text.restart}
-          </button>
+            {t("failed")}
+          </Notice>
         )}
-    </section>
+        {saveFailed && <Notice tone="danger">{t("saveFailed")}</Notice>}
+        {progress?.status === "skipped" && (
+          <Notice
+            action={
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void save({ ...progress, status: "active" })}
+              >
+                {t("resume")}
+              </Button>
+            }
+          >
+            {t("skipped")}
+          </Notice>
+        )}
+      </>,
+    );
+  }
+
+  const index = steps.indexOf(progress.step);
+  const previous = steps[index - 1];
+  const next = steps[index + 1];
+  const step = progress.step;
+  const link = links[step];
+  return (
+    <div>
+      <main
+        id="main"
+        lang={language}
+        className="mx-auto flex min-h-dvh max-w-[1000px] flex-col gap-[26px] px-4 pt-4 pb-12 desk:gap-11 desk:px-10 desk:pt-7 desk:pb-[72px]"
+      >
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <Logo />
+          <div className="flex flex-wrap items-center gap-1">
+            <SegmentedControl
+              label={t("language")}
+              value={language}
+              options={[
+                { value: "tr", label: "TR", name: "Türkçe", lang: "tr" },
+                { value: "en", label: "EN", name: "English", lang: "en" },
+              ]}
+              onChange={rememberCustomerLanguage}
+            />
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => void save({ ...progress, status: "skipped" })}
+            >
+              {t("skip")}
+            </Button>
+          </div>
+        </header>
+        <div className="grid grid-cols-1 items-start gap-[26px] desk:grid-cols-[250px_minmax(0,1fr)] desk:gap-14">
+          <StepList current={index} status={progress.status} />
+          <div className="flex flex-col gap-[26px]" aria-live="polite">
+            {saveFailed && <Notice tone="danger">{t("saveFailed")}</Notice>}
+            <div className="flex flex-col gap-2">
+              <p className="text-small text-muted">
+                {t("step", { current: index + 1, total: steps.length })}
+              </p>
+              <h1>{t(`${step}.title`)}</h1>
+              <p className="text-muted">{t(`${step}.body`)}</p>
+            </div>
+            {step === "prompt" && (
+              <div className="flex flex-col gap-3">
+                <p className="rounded-tile border border-line bg-soft p-[18px] text-[14px] leading-[1.6] [overflow-wrap:anywhere] whitespace-pre-wrap">
+                  {t("prompt.text")}
+                </p>
+                <div>
+                  <Button
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() => void copyPrompt()}
+                  >
+                    {t("prompt.copy")}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {link && (
+              <div>
+                <Button asChild variant="primary">
+                  <Link href={link.href}>{t(link.label as never)}</Link>
+                </Button>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={link || step === "prompt" ? "default" : "primary"}
+                disabled={busy}
+                onClick={() =>
+                  void save(
+                    next
+                      ? { step: next, status: "active" }
+                      : { ...progress, status: "complete" },
+                  )
+                }
+              >
+                {next ? t("next") : t("finish")}
+              </Button>
+              {previous && (
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={() =>
+                    void save({ step: previous, status: "active" })
+                  }
+                >
+                  {t("back")}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }

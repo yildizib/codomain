@@ -3,45 +3,18 @@
 import { useState, type FormEvent } from "react";
 import { adminExportRestrictionSchema } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Select } from "../../src/components/ui/select";
+import { AdminSection } from "./admin-section";
+import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Owner export restrictions",
-    account: "Customer account ID",
-    site: "Site ID (optional)",
-    scope:
-      "Leave the site ID blank to restrict exports for the entire account.",
-    action: "Action",
-    restrict: "Restrict exports",
-    lift: "Lift export restriction",
-    reason: "Reason",
-    apply: "Save export restriction",
-    saved: "Export restriction change accepted.",
-    invalid: "Enter valid IDs and a reason.",
-    missing: "The account or its site could not be found.",
-    failed: "The export restriction could not be saved.",
-  },
-  tr: {
-    title: "Hesap dışa aktarım kısıtlamaları",
-    account: "Müşteri hesap kimliği",
-    site: "Site kimliği (isteğe bağlı)",
-    scope:
-      "Tüm hesabın dışa aktarımını kısıtlamak için site kimliğini boş bırakın.",
-    action: "İşlem",
-    restrict: "Dışa aktarımı kısıtla",
-    lift: "Dışa aktarım kısıtlamasını kaldır",
-    reason: "Neden",
-    apply: "Dışa aktarım kısıtlamasını kaydet",
-    saved: "Dışa aktarım kısıtlaması değişikliği kabul edildi.",
-    invalid: "Geçerli kimlikler ve bir neden girin.",
-    missing: "Hesap veya hesaba ait site bulunamadı.",
-    failed: "Dışa aktarım kısıtlaması kaydedilemedi.",
-  },
-};
 
-export function ExportRestrictions({ language }: { language: "en" | "tr" }) {
-  const text = copy[language];
+export function ExportRestrictions({ accountId }: { accountId?: string }) {
+  const text = useAdminText("exportRestrictions");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<
     "saved" | "invalid" | "missing" | "failed"
@@ -86,38 +59,45 @@ export function ExportRestrictions({ language }: { language: "en" | "tr" }) {
   }
 
   return (
-    <section aria-labelledby="admin-export-restrictions">
-      <h2 id="admin-export-restrictions">{text.title}</h2>
+    <AdminSection id="admin-export-restrictions" title={text.title}>
       <p id="export-restriction-scope">{text.scope}</p>
-      <form onSubmit={submit}>
-        <fieldset disabled={busy} aria-labelledby="admin-export-restrictions">
-          <label>
-            {text.account}
-            <input name="accountId" autoComplete="off" required />
-          </label>
-          <label>
-            {text.site}
-            <input
-              name="siteId"
-              autoComplete="off"
-              aria-describedby="export-restriction-scope"
-            />
-          </label>
-          <label>
-            {text.action}
-            <select name="action">
+      <form className="grid gap-4" onSubmit={submit}>
+        <fieldset
+          className="grid min-w-0 gap-3 border-0 p-0"
+          disabled={busy}
+          aria-labelledby="admin-export-restrictions"
+        >
+          {accountId ? (
+            <input type="hidden" name="accountId" value={accountId} />
+          ) : (
+            <Field label={text.account}>
+              <Input name="accountId" autoComplete="off" required />
+            </Field>
+          )}
+          {!accountId && (
+            <Field label={text.site}>
+              <Input
+                name="siteId"
+                autoComplete="off"
+                aria-describedby="export-restriction-scope"
+              />
+            </Field>
+          )}
+          <Field label={text.action}>
+            <Select name="action">
               <option value="restrict">{text.restrict}</option>
               <option value="lift">{text.lift}</option>
-            </select>
-          </label>
-          <label>
-            {text.reason}
-            <input name="reason" maxLength={500} required />
-          </label>
-          <button type="submit">{text.apply}</button>
+            </Select>
+          </Field>
+          <Field label={text.reason}>
+            <Input name="reason" maxLength={500} required />
+          </Field>
+          <Button variant="primary" type="submit">
+            {text.apply}
+          </Button>
         </fieldset>
       </form>
-      {status && <p role="status">{text[status]}</p>}
-    </section>
+      {status && <Notice>{text[status]}</Notice>}
+    </AdminSection>
   );
 }

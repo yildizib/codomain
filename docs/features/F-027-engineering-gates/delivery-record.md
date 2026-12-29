@@ -10,17 +10,17 @@
 
 At `c51c5faad9e0318992d05eba95911341554a926c`, the register and six active or completed M1 checklists define 15 parents and 53 subtasks across M1 and M2. The PO compared these IDs with `bd list --all --limit 200 --json` in the primary checkout. All 68 matched. F-023 retains its historical `codomain-jqs` record and #78 link. The remaining mappings use `lab:<feature>/<task>` external references.
 
-| M2 task | Beads parent | Required predecessors |
-| --- | --- | --- |
-| T03.01 | `codomain-olm` | T02.01, T02.02 |
-| T03.02 | `codomain-tep` | T03.01 |
-| T03.03 | `codomain-dlu` | T03.02 |
-| T03.04 | `codomain-e7g` | T03.01 |
-| T03.05 | `codomain-3cx` | T03.02, T03.04 |
-| T03.06 | `codomain-n15` | T03.01 |
-| T04.01 | `codomain-ww7` | T02.01, T02.02, T03.02, T03.03, T03.04, T03.06 |
-| T04.02 | `codomain-5lr` | T04.01 |
-| T04.03 | `codomain-ouf` | T04.01 |
+| M2 task | Beads parent   | Required predecessors                          |
+| ------- | -------------- | ---------------------------------------------- |
+| T03.01  | `codomain-olm` | T02.01, T02.02                                 |
+| T03.02  | `codomain-tep` | T03.01                                         |
+| T03.03  | `codomain-dlu` | T03.02                                         |
+| T03.04  | `codomain-e7g` | T03.01                                         |
+| T03.05  | `codomain-3cx` | T03.02, T03.04                                 |
+| T03.06  | `codomain-n15` | T03.01                                         |
+| T04.01  | `codomain-ww7` | T02.01, T02.02, T03.02, T03.03, T03.04, T03.06 |
+| T04.02  | `codomain-5lr` | T04.01                                         |
+| T04.03  | `codomain-ouf` | T04.01                                         |
 
 For M2 each `a` child inherits the listed start prerequisites explicitly and `b` depends on `a`. `bd dep cycles` found no cycles. `bd ready --json` returned `[]`: T02.02b is already assigned and the open T02.02 parent blocks T03.01. The first eligible M2 work after closure should be T03.01 and its `a` child only. Verify the live queue again after closure.
 

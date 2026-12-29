@@ -9,12 +9,12 @@
 - Claude Code `2.1.345` connected over HTTPS, discovered a named site, and created an offline site on explicit request. A separate authenticated TLS read verified the persisted result.
 - The disposable services and emulator were stopped and removed. The run-owned worktree and matching local and remote implementation refs were removed after verifying the merge. Local `develop` was fast-forwarded.
 
-| Client | English and Turkish templates | Live connection and discovery |
-| --- | --- | --- |
-| Codex | Passed | Pending T13.01 |
-| Claude Code | Passed | Passed in disposable services |
-| OpenCode | Passed | Pending T13.01 |
-| Cursor | Passed | Pending T13.01 |
-| VS Code with GitHub Copilot | Passed | Pending T13.01 |
-| Gemini CLI | Passed | Pending T13.01 |
-| Antigravity | Passed | Pending T13.01 |
+| Client                      | English and Turkish templates | Live connection and discovery |
+| --------------------------- | ----------------------------- | ----------------------------- |
+| Codex                       | Passed                        | Pending T13.01                |
+| Claude Code                 | Passed                        | Passed in disposable services |
+| OpenCode                    | Passed                        | Pending T13.01                |
+| Cursor                      | Passed                        | Pending T13.01                |
+| VS Code with GitHub Copilot | Passed                        | Pending T13.01                |
+| Gemini CLI                  | Passed                        | Pending T13.01                |
+| Antigravity                 | Passed                        | Pending T13.01                |

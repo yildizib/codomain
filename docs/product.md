@@ -34,19 +34,19 @@ The same workflow supports a personal portfolio, a freelancer managing several c
 
 ## 2. V1 scope and addresses
 
-*Decisions: 00.001–003, 00.131, 00.238, 00.256, K10.*
+_Decisions: 00.001–003, 00.131, 00.238, 00.256, K10._
 
 V1 hosts static output on platform subdomains. The customer supplies the AI assistant. Codomain supplies the hosting, validation, version history, sharing links and publishing controls. The Model Context Protocol (MCP) connects the assistant to those controls.
 
-| Surface | Illustrative address | Contract |
-| --- | --- | --- |
-| Customer Dashboard | `https://panel.codomain.example` | Authenticated account and site management |
-| Super Admin | `https://panel.codomain.example/admin` | Separate administrator access |
-| REST API and events | `https://panel.codomain.example/api/v1/` and `/api/v1/events` | Versioned API and server-sent events (SSE) |
-| MCP | `https://panel.codomain.example/mcp` | Streamable HTTP with Bearer authentication; reject plain HTTP |
-| Draft | `http://draft-abc123.atlas.codomain.example` | Latest clean work at a shareable link |
-| Preview | `http://pr-xyz789.atlas.codomain.example` | One fixed version |
-| Live | `http://atlas.codomain.example` | Selected public version |
+| Surface             | Illustrative address                                          | Contract                                                      |
+| ------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
+| Customer Dashboard  | `https://panel.codomain.example`                              | Authenticated account and site management                     |
+| Super Admin         | `https://panel.codomain.example/admin`                        | Separate administrator access                                 |
+| REST API and events | `https://panel.codomain.example/api/v1/` and `/api/v1/events` | Versioned API and server-sent events (SSE)                    |
+| MCP                 | `https://panel.codomain.example/mcp`                          | Streamable HTTP with Bearer authentication; reject plain HTTP |
+| Draft               | `http://draft-abc123.atlas.codomain.example`                  | Latest clean work at a shareable link                         |
+| Preview             | `http://pr-xyz789.atlas.codomain.example`                     | One fixed version                                             |
+| Live                | `http://atlas.codomain.example`                               | Selected public version                                       |
 
 These hostnames are examples. Caddy and Let's Encrypt provide HTTPS on the panel origin, including the API and MCP. Customer live, draft and preview hosts use HTTP in V1. The customer suffix must permit HTTP; an HSTS-preloaded suffix such as `.dev` is unsuitable.
 
@@ -54,7 +54,7 @@ These hostnames are examples. Caddy and Let's Encrypt provide HTTPS on the panel
 
 ## 3. Account access and security
 
-*Decisions: 00.004–021, 00.089, 00.173–184, 00.257, K04–K05.*
+_Decisions: 00.004–021, 00.089, 00.173–184, 00.257, K04–K05._
 
 ### Registration and sign-in
 
@@ -74,14 +74,14 @@ These hostnames are examples. Caddy and Let's Encrypt provide HTTPS on the panel
 
 Email is the only one-time password (OTP) channel. Customers can enable login OTP for password and Google sign-in. Every normal Super Admin sign-in requires local credentials and email OTP. Sensitive actions can require OTP even when a customer has disabled it for sign-in.
 
-| Event | Required behavior |
-| --- | --- |
-| OTP issued | Six digits, five minutes, single use. A new code invalidates its predecessor. |
-| Login OTP resent | Show a 60-second countdown. Allow three resends per login attempt without resetting failures. |
-| Five incorrect OTP attempts | End the challenge and require a fresh sign-in. |
-| Failed passwords | Check account and IP. After failures 5, 6, 7 and 8 or more, wait 1, 5, 15 and 30 minutes respectively. Successful sign-in resets the account counter. |
-| Five consecutive failed passwords | Alert by email and Dashboard with time, IP and device, at most once per account per hour. Record every failure. |
-| New device | For either sign-in method, send email and Dashboard alerts with time, device, browser and IP. Let the owner end the session. |
+| Event                             | Required behavior                                                                                                                                     |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OTP issued                        | Six digits, five minutes, single use. A new code invalidates its predecessor.                                                                         |
+| Login OTP resent                  | Show a 60-second countdown. Allow three resends per login attempt without resetting failures.                                                         |
+| Five incorrect OTP attempts       | End the challenge and require a fresh sign-in.                                                                                                        |
+| Failed passwords                  | Check account and IP. After failures 5, 6, 7 and 8 or more, wait 1, 5, 15 and 30 minutes respectively. Successful sign-in resets the account counter. |
+| Five consecutive failed passwords | Alert by email and Dashboard with time, IP and device, at most once per account per hour. Record every failure.                                       |
+| New device                        | For either sign-in method, send email and Dashboard alerts with time, device, browser and IP. Let the owner end the session.                          |
 
 ### Sessions and tokens
 
@@ -91,17 +91,17 @@ Customers can inspect devices, browsers and last activity and terminate sessions
 
 ## 4. Sites, names and addresses
 
-*Decisions: 00.024–051, 00.135.*
+_Decisions: 00.024–051, 00.135._
 
 Create the site, its single platform subdomain and an empty draft atomically, including under concurrent Dashboard and MCP requests. The default allowance is five sites per account. Count offline and never-published sites, but exclude sites in trash. When a limit drops below usage, show the overage (for example, `5/3`) and allow existing sites to be edited and published. Block creation until there is capacity.
 
 Site and address-change limits follow the [global default, account override and audit rules](#9-storage-traffic-and-usage-limits).
 
-| Field | Rules |
-| --- | --- |
-| Subdomain | Normalize to lowercase. Require 3–32 ASCII letters, digits or single internal hyphens. No spaces, consecutive hyphens or leading/trailing hyphens. |
-| Site name | Optional; initially the subdomain. Trim outer spaces, allow Turkish characters, spaces and punctuation, maximum 100 characters. Unique per owner ignoring case, including trashed names. Resolve automatic collisions with `-2`, `-3`, etc. |
-| Description | Optional, up to 500 characters. Available for Dashboard and MCP discovery; never injected into the site. |
+| Field       | Rules                                                                                                                                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Subdomain   | Normalize to lowercase. Require 3–32 ASCII letters, digits or single internal hyphens. No spaces, consecutive hyphens or leading/trailing hyphens.                                                                                          |
+| Site name   | Optional; initially the subdomain. Trim outer spaces, allow Turkish characters, spaces and punctuation, maximum 100 characters. Unique per owner ignoring case, including trashed names. Resolve automatic collisions with `-2`, `-3`, etc. |
+| Description | Optional, up to 500 characters. Available for Dashboard and MCP discovery; never injected into the site.                                                                                                                                    |
 
 Check availability and reserved names on creation and rename. Administrators may add or remove extra reservations but cannot remove mandatory ones. Reserving an allocated name does not displace its owner; once released it cannot be reassigned while reserved. Offer five valid, available alternatives for an unavailable address. Never choose one automatically.
 
@@ -113,20 +113,20 @@ Allow three changes per site per 24 hours across both channels by default. Failu
 
 ## 5. Draft, preview and live
 
-*Decisions: 00.052–059, 00.065–071, 00.118, 00.132–136, 00.138–141, K12.*
+_Decisions: 00.052–059, 00.065–071, 00.118, 00.132–136, 00.138–141, K12._
 
 Every site has one active draft shared by its assistants. Draft edits consume no version slots and never modify the live site. Anyone with a valid draft or preview link can view that surface. The owner can revoke either link. A revoked link never becomes valid again.
 
-| Customer action | Result |
-| --- | --- |
-| Make the first clean change | Issue a draft link automatically. There is no link for a new empty draft. Keep the link across subsequent clean edits. |
-| Create a version | Require root `index.html`. Freeze the content and versioned settings, issue a preview and replace the old draft and link atomically. The new draft starts from that version with a new ID; issue its link after the first successful edit. |
-| Submit an unchanged snapshot | Reuse the retained version and any valid preview. Do not consume a slot or rotate the draft. Never revive an expired link. |
-| Publish a draft directly | One command first performs versioning, then publishes the resulting version. If versioning fails, keep the original draft. If publication fails, keep the version, its preview and the previous live site. |
-| Publish a retained version | Switch the live site to that snapshot without touching the current draft. Successful publication expires that version's preview, not other previews. |
-| Replace the live version | Keep the former live version in history. Do not automatically create a preview for it. A fresh preview can be requested without using a new slot. |
-| Roll back | Publish a retained version without making a new one. Keep the current draft by default or explicitly replace it from the rollback version. |
-| Take the site offline | Stop public serving without deleting the site or version history. |
+| Customer action              | Result                                                                                                                                                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Make the first clean change  | Issue a draft link automatically. There is no link for a new empty draft. Keep the link across subsequent clean edits.                                                                                                                     |
+| Create a version             | Require root `index.html`. Freeze the content and versioned settings, issue a preview and replace the old draft and link atomically. The new draft starts from that version with a new ID; issue its link after the first successful edit. |
+| Submit an unchanged snapshot | Reuse the retained version and any valid preview. Do not consume a slot or rotate the draft. Never revive an expired link.                                                                                                                 |
+| Publish a draft directly     | One command first performs versioning, then publishes the resulting version. If versioning fails, keep the original draft. If publication fails, keep the version, its preview and the previous live site.                                 |
+| Publish a retained version   | Switch the live site to that snapshot without touching the current draft. Successful publication expires that version's preview, not other previews.                                                                                       |
+| Replace the live version     | Keep the former live version in history. Do not automatically create a preview for it. A fresh preview can be requested without using a new slot.                                                                                          |
+| Roll back                    | Publish a retained version without making a new one. Keep the current draft by default or explicitly replace it from the rollback version.                                                                                                 |
+| Take the site offline        | Stop public serving without deleting the site or version history.                                                                                                                                                                          |
 
 A preview does not expire merely with time. Failed publication leaves it accessible. Revoking a preview does not delete the version. Draft and preview access remain subject to site, account and quota restrictions.
 
@@ -136,7 +136,7 @@ Before **save a version and continue**, check the entire reset or rollback. If s
 
 ## 6. Version history and retention
 
-*Decisions: 00.060–067, 00.090–091, K02.*
+_Decisions: 00.060–067, 00.090–091, K02._
 
 - Use site-local numbers `V1`, `V2`, … and never recycle deleted numbers. Show version number, description, date and publication state. The assistant must supply a nonempty change summary of at most 500 characters for a new version. Republishing needs no new summary.
 - A version's files and versioned settings are immutable. A validated description change through Dashboard or MCP is audited and does not create a new version.
@@ -147,7 +147,7 @@ Before **save a version and continue**, check the entire reset or rollback. If s
 
 ## 7. Editing and upload integrity
 
-*Decisions: 00.072–082, 00.093, 00.161–172, 00.241–242, 00.260, K15–K16.*
+_Decisions: 00.072–082, 00.093, 00.161–172, 00.241–242, 00.260, K15–K16._
 
 ### One writer per site
 
@@ -170,16 +170,16 @@ A ten-file batch becomes visible as ten changes or none. Larger projects use mul
 
 ## 8. Supported content
 
-*Decisions: 00.146–160.*
+_Decisions: 00.146–160._
 
-| Category | Permitted extensions |
-| --- | --- |
-| Pages, styles and browser code | `html`, `htm`, `css`, `js`, `mjs` |
-| Data and manifests | `json`, `xml`, `txt`, `csv`, `webmanifest` |
-| Images | `jpg`, `jpeg`, `png`, `gif`, `webp`, `avif`, `svg`, `ico` |
-| Fonts | `woff`, `woff2`, `ttf`, `otf`, `eot` |
-| Documents and archives | `pdf`, `doc`, `docx`, `zip` |
-| Media | `mp4`, `webm`, `mp3`, `wav`, `ogg` |
+| Category                       | Permitted extensions                                      |
+| ------------------------------ | --------------------------------------------------------- |
+| Pages, styles and browser code | `html`, `htm`, `css`, `js`, `mjs`                         |
+| Data and manifests             | `json`, `xml`, `txt`, `csv`, `webmanifest`                |
+| Images                         | `jpg`, `jpeg`, `png`, `gif`, `webp`, `avif`, `svg`, `ico` |
+| Fonts                          | `woff`, `woff2`, `ttf`, `otf`, `eot`                      |
+| Documents and archives         | `pdf`, `doc`, `docx`, `zip`                               |
+| Media                          | `mp4`, `webm`, `mp3`, `wav`, `ogg`                        |
 
 Display PDFs inline. Serve DOC, DOCX and ZIP as downloads only. Scan archives but never extract them for publication. Reject unsupported types, including native executables. Administrators may enable or disable supported types globally or per user, with the user setting taking precedence. New types require engineering validation. Disabling a type prevents new uploads and replacements, not deletion, existing content, publication or rollback.
 
@@ -187,18 +187,18 @@ Paths are case-sensitive. A wrong-case reference returns 404 and should be flagg
 
 ## 9. Storage, traffic and usage limits
 
-*Decisions: 00.025–028, 00.080–108, 00.112–114, 00.142–143, 00.157, 00.232, 00.259, K01–K03, K16.*
+_Decisions: 00.025–028, 00.080–108, 00.112–114, 00.142–143, 00.157, 00.232, 00.259, K01–K03, K16._
 
 ### Storage
 
-| Resource | Default | Measurement |
-| --- | --- | --- |
-| Account storage | 1 GB | Unique file bytes across all sites, drafts, versions and both kinds of trash |
-| Site storage | No separate cap | A Super Admin may add a site cap. Enforce both caps when set. |
-| File size | 25 MB | Per file |
-| Upload batch | 100 MB and 250 files | Both limits apply independently |
-| Site files | 5,000 | Per draft or individual snapshot, never summed across history |
-| Redirect rules | 25 | Per draft or individual snapshot |
+| Resource        | Default              | Measurement                                                                  |
+| --------------- | -------------------- | ---------------------------------------------------------------------------- |
+| Account storage | 1 GB                 | Unique file bytes across all sites, drafts, versions and both kinds of trash |
+| Site storage    | No separate cap      | A Super Admin may add a site cap. Enforce both caps when set.                |
+| File size       | 25 MB                | Per file                                                                     |
+| Upload batch    | 100 MB and 250 files | Both limits apply independently                                              |
+| Site files      | 5,000                | Per draft or individual snapshot, never summed across history                |
+| Redirect rules  | 25                   | Per draft or individual snapshot                                             |
 
 Deduplicate content by SHA-256 within one account, never across accounts. Exclude metadata, logs, failed transfers, backups and generated export archives from storage charges. Show used, available and total storage. Retain shared bytes until their last reference disappears.
 
@@ -210,11 +210,11 @@ When storage is full or a reduced limit is exceeded, reject additional storage c
 
 The default is **10 GB per site per UTC month**. Live, preview and draft share the site counter. Renaming does not reset it. Reset on the first day of each month at 00:00 UTC.
 
-| Account model | What stops serving when a limit is reached |
-| --- | --- |
-| Independent site limits (default) | Only the exhausted site |
-| Shared account pool | All sites when the pool is exhausted |
-| Hybrid | A site when its own limit is exhausted; all sites when the pool is exhausted |
+| Account model                     | What stops serving when a limit is reached                                   |
+| --------------------------------- | ---------------------------------------------------------------------------- |
+| Independent site limits (default) | Only the exhausted site                                                      |
+| Shared account pool               | All sites when the pool is exhausted                                         |
+| Hybrid                            | A site when its own limit is exhausted; all sites when the pool is exhausted |
 
 Count actual outgoing visitor content bytes after compression, including assets, downloads, bot traffic and partial responses. Browser cache hits without transfer cost zero. Exclude MCP transfers, management API and panel traffic. An in-progress download may finish across the cap; report actual overage. Enforce limits on new requests immediately, independently of analytics refreshes.
 
@@ -226,16 +226,16 @@ Super Admins can change global defaults and override individual account settings
 
 Traffic is the exception. Site-specific traffic overrides take precedence over user and global limits in independent and hybrid modes. Permanent changes to traffic limits or models take effect next UTC month. Show current and pending values. Administrators can grant immediate, audited site or account top-ups for the current month only. No unused allowance rolls over.
 
-| Storage or traffic threshold | Email and Dashboard | MCP |
-| --- | --- | --- |
-| 80% and 90% | Independently optional, on by default | Mandatory |
-| 100% | Mandatory | Mandatory |
+| Storage or traffic threshold | Email and Dashboard                   | MCP       |
+| ---------------------------- | ------------------------------------- | --------- |
+| 80% and 90%                  | Independently optional, on by default | Mandatory |
+| 100%                         | Mandatory                             | Mandatory |
 
 Report used, remaining and total quota, distinguishing site and pool limits. Send one storage email per threshold crossing and rearm after usage falls below it. Send automatic structured MCP notices for the assistant to relay at most once per token per threshold per day. Always explain blocked operations. Assistants can query usage, limits and alerts at any time.
 
 ## 10. Serving, analytics and search visibility
 
-*Decisions: 00.104–145, 00.150–156, K13, K17.*
+_Decisions: 00.104–145, 00.150–156, K13, K17._
 
 ### Request handling
 
@@ -254,11 +254,11 @@ SPA mode defaults off. SPA settings, redirects (including query handling) and si
 
 Caddy serves static files, supports HTTP Range for media and large downloads, negotiates Zstd or Gzip where appropriate and avoids unnecessary recompression. Use `ETag` and `Last-Modified` for conditional requests and 304 responses. Caddy and the browser handle caching.
 
-| Surface or live asset | Cache policy |
-| --- | --- |
-| All draft content | `no-store` |
-| All preview content | `no-cache` |
-| Live assets whose URL hash matches the content | 1 year, immutable |
+| Surface or live asset                                                              | Cache policy                         |
+| ---------------------------------------------------------------------------------- | ------------------------------------ |
+| All draft content                                                                  | `no-store`                           |
+| All preview content                                                                | `no-cache`                           |
+| Live assets whose URL hash matches the content                                     | 1 year, immutable                    |
 | All other live content, including HTML, scripts, styles, media, robots and sitemap | `no-cache` (revalidate before reuse) |
 
 Draft and preview policies override asset policies.
@@ -277,36 +277,36 @@ Prefer a supplied `sitemap.xml`, then explicit AI-provided paths, then automatic
 
 Analyze each new version and allow on-demand analysis in the Dashboard and MCP. Validate sitemaps at version creation. Findings do not block publication. Preserve comparable per-version reports with per-page and overall scores, severity, explanation, remedy, affected path, line where available and score impact. Technical SEO scores are out of 100 per HTML page and overall.
 
-| Technical SEO criterion | Points |
-| --- | ---: |
-| Title and meta description | 20 |
-| Heading structure | 10 |
-| Image alternatives | 10 |
-| Canonical URL | 10 |
-| Social metadata and Open Graph | 10 |
-| JSON-LD | 10 |
-| Internal links and broken references | 10 |
-| Viewport and mobile support | 5 |
-| Language and encoding | 5 |
-| Sitemap and robots | 10 |
+| Technical SEO criterion              | Points |
+| ------------------------------------ | -----: |
+| Title and meta description           |     20 |
+| Heading structure                    |     10 |
+| Image alternatives                   |     10 |
+| Canonical URL                        |     10 |
+| Social metadata and Open Graph       |     10 |
+| JSON-LD                              |     10 |
+| Internal links and broken references |     10 |
+| Viewport and mobile support          |      5 |
+| Language and encoding                |      5 |
+| Sitemap and robots                   |     10 |
 
 Classify results as critical, high, medium, suggestion or pass. Mark unverifiable criteria, including undetectable SPA paths, as unevaluated without penalty. Scores measure technical checks, not search ranking. V1 uses static analysis; headless rendering, Lighthouse and Core Web Vitals are deferred. On request, the assistant can fix draft files, rerun checks and compare results. Publishing requires a separate request.
 
 ## 11. Customer Dashboard and MCP
 
-*Decisions: 00.018–023, 00.103, 00.135, 00.170–173, 00.235–242, K10.*
+_Decisions: 00.018–023, 00.103, 00.135, 00.170–173, 00.235–242, K10._
 
 The responsive Dashboard supports light and dark themes. Keep the Dashboard simple and AI/MCP-first, with common tasks accessible to nontechnical customers and advanced tools revealed progressively. A skippable onboarding guide can be resumed or restarted. It begins with a short product introduction, then walks through the first site and address, token creation, connection verification, an example prompt and the draft-to-publication workflow.
 
-| Area | Customer controls |
-| --- | --- |
-| Overview | Usage, recent activity, current jobs and issues requiring attention |
-| Sites | Addresses, metadata, working links, versions, publishing, rollback, redirects, SEO and trash |
-| Analytics | Site and account traffic, requests and page views |
-| MCP | Token management, connection prompts and status |
-| Activity | Private action history and outcomes |
-| Notifications | Announcements, alerts, read state and channel preferences |
-| Settings | Profile, language, sessions, security, exports and account deletion |
+| Area          | Customer controls                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| Overview      | Usage, recent activity, current jobs and issues requiring attention                          |
+| Sites         | Addresses, metadata, working links, versions, publishing, rollback, redirects, SEO and trash |
+| Analytics     | Site and account traffic, requests and page views                                            |
+| MCP           | Token management, connection prompts and status                                              |
+| Activity      | Private action history and outcomes                                                          |
+| Notifications | Announcements, alerts, read state and channel preferences                                    |
+| Settings      | Profile, language, sessions, security, exports and account deletion                          |
 
 ### Connect an assistant
 
@@ -324,15 +324,15 @@ Customers can name, rename, deactivate, reactivate and revoke tokens. Offer 7, 3
 
 An assistant can discover owned sites, create and rename them, edit drafts, manage supported site settings, analyze SEO, share links, publish, roll back, unpublish and move sites to trash. Publication requires no additional panel approval. Account, password and token management, permanent site deletion, version deletion, trashed-version restore and trash purges remain panel-only.
 
-| MCP limit | Default |
-| --- | ---: |
-| Requests per account | 600/minute |
-| Requests per token | 300/minute |
-| Site creations | 10/hour |
-| Version creations | 30/hour |
-| Publications | 30/hour |
-| Concurrent uploads | 5 |
-| Concurrent MCP operations | 10 |
+| MCP limit                 |    Default |
+| ------------------------- | ---------: |
+| Requests per account      | 600/minute |
+| Requests per token        | 300/minute |
+| Site creations            |    10/hour |
+| Version creations         |    30/hour |
+| Publications              |    30/hour |
+| Concurrent uploads        |          5 |
+| Concurrent MCP operations |         10 |
 
 Apply user, token and operation limits together. Report remaining allowance and retry time; use HTTP 429 and `Retry-After` when limited.
 
@@ -340,7 +340,7 @@ Fast calls return directly. Long operations return a unique job ID with progress
 
 ## 12. Language, notifications and email
 
-*Decisions: 00.196–224, 00.256, K03–K04, K07.*
+_Decisions: 00.196–224, 00.256, K03–K04, K07._
 
 ### Language and templates
 
@@ -352,12 +352,12 @@ Maintain language and feature JSON files under `locales/` and localized email te
 
 Show an unread count, bell, toast and notification center with automatic SSE reconnection. Support marking one or all notifications read and deleting individual notifications. Automatically expire them after 90 days by default, configurable by Super Admin. This does not affect activity or audit retention.
 
-| Notification type | Email default | Dashboard default |
-| --- | --- | --- |
+| Notification type                                                             | Email default             | Dashboard default         |
+| ----------------------------------------------------------------------------- | ------------------------- | ------------------------- |
 | Verification, OTP, password changes, suspicious sign-ins and account deletion | Required where applicable | Required where applicable |
-| Exhausted storage or traffic, archive ready | Required | Required |
-| Approaching quota, maintenance | On | On |
-| Publication, general announcements, usage summaries | Off | On |
+| Exhausted storage or traffic, archive ready                                   | Required                  | Required                  |
+| Approaching quota, maintenance                                                | On                        | On                        |
+| Publication, general announcements, usage summaries                           | Off                       | On                        |
 
 Lock required preferences. Let customers change optional channels independently by type. Authentication codes are delivered by email only.
 
@@ -383,17 +383,17 @@ Super Admins can draft, preview, schedule and send informational, maintenance, w
 
 ## 13. Account lifecycle, privacy and export
 
-*Decisions: 00.174–176, 00.185–195, 00.229–231, K06, K18.*
+_Decisions: 00.174–176, 00.185–195, 00.229–231, K06, K18._
 
-| State or action | Access and consequences |
-| --- | --- |
-| Owner requests deletion | Dashboard only. Reauthenticate and verify email OTP. No administrator approval. Start a seven-day countdown and audit the request. |
-| Owner deletion pending | Disable all live, draft and preview access and deactivate MCP tokens. Reserve subdomains and preserve data. Show a read-only Dashboard with remaining time, deletion date, export and cancellation. |
-| Owner cancels in time | Require email OTP. Restore account access and preserve addresses, content and versions. Sites stay offline, tokens stay inactive and old links remain invalid. Explicitly republish and reactivate eligible tokens. |
-| Site suspended | Block its live, draft, preview and MCP access. Other sites remain usable. Preserve data. |
-| Account suspended | Block all sites and MCP. Keep read-only Dashboard access. Preserve data. |
-| Administrator initiates deletion | Suspend the site or account during the default seven-day wait. Only a Super Admin can cancel this process. |
-| Permanent account deletion | Remove the account and associated content. Cancel running exports and delete prepared archives. Independent audit retention still applies. |
+| State or action                  | Access and consequences                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner requests deletion          | Dashboard only. Reauthenticate and verify email OTP. No administrator approval. Start a seven-day countdown and audit the request.                                                                                  |
+| Owner deletion pending           | Disable all live, draft and preview access and deactivate MCP tokens. Reserve subdomains and preserve data. Show a read-only Dashboard with remaining time, deletion date, export and cancellation.                 |
+| Owner cancels in time            | Require email OTP. Restore account access and preserve addresses, content and versions. Sites stay offline, tokens stay inactive and old links remain invalid. Explicitly republish and reactivate eligible tokens. |
+| Site suspended                   | Block its live, draft, preview and MCP access. Other sites remain usable. Preserve data.                                                                                                                            |
+| Account suspended                | Block all sites and MCP. Keep read-only Dashboard access. Preserve data.                                                                                                                                            |
+| Administrator initiates deletion | Suspend the site or account during the default seven-day wait. Only a Super Admin can cancel this process.                                                                                                          |
+| Permanent account deletion       | Remove the account and associated content. Cancel running exports and delete prepared archives. Independent audit retention still applies.                                                                          |
 
 ### Export
 
@@ -407,17 +407,17 @@ If a site becomes restricted after preparation, immediately block the old archiv
 
 ### History and retention
 
-| Record | Visibility and content | Retention |
-| --- | --- | --- |
-| Customer activity | Owner's Dashboard and MCP: time, type, source, site, outcome and explanation | 1 year |
-| Successful and failed sign-ins | Owner's Dashboard only: time, IP, device, browser, method and outcome | 90 days |
-| Administrative audit | Actual actor, time, action, before/after values and result; exclude secrets | 2 years |
+| Record                         | Visibility and content                                                       | Retention |
+| ------------------------------ | ---------------------------------------------------------------------------- | --------- |
+| Customer activity              | Owner's Dashboard and MCP: time, type, source, site, outcome and explanation | 1 year    |
+| Successful and failed sign-ins | Owner's Dashboard only: time, IP, device, browser, method and outcome        | 90 days   |
+| Administrative audit           | Actual actor, time, action, before/after values and result; exclude secrets  | 2 years   |
 
 Expire records automatically. Administrative audit records cannot be edited or deleted manually through the panel or MCP.
 
 ## 14. Super Admin and operations
 
-*Decisions: 00.211–216, 00.225–234, 00.246, K04–K05.*
+_Decisions: 00.211–216, 00.225–234, 00.246, K04–K05._
 
 ### Setup and recovery
 
@@ -441,7 +441,7 @@ Audit all administrative actions. The integrated health view covers CPU, memory,
 
 ## 15. Deployment, backup and recovery
 
-*Decisions: 00.243–251, 00.258–260, K06–K11, K14.*
+_Decisions: 00.243–251, 00.258–260, K06–K11, K14._
 
 There are two environments: a local development laptop and one production VPS. Isolate configuration, secrets, PostgreSQL, Redis and file volumes. Development must not email real customers. Production uses Docker Compose with independent Caddy, web, API, MCP, Worker, PostgreSQL, Redis, Postfix and ClamAV containers. Use persistent mounts, health checks and automatic restarts. Keep production services separable by design for future separation; V1 remains one production VPS, not a multi-host deployment.
 
@@ -453,14 +453,14 @@ On first installation, verify the target is empty before omitting the pre-deploy
 
 Use a configurable filesystem destination on an independently mounted NFS share. Verify the mount before writing. If unavailable, alert the administrator immediately and never silently write to local disk. Restrict NFS access to authorized systems.
 
-| Setting | Default |
-| --- | --- |
-| Full backup | Sunday at 03:00 |
-| Incremental backup | Monday through Saturday at 03:00 |
-| Retention | 7 daily, 4 weekly and 6 monthly restore points |
-| Additional backups | Mandatory before upgrades and after initial setup; manual backups available |
-| Recovery point objective (RPO) | At most 24 hours of lost data |
-| Recovery time objective (RTO) | Restore service within 8 hours |
+| Setting                        | Default                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| Full backup                    | Sunday at 03:00                                                             |
+| Incremental backup             | Monday through Saturday at 03:00                                            |
+| Retention                      | 7 daily, 4 weekly and 6 monthly restore points                              |
+| Additional backups             | Mandatory before upgrades and after initial setup; manual backups available |
+| Recovery point objective (RPO) | At most 24 hours of lost data                                               |
+| Recovery time objective (RTO)  | Restore service within 8 hours                                              |
 
 Allow Super Admin configuration of scheduling and retention. Compress and deduplicate backups, reuse unchanged data and prune without breaking restore chains. Verify checksums, file integrity and incremental chains after every backup. Alert immediately on failure. Measure actual recovery time on a clean VPS during initial production setup. The objectives are targets; checksum success alone does not demonstrate recovery. No scheduled restore drills are required.
 
@@ -478,18 +478,18 @@ Allow Super Admin configuration of scheduling and retention. Compress and dedupl
 
 ## 16. Engineering and release requirements
 
-*Decisions: 00.252–261, K19–K20.*
+_Decisions: 00.252–261, K19–K20._
 
-| Area | V1 requirement |
-| --- | --- |
-| Structure | Strict TypeScript, a modular monolith in one Git monorepo with pnpm workspaces and one lockfile. Nx and Turborepo are not required. Independently buildable and deployable web, API, MCP and Worker applications. |
-| Backend | NestJS modules and dependency injection. Domain, Application, Infrastructure and Presentation boundaries. API, MCP and Worker share use cases. Keep the domain independent of the framework and ORM. |
-| Data | PostgreSQL through TypeORM only, including migrations. No hand-written native or raw SQL. Disable production schema synchronization. Keep persistence and mapping in Infrastructure. |
-| Web | Next.js App Router. Static generation for the landing page; interactive customer and administrator panels. NestJS owns authorization and business rules. No direct web access to the database or duplicate backend. |
-| UI | Tailwind CSS, shadcn/ui, Lucide, TanStack Query and Table, React Hook Form, Zod, next-intl and Recharts. Add Zustand only where needed. |
-| Interfaces | NestJS REST controllers, validated DTOs, consistent errors, Swagger/OpenAPI and a generated TypeScript client. Share relevant contracts with the frontend. |
-| Jobs | BullMQ with persistent Redis and `@nestjs/bullmq`. Separate email, notification, file-processing, publishing, backup, cleanup, export and analytics queues. Support retries, backoff, priorities, concurrency limits, failure handling, schedules and idempotency. Track critical jobs in PostgreSQL. |
-| Files | Local filesystem on a persistent Docker bind mount, PostgreSQL metadata, atomic writes and publication, a central storage service with future portability, Worker cleanup of unreferenced files. NFS is the backup destination. |
+| Area       | V1 requirement                                                                                                                                                                                                                                                                                        |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Structure  | Strict TypeScript, a modular monolith in one Git monorepo with pnpm workspaces and one lockfile. Nx and Turborepo are not required. Independently buildable and deployable web, API, MCP and Worker applications.                                                                                     |
+| Backend    | NestJS modules and dependency injection. Domain, Application, Infrastructure and Presentation boundaries. API, MCP and Worker share use cases. Keep the domain independent of the framework and ORM.                                                                                                  |
+| Data       | PostgreSQL through TypeORM only, including migrations. No hand-written native or raw SQL. Disable production schema synchronization. Keep persistence and mapping in Infrastructure.                                                                                                                  |
+| Web        | Next.js App Router. Static generation for the landing page; interactive customer and administrator panels. NestJS owns authorization and business rules. No direct web access to the database or duplicate backend.                                                                                   |
+| UI         | Tailwind CSS, shadcn/ui, Lucide, TanStack Query and Table, React Hook Form, Zod, next-intl and Recharts. Add Zustand only where needed.                                                                                                                                                               |
+| Interfaces | NestJS REST controllers, validated DTOs, consistent errors, Swagger/OpenAPI and a generated TypeScript client. Share relevant contracts with the frontend.                                                                                                                                            |
+| Jobs       | BullMQ with persistent Redis and `@nestjs/bullmq`. Separate email, notification, file-processing, publishing, backup, cleanup, export and analytics queues. Support retries, backoff, priorities, concurrency limits, failure handling, schedules and idempotency. Track critical jobs in PostgreSQL. |
+| Files      | Local filesystem on a persistent Docker bind mount, PostgreSQL metadata, atomic writes and publication, a central storage service with future portability, Worker cleanup of unreferenced files. NFS is the backup destination.                                                                       |
 
 Apply Clean Code, Clean Architecture, SOLID, KISS, DRY and YAGNI in review, with separation of concerns. Prefer clear responsibilities and simple dependencies. Use design patterns to solve demonstrated problems; avoid speculative abstractions, unnecessary wrappers and dependencies, and uncontrolled `any`.
 

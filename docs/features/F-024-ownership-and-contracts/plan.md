@@ -4,10 +4,10 @@
 
 Developers need one owner for every record, use case and shared port before application code starts in Phase 03. Customers need every surface to isolate their account in the same way. Phase 01 is delivered with [F-025](../F-025-failure-and-recovery/plan.md) in one documentation PR.
 
-| Criterion | Required outcome | Evidence owner and stage |
-| --- | --- | --- |
-| K1 — T01.01a | Every web, API, MCP, Worker and CLI entry point maps to shared use cases. Every record and shared port has one owning module and an owning task that introduces it no later than its first use. | Architect [ownership map](ownership-map.md); Reviewer verifies the fixed candidate. |
-| K2 — T01.01b | REST, SSE, MCP, private delivery and errors state the identity source, the ownership check and what another account sees. Resources of other accounts cannot be told apart from missing ones. | Architect review in the [architecture](../../architecture.md); Reviewer verifies the fixed candidate. |
+| Criterion    | Required outcome                                                                                                                                                                                | Evidence owner and stage                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| K1 — T01.01a | Every web, API, MCP, Worker and CLI entry point maps to shared use cases. Every record and shared port has one owning module and an owning task that introduces it no later than its first use. | Architect [ownership map](ownership-map.md); Reviewer verifies the fixed candidate.                   |
+| K2 — T01.01b | REST, SSE, MCP, private delivery and errors state the identity source, the ownership check and what another account sees. Resources of other accounts cannot be told apart from missing ones.   | Architect review in the [architecture](../../architecture.md); Reviewer verifies the fixed candidate. |
 
 Out of scope: application code, CI configuration and deployment.
 

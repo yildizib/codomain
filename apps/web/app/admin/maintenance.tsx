@@ -4,59 +4,24 @@ import { useState, type FormEvent } from "react";
 import {
   maintenanceCommandSchema,
   maintenanceSurfaceSchema,
+  type MaintenanceSurface,
 } from "@codomain/contracts/maintenance";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Textarea } from "../../src/components/ui/textarea";
+import { Checkbox } from "../../src/components/ui/checkbox";
+import { Dialog, DialogContent } from "../../src/components/ui/dialog";
+import { List, ListRow } from "../../src/components/ui/list";
+import { fill, useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Maintenance",
-    surface: "Affected service",
-    clear: "Clear the selected maintenance window",
-    start: "Starts at (local time; leave blank to start now)",
-    end: "Expected end (local time)",
-    english: "English description",
-    turkish: "Turkish description",
-    save: "Save maintenance",
-    saved: "Maintenance settings saved.",
-    failed: "Maintenance could not be saved. Check the dates and descriptions.",
-    surfaces: {
-      landing: "Landing page",
-      registration: "Registration",
-      dashboard: "Dashboard",
-      mcp: "MCP",
-      uploads: "Uploads",
-      publishing: "Publishing",
-      "draft-preview": "Draft and preview links",
-      live: "Live sites",
-    },
-  },
-  tr: {
-    title: "Bakım",
-    surface: "Etkilenen hizmet",
-    clear: "Seçili bakım zamanlamasını kaldır",
-    start: "Başlangıç (yerel saat; hemen başlatmak için boş bırakın)",
-    end: "Beklenen bitiş (yerel saat)",
-    english: "İngilizce açıklama",
-    turkish: "Türkçe açıklama",
-    save: "Bakımı kaydet",
-    saved: "Bakım ayarları kaydedildi.",
-    failed: "Bakım kaydedilemedi. Tarihleri ve açıklamaları kontrol edin.",
-    surfaces: {
-      landing: "Ana sayfa",
-      registration: "Kayıt",
-      dashboard: "Kontrol paneli",
-      mcp: "MCP",
-      uploads: "Yüklemeler",
-      publishing: "Yayımlama",
-      "draft-preview": "Taslak ve önizleme bağlantıları",
-      live: "Yayındaki siteler",
-    },
-  },
-};
 
-export function Maintenance({ language }: { language: keyof typeof copy }) {
-  const text = copy[language];
+export function Maintenance() {
+  const text = useAdminText("maintenance");
+  const [surface, setSurface] = useState<MaintenanceSurface>();
   const [clear, setClear] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<"saved" | "failed">();
@@ -68,8 +33,9 @@ export function Maintenance({ language }: { language: keyof typeof copy }) {
     setMessage(undefined);
     try {
       const start = fields.get("start");
+      if (!surface) return;
       const input = maintenanceCommandSchema.safeParse({
-        surface: fields.get("surface"),
+        surface,
         window: clear
           ? null
           : {
@@ -96,53 +62,65 @@ export function Maintenance({ language }: { language: keyof typeof copy }) {
     }
   }
 
+  function close(open: boolean) {
+    if (open) return;
+    setSurface(undefined);
+    setClear(false);
+    setMessage(undefined);
+  }
+
   return (
-    <section aria-labelledby="admin-maintenance">
-      <h2 id="admin-maintenance">{text.title}</h2>
-      <form onSubmit={(event) => void save(event)}>
-        <label>
-          {text.surface}
-          <select name="surface">
-            {maintenanceSurfaceSchema.options.map((surface) => (
-              <option key={surface} value={surface}>
-                {text.surfaces[surface]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={clear}
-            onChange={(event) => setClear(event.target.checked)}
-          />
-          {text.clear}
-        </label>
-        {!clear && (
-          <>
-            <label>
-              {text.start}
-              <input type="datetime-local" name="start" />
-            </label>
-            <label>
-              {text.end}
-              <input type="datetime-local" name="end" required />
-            </label>
-            <label>
-              {text.english}
-              <textarea name="en" maxLength={500} required />
-            </label>
-            <label>
-              {text.turkish}
-              <textarea name="tr" maxLength={500} required />
-            </label>
-          </>
+    <>
+      <List aria-label={text.list}>
+        {maintenanceSurfaceSchema.options.map((item) => (
+          <ListRow key={item}>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{text.surfaces[item]}</p>
+              {item === "live" && (
+                <p className="text-small text-muted">{text.liveHint}</p>
+              )}
+            </div>
+            <Button onClick={() => setSurface(item)}>{text.take}</Button>
+          </ListRow>
+        ))}
+      </List>
+      <Dialog open={surface !== undefined} onOpenChange={close}>
+        {surface && (
+          <DialogContent
+            title={fill(text.dialogTitle, { service: text.surfaces[surface] })}
+            description={text.dialogHelp}
+            closeLabel={text.close}
+          >
+            <form className="grid gap-4" onSubmit={(event) => void save(event)}>
+              <Checkbox
+                checked={clear}
+                onChange={(event) => setClear(event.target.checked)}
+                label={text.clear}
+              />
+              {!clear && (
+                <>
+                  <Field label={text.start}>
+                    <Input type="datetime-local" name="start" />
+                  </Field>
+                  <Field label={text.end}>
+                    <Input type="datetime-local" name="end" required />
+                  </Field>
+                  <Field label={text.english}>
+                    <Textarea name="en" maxLength={500} required />
+                  </Field>
+                  <Field label={text.turkish}>
+                    <Textarea name="tr" maxLength={500} required />
+                  </Field>
+                </>
+              )}
+              {message && <Notice>{text[message]}</Notice>}
+              <Button variant="primary" type="submit" disabled={busy}>
+                {text.save}
+              </Button>
+            </form>
+          </DialogContent>
         )}
-        <button type="submit" disabled={busy}>
-          {text.save}
-        </button>
-      </form>
-      {message && <p role="status">{text[message]}</p>}
-    </section>
+      </Dialog>
+    </>
   );
 }

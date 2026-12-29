@@ -8,6 +8,7 @@ import { UploadPolicy1765756807030 } from "./infrastructure/1765756807030-upload
 import { uploadPolicy } from "./infrastructure/upload-policy.js";
 export {
   readUploadPolicy,
+  resolveUploadPolicy,
   readContentLimit,
   deleteOwnerUploadPolicy,
   saveUploadLimit,

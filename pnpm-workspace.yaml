@@ -9,6 +9,8 @@ allowBuilds:
   sharp: false
   esbuild: true
   msgpackr-extract: false
+  "@parcel/watcher": false
+  "@swc/core": false
 
 minimumReleaseAgeExclude:
   - "@nestjs/common@12.7.0"

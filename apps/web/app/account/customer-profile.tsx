@@ -1,41 +1,24 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Notice } from "../../src/components/ui/notice";
+import { Select } from "../../src/components/ui/select";
 import {
   customerProfileRoute,
   rememberCustomerLanguage,
+  useLanguageValue,
   type CustomerLanguage,
 } from "../../src/customer-language";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Profile",
-    language: "Profile language",
-    loading: "Loading profile…",
-    unavailable: "Your profile could not be loaded.",
-    saveFailed: "Your language preference could not be saved.",
-  },
-  tr: {
-    title: "Profil",
-    language: "Profil dili",
-    loading: "Profil yükleniyor…",
-    unavailable: "Profilin yüklenemedi.",
-    saveFailed: "Dil tercihin kaydedilemedi.",
-  },
-} as const;
 
-export function CustomerProfile({
-  language,
-  csrfToken,
-  onLanguage,
-}: {
-  language: CustomerLanguage;
-  csrfToken: string;
-  onLanguage: (language: CustomerLanguage) => void;
-}) {
-  const text = copy[language];
+export function CustomerProfile({ csrfToken }: { csrfToken: string }) {
+  const t = useTranslations("settings.profile");
+  const language = useLanguageValue();
   const [email, setEmail] = useState<string | null>();
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -45,7 +28,7 @@ export function CustomerProfile({
       ({ data }) => {
         if (request.signal.aborted) return;
         if (data?.language === "en" || data?.language === "tr") {
-          onLanguage(data.language);
+          rememberCustomerLanguage(data.language);
           setEmail(data.email);
         } else {
           setEmail(null);
@@ -56,7 +39,7 @@ export function CustomerProfile({
       },
     );
     return () => request.abort();
-  }, [onLanguage]);
+  }, []);
 
   async function save(next: CustomerLanguage) {
     setSaving(true);
@@ -67,7 +50,6 @@ export function CustomerProfile({
         headers: { "X-CSRF-Token": csrfToken },
       });
       if (data) {
-        onLanguage(data.language);
         rememberCustomerLanguage(data.language);
       } else {
         setSaveFailed(true);
@@ -80,17 +62,17 @@ export function CustomerProfile({
   }
 
   return (
-    <section aria-labelledby="customer-profile">
-      <h2 id="customer-profile">{text.title}</h2>
-      {email === undefined && <p role="status">{text.loading}</p>}
-      {email === null && <p role="status">{text.unavailable}</p>}
+    <div className="flex flex-col gap-4">
+      {email === undefined && <p role="status">{t("loading")}</p>}
+      {email === null && <Notice tone="danger">{t("unavailable")}</Notice>}
       {email && (
         <>
-          <p>{email}</p>
-          <label>
-            {text.language}{" "}
-            <select
-              aria-label={text.language}
+          <Field label={t("email")}>
+            <Input value={email} readOnly />
+          </Field>
+          <Field label={t("language")}>
+            <Select
+              aria-label={t("languageLabel")}
               value={language}
               disabled={saving}
               onChange={(event) =>
@@ -99,11 +81,11 @@ export function CustomerProfile({
             >
               <option value="en">English</option>
               <option value="tr">Türkçe</option>
-            </select>
-          </label>
+            </Select>
+          </Field>
         </>
       )}
-      {saveFailed && <p role="alert">{text.saveFailed}</p>}
-    </section>
+      {saveFailed && <Notice tone="danger">{t("saveFailed")}</Notice>}
+    </div>
   );
 }

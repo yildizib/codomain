@@ -12,17 +12,27 @@ export const versionLimits = new EntitySchema<{ scope: string; value: number }>(
   },
 );
 
+export async function resolveVersionLimit(
+  manager: EntityManager,
+  accountId: string,
+): Promise<{ value: number | undefined; source: "account" | "default" }> {
+  const settings = await manager
+    .getRepository(versionLimits)
+    .findBy({ scope: In([accountId, platform]) });
+  const account = settings.find((row) => row.scope === accountId)?.value;
+  return account !== undefined
+    ? { value: account, source: "account" }
+    : {
+        value: settings.find((row) => row.scope === platform)?.value,
+        source: "default",
+      };
+}
+
 export async function readVersionLimit(
   manager: EntityManager,
   accountId: string,
 ) {
-  const settings = await manager
-    .getRepository(versionLimits)
-    .findBy({ scope: In([accountId, platform]) });
-  return (
-    settings.find((row) => row.scope === accountId)?.value ??
-    settings.find((row) => row.scope === platform)?.value
-  );
+  return (await resolveVersionLimit(manager, accountId)).value;
 }
 
 export async function saveVersionLimit(

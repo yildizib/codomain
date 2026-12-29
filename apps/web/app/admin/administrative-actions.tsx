@@ -3,67 +3,28 @@
 import { useState, type FormEvent } from "react";
 import { adminActionSchema, type AdminAction } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Textarea } from "../../src/components/ui/textarea";
+import { Select } from "../../src/components/ui/select";
+import { Checkbox } from "../../src/components/ui/checkbox";
+import { AdminSection } from "./admin-section";
+import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Customer deletion and emergency access",
-    description:
-      "Scheduling blocks access to the selected account or site and starts a seven-day countdown.",
-    account: "Customer account ID",
-    site: "Site ID (optional)",
-    reason: "Reason",
-    action: "Action",
-    schedule: "Schedule deletion",
-    cancel: "Cancel deletion",
-    password: "Administrator password",
-    code: "Administrator email code",
-    begin: "Send confirmation code",
-    confirm: "Confirm action",
-    back: "Discard confirmation",
-    sent: "Check your administrator email for the code.",
-    accepted: "The action was applied.",
-    failed:
-      "The action could not continue. Check the details or request a fresh code.",
-    deletion: "Deletion",
-    "end-sessions": "End customer sessions",
-    "revoke-mcp": "Permanently revoke MCP tokens",
-    platform: "All customer accounts",
-    renewal: "Require local-password renewal before the next sign-in",
-  },
-  tr: {
-    title: "Müşteri silme ve acil erişim işlemleri",
-    description:
-      "Silme işlemi planlandığında seçilen hesaba veya siteye erişim engellenir ve yedi günlük süre başlar.",
-    account: "Müşteri hesap kimliği",
-    site: "Site kimliği (isteğe bağlı)",
-    reason: "Neden",
-    action: "İşlem",
-    schedule: "Silmeyi planla",
-    cancel: "Silmeyi iptal et",
-    password: "Yönetici parolası",
-    code: "Yönetici e-posta kodu",
-    begin: "Onay kodu gönder",
-    confirm: "İşlemi onayla",
-    back: "Onaydan vazgeç",
-    sent: "Kod için yönetici e-posta adresinizi kontrol edin.",
-    accepted: "İşlem uygulandı.",
-    failed:
-      "İşlem tamamlanamadı. Bilgileri kontrol edin veya yeni kod isteyin.",
-    deletion: "Silme",
-    "end-sessions": "Müşteri oturumlarını sonlandır",
-    "revoke-mcp": "MCP anahtarlarını kalıcı olarak iptal et",
-    platform: "Tüm müşteri hesapları",
-    renewal: "Sonraki girişten önce yerel parolanın yenilenmesini zorunlu kıl",
-  },
-};
 
 export function AdministrativeActions({
-  language,
+  accountId,
+  operation: fixedOperation,
+  platformOnly = false,
 }: {
-  language: keyof typeof copy;
+  accountId?: string;
+  operation?: "deletion" | "end-sessions" | "revoke-mcp";
+  platformOnly?: boolean;
 }) {
-  const text = copy[language];
+  const text = useAdminText("administrativeActions");
   const [pending, setPending] = useState<{
     command: Exclude<AdminAction, { kind: "scoped-restore" }>;
     challengeId: string;
@@ -72,8 +33,8 @@ export function AdministrativeActions({
   const [busy, setBusy] = useState(false);
   const [operation, setOperation] = useState<
     "deletion" | "end-sessions" | "revoke-mcp"
-  >("deletion");
-  const [platform, setPlatform] = useState(false);
+  >(fixedOperation ?? (platformOnly ? "end-sessions" : "deletion"));
+  const [platform, setPlatform] = useState(platformOnly);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,32 +105,30 @@ export function AdministrativeActions({
   const command = pending?.command;
 
   return (
-    <section aria-labelledby="admin-deletion">
-      <h2 id="admin-deletion">{text.title}</h2>
+    <AdminSection id="admin-deletion" title={text.title}>
       <p>{text.description}</p>
-      <form onSubmit={(event) => void submit(event)}>
+      <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
         {pending ? (
           <>
             <p>
               {command &&
                 ("target" in command
-                  ? `${text[command.kind]}: ${command.target.scope === "platform" ? text.platform : command.target.accountId}`
-                  : `${text[command.action]}: ${command.kind === "site-deletion" ? command.siteId : command.accountId}`)}
+                  ? `${text[command.kind]}${command.target.scope === "platform" ? `: ${text.platform}` : ""}`
+                  : text[command.action])}
             </p>
-            <label>
-              {text.code}
-              <input
+            <Field label={text.code}>
+              <Input
                 name="code"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 pattern="[0-9]{6}"
                 required
               />
-            </label>
-            <button type="submit" disabled={busy}>
+            </Field>
+            <Button variant="primary" type="submit" disabled={busy}>
               {text.confirm}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={busy}
               onClick={() => {
@@ -178,86 +137,79 @@ export function AdministrativeActions({
               }}
             >
               {text.back}
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <label>
-              {text.action}
-              <select
-                value={operation}
-                onChange={(event) => {
-                  const selected = event.target.value;
-                  setOperation(
-                    selected === "end-sessions" || selected === "revoke-mcp"
-                      ? selected
-                      : "deletion",
-                  );
-                  setPlatform(false);
-                }}
-              >
-                <option value="deletion">{text.deletion}</option>
-                <option value="end-sessions">{text["end-sessions"]}</option>
-                <option value="revoke-mcp">{text["revoke-mcp"]}</option>
-              </select>
-            </label>
-            {operation !== "deletion" && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={platform}
-                  onChange={(event) => setPlatform(event.target.checked)}
-                />
-                {text.platform}
-              </label>
+            {!fixedOperation && !platformOnly && (
+              <Field label={text.action}>
+                <Select
+                  value={operation}
+                  onChange={(event) => {
+                    const selected = event.target.value;
+                    setOperation(
+                      selected === "end-sessions" || selected === "revoke-mcp"
+                        ? selected
+                        : "deletion",
+                    );
+                    setPlatform(false);
+                  }}
+                >
+                  <option value="deletion">{text.deletion}</option>
+                  <option value="end-sessions">{text["end-sessions"]}</option>
+                  <option value="revoke-mcp">{text["revoke-mcp"]}</option>
+                </Select>
+              </Field>
             )}
-            {!platform && (
-              <label>
-                {text.account}
-                <input name="accountId" autoComplete="off" required />
-              </label>
+            {operation !== "deletion" && !accountId && !platformOnly && (
+              <Checkbox
+                checked={platform}
+                onChange={(event) => setPlatform(event.target.checked)}
+                label={text.platform}
+              />
             )}
+            {!platform &&
+              (accountId ? (
+                <input type="hidden" name="accountId" value={accountId} />
+              ) : (
+                <Field label={text.account}>
+                  <Input name="accountId" autoComplete="off" required />
+                </Field>
+              ))}
             {operation === "end-sessions" && (
-              <label>
-                <input name="renewal" type="checkbox" />
-                {text.renewal}
-              </label>
+              <Checkbox name="renewal" label={text.renewal} />
             )}
             {operation === "deletion" && (
               <>
-                <label>
-                  {text.site}
-                  <input name="siteId" autoComplete="off" />
-                </label>
-                <label>
-                  {text.action}
-                  <select name="action">
+                <Field label={text.site}>
+                  <Input name="siteId" autoComplete="off" />
+                </Field>
+                <Field label={text.action}>
+                  <Select name="action">
                     <option value="schedule">{text.schedule}</option>
                     <option value="cancel">{text.cancel}</option>
-                  </select>
-                </label>
+                  </Select>
+                </Field>
               </>
             )}
-            <label>
-              {text.reason}
-              <textarea name="reason" maxLength={500} required />
-            </label>
-            <label>
-              {text.password}
-              <input
+            <Field label={text.reason}>
+              <Textarea name="reason" maxLength={500} required />
+            </Field>
+            <Field label={text.password}>
+              <Input
                 name="password"
                 type="password"
                 autoComplete="current-password"
                 required
               />
-            </label>
-            <button type="submit" disabled={busy}>
+            </Field>
+            <Button variant="primary" type="submit" disabled={busy}>
               {text.begin}
-            </button>
+            </Button>
           </>
         )}
       </form>
-      {status && <p role="status">{text[status]}</p>}
-    </section>
+      {status && <Notice>{text[status]}</Notice>}
+    </AdminSection>
   );
 }

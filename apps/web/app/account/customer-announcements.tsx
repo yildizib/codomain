@@ -12,44 +12,13 @@ import type {
   CustomerAnnouncement,
   CustomerAnnouncementCommand,
 } from "@codomain/contracts/announcements";
+import { useLocale, useTranslations } from "next-intl";
 import { createPanelApi } from "../../src/api-client";
+import { Button } from "../../src/components/ui/button";
+import { Card } from "../../src/components/ui/card";
 
 const api = createPanelApi();
 const endpoint = "/api/v1/account/announcements";
-const copy = {
-  en: {
-    heading: "Announcements",
-    banner: "Announcement banner",
-    toast: "New announcement",
-    read: "Mark as read",
-    dismiss: "Dismiss",
-    close: "Close",
-    loadFailed: "Announcements could not be loaded.",
-    actionFailed: "The announcement could not be updated.",
-    severity: {
-      informational: "Information",
-      maintenance: "Maintenance",
-      warning: "Warning",
-      critical: "Critical",
-    },
-  },
-  tr: {
-    heading: "Duyurular",
-    banner: "Duyuru bandı",
-    toast: "Yeni duyuru",
-    read: "Okundu olarak işaretle",
-    dismiss: "Kapat",
-    close: "Pencereyi kapat",
-    loadFailed: "Duyurular yüklenemedi.",
-    actionFailed: "Duyuru güncellenemedi.",
-    severity: {
-      informational: "Bilgi",
-      maintenance: "Bakım",
-      warning: "Uyarı",
-      critical: "Kritik",
-    },
-  },
-};
 
 function VisibleAnnouncement({
   children,
@@ -94,6 +63,7 @@ function ModalAnnouncement({
     <dialog
       ref={dialog}
       aria-label={label}
+      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-card border border-line bg-surface p-6 text-ink shadow-overlay backdrop:bg-ink/40"
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -104,18 +74,16 @@ function ModalAnnouncement({
   );
 }
 
-export function CustomerAnnouncements({
-  language,
+export function useAnnouncements({
   csrfToken,
   refresh,
   readOnly,
 }: {
-  language: "en" | "tr";
   csrfToken: string;
   refresh: number;
   readOnly: boolean;
 }) {
-  const text = copy[language];
+  const language = useLocale();
   const [rows, setRows] = useState<CustomerAnnouncement[]>([]);
   const [closed, setClosed] = useState<string[]>([]);
   const [status, setStatus] = useState<"loadFailed" | "actionFailed">();
@@ -213,81 +181,172 @@ export function CustomerAnnouncements({
       !closed.includes(presentationKey(row)),
   );
 
-  function content(
-    row: CustomerAnnouncement,
-    placement: AnnouncementPlacement,
-    dismissible = true,
-  ) {
-    const { id, version } = row;
-    return (
-      <VisibleAnnouncement onView={() => view(row)}>
-        <p>{text.severity[row.severity]}</p>
-        <h3>{row.title}</h3>
-        <p style={{ whiteSpace: "pre-wrap" }}>{row.body}</p>
+  const close = (row: CustomerAnnouncement) =>
+    setClosed((ids) => [...ids, presentationKey(row)]);
+  return {
+    status,
+    busy,
+    readOnly,
+    banners,
+    notices,
+    toasts,
+    modal,
+    update,
+    view,
+    close,
+    presentationKey,
+  };
+}
+
+export type Announcements = ReturnType<typeof useAnnouncements>;
+
+function Body({
+  model,
+  row,
+  placement,
+  dismissible = true,
+}: {
+  model: Announcements;
+  row: CustomerAnnouncement;
+  placement: AnnouncementPlacement;
+  dismissible?: boolean;
+}) {
+  const t = useTranslations("notifications.announcements");
+  const { id, version } = row;
+  const { busy, readOnly, update, view, close } = model;
+  return (
+    <VisibleAnnouncement onView={() => view(row)}>
+      <p className="text-small font-semibold text-muted">
+        {t.has(`severity.${row.severity}`)
+          ? t(`severity.${row.severity}`)
+          : t("severity.informational")}
+      </p>
+      <h3>{row.title}</h3>
+      <p className="whitespace-pre-wrap">{row.body}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
         {!row.readAt && !readOnly && (
-          <button
-            type="button"
+          <Button
             disabled={busy}
             onClick={() => {
-              if (placement === "modal" || placement === "toast")
-                setClosed((ids) => [...ids, presentationKey(row)]);
+              if (placement === "modal" || placement === "toast") close(row);
               void update({ id, version, action: "read" });
             }}
           >
-            {text.read}
-          </button>
+            {t("read")}
+          </Button>
         )}
         {dismissible && !readOnly && (
-          <button
-            type="button"
+          <Button
+            variant="quiet"
             disabled={busy}
             onClick={() =>
               void update({ id, version, action: "dismiss", placement })
             }
           >
-            {text.dismiss}
-          </button>
+            {t("dismiss")}
+          </Button>
         )}
-      </VisibleAnnouncement>
-    );
-  }
+      </div>
+    </VisibleAnnouncement>
+  );
+}
 
+/** Banners (above the page), toasts and the modal: shown on every page. */
+export function AnnouncementBanners({ model }: { model: Announcements }) {
+  const t = useTranslations("notifications.announcements");
   return (
     <>
-      {status && <p role="status">{text[status]}</p>}
-      {banners.map((row) => (
-        <aside key={row.id} aria-label={text.banner}>
-          {content(row, "banner", row.dismissible.banner)}
+      {model.status && <p role="status">{t(model.status)}</p>}
+      {model.banners.map((row) => (
+        <aside
+          key={row.id}
+          aria-label={t("banner")}
+          className="rounded-card border border-line bg-soft p-4"
+        >
+          <Body
+            model={model}
+            row={row}
+            placement="banner"
+            dismissible={row.dismissible.banner}
+          />
         </aside>
       ))}
-      {notices.length > 0 && (
-        <section aria-labelledby="customer-announcements">
-          <h2 id="customer-announcements">{text.heading}</h2>
-          {notices.map((row) => (
-            <div key={row.id}>{content(row, "notification")}</div>
-          ))}
-        </section>
-      )}
-      {toasts.map((row) => (
-        <aside key={row.id} role="status" aria-label={text.toast}>
-          {content(row, "toast")}
+    </>
+  );
+}
+
+export function AnnouncementOverlays({ model }: { model: Announcements }) {
+  const t = useTranslations("notifications.announcements");
+  const { modal } = model;
+  return (
+    <>
+      {model.toasts.map((row) => (
+        <aside
+          key={row.id}
+          role="status"
+          aria-label={t("toast")}
+          className="rounded-card border border-line bg-soft p-4"
+        >
+          <Body model={model} row={row} placement="toast" />
         </aside>
       ))}
       {modal && (
         <ModalAnnouncement
-          key={presentationKey(modal)}
+          key={model.presentationKey(modal)}
           label={modal.title}
-          close={() => setClosed((ids) => [...ids, presentationKey(modal)])}
+          close={() => model.close(modal)}
         >
-          {content(modal, "modal", modal.dismissible.modal)}
-          <button
-            type="button"
-            onClick={() => setClosed((ids) => [...ids, presentationKey(modal)])}
-          >
-            {text.close}
-          </button>
+          <Body
+            model={model}
+            row={modal}
+            placement="modal"
+            dismissible={modal.dismissible.modal}
+          />
+          <Button className="mt-2" onClick={() => model.close(modal)}>
+            {t("close")}
+          </Button>
         </ModalAnnouncement>
       )}
+    </>
+  );
+}
+
+/** The notification placement: the list on the notifications page. */
+export function AnnouncementNotices({ model }: { model: Announcements }) {
+  const t = useTranslations("notifications.announcements");
+  if (model.notices.length === 0) return null;
+  return (
+    <section
+      className="flex flex-col gap-3"
+      aria-labelledby="customer-announcements"
+    >
+      <h2 id="customer-announcements" className="text-h3">
+        {t("heading")}
+      </h2>
+      {model.notices.map((row) => (
+        <Card padded key={row.id}>
+          <Body model={model} row={row} placement="notification" />
+        </Card>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * All placements in one place, with its own request. Kept for the old account
+ * page; the customer frame uses the pieces above instead.
+ */
+export function CustomerAnnouncements(props: {
+  csrfToken: string;
+  refresh: number;
+  readOnly: boolean;
+}) {
+  const model = useAnnouncements(props);
+  return (
+    <>
+      <AnnouncementBanners model={model} />
+      <AnnouncementNotices model={model} />
+      <AnnouncementOverlays model={model} />
     </>
   );
 }

@@ -1,12 +1,25 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   announcementContentSchema,
   type AnnouncementDraft,
   type AnnouncementDraftCommand,
 } from "@codomain/contracts/announcements";
+import { announcementDraftListSchema } from "@codomain/contracts/announcements";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { useLanguageValue } from "../../src/customer-language";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Card } from "../../src/components/ui/card";
+import { List, ListRow } from "../../src/components/ui/list";
+import { PageHeader } from "../../src/components/ui/page-header";
+import { StatusMark } from "../../src/components/ui/status-mark";
+import { Textarea } from "../../src/components/ui/textarea";
+import { Select } from "../../src/components/ui/select";
+import { useAdminText } from "./use-admin-text";
 import { AnnouncementAudience } from "./announcement-audience";
 import { AnnouncementReport } from "./announcement-report";
 
@@ -14,67 +27,24 @@ const api = createPanelApi();
 const route = "/api/v1/admin/announcements";
 const versionsRoute = "/api/v1/admin/announcements/versions";
 const severities = announcementContentSchema.shape.severity.options;
-const copy = {
-  en: {
-    heading: "Announcement drafts",
-    refresh: "Load recent drafts",
-    drafts: "Recent drafts",
-    create: "Create a new draft",
-    severity: "Severity",
-    english: "English (required)",
-    turkish: "Turkish (optional)",
-    title: "Title",
-    body: "Body",
-    preview: "Preview draft",
-    save: "Save announcement draft",
-    history: "Previous versions",
-    older: "Load older versions",
-    rollback: "Restore as a new version",
-    saved: "Announcement draft saved.",
-    invalid:
-      "Enter an English title and body. If you add Turkish, enter both fields.",
-    failed: "The announcement request could not be completed.",
-    stale: "This draft changed. Reload the latest version before saving.",
-    version: "Version",
-    levels: {
-      informational: "Informational",
-      maintenance: "Maintenance",
-      warning: "Warning",
-      critical: "Critical",
-    },
-  },
-  tr: {
-    heading: "Duyuru taslakları",
-    refresh: "Son taslakları yükle",
-    drafts: "Son taslaklar",
-    create: "Yeni taslak oluştur",
-    severity: "Önem düzeyi",
-    english: "İngilizce (zorunlu)",
-    turkish: "Türkçe (isteğe bağlı)",
-    title: "Başlık",
-    body: "İçerik",
-    preview: "Taslağı önizle",
-    save: "Duyuru taslağını kaydet",
-    history: "Önceki sürümler",
-    older: "Daha eski sürümleri yükle",
-    rollback: "Yeni sürüm olarak geri yükle",
-    saved: "Duyuru taslağı kaydedildi.",
-    invalid:
-      "İngilizce başlık ve içerik girin. Türkçe ekleyecekseniz iki alanı da doldurun.",
-    failed: "Duyuru işlemi tamamlanamadı.",
-    stale: "Taslak değişti. Kaydetmeden önce son sürümü yeniden yükleyin.",
-    version: "Sürüm",
-    levels: {
-      informational: "Bilgilendirme",
-      maintenance: "Bakım",
-      warning: "Uyarı",
-      critical: "Kritik",
-    },
-  },
-};
 
-export function AnnouncementDrafts({ language }: { language: "en" | "tr" }) {
-  const text = copy[language];
+type Live = { severity: string; title: string; body: string };
+
+function readLive(form: HTMLFormElement, language: "en" | "tr"): Live {
+  const fields = new FormData(form);
+  const field = (name: string) => String(fields.get(name) ?? "").trim();
+  const tr = { title: field("tr-title"), body: field("tr-body") };
+  const shown = language === "tr" && (tr.title || tr.body) ? tr : undefined;
+  return {
+    severity: field("severity"),
+    title: shown?.title ?? field("en-title"),
+    body: shown?.body ?? field("en-body"),
+  };
+}
+
+export function AnnouncementDrafts() {
+  const language = useLanguageValue();
+  const text = useAdminText("announcementDrafts");
   const [drafts, setDrafts] = useState<AnnouncementDraft[]>([]);
   const [current, setCurrent] = useState<AnnouncementDraft>();
   const [versions, setVersions] = useState<AnnouncementDraft[]>([]);
@@ -85,6 +55,8 @@ export function AnnouncementDrafts({ language }: { language: "en" | "tr" }) {
   >();
   const [busy, setBusy] = useState(false);
   const [formKey, resetForm] = useState(0);
+  const [live, setLive] = useState<Live>();
+  const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
 
   async function load() {
     setBusy(true);
@@ -95,8 +67,13 @@ export function AnnouncementDrafts({ language }: { language: "en" | "tr" }) {
         setStatus("failed");
         return;
       }
-      setDrafts(data);
-      if (current) openDraft(data.find(({ id }) => id === current.id));
+      const list = announcementDraftListSchema.safeParse(data);
+      if (!list.success) {
+        setStatus("failed");
+        return;
+      }
+      setDrafts(list.data);
+      if (current) openDraft(list.data.find(({ id }) => id === current.id));
     } catch {
       setStatus("failed");
     } finally {
@@ -104,11 +81,23 @@ export function AnnouncementDrafts({ language }: { language: "en" | "tr" }) {
     }
   }
 
+  useEffect(() => {
+    void load();
+    // Load the list once when the screen opens.
+  }, []);
+
   function openDraft(draft?: AnnouncementDraft) {
     setCurrent(draft);
     setVersions([]);
     setMoreVersions(false);
     setPreview(undefined);
+    setLive(
+      draft && {
+        severity: draft.content.severity,
+        ...(draft.content.translations[language] ??
+          draft.content.translations.en),
+      },
+    );
     resetForm((key) => key + 1);
   }
 
@@ -198,140 +187,233 @@ export function AnnouncementDrafts({ language }: { language: "en" | "tr" }) {
   }
 
   return (
-    <section aria-labelledby="announcement-drafts-heading">
-      <h2 id="announcement-drafts-heading">{text.heading}</h2>
-      <button type="button" disabled={busy} onClick={() => void load()}>
-        {text.refresh}
-      </button>
-      <label>
-        {text.drafts}
-        <select
-          disabled={busy}
-          value={current?.id ?? ""}
-          onChange={(event) => {
-            setStatus(undefined);
-            openDraft(drafts.find(({ id }) => id === event.target.value));
-          }}
-        >
-          <option value="">{text.create}</option>
-          {drafts.map(({ id, content }) => (
-            <option key={id} value={id}>
-              {content.translations.en.title}
-            </option>
-          ))}
-        </select>
-      </label>
-      <form key={formKey} onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <legend>
-            {current ? `${text.version} ${current.version}` : text.create}
-          </legend>
-          <label>
-            {text.severity}
-            <select
-              name="severity"
-              defaultValue={current?.content.severity ?? "informational"}
-            >
-              {severities.map((severity) => (
-                <option key={severity} value={severity}>
-                  {text.levels[severity]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {(["en", "tr"] as const).map((locale) => (
-            <fieldset key={locale}>
-              <legend>{locale === "en" ? text.english : text.turkish}</legend>
-              <label>
-                {text.title}
-                <input
-                  name={`${locale}-title`}
-                  required={locale === "en"}
-                  maxLength={160}
-                  defaultValue={current?.content.translations[locale]?.title}
-                />
-              </label>
-              <label>
-                {text.body}
-                <textarea
-                  name={`${locale}-body`}
-                  required={locale === "en"}
-                  maxLength={12000}
-                  defaultValue={current?.content.translations[locale]?.body}
-                />
-              </label>
-            </fieldset>
-          ))}
-          <button type="submit" value="preview">
-            {text.preview}
-          </button>
-          <button type="submit" value="save">
-            {text.save}
-          </button>
-        </fieldset>
-      </form>
-      {preview && (
-        <article aria-label={text.preview}>
-          <h3>{preview.title}</h3>
-          <p style={{ whiteSpace: "pre-wrap" }}>{preview.body}</p>
-        </article>
-      )}
-      {current && current.version > 1 && (
-        <>
-          <button
-            type="button"
+    <>
+      <PageHeader
+        title={text.title}
+        action={
+          <Button
+            variant="primary"
             disabled={busy}
-            onClick={() => void loadVersions()}
+            onClick={() => {
+              setStatus(undefined);
+              openDraft(undefined);
+            }}
           >
-            {text.history}
-          </button>
-          <ul>
-            {versions.map(({ version, content }) => (
-              <li key={version}>
-                {text.version} {version}:{" "}
-                {content.translations[language]?.title ??
-                  content.translations.en.title}{" "}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void save({
-                      action: "rollback",
-                      id: current.id,
-                      expectedVersion: current.version,
-                      version,
-                    })
-                  }
-                >
-                  {text.rollback}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {moreVersions && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void loadVersions(versions.at(-1)?.version)}
-            >
-              {text.older}
-            </button>
-          )}
-        </>
-      )}
-      {status && <p role="status">{text[status]}</p>}
-      <AnnouncementAudience
-        key={current?.id}
-        language={language}
-        draft={current}
+            {text.new}
+          </Button>
+        }
       />
-      {current && (
-        <AnnouncementReport
-          key={current.id}
-          draft={current}
-          language={language}
-        />
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 desk:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <Card padded>
+          <form
+            className="grid min-w-0 gap-4"
+            key={formKey}
+            onSubmit={submit}
+            onChange={(event) => {
+              setPreview(undefined);
+              setLive(readLive(event.currentTarget, language));
+            }}
+          >
+            <fieldset
+              className="grid min-w-0 gap-4 border-0 p-0"
+              disabled={busy}
+            >
+              <legend className="mb-1 font-semibold">
+                {current ? `${text.version} ${current.version}` : text.create}
+              </legend>
+              <Field label={text.titleEn}>
+                <Input
+                  name="en-title"
+                  required
+                  maxLength={160}
+                  defaultValue={current?.content.translations.en.title}
+                />
+              </Field>
+              <Field label={text.titleTr}>
+                <Input
+                  name="tr-title"
+                  maxLength={160}
+                  defaultValue={current?.content.translations.tr?.title}
+                />
+              </Field>
+              <Field label={text.bodyEn}>
+                <Textarea
+                  name="en-body"
+                  required
+                  maxLength={12000}
+                  defaultValue={current?.content.translations.en.body}
+                />
+              </Field>
+              <Field label={text.bodyTr}>
+                <Textarea
+                  name="tr-body"
+                  maxLength={12000}
+                  defaultValue={current?.content.translations.tr?.body}
+                />
+              </Field>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <Field label={text.severity}>
+                  <Select
+                    name="severity"
+                    defaultValue={current?.content.severity ?? "informational"}
+                  >
+                    {severities.map((severity) => (
+                      <option key={severity} value={severity}>
+                        {text.levels[severity]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="primary" type="submit" value="save">
+                  {text.save}
+                </Button>
+                <Button variant="quiet" type="submit" value="preview">
+                  {text.preview}
+                </Button>
+              </div>
+            </fieldset>
+          </form>
+          {status && <Notice className="mt-4">{text[status]}</Notice>}
+        </Card>
+        <aside className="grid min-w-0 gap-3" aria-label={text.livePreview}>
+          <h2 className="text-h3">{text.livePreview}</h2>
+          <Card padded>
+            <article
+              aria-label={text.preview}
+              className="grid min-w-0 gap-2 break-words"
+            >
+              {preview || live?.title || live?.body ? (
+                <>
+                  <p className="text-small text-muted">
+                    {
+                      text.levels[
+                        severities.find((value) => value === live?.severity) ??
+                          "informational"
+                      ]
+                    }
+                  </p>
+                  <h3>{(preview ?? live)?.title}</h3>
+                  <p style={{ whiteSpace: "pre-wrap" }}>
+                    {(preview ?? live)?.body}
+                  </p>
+                </>
+              ) : (
+                <p className="text-muted">{text.previewEmpty}</p>
+              )}
+            </article>
+          </Card>
+          <p className="text-small text-muted">{text.previewHelp}</p>
+        </aside>
+      </div>
+      <section
+        aria-labelledby="announcement-list-heading"
+        className="grid gap-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="announcement-list-heading">{text.drafts}</h2>
+          <Button variant="quiet" disabled={busy} onClick={() => void load()}>
+            {text.refresh}
+          </Button>
+        </div>
+        {drafts.length > 0 ? (
+          <List>
+            {drafts.map((draft) => (
+              <ListRow
+                key={draft.id}
+                className="flex-wrap items-center justify-between gap-3"
+              >
+                <div className="grid min-w-0 flex-1 gap-0.5">
+                  <p className="font-semibold">
+                    {draft.content.translations[language]?.title ??
+                      draft.content.translations.en.title}
+                  </p>
+                  <p className="text-small text-muted">
+                    {dateFormat.format(new Date(draft.updatedAt))} ·{" "}
+                    {text.levels[draft.content.severity]}
+                  </p>
+                </div>
+                <StatusMark kind="draft">
+                  {text.draftState} · {text.version} {draft.version}
+                </StatusMark>
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  aria-current={current?.id === draft.id || undefined}
+                  onClick={() => {
+                    setStatus(undefined);
+                    openDraft(draft);
+                  }}
+                >
+                  {text.open}
+                  <span className="sr-only">
+                    {" "}
+                    {draft.content.translations.en.title}
+                  </span>
+                </Button>
+              </ListRow>
+            ))}
+          </List>
+        ) : (
+          <p className="text-muted">{text.listEmpty}</p>
+        )}
+      </section>
+      {current && current.version > 1 && (
+        <section className="grid gap-3">
+          <div>
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => void loadVersions()}
+            >
+              {text.history}
+            </Button>
+          </div>
+          {versions.length > 0 && (
+            <List>
+              {versions.map(({ version, content }) => (
+                <ListRow
+                  key={version}
+                  className="flex-wrap items-center justify-between gap-3"
+                >
+                  <span className="min-w-0 flex-1">
+                    {text.version} {version}:{" "}
+                    {content.translations[language]?.title ??
+                      content.translations.en.title}
+                  </span>
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void save({
+                        action: "rollback",
+                        id: current.id,
+                        expectedVersion: current.version,
+                        version,
+                      })
+                    }
+                  >
+                    {text.rollback}
+                  </Button>
+                </ListRow>
+              ))}
+            </List>
+          )}
+          {moreVersions && (
+            <div>
+              <Button
+                variant="quiet"
+                disabled={busy}
+                onClick={() => void loadVersions(versions.at(-1)?.version)}
+              >
+                {text.older}
+              </Button>
+            </div>
+          )}
+        </section>
       )}
-    </section>
+      <AnnouncementAudience key={current?.id} draft={current} />
+      {current && <AnnouncementReport key={current.id} draft={current} />}
+    </>
   );
 }

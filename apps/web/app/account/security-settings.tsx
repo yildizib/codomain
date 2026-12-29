@@ -4,72 +4,43 @@ import type {
   SessionManagement,
   SignInActivity,
 } from "@codomain/contracts/account";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { Button } from "../../src/components/ui/button";
+import { Card } from "../../src/components/ui/card";
+import { Checkbox } from "../../src/components/ui/checkbox";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { List, ListRow } from "../../src/components/ui/list";
+import { Notice } from "../../src/components/ui/notice";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Security and active sessions",
-    enable: "Require an email code at sign-in",
-    disable: "Stop requiring an email code at sign-in",
-    signInAgain:
-      "Changing this setting ends your active sessions. Sign in again to continue.",
-    revoke: "End session",
-    current: "This session",
-    unknown: "Unknown",
-    link: "Link Google to this account",
-    password: "Current password",
-    unavailable: "Security settings could not be updated.",
-    history: "Sign-in history",
-    alerts: "Security alerts",
-    "new-device": "New device signed in",
-    "password-failures": "Repeated failed password attempts",
-    success: "Signed in",
-    "incorrect-password": "Incorrect password",
-    "incorrect-otp": "Incorrect email code",
-    passwordMethod: "Password",
-  },
-  tr: {
-    title: "Güvenlik ve etkin oturumlar",
-    enable: "Girişte e-posta kodu iste",
-    disable: "Girişte e-posta kodu isteme",
-    signInAgain:
-      "Bu ayarı değiştirmek etkin oturumlarınızı sonlandırır. Devam etmek için yeniden giriş yapın.",
-    revoke: "Oturumu sonlandır",
-    current: "Bu oturum",
-    unknown: "Bilinmiyor",
-    link: "Google hesabını bağla",
-    password: "Geçerli parola",
-    unavailable: "Güvenlik ayarları güncellenemedi.",
-    history: "Giriş geçmişi",
-    alerts: "Güvenlik uyarıları",
-    "new-device": "Yeni cihazla giriş yapıldı",
-    "password-failures": "Tekrarlanan başarısız parola denemeleri",
-    success: "Giriş yapıldı",
-    "incorrect-password": "Yanlış parola",
-    "incorrect-otp": "Yanlış e-posta kodu",
-    passwordMethod: "Parola",
-  },
-};
 
 export function SecuritySettings({
-  language,
   csrfToken,
   refresh,
   onSignedOut,
 }: {
-  language: "en" | "tr";
   csrfToken: string;
   refresh: number;
   onSignedOut: () => void;
 }) {
-  const labels = copy[language];
+  const t = useTranslations("settings.security");
+  const locale = useLocale();
+  const format = useFormatter();
   const [data, setData] = useState<SessionManagement>();
   const [history, setHistory] = useState<SignInActivity>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const headers = { "Accept-Language": language, "X-CSRF-Token": csrfToken };
+  const headers = { "Accept-Language": locale, "X-CSRF-Token": csrfToken };
+  const when = (value: string | number) =>
+    format.dateTime(new Date(value), {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  const place = (...parts: (string | null | undefined)[]) =>
+    parts.map((part) => part ?? t("unknown")).join(" · ");
   useEffect(() => {
     const pending = new AbortController();
     void api
@@ -97,7 +68,7 @@ export function SecuritySettings({
           body: { kind: "link", password: input ?? "" },
         });
         if (result.data) window.location.assign(result.data.url);
-        else setMessage(result.error?.message ?? labels.unavailable);
+        else setMessage(result.error?.message ?? t("unavailable"));
         return;
       }
       const response =
@@ -124,7 +95,7 @@ export function SecuritySettings({
             },
         );
     } catch {
-      setMessage(labels.unavailable);
+      setMessage(t("unavailable"));
     } finally {
       setBusy(false);
     }
@@ -141,77 +112,105 @@ export function SecuritySettings({
   }
 
   return (
-    <section>
-      <h2>{labels.title}</h2>
-      {message && <p role="status">{message}</p>}
+    <section className="flex flex-col gap-6" aria-labelledby="security-title">
+      <h2 id="security-title">{t("title")}</h2>
+      {message && <Notice tone="danger">{message}</Notice>}
       {data && (
         <>
-          <p>{labels.signInAgain}</p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void update("otp")}
-          >
-            {data.loginOtpEnabled ? labels.disable : labels.enable}
-          </button>
-          <ul>
-            {data.sessions.map((session) => (
-              <li key={session.id}>
-                {session.id === data.currentId && (
-                  <strong>{labels.current} · </strong>
-                )}
-                {session.device ?? labels.unknown} ·{" "}
-                {session.browser ?? labels.unknown} ·{" "}
-                {session.ip ?? labels.unknown} ·{" "}
-                {new Date(session.lastActivityAt).toLocaleString(language)}{" "}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void update("revoke", session.id)}
-                >
-                  {labels.revoke}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <Card padded>
+            <Checkbox
+              label={t("otp")}
+              hint={t("otpHint")}
+              checked={data.loginOtpEnabled}
+              disabled={busy}
+              onChange={() => void update("otp")}
+            />
+          </Card>
+          <div className="flex flex-col gap-3">
+            <h3 className="text-h4">{t("sessions")}</h3>
+            <List>
+              {data.sessions.map((session) => (
+                <ListRow key={session.id}>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      {place(session.device, session.browser)}
+                      {session.id === data.currentId && ` · ${t("current")}`}
+                    </p>
+                    <p className="text-small text-muted">
+                      {place(session.ip)} · {when(session.lastActivityAt)}
+                    </p>
+                  </div>
+                  <Button
+                    disabled={busy}
+                    onClick={() => void update("revoke", session.id)}
+                  >
+                    {t("end")}
+                  </Button>
+                </ListRow>
+              ))}
+            </List>
+          </div>
         </>
       )}
       {history && (
         <>
-          <h3>{labels.alerts}</h3>
-          <ul>
-            {history.alerts.map((alert) => (
-              <li key={alert.id}>
-                {labels[alert.kind]} ·{" "}
-                {new Date(alert.recordedAt).toLocaleString(language)} ·{" "}
-                {alert.ip} · {alert.device} · {alert.browser}
-              </li>
-            ))}
-          </ul>
-          <h3>{labels.history}</h3>
-          <ul>
-            {history.activity.map((item) => (
-              <li key={item.id}>
-                {new Date(item.recordedAt).toLocaleString(language)} ·{" "}
-                {item.method === "google" ? "Google" : labels.passwordMethod} ·{" "}
-                {labels[item.outcome]} · {item.ip} · {item.device} ·{" "}
-                {item.browser}
-              </li>
-            ))}
-          </ul>
+          {history.alerts.length > 0 && (
+            <div className="flex flex-col gap-3">
+              <h3 className="text-h4">{t("alerts")}</h3>
+              <List>
+                {history.alerts.map((alert) => (
+                  <ListRow key={alert.id}>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{t(alert.kind)}</p>
+                      <p className="text-small text-muted">
+                        {when(alert.recordedAt)} ·{" "}
+                        {place(alert.ip, alert.device, alert.browser)}
+                      </p>
+                    </div>
+                  </ListRow>
+                ))}
+              </List>
+            </div>
+          )}
+          <div className="flex flex-col gap-3">
+            <h3 className="text-h4">{t("history")}</h3>
+            <List>
+              {history.activity.map((item) => (
+                <ListRow key={item.id}>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      {t(item.outcome)} ·{" "}
+                      {item.method === "google"
+                        ? "Google"
+                        : t("passwordMethod")}
+                    </p>
+                    <p className="text-small text-muted">
+                      {when(item.recordedAt)} ·{" "}
+                      {place(item.ip, item.device, item.browser)}
+                    </p>
+                  </div>
+                </ListRow>
+              ))}
+            </List>
+          </div>
         </>
       )}
-      <form onSubmit={link}>
-        <label>
-          {labels.password}{" "}
-          <input
+      <form onSubmit={link} className="flex flex-col gap-3">
+        <h3 className="text-h4">{t("googleTitle")}</h3>
+        <p className="text-small text-muted">{t("googleHint")}</p>
+        <Field label={t("password")}>
+          <Input
             name="currentPassword"
             type="password"
             autoComplete="current-password"
             required
           />
-        </label>
-        <button disabled={busy}>{labels.link}</button>
+        </Field>
+        <div>
+          <Button type="submit" disabled={busy}>
+            {t("link")}
+          </Button>
+        </div>
       </form>
     </section>
   );

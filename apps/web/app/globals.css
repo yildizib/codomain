@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens, copied from docs/design/wireframes/Main.dc.html.
+ * design-tokens.test.ts fails when a value drifts from the design.
+ * Light is the base. Dark follows the system unless the saved choice
+ * (data-appearance on <html>, key "codomain-appearance") says otherwise.
+ */
+:root {
+  --bg: #f5f7f5;
+  --sf: #ffffff;
+  --ink: #14201a;
+  --mut: #55635a;
+  --ln: #dde4df;
+  --ln2: #b9c6be;
+  --pr: #0f5138;
+  --prh: #0a3d2a;
+  --on: #ffffff;
+  --soft: #e4eee8;
+  --dg: #a3341f;
+  --dgs: #f8e9e5;
+  --sh: 0 24px 64px rgba(16, 32, 24, 0.18);
+  color-scheme: light;
+}
+
+:root[data-appearance="dark"] {
+  --bg: #0d1410;
+  --sf: #141d18;
+  --ink: #e9f0eb;
+  --mut: #9faea5;
+  --ln: #26332b;
+  --ln2: #445449;
+  --pr: #83cda6;
+  --prh: #9adbb9;
+  --on: #08170f;
+  --soft: #1a2d23;
+  --dg: #f2a08d;
+  --dgs: #36201b;
+  --sh: 0 24px 64px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-appearance="light"]) {
+    --bg: #0d1410;
+    --sf: #141d18;
+    --ink: #e9f0eb;
+    --mut: #9faea5;
+    --ln: #26332b;
+    --ln2: #445449;
+    --pr: #83cda6;
+    --prh: #9adbb9;
+    --on: #08170f;
+    --soft: #1a2d23;
+    --dg: #f2a08d;
+    --dgs: #36201b;
+    --sh: 0 24px 64px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--sf);
+  --color-ink: var(--ink);
+  --color-muted: var(--mut);
+  --color-line: var(--ln);
+  --color-line-strong: var(--ln2);
+  --color-primary: var(--pr);
+  --color-primary-hover: var(--prh);
+  --color-on-primary: var(--on);
+  --color-soft: var(--soft);
+  --color-danger: var(--dg);
+  --color-danger-soft: var(--dgs);
+  --shadow-overlay: var(--sh);
+
+  --font-sans: "Instrument Sans Variable", "Helvetica Neue", Arial, sans-serif;
+
+  --radius-control: 10px;
+  --radius-tile: 12px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+
+  --text-body: 15px;
+  --text-body--line-height: 1.5;
+  --text-small: 13.5px;
+  --text-small--line-height: 1.5;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+  --text-h3: 15px;
+  --text-h3--line-height: 1.35;
+  --text-h2: 19px;
+  --text-h2--line-height: 1.25;
+  --text-hero: 27px;
+  --text-hero--line-height: 1.18;
+  --text-h1: 30px;
+  --text-h1--line-height: 1.15;
+  --text-h1-mobile: 26px;
+  --text-h1-mobile--line-height: 1.15;
+}
+
+/*
+ * The design switches to the mobile layout at 860px and below, so the
+ * `desk:` variant starts one pixel above it. Write mobile first.
+ */
+@theme {
+  --breakpoint-desk: 861px;
+  /* The designs are measured in pixels while the root font size is 15px, so spacing steps are px, not rem. */
+  --spacing: 4px;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  h1 {
+    font-size: var(--text-h1-mobile);
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+  }
+  @media (min-width: 861px) {
+    h1 {
+      font-size: var(--text-h1);
+    }
+  }
+  h2 {
+    font-size: var(--text-h2);
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+  }
+  h3 {
+    font-size: var(--text-h3);
+    line-height: 1.35;
+    font-weight: 600;
+  }
+  a {
+    color: var(--pr);
+  }
+  a:hover {
+    color: var(--prh);
+  }
+  :focus-visible {
+    outline: 2px solid var(--pr);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

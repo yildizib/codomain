@@ -1,0 +1,58 @@
+{
+  "greeting": "Hello",
+  "nextStep": "Next step",
+  "hero": {
+    "readyTitle": "{site} V{version} is ready to publish",
+    "readyText": "Send the preview link to your customer. If they approve, publish the same version.",
+    "readyAction": "Review V{version}",
+    "waitingTitle": "{site} is waiting for content",
+    "waitingText": "Tell your assistant what kind of site you want. The first draft will show up here.",
+    "waitingAction": "Go to the site",
+    "firstTitle": "Create your first site",
+    "firstText": "Reserve an address. Your assistant prepares the content.",
+    "doneTitle": "Everything is up to date",
+    "doneText": "When you want a change, tell your assistant.",
+    "doneAction": "Go to sites"
+  },
+  "sites": "Your sites",
+  "newSite": "New site",
+  "recent": "Recent activity",
+  "all": "All",
+  "sitesEmpty": "You have no sites yet.",
+  "activityEmpty": "No activity yet.",
+  "unavailable": {
+    "sites": "Site status is temporarily unavailable.",
+    "activity": "Activity is temporarily unavailable.",
+    "jobs": "Job status is temporarily unavailable.",
+    "usage": "Usage is temporarily unavailable."
+  },
+  "loading": "Loading your overview…",
+  "retry": "Try again",
+  "when": {
+    "today": "Today {time}",
+    "yesterday": "Yesterday {time}"
+  },
+  "action": {
+    "site-created": "{site} was created",
+    "site-trashed": "{site} was moved to trash",
+    "site-restored": "{site} was restored",
+    "site-published": "{site} was published",
+    "site-unpublished": "{site} was taken offline",
+    "upload-committed": "The draft of {site} was updated",
+    "site-indexing-enabled": "Search engines may now list {site}",
+    "site-indexing-disabled": "Search engines no longer list {site}",
+    "draft-lease-force-released": "Editing of {site} was released",
+    "upload-infected": "An unsafe upload for {site} was blocked",
+    "other": "Something changed on {site}"
+  },
+  "unknownSite": "your site",
+  "glance": {
+    "title": "Assistants and usage",
+    "jobs": "Assistant jobs",
+    "jobsValue": "{active} pending or running, {failed} failed recently",
+    "jobsLink": "View assistant activity",
+    "usage": "Traffic in the last seven UTC days",
+    "usageValue": "{bytes} confirmed, {notices} traffic notices this month",
+    "usageLink": "View usage details"
+  }
+}

@@ -1369,6 +1369,255 @@ assert.equal(
   ).status,
   200,
 );
+const directoryAnonymous = browser();
+const topUpRequestId = randomUUID();
+const topUpBody = {
+  requestId: topUpRequestId,
+  target: { scope: "account", accountId: fixtureAccountId },
+  bytes: 1000,
+  reason: "Verify the audited traffic top-up",
+};
+for (const who of [directoryAnonymous, customer]) {
+  for (const path of [
+    "admin/customers",
+    `admin/customers/${fixtureAccountId}`,
+    "admin/audit",
+  ])
+    assert.equal((await who.call(path)).status, 401, path);
+  assert.equal(
+    (await who.call("admin/traffic-top-ups", topUpBody)).status,
+    401,
+  );
+}
+type DirectoryPage = {
+  customers: { id: string; email: string; state: string; siteCount: number }[];
+  nextCursor: string | null;
+};
+async function directory(query: string) {
+  const response = await owner.call(`admin/customers?${query}`);
+  assert.equal(response.status, 200, query);
+  return (await response.json()) as DirectoryPage;
+}
+const found = await directory(
+  `search=${encodeURIComponent("RESTRICTED-")}&state=suspended`,
+);
+assert.deepEqual(
+  found.customers.map(({ id, email: address, state, siteCount }) => ({
+    id,
+    address,
+    state,
+    siteCount,
+  })),
+  [
+    {
+      id: fixtureAccountId,
+      address: fixtureEmail,
+      state: "suspended",
+      siteCount: 1,
+    },
+  ],
+);
+for (const wildcard of ["%", "_", "%%"])
+  assert.deepEqual(
+    (await directory(`search=${encodeURIComponent(wildcard)}`)).customers,
+    [],
+    wildcard,
+  );
+assert.ok(
+  !(await directory("state=active&limit=100")).customers.some(
+    ({ id }) => id === fixtureAccountId,
+  ),
+);
+assert.ok(
+  !(await directory("state=pending-deletion&limit=100")).customers.some(
+    ({ id }) => id === fixtureAccountId,
+  ),
+);
+const walked: string[] = [];
+for (let cursor = ""; walked.length < 200;) {
+  const page = await directory(`limit=1${cursor && `&cursor=${cursor}`}`);
+  assert.ok(page.customers.length <= 1);
+  walked.push(...page.customers.map(({ id }) => id));
+  if (!page.nextCursor) break;
+  cursor = page.nextCursor;
+}
+assert.equal(new Set(walked).size, walked.length);
+assert.deepEqual(
+  (await directory("limit=100")).customers.map(({ id }) => id),
+  walked,
+);
+assert.ok(walked.includes(fixtureAccountId));
+assert.equal((await owner.call("admin/customers?limit=101")).status, 400);
+assert.equal((await owner.call("admin/customers?cursor=bad!")).status, 400);
+const detailResponse = await owner.call(`admin/customers/${fixtureAccountId}`);
+assert.equal(detailResponse.status, 200);
+const detailText = await detailResponse.text();
+const detail = JSON.parse(detailText) as {
+  customer: { id: string; state: string };
+  sites: unknown[];
+  limits: { resource: string; source: string }[];
+};
+assert.equal(detail.customer.id, fixtureAccountId);
+assert.equal(detail.customer.state, "suspended");
+assert.equal(detail.sites.length, 1);
+const [detailSite] = detail.sites as Record<string, unknown>[];
+assert.deepEqual(Object.keys(detailSite ?? {}).sort(), [
+  "hostname",
+  "id",
+  "liveVersion",
+  "name",
+  "state",
+  "storageCapBytes",
+  "suspended",
+  "trafficLimitBytes",
+  "trafficLimitSource",
+  "trafficMonth",
+  "trafficTopUpBytes",
+  "trafficUsedBytes",
+]);
+assert.equal(detail.limits.length, 8);
+assert.ok(
+  detail.limits.every(({ source }) =>
+    ["default", "account", "site"].includes(source),
+  ),
+);
+assert.doesNotMatch(detailText, /passwordHash|token|draft|preview/i);
+assert.equal((await owner.call(`admin/customers/${randomUUID()}`)).status, 404);
+const firstTopUp = await owner.call("admin/traffic-top-ups", topUpBody);
+assert.equal(firstTopUp.status, 200);
+const firstGrant = (await firstTopUp.json()) as {
+  status: string;
+  month: string;
+  totalTopUpBytes: string;
+};
+assert.equal(firstGrant.status, "applied");
+const repeatedTopUp = await owner.call("admin/traffic-top-ups", topUpBody);
+assert.equal(repeatedTopUp.status, 200);
+assert.deepEqual(await repeatedTopUp.json(), {
+  ...firstGrant,
+  status: "replayed",
+});
+const concurrentBody = { ...topUpBody, requestId: randomUUID(), bytes: 500 };
+const concurrent = await Promise.all([
+  owner.call("admin/traffic-top-ups", concurrentBody),
+  owner.call("admin/traffic-top-ups", concurrentBody),
+]);
+assert.deepEqual(
+  concurrent.map(({ status }) => status),
+  [200, 200],
+);
+const concurrentResults = (await Promise.all(
+  concurrent.map((response) => response.json()),
+)) as { status: string; totalTopUpBytes: string }[];
+assert.deepEqual(concurrentResults.map(({ status }) => status).sort(), [
+  "applied",
+  "replayed",
+]);
+assert.deepEqual(
+  new Set(concurrentResults.map(({ totalTopUpBytes }) => totalTopUpBytes)),
+  new Set([String(BigInt(firstGrant.totalTopUpBytes) + 500n)]),
+);
+const siteTopUp = {
+  requestId: randomUUID(),
+  target: {
+    scope: "site",
+    accountId: fixtureAccountId,
+    siteId: detailSite?.["id"],
+  },
+  bytes: 250,
+  reason: "Verify the site top-up",
+};
+const siteGrant = await owner.call("admin/traffic-top-ups", siteTopUp);
+assert.equal(siteGrant.status, 200);
+assert.deepEqual(await siteGrant.json(), {
+  status: "applied",
+  month: firstGrant.month,
+  totalTopUpBytes: "250",
+});
+assert.equal(
+  (
+    await owner.call("admin/traffic-top-ups", {
+      ...siteTopUp,
+      requestId: randomUUID(),
+      target: { ...siteTopUp.target, accountId: randomUUID() },
+    })
+  ).status,
+  404,
+);
+const topUpDetail = (await (
+  await owner.call(`admin/customers/${fixtureAccountId}`)
+).json()) as { sites: { trafficTopUpBytes: string }[] };
+assert.equal(topUpDetail.sites[0]?.trafficTopUpBytes, "250");
+assert.equal(
+  (await owner.call("admin/traffic-top-ups", { ...topUpBody, bytes: 1001 }))
+    .status,
+  409,
+);
+assert.equal(
+  (
+    await owner.call("admin/traffic-top-ups", {
+      ...topUpBody,
+      requestId: randomUUID(),
+      target: { scope: "account", accountId: randomUUID() },
+    })
+  ).status,
+  404,
+);
+assert.equal(
+  (await owner.call("admin/traffic-top-ups", { ...topUpBody, bytes: 0 }))
+    .status,
+  400,
+);
+const topUpAuditResponse = await owner.call(
+  "admin/audit?action=traffic.top-up&limit=100",
+);
+assert.equal(topUpAuditResponse.status, 200);
+const topUpAudit = (await topUpAuditResponse.json()) as {
+  entries: { id: string; occurredAt: string; action: string }[];
+};
+const topUpEntries = topUpAudit.entries.filter(
+  ({ id }) => id === topUpRequestId,
+);
+assert.equal(topUpEntries.length, 1);
+assert.deepEqual(topUpEntries[0], {
+  id: topUpRequestId,
+  occurredAt: topUpEntries[0]?.occurredAt,
+  actor: email,
+  action: `traffic.top-up.account:${fixtureAccountId}:${firstGrant.month}:1000`,
+  target: { scope: "account", accountId: fixtureAccountId, siteId: null },
+  outcome: "succeeded",
+  reason: topUpBody.reason,
+  previous: null,
+  next: firstGrant.totalTopUpBytes,
+});
+assert.ok(
+  topUpAudit.entries.every(({ action }) =>
+    action.startsWith("traffic.top-up."),
+  ),
+);
+const times = topUpAudit.entries.map(({ occurredAt }) => occurredAt);
+assert.deepEqual(times, [...times].sort().reverse());
+const auditWalk: string[] = [];
+for (let cursor = ""; auditWalk.length < 400;) {
+  const response = await owner.call(
+    `admin/audit?limit=2${cursor && `&cursor=${cursor}`}`,
+  );
+  assert.equal(response.status, 200);
+  const page = (await response.json()) as {
+    entries: { id: string }[];
+    nextCursor: string | null;
+  };
+  assert.ok(page.entries.length <= 2);
+  auditWalk.push(...page.entries.map(({ id }) => id));
+  if (!page.nextCursor) break;
+  cursor = page.nextCursor;
+}
+assert.equal(new Set(auditWalk).size, auditWalk.length);
+assert.ok(auditWalk.includes(topUpRequestId));
+assert.equal((await owner.call("admin/audit?limit=0")).status, 400);
+console.log(
+  "PASS: administrator directory, audit read and idempotent traffic top-up enforce Super Admin access on real PostgreSQL.",
+);
 let noticeFound = false;
 for (let attempt = 0; attempt < 20 && !noticeFound; attempt++) {
   const response: Response = await fetch(

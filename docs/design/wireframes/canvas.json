@@ -1,0 +1,696 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 900,
+      "title": "Panel, masaüstü (tıklanabilir)",
+      "expand": "fill",
+      "page": "panel",
+      "is_interactive": true
+    },
+    {
+      "file": "Panel-Mobil.dc.html",
+      "x": 1440,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Panel, mobil (tıklanabilir)",
+      "expand": "fill",
+      "page": "panel",
+      "is_interactive": true
+    },
+    {
+      "file": "Giris.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1360,
+      "h": 900,
+      "title": "Giriş ve ilk kurulum (tıklanabilir)",
+      "expand": "fill",
+      "page": "panel",
+      "is_interactive": true
+    },
+    {
+      "file": "Giris-Mobil.dc.html",
+      "x": 1440,
+      "y": 1020,
+      "w": 390,
+      "h": 844,
+      "title": "Giriş, mobil (tıklanabilir)",
+      "expand": "fill",
+      "page": "panel",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Genel.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Genel bakış",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Genel.dc.html",
+      "x": 0,
+      "y": 1620,
+      "w": 390,
+      "h": 1290,
+      "title": "Genel bakış, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Siteler.dc.html",
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 760,
+      "title": "Siteler",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Siteler.dc.html",
+      "x": 1360,
+      "y": 1620,
+      "w": 390,
+      "h": 844,
+      "title": "Siteler, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Site.dc.html",
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1500,
+      "title": "Site detayı",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Site.dc.html",
+      "x": 2720,
+      "y": 1620,
+      "w": 390,
+      "h": 2900,
+      "title": "Site detayı, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-GeriDon.dc.html",
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Eski sürüme dön",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-GeriDon.dc.html",
+      "x": 4080,
+      "y": 1620,
+      "w": 390,
+      "h": 844,
+      "title": "Eski sürüme dön, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-AsistanBagla.dc.html",
+      "x": 5440,
+      "y": 0,
+      "w": 1280,
+      "h": 1000,
+      "title": "Asistan bağla",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-AsistanBagla.dc.html",
+      "x": 5440,
+      "y": 1620,
+      "w": 390,
+      "h": 1300,
+      "title": "Asistan bağla, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-AsistanMetin.dc.html",
+      "x": 6800,
+      "y": 0,
+      "w": 1280,
+      "h": 1000,
+      "title": "Kurulum metni",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-AsistanMetin.dc.html",
+      "x": 6800,
+      "y": 1620,
+      "w": 390,
+      "h": 1250,
+      "title": "Kurulum metni, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Kullanim.dc.html",
+      "x": 8160,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "Kullanım",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Kullanim.dc.html",
+      "x": 8160,
+      "y": 1620,
+      "w": 390,
+      "h": 1480,
+      "title": "Kullanım, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Bildirim.dc.html",
+      "x": 9520,
+      "y": 0,
+      "w": 1280,
+      "h": 760,
+      "title": "Bildirimler",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Bildirim.dc.html",
+      "x": 9520,
+      "y": 1620,
+      "w": 390,
+      "h": 900,
+      "title": "Bildirimler, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Ayarlar.dc.html",
+      "x": 10880,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Ayarlar",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Ayarlar.dc.html",
+      "x": 10880,
+      "y": 1620,
+      "w": 390,
+      "h": 1000,
+      "title": "Ayarlar, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Kayit.dc.html",
+      "x": 12240,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Kayıt ol",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Kayit.dc.html",
+      "x": 12240,
+      "y": 1620,
+      "w": 390,
+      "h": 860,
+      "title": "Kayıt ol, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Rehber.dc.html",
+      "x": 13600,
+      "y": 0,
+      "w": 1280,
+      "h": 760,
+      "title": "İlk kurulum rehberi",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Rehber.dc.html",
+      "x": 13600,
+      "y": 1620,
+      "w": 390,
+      "h": 844,
+      "title": "İlk kurulum rehberi, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Asistan.dc.html",
+      "x": 14960,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Asistanlar ve anahtarlar",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Asistan.dc.html",
+      "x": 14960,
+      "y": 1620,
+      "w": 390,
+      "h": 1080,
+      "title": "Asistanlar ve anahtarlar, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-AsistanElle.dc.html",
+      "x": 16320,
+      "y": 0,
+      "w": 1280,
+      "h": 1300,
+      "title": "Anahtar: elle ekleme",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-AsistanElle.dc.html",
+      "x": 16320,
+      "y": 1620,
+      "w": 390,
+      "h": 1700,
+      "title": "Anahtar: elle ekleme, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-RehberAi.dc.html",
+      "x": 17680,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Asistanın okuyacağı rehber",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-RehberAi.dc.html",
+      "x": 17680,
+      "y": 1620,
+      "w": 390,
+      "h": 844,
+      "title": "Asistanın okuyacağı rehber, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Ekran-Kosullar.dc.html",
+      "x": 19040,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Kullanım koşulları onayı",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Kosullar.dc.html",
+      "x": 19040,
+      "y": 1620,
+      "w": 390,
+      "h": 844,
+      "title": "Kullanım koşulları onayı, mobil",
+      "expand": "fill",
+      "page": "ekranlar",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 900,
+      "title": "Admin, masaüstü (tıklanabilir)",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Mobil.dc.html",
+      "x": 1440,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Admin, mobil (tıklanabilir)",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Musteri.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1280,
+      "h": 800,
+      "title": "Müşteriler",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Kisi.dc.html",
+      "x": 1360,
+      "y": 1020,
+      "w": 1280,
+      "h": 1500,
+      "title": "Müşteri detayı",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Destek.dc.html",
+      "x": 2720,
+      "y": 1020,
+      "w": 1280,
+      "h": 800,
+      "title": "Salt okunur destek",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-AskiyaAl.dc.html",
+      "x": 4080,
+      "y": 1020,
+      "w": 1280,
+      "h": 900,
+      "title": "Askıya alma onayı",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-DuyuruYeni.dc.html",
+      "x": 0,
+      "y": 2660,
+      "w": 1280,
+      "h": 900,
+      "title": "Yeni duyuru",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Eposta.dc.html",
+      "x": 1360,
+      "y": 2660,
+      "w": 1280,
+      "h": 1150,
+      "title": "E-posta",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Limit.dc.html",
+      "x": 2720,
+      "y": 2660,
+      "w": 1280,
+      "h": 1050,
+      "title": "Limitler",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Bakim.dc.html",
+      "x": 4080,
+      "y": 2660,
+      "w": 1280,
+      "h": 950,
+      "title": "Bakım",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Yonetici.dc.html",
+      "x": 0,
+      "y": 4300,
+      "w": 1280,
+      "h": 800,
+      "title": "Yöneticiler",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Denetim.dc.html",
+      "x": 1360,
+      "y": 4300,
+      "w": 1280,
+      "h": 800,
+      "title": "Denetim kaydı",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Giris.dc.html",
+      "x": 2720,
+      "y": 4300,
+      "w": 1280,
+      "h": 800,
+      "title": "Yönetici girişi",
+      "expand": "fill",
+      "page": "admin",
+      "is_interactive": true
+    },
+    {
+      "file": "Tanitim.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 5360,
+      "title": "Tanıtım sitesi, masaüstü",
+      "expand": "fill",
+      "page": "tanitim",
+      "is_interactive": true
+    },
+    {
+      "file": "Tanitim-Mobil.dc.html",
+      "x": 1440,
+      "y": 0,
+      "w": 390,
+      "h": 6700,
+      "title": "Tanıtım sitesi, mobil",
+      "expand": "fill",
+      "page": "tanitim",
+      "is_interactive": true
+    },
+    {
+      "file": "Koyu-Genel.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Genel bakış, koyu",
+      "expand": "fill",
+      "page": "koyu",
+      "is_interactive": true
+    },
+    {
+      "file": "Koyu-Site.dc.html",
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1500,
+      "title": "Site detayı, koyu",
+      "expand": "fill",
+      "page": "koyu",
+      "is_interactive": true
+    },
+    {
+      "file": "Koyu-Kullanim.dc.html",
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "Kullanım, koyu",
+      "expand": "fill",
+      "page": "koyu",
+      "is_interactive": true
+    },
+    {
+      "file": "Main-EN.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 900,
+      "title": "Customer panel, desktop (EN)",
+      "expand": "fill",
+      "page": "english",
+      "is_interactive": true
+    },
+    {
+      "file": "Panel-Mobil-EN.dc.html",
+      "x": 1440,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Customer panel, mobile (EN)",
+      "expand": "fill",
+      "page": "english",
+      "is_interactive": true
+    },
+    {
+      "file": "Giris-EN.dc.html",
+      "x": 1910,
+      "y": 0,
+      "w": 1360,
+      "h": 900,
+      "title": "Sign-in and setup (EN)",
+      "expand": "fill",
+      "page": "english",
+      "is_interactive": true
+    },
+    {
+      "file": "Kayit-EN.dc.html",
+      "x": 3350,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Sign-up (EN)",
+      "expand": "fill",
+      "page": "english",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-EN.dc.html",
+      "x": 4710,
+      "y": 0,
+      "w": 1360,
+      "h": 900,
+      "title": "Admin (EN)",
+      "expand": "fill",
+      "page": "english",
+      "is_interactive": true
+    },
+    {
+      "file": "Tanitim-EN.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1360,
+      "h": 5360,
+      "title": "Website, desktop (EN)",
+      "expand": "fill",
+      "page": "english",
+      "is_interactive": true
+    },
+    {
+      "file": "Tanitim-Mobil-EN.dc.html",
+      "x": 1440,
+      "y": 1020,
+      "w": 390,
+      "h": 6700,
+      "title": "Website, mobile (EN)",
+      "expand": "fill",
+      "page": "english",
+      "is_interactive": true
+    },
+    {
+      "file": "Marka.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 1300,
+      "title": "Logo ve görsel dil",
+      "page": "marka"
+    }
+  ],
+  "launch": {
+    "view": "focused",
+    "file": "Main.dc.html"
+  },
+  "pages": [
+    {
+      "id": "panel",
+      "name": "Müşteri paneli"
+    },
+    {
+      "id": "tanitim",
+      "name": "Tanıtım sitesi"
+    },
+    {
+      "id": "admin",
+      "name": "Admin (yalnızca bize)"
+    },
+    {
+      "id": "ekranlar",
+      "name": "Tüm panel ekranları"
+    },
+    {
+      "id": "koyu",
+      "name": "Koyu tema"
+    },
+    {
+      "id": "english",
+      "name": "English"
+    },
+    {
+      "id": "marka",
+      "name": "Logo ve görsel dil"
+    }
+  ]
+}

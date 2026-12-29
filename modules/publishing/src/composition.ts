@@ -8,8 +8,10 @@ import { retiredSites } from "./infrastructure/retired-site.js";
 import { RetiredSite1765756807100 } from "./infrastructure/1765756807100-retired-site.js";
 import { versionLimits } from "./infrastructure/version-limit.js";
 import { VersionLimit1765756807040 } from "./infrastructure/1765756807040-version-limit.js";
+export { readLiveVersionNumbers } from "./infrastructure/admin-live-versions.js";
 export {
   readVersionLimit,
+  resolveVersionLimit,
   saveVersionLimit,
 } from "./infrastructure/version-limit.js";
 export {
@@ -48,6 +50,7 @@ export {
 } from "./infrastructure/version-lifecycle.js";
 export { resetDraftVersion } from "./infrastructure/reset-draft.js";
 export { readPublishingSite } from "./infrastructure/site-version.js";
+export { readSiteVersionHeads } from "./infrastructure/site-version-heads.js";
 export { invalidateRestoredPrivateLinks } from "./infrastructure/restore-private-links.js";
 export { removeRestoredVersion } from "./infrastructure/restore-version-deletion.js";
 export {

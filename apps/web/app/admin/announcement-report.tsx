@@ -7,72 +7,12 @@ import type {
   AnnouncementReport as Report,
 } from "@codomain/contracts/announcements";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { useLanguageValue } from "../../src/customer-language";
+import { Button } from "../../src/components/ui/button";
+import { fill, useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    heading: "Published announcement",
-    report: "Load delivery report",
-    csv: "Download recipient report (CSV)",
-    missing: "This announcement has not been scheduled.",
-    failed:
-      "The announcement request could not be completed. Reload the report and try again.",
-    changed: (affected: number) =>
-      `Action recorded. Affected records: ${affected}.`,
-    version: "Dashboard version",
-    language: "Language",
-    readRate: "Read rate",
-    metrics: {
-      targets: "Targeted",
-      dashboardDelivered: "Dashboard delivered",
-      views: "Views",
-      reads: "Reads",
-      dismissals: "Dismissals",
-      emailSent: "Email sent",
-      emailFailed: "Email failed",
-      emailPending: "Email pending",
-      emailSkipped: "Email skipped",
-    },
-    actions: {
-      "apply-version": "Apply this draft to the Dashboard",
-      resurface: "Resurface Dashboard announcement",
-      "mark-unread": "Mark announcement unread",
-      "resend-email": "Resend email to eligible recipients",
-    },
-    languages: { en: "English", tr: "Turkish" },
-  },
-  tr: {
-    heading: "Yayındaki duyuru",
-    report: "Teslimat raporunu yükle",
-    csv: "Alıcı raporunu indir (CSV)",
-    missing: "Bu duyuru henüz zamanlanmadı.",
-    failed:
-      "Duyuru işlemi tamamlanamadı. Raporu yeniden yükleyip tekrar deneyin.",
-    changed: (affected: number) =>
-      `İşlem kaydedildi. Etkilenen kayıt: ${affected}.`,
-    version: "Kontrol paneli sürümü",
-    language: "Dil",
-    readRate: "Okunma oranı",
-    metrics: {
-      targets: "Hedeflenen",
-      dashboardDelivered: "Kontrol paneline iletilen",
-      views: "Görüntüleme",
-      reads: "Okunma",
-      dismissals: "Kapatma",
-      emailSent: "Gönderilen e-posta",
-      emailFailed: "Başarısız e-posta",
-      emailPending: "Bekleyen e-posta",
-      emailSkipped: "Atlanan e-posta",
-    },
-    actions: {
-      "apply-version": "Bu taslağı kontrol paneline uygula",
-      resurface: "Duyuruyu kontrol panelinde tekrar göster",
-      "mark-unread": "Duyuruyu okunmamış olarak işaretle",
-      "resend-email": "Uygun alıcılara tekrar e-posta gönder",
-    },
-    languages: { en: "İngilizce", tr: "Türkçe" },
-  },
-};
 const breakdownKeys = [
   "views",
   "reads",
@@ -90,14 +30,9 @@ const actions = [
   "resend-email",
 ] as const;
 
-export function AnnouncementReport({
-  draft,
-  language,
-}: {
-  draft: AnnouncementDraft;
-  language: "en" | "tr";
-}) {
-  const text = copy[language];
+export function AnnouncementReport({ draft }: { draft: AnnouncementDraft }) {
+  const language = useLanguageValue();
+  const text = useAdminText("announcementReport");
   const [report, setReport] = useState<Report>();
   const [status, setStatus] = useState<"missing" | "failed" | number>();
   const [busy, setBusy] = useState(false);
@@ -140,15 +75,21 @@ export function AnnouncementReport({
     }
   }
   return (
-    <details>
-      <summary>{text.heading}</summary>
-      <button type="button" disabled={busy} onClick={() => void run()}>
-        {text.report}
-      </button>
+    <details className="rounded-card border border-line bg-surface p-[18px] desk:p-6">
+      <summary className="min-h-11 cursor-pointer font-semibold">
+        {text.heading}
+      </summary>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <Button disabled={busy} onClick={() => void run()}>
+          {text.report}
+        </Button>
+      </div>
       {status !== undefined && (
-        <p role="status">
-          {typeof status === "number" ? text.changed(status) : text[status]}
-        </p>
+        <Notice>
+          {typeof status === "number"
+            ? fill(text.changed, { affected: status })
+            : text[status]}
+        </Notice>
       )}
       {report && (
         <>
@@ -212,20 +153,22 @@ export function AnnouncementReport({
               {text.csv}
             </a>
           </p>
-          {actions
-            .filter(
-              (action) => action !== "resend-email" || report.emailEnabled,
-            )
-            .map((action) => (
-              <button
-                type="button"
-                key={action}
-                disabled={busy || Date.parse(report.endsAt) <= Date.now()}
-                onClick={() => void run(action)}
-              >
-                {text.actions[action]}
-              </button>
-            ))}
+          <div className="flex flex-wrap gap-3">
+            {actions
+              .filter(
+                (action) => action !== "resend-email" || report.emailEnabled,
+              )
+              .map((action) => (
+                <Button
+                  type="button"
+                  key={action}
+                  disabled={busy || Date.parse(report.endsAt) <= Date.now()}
+                  onClick={() => void run(action)}
+                >
+                  {text.actions[action]}
+                </Button>
+              ))}
+          </div>
         </>
       )}
     </details>

@@ -3,50 +3,21 @@
 import { useState, type FormEvent } from "react";
 import type { AdminSmtpSettings } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Select } from "../../src/components/ui/select";
+import { Card } from "../../src/components/ui/card";
+import { Dialog, DialogContent } from "../../src/components/ui/dialog";
+import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Mail relay",
-    local: "Bundled SMTP",
-    external: "External SMTP",
-    host: "SMTP host",
-    port: "SMTP port",
-    transport: "SMTP encryption",
-    username: "SMTP username (optional)",
-    password: "SMTP password",
-    senderName: "Sender name",
-    senderAddress: "Sender address",
-    replyTo: "Reply-To address",
-    timeout: "SMTP timeout (seconds)",
-    submit: "Send test and activate",
-    changed: "The tested settings are active.",
-    failed:
-      "The settings could not be activated. Check the details and try again.",
-  },
-  tr: {
-    title: "Posta sunucusu",
-    local: "Yerleşik SMTP",
-    external: "Harici SMTP",
-    host: "SMTP ana makinesi",
-    port: "SMTP bağlantı noktası",
-    transport: "SMTP şifrelemesi",
-    username: "SMTP kullanıcı adı (isteğe bağlı)",
-    password: "SMTP parolası",
-    senderName: "Gönderen adı",
-    senderAddress: "Gönderen adresi",
-    replyTo: "Yanıt adresi",
-    timeout: "SMTP zaman aşımı (saniye)",
-    submit: "Sınama e-postası gönder ve etkinleştir",
-    changed: "Sınanan ayarlar etkinleştirildi.",
-    failed:
-      "Ayarlar etkinleştirilemedi. Bilgileri kontrol edip yeniden deneyin.",
-  },
-};
 
-export function SmtpSettings({ language }: { language: "en" | "tr" }) {
-  const text = copy[language];
+export function SmtpSettings() {
+  const text = useAdminText("smtpSettings");
   const [external, setExternal] = useState(false);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<"changed" | "failed">();
 
@@ -80,6 +51,7 @@ export function SmtpSettings({ language }: { language: "en" | "tr" }) {
       if (data?.status === "changed") {
         form.reset();
         setExternal(false);
+        setOpen(false);
       }
     } catch {
       setStatus("failed");
@@ -90,88 +62,114 @@ export function SmtpSettings({ language }: { language: "en" | "tr" }) {
     }
   }
 
+  function close() {
+    if (busy) return;
+    setOpen(false);
+    setExternal(false);
+    setStatus(undefined);
+  }
+
   return (
-    <section aria-labelledby="smtp-settings">
+    <section aria-labelledby="smtp-settings" className="grid min-w-0 gap-3">
       <h2 id="smtp-settings">{text.title}</h2>
-      <form onSubmit={replace}>
-        <fieldset disabled={busy}>
-          <label>
-            {text.title}
-            <select
-              value={external ? "external" : "local"}
-              onChange={(event) =>
-                setExternal(event.target.value === "external")
-              }
+      <Card
+        padded
+        className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+      >
+        <div className="grid min-w-0 flex-1 basis-64 gap-1">
+          <p className="font-semibold">{text.method}</p>
+          <p className="text-small text-muted">{text.methodHelp}</p>
+        </div>
+        <Button onClick={() => setOpen(true)}>{text.change}</Button>
+      </Card>
+      {!open && status && <Notice>{text[status]}</Notice>}
+      <Dialog open={open} onOpenChange={(next) => !next && close()}>
+        <DialogContent
+          title={text.dialogTitle}
+          description={text.methodHelp}
+          closeLabel={text.close}
+        >
+          <form className="grid gap-4" onSubmit={replace}>
+            <fieldset
+              className="grid min-w-0 gap-4 border-0 p-0"
+              disabled={busy}
             >
-              <option value="local">{text.local}</option>
-              <option value="external">{text.external}</option>
-            </select>
-          </label>
-          {external && (
-            <>
-              <label>
-                {text.host}
-                <input name="host" required />
-              </label>
-              <label>
-                {text.port}
-                <input
-                  name="port"
+              <Field label={text.method}>
+                <Select
+                  value={external ? "external" : "local"}
+                  onChange={(event) =>
+                    setExternal(event.target.value === "external")
+                  }
+                >
+                  <option value="local">{text.local}</option>
+                  <option value="external">{text.external}</option>
+                </Select>
+              </Field>
+              {external && (
+                <>
+                  <Field label={text.host}>
+                    <Input name="host" required />
+                  </Field>
+                  <Field label={text.port}>
+                    <Input
+                      name="port"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      defaultValue={587}
+                      required
+                    />
+                  </Field>
+                  <Field label={text.transport}>
+                    <Select name="transport">
+                      <option value="starttls">STARTTLS</option>
+                      <option value="tls">TLS</option>
+                    </Select>
+                  </Field>
+                  <Field label={text.username}>
+                    <Input name="username" autoComplete="off" />
+                  </Field>
+                  <Field label={text.password}>
+                    <Input
+                      name="password"
+                      type="password"
+                      autoComplete="new-password"
+                    />
+                  </Field>
+                </>
+              )}
+              <Field label={text.senderName}>
+                <Input name="senderName" defaultValue="Codomain" required />
+              </Field>
+              <Field label={text.senderAddress}>
+                <Input name="senderAddress" type="email" required />
+              </Field>
+              <Field label={text.replyTo}>
+                <Input name="replyTo" type="email" />
+              </Field>
+              <Field label={text.timeout}>
+                <Input
+                  name="timeout"
                   type="number"
                   min={1}
-                  max={65535}
-                  defaultValue={587}
+                  max={60}
+                  defaultValue={10}
                   required
                 />
-              </label>
-              <label>
-                {text.transport}
-                <select name="transport">
-                  <option value="starttls">STARTTLS</option>
-                  <option value="tls">TLS</option>
-                </select>
-              </label>
-              <label>
-                {text.username}
-                <input name="username" autoComplete="off" />
-              </label>
-              <label>
-                {text.password}
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                />
-              </label>
-            </>
-          )}
-          <label>
-            {text.senderName}
-            <input name="senderName" defaultValue="Codomain" required />
-          </label>
-          <label>
-            {text.senderAddress}
-            <input name="senderAddress" type="email" required />
-          </label>
-          <label>
-            {text.replyTo}
-            <input name="replyTo" type="email" />
-          </label>
-          <label>
-            {text.timeout}
-            <input
-              name="timeout"
-              type="number"
-              min={1}
-              max={60}
-              defaultValue={10}
-              required
-            />
-          </label>
-          <button type="submit">{text.submit}</button>
-        </fieldset>
-      </form>
-      {status && <p role="status">{text[status]}</p>}
+              </Field>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="primary" type="submit">
+                  {text.submit}
+                </Button>
+                <Button variant="quiet" onClick={close}>
+                  {text.cancel}
+                </Button>
+              </div>
+            </fieldset>
+          </form>
+          {open && status && <Notice>{text[status]}</Notice>}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

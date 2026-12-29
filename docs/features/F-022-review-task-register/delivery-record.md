@@ -2,10 +2,10 @@
 
 [Main register](../../tasks.md#phase-00--product-discovery-and-requirements) · [Plan](plan.md) · [Checklist](tasks.md) · [Quality profile](../../quality-profile.md) · [Issue #80](https://github.com/yildizib/codomain/issues/80)
 
-| Criterion | Owner and stage | Evidence | Result |
-| --- | --- | --- | --- |
-| K1 | PO and owner, register review; Tester pre-CI | Scenario and release-gate trace in the plan; owner authorized progression. Tester pre-CI PASS on candidate `8a918e63e5f4d2707fd6a40f72d4648905f326c2` (2026-12-15 03:50:23 +0300). | PASS |
-| K2 | Architect, PO and owner, planning and register review; Tester pre-CI | Architect opinion and owner-approved mandatory work and sequencing recorded in the plan. Tester pre-CI PASS on the same candidate. | PASS |
+| Criterion | Owner and stage                                                      | Evidence                                                                                                                                                                           | Result |
+| --------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| K1        | PO and owner, register review; Tester pre-CI                         | Scenario and release-gate trace in the plan; owner authorized progression. Tester pre-CI PASS on candidate `8a918e63e5f4d2707fd6a40f72d4648905f326c2` (2026-12-15 03:50:23 +0300). | PASS   |
+| K2        | Architect, PO and owner, planning and register review; Tester pre-CI | Architect opinion and owner-approved mandatory work and sequencing recorded in the plan. Tester pre-CI PASS on the same candidate.                                                 | PASS   |
 
 ## Final state
 

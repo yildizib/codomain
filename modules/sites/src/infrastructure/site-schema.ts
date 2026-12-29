@@ -282,6 +282,19 @@ export async function lockDraftLinkSite(
   return { label, generation, state, liveIndexing };
 }
 
+// Previews are valid only for the site's current link generation. Trashed and
+// purging sites serve nothing, so they have no entry.
+export async function readSiteLinkGenerations(
+  manager: EntityManager,
+  accountId: string,
+) {
+  const owned = await manager.getRepository(sites).find({
+    where: { accountId, state: In(["online", "offline"]) },
+    select: { id: true, linkGeneration: true },
+  });
+  return new Map(owned.map(({ id, linkGeneration }) => [id, linkGeneration]));
+}
+
 export function lockDeliverySite(
   manager: EntityManager,
   accountId: string,

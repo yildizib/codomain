@@ -1,0 +1,62 @@
+{
+  "brand": "Codomain",
+  "skipToContent": "Skip to content",
+  "language": "Language",
+  "languages": {
+    "en": "English",
+    "tr": "Türkçe"
+  },
+  "appearance": {
+    "label": "Appearance",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "actions": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "signOut": "Sign out",
+    "dismiss": "Dismiss",
+    "signIn": "Sign in"
+  },
+  "status": {
+    "loading": "Loading",
+    "unavailable": "The service is temporarily unavailable.",
+    "signedOut": "Sign in to continue."
+  },
+  "shell": {
+    "pageTitle": "{page} · Codomain",
+    "customer": {
+      "primaryNavigation": "Panel",
+      "accountNavigation": "Account",
+      "mobileNavigation": "Panel sections",
+      "overview": "Overview",
+      "overviewShort": "Summary",
+      "sites": "Sites",
+      "assistants": "Assistants",
+      "usage": "Usage",
+      "notifications": "Notifications",
+      "settings": "Settings",
+      "unread": "{count, plural, one {# unread notification} other {# unread notifications}}",
+      "notificationsLink": "Notifications"
+    },
+    "admin": {
+      "title": "Administration",
+      "primaryNavigation": "Administration sections",
+      "accountNavigation": "Administrator account",
+      "sectionPicker": "Section",
+      "status": "Status",
+      "customers": "Customers",
+      "announcements": "Announcements",
+      "email": "Email",
+      "limits": "Limits",
+      "maintenance": "Maintenance",
+      "administrators": "Administrators",
+      "audit": "Audit log",
+      "darkAppearance": "Dark appearance",
+      "lightAppearance": "Light appearance",
+      "followSystem": "Follow system"
+    }
+  }
+}

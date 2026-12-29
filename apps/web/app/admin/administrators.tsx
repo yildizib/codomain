@@ -6,51 +6,28 @@ import type {
   AdminAccountAction,
 } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { useLanguageValue } from "../../src/customer-language";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Select } from "../../src/components/ui/select";
+import { Dialog, DialogContent } from "../../src/components/ui/dialog";
+import { List, ListRow } from "../../src/components/ui/list";
+import { PageHeader } from "../../src/components/ui/page-header";
+import { StatusMark } from "../../src/components/ui/status-mark";
+import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Administrators",
-    email: "Administrator email",
-    password: "Initial password",
-    language: "Administrator language",
-    add: "Add administrator",
-    enable: "Enable",
-    disable: "Disable",
-    delete: "Delete",
-    active: "Active",
-    disabled: "Disabled",
-    pending: "Awaiting email verification",
-    failed: "Administrator management could not continue.",
-    conflict:
-      "The address is already in use or the action would remove the last active administrator.",
-    confirm: "Delete this administrator?",
-  },
-  tr: {
-    title: "Yöneticiler",
-    email: "Yönetici e-posta adresi",
-    password: "İlk parola",
-    language: "Yönetici dili",
-    add: "Yönetici ekle",
-    enable: "Etkinleştir",
-    disable: "Devre dışı bırak",
-    delete: "Sil",
-    active: "Etkin",
-    disabled: "Devre dışı",
-    pending: "E-posta doğrulaması bekleniyor",
-    failed: "Yönetici işlemi tamamlanamadı.",
-    conflict:
-      "Bu adres zaten kullanılıyor veya işlem son etkin yöneticiyi kaldıracak.",
-    confirm: "Bu yönetici silinsin mi?",
-  },
-};
 
-export function Administrators({ language }: { language: keyof typeof copy }) {
-  const text = copy[language];
+export function Administrators() {
+  const language = useLanguageValue();
+  const text = useAdminText("administrators");
   const [accounts, setAccounts] = useState<AdminAccounts>([]);
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState<"failed" | "conflict">();
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   useEffect(() => {
     const request = new AbortController();
     void api
@@ -79,6 +56,7 @@ export function Administrators({ language }: { language: keyof typeof copy }) {
         return;
       }
       form?.reset();
+      setAdding(false);
       setRefresh((previous) => previous + 1);
     } catch {
       setNotice("failed");
@@ -112,67 +90,131 @@ export function Administrators({ language }: { language: keyof typeof copy }) {
   }
 
   return (
-    <section aria-labelledby="administrators">
-      <h2 id="administrators">{text.title}</h2>
-      <form onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <label>
-            {text.email}
-            <input name="email" type="email" autoComplete="off" required />
-          </label>
-          <label>
-            {text.password}
-            <input
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              maxLength={128}
-              required
-            />
-          </label>
-          <label>
-            {text.language}
-            <select name="language" defaultValue={language}>
-              <option value="en">English</option>
-              <option value="tr">Türkçe</option>
-            </select>
-          </label>
-          <button>{text.add}</button>
-        </fieldset>
-      </form>
-      {notice && <p role="alert">{text[notice]}</p>}
-      <ul>
-        {accounts.map(({ id, email, verifiedAt, disabledAt }) => {
-          const action = disabledAt ? "enable" : "disable";
-          return (
-            <li key={id}>
-              <span>
-                {email} —{" "}
-                {disabledAt
-                  ? text.disabled
-                  : verifiedAt
-                    ? text.active
-                    : text.pending}
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => change(id, action)}
-              >
-                {text[action]}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => change(id, "delete")}
-              >
-                {text.delete}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <>
+      <PageHeader
+        title={text.pageTitle}
+        description={text.description}
+        action={
+          <Button
+            variant="primary"
+            onClick={() => {
+              setNotice(undefined);
+              setAdding(true);
+            }}
+          >
+            {text.add}
+          </Button>
+        }
+      />
+      {notice && !adding && <Notice tone="danger">{text[notice]}</Notice>}
+      <section aria-labelledby="administrators" className="grid min-w-0 gap-3">
+        <h2 id="administrators" className="sr-only">
+          {text.title}
+        </h2>
+        {accounts.length > 0 && (
+          <List>
+            {accounts.map(
+              ({ id, email, language: own, verifiedAt, disabledAt }) => {
+                const action = disabledAt ? "enable" : "disable";
+                return (
+                  <ListRow
+                    key={id}
+                    className="flex-wrap items-center justify-between gap-x-4 gap-y-2"
+                  >
+                    <div className="grid min-w-0 flex-1 basis-56 gap-0.5">
+                      <p className="break-all font-semibold">{email}</p>
+                      <p className="text-small text-muted">
+                        {own === "tr" ? "Türkçe" : "English"}
+                      </p>
+                    </div>
+                    <StatusMark
+                      kind={
+                        disabledAt
+                          ? "inactive"
+                          : verifiedAt
+                            ? "active"
+                            : "draft"
+                      }
+                    >
+                      {disabledAt
+                        ? text.disabled
+                        : verifiedAt
+                          ? text.active
+                          : text.pending}
+                    </StatusMark>
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        variant="quiet"
+                        disabled={busy}
+                        aria-label={`${text[action]}: ${email}`}
+                        onClick={() => change(id, action)}
+                      >
+                        {text[action]}
+                      </Button>
+                      <Button
+                        variant="quiet"
+                        disabled={busy}
+                        aria-label={`${text.delete}: ${email}`}
+                        onClick={() => change(id, "delete")}
+                      >
+                        {text.delete}
+                      </Button>
+                    </div>
+                  </ListRow>
+                );
+              },
+            )}
+          </List>
+        )}
+      </section>
+      <Dialog
+        open={adding}
+        onOpenChange={(open) => !open && !busy && setAdding(false)}
+      >
+        <DialogContent
+          title={text.dialogTitle}
+          description={text.dialogHelp}
+          closeLabel={text.close}
+        >
+          <form className="grid gap-4" onSubmit={submit}>
+            <fieldset
+              className="grid min-w-0 gap-4 border-0 p-0"
+              disabled={busy}
+            >
+              <Field label={text.email}>
+                <Input name="email" type="email" autoComplete="off" required />
+              </Field>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <Field label={text.password}>
+                  <Input
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
+                    required
+                  />
+                </Field>
+                <Field label={text.language}>
+                  <Select name="language" defaultValue={language}>
+                    <option value="en">English</option>
+                    <option value="tr">Türkçe</option>
+                  </Select>
+                </Field>
+              </div>
+              {notice && <Notice tone="danger">{text[notice]}</Notice>}
+              <div className="flex flex-wrap gap-3">
+                <Button variant="primary" type="submit">
+                  {text.add}
+                </Button>
+                <Button variant="quiet" onClick={() => setAdding(false)}>
+                  {text.cancel}
+                </Button>
+              </div>
+            </fieldset>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

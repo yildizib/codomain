@@ -115,6 +115,17 @@ import {
   adminRecoveryResultSchema,
   adminVerifyResultSchema,
   adminSetupRoutes,
+  adminAuditQuerySchema,
+  adminAuditRoute,
+  adminAuditSchema,
+  adminCustomerRoute,
+  adminCustomerSchema,
+  adminCustomersQuerySchema,
+  adminCustomersRoute,
+  adminCustomersSchema,
+  adminTrafficTopUpResultSchema,
+  adminTrafficTopUpRoute,
+  adminTrafficTopUpSchema,
 } from "./admin.ts";
 import {
   acceptedSchema,
@@ -167,6 +178,8 @@ import {
   siteIndexingRoute,
   siteIndexingSchema,
   usageReportRoute,
+  storageUseRoute,
+  storageUseSchema,
   usageReportQuerySchema,
   usageReportSchema,
 } from "./sites.ts";
@@ -267,6 +280,17 @@ function accountOperation(
   };
 }
 
+function queryParameters(schema: z.ZodObject) {
+  return Object.entries(schema.shape).map(([name, field]) => ({
+    name,
+    in: "query",
+    required: !field.isOptional(),
+    schema: z.toJSONSchema(
+      field instanceof z.ZodOptional ? field.unwrap() : field,
+    ),
+  }));
+}
+
 const panelCsrfHeaderParameter = {
   name: "X-CSRF-Token",
   in: "header",
@@ -361,6 +385,52 @@ export const openApiDocument = {
         "Set or clear a platform limit or an account override",
         acceptedSchema,
         adminLimitSchema,
+      ),
+    },
+    [`/${restPrefix}/${adminCustomersRoute}`]: {
+      get: {
+        ...accountOperation(
+          "listAdminCustomers",
+          "Search customer accounts with a bounded cursor page",
+          adminCustomersSchema,
+        ),
+        parameters: queryParameters(adminCustomersQuerySchema),
+      },
+    },
+    [`/${restPrefix}/${adminCustomerRoute.replace(":accountId", "{accountId}")}`]:
+      {
+        get: {
+          ...accountOperation(
+            "readAdminCustomer",
+            "Read one customer's summary, sites and effective limits",
+            adminCustomerSchema,
+          ),
+          parameters: [
+            {
+              name: "accountId",
+              in: "path",
+              required: true,
+              schema: z.toJSONSchema(z.uuid()),
+            },
+          ],
+        },
+      },
+    [`/${restPrefix}/${adminAuditRoute}`]: {
+      get: {
+        ...accountOperation(
+          "listAdminAudit",
+          "Read the administrator audit log, newest first",
+          adminAuditSchema,
+        ),
+        parameters: queryParameters(adminAuditQuerySchema),
+      },
+    },
+    [`/${restPrefix}/${adminTrafficTopUpRoute}`]: {
+      post: accountOperation(
+        "grantAdminTrafficTopUp",
+        "Grant an idempotent traffic top-up for the current UTC month",
+        adminTrafficTopUpResultSchema,
+        adminTrafficTopUpSchema,
       ),
     },
     [`/${restPrefix}/${maintenanceRoute}`]: {
@@ -781,6 +851,13 @@ export const openApiDocument = {
         ),
         parameters: [mutationHeaderParameter],
       },
+    },
+    [`/${restPrefix}/${storageUseRoute}`]: {
+      get: accountOperation(
+        "readStorageUse",
+        "Read used, available and total storage for your account",
+        storageUseSchema,
+      ),
     },
     [`/${restPrefix}/${usageReportRoute}`]: {
       get: {

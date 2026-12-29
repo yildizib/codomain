@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   EntitySchema,
   LessThan,
+  Like,
   type DataSource,
   type EntityManager,
 } from "typeorm";
@@ -58,6 +59,48 @@ export async function recordAdminAudit(
   id: string = randomUUID(),
 ) {
   await manager.getRepository(adminAudit).insert({ id, ...event });
+}
+
+export interface AdminAuditCursor {
+  occurredAt: Date;
+  id: string;
+}
+
+export async function listAdminAudit(
+  manager: EntityManager,
+  query: { action?: string; cursor?: AdminAuditCursor; limit: number },
+) {
+  const actions = query.action
+    ? [
+        { action: query.action },
+        {
+          action: Like(`${query.action.replace(/[\\%_]/g, (c) => `\\${c}`)}.%`),
+        },
+      ]
+    : [{}];
+  const { cursor } = query;
+  const cursors = cursor
+    ? [
+        { occurredAt: LessThan(cursor.occurredAt) },
+        { occurredAt: cursor.occurredAt, id: LessThan(cursor.id) },
+      ]
+    : [{}];
+  const rows = await manager.getRepository(adminAudit).find({
+    where: actions.flatMap((action) =>
+      cursors.map((position) => ({ ...action, ...position })),
+    ),
+    order: { occurredAt: "DESC", id: "DESC" },
+    take: query.limit + 1,
+  });
+  const entries = rows.slice(0, query.limit);
+  const last = entries.at(-1);
+  return {
+    entries,
+    next:
+      rows.length > query.limit && last
+        ? { occurredAt: last.occurredAt, id: last.id }
+        : null,
+  };
 }
 
 export function findAdminAudit(

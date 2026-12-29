@@ -1,0 +1,65 @@
+{
+  "title": "Siteler",
+  "count": "{count} site",
+  "newSite": "Yeni site",
+  "close": "Kapat",
+  "cancel": "Vazgeç",
+  "loading": "Siteler yükleniyor…",
+  "loadError": "Siteler yüklenemedi.",
+  "retry": "Yeniden dene",
+  "emptyTitle": "Henüz siten yok",
+  "emptyText": "İlk siteni oluştur. İçeriği asistanın hazırlar.",
+  "listLabel": "Siteler",
+  "status": {
+    "live": "V{version} yayında",
+    "liveNoVersion": "Yayında",
+    "off": "Yayında değil",
+    "preview": "V{version} önizlemede",
+    "deleting": "Siliniyor"
+  },
+  "traffic": {
+    "withLimit": "Bu ay {used} / {limit}",
+    "noLimit": "Bu ay {used}",
+    "none": "Henüz trafik verisi yok"
+  },
+  "trash": {
+    "title": "Çöp kutusu",
+    "hint": "Silinen siteler kısa süre saklanır. Geri aldığın site yayın dışı açılır.",
+    "restoreBefore": "Son geri alma: {date}",
+    "restore": "Geri al",
+    "purge": "Kalıcı sil",
+    "restored": "Site yayın dışı geri alındı.",
+    "purgeTitle": "{name} kalıcı olarak silinsin mi?",
+    "purgeText": "Bu işlem geri alınamaz. Adres başkalarına açılır.",
+    "purgeConfirm": "Onaylamak için {label} yaz",
+    "purging": "Kalıcı silme istendi. Koruma bekleniyor."
+  },
+  "create": {
+    "title": "Yeni site",
+    "text": "Adresini ayır, içeriği asistanın hazırlasın.",
+    "address": "Adres",
+    "addressHint": "3 ile 32 arası harf, rakam veya tek tire.",
+    "addressPlaceholder": "atlas-ofis",
+    "name": "Site adı",
+    "namePlaceholder": "Atlas Mimarlık",
+    "description": "Açıklama (isteğe bağlı)",
+    "submit": "Siteyi aç",
+    "suggestions": "Boş adresler",
+    "created": "Site yayın dışı açıldı: {hostname}"
+  },
+  "result": {
+    "signIn": "Devam etmek için doğrulanmış e-postanla giriş yap.",
+    "failed": "Olmadı. Yeniden dene.",
+    "capacity": "Site hakkının tamamını kullandın ({inUse}/{limit}).",
+    "invalid-name": "En fazla 100 karakterlik bir site adı yaz.",
+    "invalid-address": "3 ile 32 arası harf, rakam veya aradaki tek tireleri kullan.",
+    "invalid-description": "Açıklama en fazla 500 karakter olabilir.",
+    "name-unavailable": "Bu adla bir siten zaten var.",
+    "address-unavailable": "Bu adres kullanılamıyor. Bir alternatif seç.",
+    "not-found": "Bu site artık yok.",
+    "not-restorable": "Bu site artık geri alınamaz.",
+    "confirmation-mismatch": "Adres eşleşmiyor.",
+    "deletion-pending": "Kalıcı silme istendi. Koruma bekleniyor.",
+    "change-limit": "Site 24 saatlik adres değişikliği sınırına ulaştı."
+  }
+}

@@ -6,10 +6,10 @@
 
 2026-12-15 · The PO accepted `fb0e224ef4060319f32ce2deec0a8bd074fdb7e7` under the [documentation-only delivery gate](../../quality-profile.md#documentation-only-delivery-gate). [PR #83](https://github.com/yildizib/codomain/pull/83) was squash-merged into `develop` as `5b080714f58dc1896ed7a1e90e2c584a1a279f50`; the merged tree equals the accepted tree. #82 is closed. **5/5 leaf tasks completed.**
 
-| Criterion | Result | Evidence |
-| --- | --- | --- |
-| K1 | PASS | [Decision trace](decision-trace.md): 261 decisions and 20 amendments. The independent review compared 17 product wording rows, 9 precedence rows and 25 sampled rows with their sources. |
-| K2 | PASS | Links and anchors, GFM rendering, whitespace and Gitleaks passed on the accepted commit. The Phase 12 gate and the separate production authorization are explicit. |
+| Criterion | Result | Evidence                                                                                                                                                                                 |
+| --------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| K1        | PASS   | [Decision trace](decision-trace.md): 261 decisions and 20 amendments. The independent review compared 17 product wording rows, 9 precedence rows and 25 sampled rows with their sources. |
+| K2        | PASS   | Links and anchors, GFM rendering, whitespace and Gitleaks passed on the accepted commit. The Phase 12 gate and the separate production authorization are explicit.                       |
 
 Earlier candidates failed review and were corrected: `dfe311c` (nine pending precedence rows and the trace header) and `7f1ae38` (one sentence stated CI placement more strictly than decided). No CI ran, because no PR workflow exists before Phase 02. The architecture assessment found no contract or ADR change.
 
@@ -34,6 +34,7 @@ The PO accepted the documentation migration at `6ccf898550735cbd7a949fb794614d66
 [PR #79](https://github.com/yildizib/codomain/pull/79) was squash-merged into `develop` as `df87962455e4821e6736d78b186d5e252aafe50f`; the merged tree matches the accepted candidate, and [issue #78](https://github.com/yildizib/codomain/issues/78) is closed. The remote task branch and the temporary local archive branch were removed after verification. Production was not touched.
 
 ## Evidence and open items
+
 ### FREEZE — 2026-12-15
 
 - Candidate base is the local restart `b7c52c704fbb64a6210948ca83534cca8e90d4a6` (`Restart Codomain from the product vision`). Verified with `git merge-base --is-ancestor b2861d8 HEAD` (exit 0): `origin/develop` (`b2861d8`) is an ancestor. The restart itself remains in history.
@@ -42,7 +43,6 @@ The PO accepted the documentation migration at `6ccf898550735cbd7a949fb794614d66
 - `/opt/homebrew/bin/pandoc` 3.11 rendered the nine scoped Markdown files as GFM to HTML5 successfully. This verifies rendering, not link/anchor resolution.
 - Application build/tests and executable-line coverage are not applicable to this documentation-only candidate. No GitHub CI was run under the one-time owner approval; independent link/anchor verification remains open.
 - For any restart or service restart, remove obsolete generated/restart state only after its replacement is confirmed healthy, retain recoverable data and safeguards, and stop if uncertain.
-
 
 - F-023/MIGRATE handoff: Developer verified 46 parent IDs, 93 leaf IDs and descriptions, 261 decision references, K01–K20, D01–D25, 15 phases and 101 relative links and anchors. No whitespace findings. The checks covered the unstaged local result; fixed-candidate checks remain open. The Developer confirmed all writers stopped before transfer.
 

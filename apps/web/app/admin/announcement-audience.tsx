@@ -9,123 +9,16 @@ import {
   type AnnouncementDraft,
 } from "@codomain/contracts/announcements";
 import { createPanelApi } from "../../src/api-client";
+import { Notice } from "../../src/components/ui/notice";
+import { useLanguageValue } from "../../src/customer-language";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Select } from "../../src/components/ui/select";
+import { Checkbox } from "../../src/components/ui/checkbox";
+import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Announcement audience",
-    help: "Leave filters blank to match all verified accounts. Traffic uses the current pool or site quotas. MCP activity and sign-ins use retained records.",
-    accounts: "Account IDs (comma separated)",
-    emails: "Email addresses (comma separated)",
-    status: "Account status",
-    language: "Profile language",
-    registered: "Registration date range",
-    lastSignIn: "Last successful sign-in range",
-    sites: "Site count",
-    activeSites: "Online, unrestricted site count",
-    from: "From",
-    through: "Through",
-    min: "Minimum",
-    max: "Maximum",
-    minimumStoragePercent: "Minimum storage utilization (%)",
-    minimumTrafficPercent: "Minimum traffic utilization (%)",
-    usedMcpSince: "Recorded MCP site activity since",
-    submit: "Preview audience",
-    invalid: "Check the IDs, email addresses, and filter ranges.",
-    failed: "The audience preview could not be loaded.",
-    matched: "Matched",
-    dashboard: "Dashboard enabled",
-    email: "Email enabled",
-    sample: "Sample of matching accounts (up to 50)",
-    schedule: "Schedule announcement",
-    scheduled: "Announcement scheduled.",
-    scheduleFailed:
-      "The announcement could not be scheduled. Check the dates and reload the draft.",
-    scheduleInvalid:
-      "Enter an end time after the start time, and choose a delivery channel and placement.",
-    scheduleSettings: "Delivery settings",
-    start: "Start time (blank to send now)",
-    end: "End time",
-    targeting: "Targeting",
-    dynamic: "Evaluate at send time",
-    static: "Freeze matching accounts now",
-    channels: { dashboard: "Dashboard", email: "Email" },
-    placements: {
-      notification: "Notification",
-      banner: "Banner",
-      modal: "Modal",
-      toast: "Toast",
-    },
-    presentation: "Dashboard placements",
-    dismissible: {
-      banner: "Allow banner dismissal",
-      modal: "Allow modal dismissal",
-    },
-    states: {
-      active: "Active",
-      suspended: "Suspended",
-      "pending-deletion": "Pending deletion",
-    },
-    languages: { en: "English", tr: "Turkish" },
-  },
-  tr: {
-    title: "Duyuru hedef kitlesi",
-    help: "Tüm doğrulanmış hesapları eşleştirmek için filtreleri boş bırakın. Trafik için güncel havuz veya site kotası kullanılır. MCP etkinliği ve girişler saklanan kayıtlardan alınır.",
-    accounts: "Hesap kimlikleri (virgülle ayırın)",
-    emails: "E-posta adresleri (virgülle ayırın)",
-    status: "Hesap durumu",
-    language: "Profil dili",
-    registered: "Kayıt tarihi aralığı",
-    lastSignIn: "Son başarılı giriş tarihi aralığı",
-    sites: "Site sayısı",
-    activeSites: "Çevrimiçi ve kısıtlanmamış site sayısı",
-    from: "Başlangıç",
-    through: "Bitiş",
-    min: "En az",
-    max: "En çok",
-    minimumStoragePercent: "En az depolama kullanımı (%)",
-    minimumTrafficPercent: "En az trafik kullanımı (%)",
-    usedMcpSince: "Bu tarihten sonra kayıtlı MCP site etkinliği",
-    submit: "Hedef kitleyi önizle",
-    invalid:
-      "Kimlikleri, e-posta adreslerini ve filtre aralıklarını kontrol edin.",
-    failed: "Hedef kitle önizlemesi yüklenemedi.",
-    matched: "Eşleşen",
-    dashboard: "Kontrol paneli açık",
-    email: "E-posta açık",
-    sample: "Eşleşen hesaplardan örnekler (en fazla 50)",
-    schedule: "Duyuruyu zamanla",
-    scheduled: "Duyuru zamanlandı.",
-    scheduleFailed:
-      "Duyuru zamanlanamadı. Tarihleri kontrol edin ve taslağı yeniden yükleyin.",
-    scheduleInvalid:
-      "Başlangıçtan sonraki bir bitiş zamanı girin, teslimat kanalı ve gösterim yeri seçin.",
-    scheduleSettings: "Teslimat ayarları",
-    start: "Başlangıç (hemen göndermek için boş bırakın)",
-    end: "Bitiş zamanı",
-    targeting: "Hedefleme",
-    dynamic: "Gönderim sırasında değerlendir",
-    static: "Eşleşen hesapları şimdi sabitle",
-    channels: { dashboard: "Kontrol paneli", email: "E-posta" },
-    placements: {
-      notification: "Bildirim",
-      banner: "Bant",
-      modal: "Pencere",
-      toast: "Geçici bildirim",
-    },
-    presentation: "Kontrol panelinde gösterim yerleri",
-    dismissible: {
-      banner: "Bant kapatılabilsin",
-      modal: "Pencere kapatılabilsin",
-    },
-    states: {
-      active: "Etkin",
-      suspended: "Askıya alınmış",
-      "pending-deletion": "Silinmeyi bekliyor",
-    },
-    languages: { en: "İngilizce", tr: "Türkçe" },
-  },
-};
 const statuses = announcementAccountStatusSchema.options;
 const languages = ["en", "tr"] as const;
 const dateRanges = ["registered", "lastSignIn"] as const;
@@ -140,13 +33,12 @@ function localDateToIso(value: string) {
 }
 
 export function AnnouncementAudience({
-  language,
   draft,
 }: {
-  language: "en" | "tr";
   draft?: AnnouncementDraft | undefined;
 }) {
-  const text = copy[language];
+  const language = useLanguageValue();
+  const text = useAdminText("announcementAudience");
   const [result, setResult] = useState<AnnouncementAudiencePreview>();
   const [status, setStatus] = useState<
     "invalid" | "failed" | "scheduled" | "scheduleFailed" | "scheduleInvalid"
@@ -277,152 +169,170 @@ export function AnnouncementAudience({
   }
 
   return (
-    <details>
-      <summary>{text.title}</summary>
-      <p>{text.help}</p>
+    <details className="rounded-card border border-line bg-surface p-[18px] desk:p-6">
+      <summary className="min-h-11 cursor-pointer font-semibold">
+        {text.title}
+      </summary>
+      <p className="mt-2 text-muted">{text.help}</p>
       <form
+        className="mt-4 grid gap-4"
         onSubmit={submit}
         onChange={() => {
           setResult(undefined);
           setStatus(undefined);
         }}
       >
-        <fieldset disabled={busy}>
-          <legend>{text.title}</legend>
-          <label>
-            {text.accounts}
-            <input name="accounts" />
-          </label>
-          <label>
-            {text.emails}
-            <input name="emails" />
-          </label>
-          <fieldset>
-            <legend>{text.status}</legend>
-            {statuses.map((value) => (
-              <label key={value}>
-                <input type="checkbox" name="statuses" value={value} />
-                {text.states[value]}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>{text.language}</legend>
-            {languages.map((value) => (
-              <label key={value}>
-                <input type="checkbox" name="languages" value={value} />
-                {text.languages[value]}
-              </label>
-            ))}
-          </fieldset>
+        <fieldset className="grid min-w-0 gap-3 border-0 p-0" disabled={busy}>
+          <legend className="sr-only">{text.title}</legend>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <Field label={text.accounts}>
+              <Input name="accounts" />
+            </Field>
+            <Field label={text.emails}>
+              <Input name="emails" />
+            </Field>
+          </div>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <fieldset className="grid min-w-0 content-start gap-3 border-0 p-0">
+              <legend className="mb-1 font-semibold">{text.status}</legend>
+              {statuses.map((value) => (
+                <Checkbox
+                  key={value}
+                  name="statuses"
+                  value={value}
+                  label={text.states[value]}
+                />
+              ))}
+            </fieldset>
+            <fieldset className="grid min-w-0 content-start gap-3 border-0 p-0">
+              <legend className="mb-1 font-semibold">{text.language}</legend>
+              {languages.map((value) => (
+                <Checkbox
+                  key={value}
+                  name="languages"
+                  value={value}
+                  label={text.languages[value]}
+                />
+              ))}
+            </fieldset>
+          </div>
           {dateRanges.map((key) => (
-            <fieldset key={key}>
-              <legend>{text[key]}</legend>
-              <label>
-                {text.from}
-                <input type="datetime-local" name={`${key}-from`} />
-              </label>
-              <label>
-                {text.through}
-                <input type="datetime-local" name={`${key}-through`} />
-              </label>
+            <fieldset
+              className="grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
+              key={key}
+            >
+              <legend className="mb-1 font-semibold sm:col-span-2">
+                {text[key]}
+              </legend>
+              <Field label={text.from}>
+                <Input type="datetime-local" name={`${key}-from`} />
+              </Field>
+              <Field label={text.through}>
+                <Input type="datetime-local" name={`${key}-through`} />
+              </Field>
             </fieldset>
           ))}
           {counts.map((key) => (
-            <fieldset key={key}>
-              <legend>{text[key]}</legend>
-              <label>
-                {text.min}
-                <input type="number" min={0} name={`${key}-min`} />
-              </label>
-              <label>
-                {text.max}
-                <input type="number" min={0} name={`${key}-max`} />
-              </label>
+            <fieldset
+              className="grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
+              key={key}
+            >
+              <legend className="mb-1 font-semibold sm:col-span-2">
+                {text[key]}
+              </legend>
+              <Field label={text.min}>
+                <Input type="number" min={0} name={`${key}-min`} />
+              </Field>
+              <Field label={text.max}>
+                <Input type="number" min={0} name={`${key}-max`} />
+              </Field>
             </fieldset>
           ))}
-          {percents.map((key) => (
-            <label key={key}>
-              {text[key]}
-              <input type="number" min={1} max={100} name={key} />
-            </label>
-          ))}
-          <label>
-            {text.usedMcpSince}
-            <input type="datetime-local" name="usedMcpSince" />
-          </label>
-          <button type="submit" value="preview">
-            {text.submit}
-          </button>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            {percents.map((key) => (
+              <Field key={key} label={text[key]}>
+                <Input type="number" min={1} max={100} name={key} />
+              </Field>
+            ))}
+            <Field label={text.usedMcpSince}>
+              <Input type="datetime-local" name="usedMcpSince" />
+            </Field>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" value="preview">
+              {text.submit}
+            </Button>
+          </div>
           {draft && (
-            <fieldset>
-              <legend>
+            <fieldset className="grid min-w-0 gap-3 border-0 p-0">
+              <legend className="mb-1 font-semibold">
                 {text.scheduleSettings}:{" "}
                 {draft.content.translations[language]?.title ??
                   draft.content.translations.en.title}
               </legend>
-              <label>
-                {text.start}
-                <input type="datetime-local" name="startsAt" />
-              </label>
-              <label>
-                {text.end}
-                <input type="datetime-local" name="endsAt" />
-              </label>
-              <label>
-                {text.targeting}
-                <select name="targeting">
-                  <option value="dynamic">{text.dynamic}</option>
-                  <option value="static">{text.static}</option>
-                </select>
-              </label>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <Field label={text.start}>
+                  <Input type="datetime-local" name="startsAt" />
+                </Field>
+                <Field label={text.end}>
+                  <Input type="datetime-local" name="endsAt" />
+                </Field>
+                <Field label={text.targeting}>
+                  <Select name="targeting">
+                    <option value="dynamic">{text.dynamic}</option>
+                    <option value="static">{text.static}</option>
+                  </Select>
+                </Field>
+              </div>
               {channels.map((channel) => (
-                <label key={channel}>
-                  <input
-                    type="checkbox"
-                    name="channels"
-                    value={channel}
-                    defaultChecked={channel === "dashboard"}
-                  />
-                  {text.channels[channel]}
-                </label>
+                <Checkbox
+                  key={channel}
+                  name="channels"
+                  value={channel}
+                  defaultChecked={channel === "dashboard"}
+                  label={text.channels[channel]}
+                />
               ))}
-              <fieldset>
-                <legend>{text.presentation}</legend>
+              <fieldset className="grid min-w-0 gap-3 border-0 p-0">
+                <legend className="mb-1 font-semibold">
+                  {text.presentation}
+                </legend>
                 {placements.map((placement) => (
-                  <label key={placement}>
-                    <input
-                      type="checkbox"
-                      name="placements"
-                      value={placement}
-                      defaultChecked={placement === "notification"}
-                    />
-                    {text.placements[placement]}
-                  </label>
+                  <Checkbox
+                    key={placement}
+                    name="placements"
+                    value={placement}
+                    defaultChecked={placement === "notification"}
+                    label={text.placements[placement]}
+                  />
                 ))}
-                <label>
-                  <input type="checkbox" name="dismissBanner" defaultChecked />
-                  {text.dismissible.banner}
-                </label>
-                <label>
-                  <input type="checkbox" name="dismissModal" defaultChecked />
-                  {text.dismissible.modal}
-                </label>
+                <Checkbox
+                  name="dismissBanner"
+                  defaultChecked
+                  label={text.dismissible.banner}
+                />
+                <Checkbox
+                  name="dismissModal"
+                  defaultChecked
+                  label={text.dismissible.modal}
+                />
               </fieldset>
-              <button type="submit" value="schedule">
-                {text.schedule}
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="primary" type="submit" value="schedule">
+                  {text.schedule}
+                </Button>
+              </div>
             </fieldset>
           )}
         </fieldset>
       </form>
-      {status && <p role="status">{text[status]}</p>}
+      {status && <Notice>{text[status]}</Notice>}
       {result && (
         <>
-          <p role="status">
+          <Notice>
             {text.matched}: {result.matched} · {text.dashboard}:{" "}
             {result.dashboard} · {text.email}: {result.email}
-          </p>
+          </Notice>
           {result.sample.length > 0 && (
             <>
               <h3>{text.sample}</h3>

@@ -6,13 +6,13 @@ Decision records and their reasons are indexed in [architecture/README.md](archi
 
 Codomain is a **modular monolith with separate process entry points**. A browser, an AI assistant and a background job can invoke the same publishing rules. None can bypass those rules by writing directly to a live directory. A publication changes which immutable snapshot visitors see.
 
-| Question | Start here |
-| --- | --- |
-| Where does a request go? | [Runtime topology](#1-runtime-topology) · [Interfaces and identity](#3-interfaces-and-identity) |
-| Where does new code belong? | [Code boundaries](#2-code-boundaries) · [Data ownership](#4-data-ownership) |
-| How do edits become public? | [Drafts and uploads](#5-drafts-and-uploads) · [Publication](#6-publication-and-rollback) · [Delivery](#7-static-delivery-and-traffic) |
-| What happens after a failure? | [Jobs](#8-background-work-and-events) · [Operations](#9-deployment-and-operations) · [Recovery](#10-backup-and-recovery) |
-| What must be demonstrated? | [Verification](#11-verification-and-release-gates) |
+| Question                      | Start here                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Where does a request go?      | [Runtime topology](#1-runtime-topology) · [Interfaces and identity](#3-interfaces-and-identity)                                       |
+| Where does new code belong?   | [Code boundaries](#2-code-boundaries) · [Data ownership](#4-data-ownership)                                                           |
+| How do edits become public?   | [Drafts and uploads](#5-drafts-and-uploads) · [Publication](#6-publication-and-rollback) · [Delivery](#7-static-delivery-and-traffic) |
+| What happens after a failure? | [Jobs](#8-background-work-and-events) · [Operations](#9-deployment-and-operations) · [Recovery](#10-backup-and-recovery)              |
+| What must be demonstrated?    | [Verification](#11-verification-and-release-gates)                                                                                    |
 
 ## 1. Runtime topology
 
@@ -50,14 +50,14 @@ The diagram shows runtime connections, not source dependencies. The API, MCP ser
 
 API and MCP read verified files only through the Content manifest reader, after authorization. Export archives live in a private area outside every public root; the API serves them to the signed-in owner.
 
-| Entry point | Responsibility | Excluded responsibility |
-| --- | --- | --- |
-| Caddy | Host routing, panel TLS, static transfer, compression, range and cache behavior | Deciding who owns a site or which version may be published |
-| `web` | Landing page, onboarding, customer Dashboard and Super Admin UI | Database access, business authorization, a second application backend |
-| `api` | REST, panel authentication, SSE and internal site resolution | Running scans, builds or long jobs inside requests |
-| `mcp` | Authenticate assistants, expose tools, receive uploads and report progress | Managing accounts, issuing tokens or overriding publication policy |
-| `worker` | Scheduled and queued work, scanning, materializing content, notifications, cleanup and backups | Trusting an old authorization decision merely because a job was queued |
-| `cli` (commands in the Worker image, run on the host) | Bootstrap token, SMTP repair, administrator recovery and full restore through shared use cases | Any network interface; a fifth deployable application |
+| Entry point                                           | Responsibility                                                                                 | Excluded responsibility                                                |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Caddy                                                 | Host routing, panel TLS, static transfer, compression, range and cache behavior                | Deciding who owns a site or which version may be published             |
+| `web`                                                 | Landing page, onboarding, customer Dashboard and Super Admin UI                                | Database access, business authorization, a second application backend  |
+| `api`                                                 | REST, panel authentication, SSE and internal site resolution                                   | Running scans, builds or long jobs inside requests                     |
+| `mcp`                                                 | Authenticate assistants, expose tools, receive uploads and report progress                     | Managing accounts, issuing tokens or overriding publication policy     |
+| `worker`                                              | Scheduled and queued work, scanning, materializing content, notifications, cleanup and backups | Trusting an old authorization decision merely because a job was queued |
+| `cli` (commands in the Worker image, run on the host) | Bootstrap token, SMTP repair, administrator recovery and full restore through shared use cases | Any network interface; a fifth deployable application                  |
 
 Expose only the intended Caddy routes publicly. PostgreSQL, Redis, ClamAV, local SMTP and internal delivery endpoints stay on private networks. Local Postfix listens at `smtp:25` inside Compose and has a persistent outbound queue. NFS is a backup destination, never a live serving dependency.
 
@@ -102,15 +102,15 @@ Keep a capability's code together rather than creating a class per table or an i
 
 ### Capability ownership
 
-| Capability | Owns | Example invariant |
-| --- | --- | --- |
-| Identity and access | Accounts, credentials, sessions, sign-in history, tokens, challenges, support grants | A support grant can never authorize a mutation as the customer. |
-| Sites | Names, host reservations, lifecycle, restrictions and the live indexing setting | An address and initial draft exist when site creation succeeds. |
-| Content | Draft revisions, edit leases, upload sessions, immutable files and references | A failed batch never replaces the last clean draft. |
-| Publishing | Versions, previews, live selection, redirects, versioned SEO settings, SEO reports and all shared links, including draft links | A preview remains tied to its original version. |
-| Usage | Limits, reservations, traffic periods, top-ups and analytics | Concurrent uploads cannot spend the same free capacity. |
-| Communications | Preferences, delivery attempts, announcements, notification state and SMTP configuration | Required messages cannot be disabled by a preference. |
-| Operations | Administrative actions, job reconciliation, audit, customer activity, export requests and archives, recovery records and maintenance | Restoring a backup cannot reactivate permanently deleted data. |
+| Capability          | Owns                                                                                                                                 | Example invariant                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Identity and access | Accounts, credentials, sessions, sign-in history, tokens, challenges, support grants                                                 | A support grant can never authorize a mutation as the customer. |
+| Sites               | Names, host reservations, lifecycle, restrictions and the live indexing setting                                                      | An address and initial draft exist when site creation succeeds. |
+| Content             | Draft revisions, edit leases, upload sessions, immutable files and references                                                        | A failed batch never replaces the last clean draft.             |
+| Publishing          | Versions, previews, live selection, redirects, versioned SEO settings, SEO reports and all shared links, including draft links       | A preview remains tied to its original version.                 |
+| Usage               | Limits, reservations, traffic periods, top-ups and analytics                                                                         | Concurrent uploads cannot spend the same free capacity.         |
+| Communications      | Preferences, delivery attempts, announcements, notification state and SMTP configuration                                             | Required messages cannot be disabled by a preference.           |
+| Operations          | Administrative actions, job reconciliation, audit, customer activity, export requests and archives, recovery records and maintenance | Restoring a backup cannot reactivate permanently deleted data.  |
 
 One business operation may use several capabilities. For example, creating a site checks account capacity, reserves its name and address and establishes the draft in a single database transaction. Coordinate through the owning capabilities' interfaces within that transaction. Do not split the operation into independent network calls.
 
@@ -118,16 +118,16 @@ One business operation may use several capabilities. For example, creating a sit
 
 The named task introduces each contract; later tasks extend it.
 
-| Port (owner) | Introduced by |
-| --- | --- |
-| Operation and dispatch (Operations) | T03.03 |
-| Authorization context and eligibility, OTP challenge (Identity and access) | T04.01 |
-| Effective limits (Usage) | T04.01 |
-| Delivery attempt (Communications) | T04.01 |
-| Audit append, `RecoveryLedger` (Operations) | T04.01 |
-| Account-capacity lock (Usage), activity append (Operations) | T05.01 |
-| Manifest reader (Content) | T07.03 |
-| Shared link issue and revoke (Publishing) | T07.04 |
+| Port (owner)                                                               | Introduced by |
+| -------------------------------------------------------------------------- | ------------- |
+| Operation and dispatch (Operations)                                        | T03.03        |
+| Authorization context and eligibility, OTP challenge (Identity and access) | T04.01        |
+| Effective limits (Usage)                                                   | T04.01        |
+| Delivery attempt (Communications)                                          | T04.01        |
+| Audit append, `RecoveryLedger` (Operations)                                | T04.01        |
+| Account-capacity lock (Usage), activity append (Operations)                | T05.01        |
+| Manifest reader (Content)                                                  | T07.03        |
+| Shared link issue and revoke (Publishing)                                  | T07.04        |
 
 The independent-storage adapter behind `RecoveryLedger` arrives in T12.02. Until then its entries stay pending in PostgreSQL and are not protected against server loss.
 
@@ -135,13 +135,13 @@ The independent-storage adapter behind `RecoveryLedger` arrives in T12.02. Until
 
 ### Public contracts
 
-| Surface | Contract |
-| --- | --- |
-| Panel | HTTPS. Next.js statically generates the landing page and renders interactive dashboards. Use TanStack Query for server state; introduce local shared state only when needed. |
-| REST | `/api/v1/` on the panel origin. Validate DTOs, publish OpenAPI, generate the TypeScript client and check the generated contract in CI. |
-| Events | `/api/v1/events` on the same origin. SSE carries authorized notification and job updates. Derive the recipient only from the session, never from a client-supplied account or channel; scope replay to it and close the stream when the session ends. Reconnect automatically and refresh authoritative state after a gap. |
-| MCP | `/mcp` on the same HTTPS origin, Streamable HTTP and Bearer tokens. Reject plaintext MCP requests. Never substitute a panel cookie for a token. |
-| Customer sites | HTTP on an HTTP-compatible customer suffix. Match live, draft and preview hosts separately from management routes. Never serve customer files on the panel origin. |
+| Surface        | Contract                                                                                                                                                                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Panel          | HTTPS. Next.js statically generates the landing page and renders interactive dashboards. Use TanStack Query for server state; introduce local shared state only when needed.                                                                                                                                               |
+| REST           | `/api/v1/` on the panel origin. Validate DTOs, publish OpenAPI, generate the TypeScript client and check the generated contract in CI.                                                                                                                                                                                     |
+| Events         | `/api/v1/events` on the same origin. SSE carries authorized notification and job updates. Derive the recipient only from the session, never from a client-supplied account or channel; scope replay to it and close the stream when the session ends. Reconnect automatically and refresh authoritative state after a gap. |
+| MCP            | `/mcp` on the same HTTPS origin, Streamable HTTP and Bearer tokens. Reject plaintext MCP requests. Never substitute a panel cookie for a token.                                                                                                                                                                            |
+| Customer sites | HTTP on an HTTP-compatible customer suffix. Match live, draft and preview hosts separately from management routes. Never serve customer files on the panel origin.                                                                                                                                                         |
 
 Use one application error classification across transports. Return a stable English machine code, localized message and actionable context, such as the current revision, remaining quota, invalid paths or retry time. REST distinguishes invalid input, authentication failure, forbidden action, missing resource, state conflict, rate limit and temporary unavailability. MCP maps the same outcomes into structured tool results without leaking another account's data. Use `429` with `Retry-After` for request limits and `503` with `Retry-After` for maintenance.
 
@@ -156,15 +156,15 @@ Keep wire changes additive within an API version. Test the generated client and 
 - Upload transfer uses the panel origin and checks the Bearer token on every request. An upload ID alone grants nothing.
 - Cover each surface with a two-account negative test.
 
-| Surface | Identity source | Ownership check | What another account sees |
-| --- | --- | --- | --- |
-| REST | Panel session cookie, with CSRF and origin checks | The use case scopes every lookup to the effective account | `404`, identical to a missing resource |
-| Administrator and support | Administrator session; the grant is held on the server | Application authorization enforces read-only access and the granted account, including direct requests | Customers never reach these routes; the client never selects the account |
-| SSE | The same panel session | Only the session's own notification and job events, replayed within that scope | No events from another account |
-| MCP | Bearer token, authenticated on every request | The token covers its owner's sites only; transport and work sessions belong to their token | A structured not-found result, identical to a missing resource |
-| Upload transfer | Bearer token, authenticated on every request | The upload is bound to account, site and issuing token | The same not-found result |
-| Private delivery | Hostname and path; the link host is the capability, with no account | Hostname claim, site, surface, restriction and revocation, all before any file lookup | An invalid, revoked or unknown link host returns the standard 404 and reveals nothing about the site |
-| Errors | Not applicable | Context such as revision, quota or paths is added only after ownership passes | The same code, status, message and context as a missing resource |
+| Surface                   | Identity source                                                     | Ownership check                                                                                        | What another account sees                                                                            |
+| ------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| REST                      | Panel session cookie, with CSRF and origin checks                   | The use case scopes every lookup to the effective account                                              | `404`, identical to a missing resource                                                               |
+| Administrator and support | Administrator session; the grant is held on the server              | Application authorization enforces read-only access and the granted account, including direct requests | Customers never reach these routes; the client never selects the account                             |
+| SSE                       | The same panel session                                              | Only the session's own notification and job events, replayed within that scope                         | No events from another account                                                                       |
+| MCP                       | Bearer token, authenticated on every request                        | The token covers its owner's sites only; transport and work sessions belong to their token             | A structured not-found result, identical to a missing resource                                       |
+| Upload transfer           | Bearer token, authenticated on every request                        | The upload is bound to account, site and issuing token                                                 | The same not-found result                                                                            |
+| Private delivery          | Hostname and path; the link host is the capability, with no account | Hostname claim, site, surface, restriction and revocation, all before any file lookup                  | An invalid, revoked or unknown link host returns the standard 404 and reveals nothing about the site |
+| Errors                    | Not applicable                                                      | Context such as revision, quota or paths is added only after ownership passes                          | The same code, status, message and context as a missing resource                                     |
 
 ### Authorization sequence
 
@@ -187,27 +187,27 @@ Use Tailwind CSS, shadcn/ui, Lucide, React Hook Form, Zod, TanStack Table, Recha
 
 ## 4. Data ownership
 
-| Store | Authoritative for | Recovery behavior |
-| --- | --- | --- |
-| PostgreSQL | Accounts, policies, version and file metadata, references, publication pointers, restrictions, usage, critical operation records and audit | Restore a consistent recovery point and apply current deletion records before allowing access. |
-| Persistent local filesystem | Verified content bytes, private in-flight files and short-lived generated archives in distinct areas | Back up referenced permanent bytes. Reconcile temporary work instead of treating it as published content. |
-| Redis | Current panel sessions, BullMQ execution state and disposable coordination or cache data | Persist across ordinary restarts. Exclude all Redis state from backups; recreate safe work from PostgreSQL after disaster recovery. |
-| Independent recovery storage | NFS backup sets, current deletion and security records, separate recovery copies of application keys | Keep keys out of backup sets. Never overwrite current safeguards with older backup state. |
+| Store                        | Authoritative for                                                                                                                          | Recovery behavior                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL                   | Accounts, policies, version and file metadata, references, publication pointers, restrictions, usage, critical operation records and audit | Restore a consistent recovery point and apply current deletion records before allowing access.                                      |
+| Persistent local filesystem  | Verified content bytes, private in-flight files and short-lived generated archives in distinct areas                                       | Back up referenced permanent bytes. Reconcile temporary work instead of treating it as published content.                           |
+| Redis                        | Current panel sessions, BullMQ execution state and disposable coordination or cache data                                                   | Persist across ordinary restarts. Exclude all Redis state from backups; recreate safe work from PostgreSQL after disaster recovery. |
+| Independent recovery storage | NFS backup sets, current deletion and security records, separate recovery copies of application keys                                       | Keep keys out of backup sets. Never overwrite current safeguards with older backup state.                                           |
 
 ### Relational model and constraints
 
 Use stable opaque identifiers, explicit foreign keys and UTC timestamps. Keep human identifiers such as site names, subdomains and version numbers separate from internal IDs. The table below describes logical records, not a migration script.
 
-| Records | Constraint or access path |
-| --- | --- |
-| Account, login identity, credential, MCP token | Unique normalized email and provider identity; lookup by credential hash and owner. Do not merge accounts solely on a matching email. |
-| Site, name claim, hostname claim | Unique normalized name per owner and globally unique hostname claim. Preserve claims through trash and timed address reservations. |
-| Draft, lease, upload session, reservation | One current draft and one current lease generation per site. Bind uploads to account, site, draft, revision, lease generation and issuing token. Index expiry for cleanup. |
-| Blob, snapshot, file entry | Unique `(account, SHA-256)` and `(snapshot, case-sensitive path)`. Multiple entries may reference a blob. Retain references from drafts and trash. |
-| Version, publication, shared link | Unique `(site, version number)`. Never reuse numbers. A live pointer identifies a version of that site. Link records identify their target and revocation state. |
-| Limits, traffic period, usage | Resolve each setting independently. Key usage by stable account/site and UTC period, never by changeable hostname. Keep pending traffic policy separate from the active period. |
-| Operation, dispatch, delivery attempt | Unique actor-scoped idempotency key and request fingerprint. Index work by state and next eligible time. Keep external delivery outcomes distinct from local job completion. |
-| Audit, activity, sign-in, notification | Index by authorized subject and occurrence time. Expire each record type independently. No panel or MCP edits to administrative audit. |
+| Records                                        | Constraint or access path                                                                                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account, login identity, credential, MCP token | Unique normalized email and provider identity; lookup by credential hash and owner. Do not merge accounts solely on a matching email.                                           |
+| Site, name claim, hostname claim               | Unique normalized name per owner and globally unique hostname claim. Preserve claims through trash and timed address reservations.                                              |
+| Draft, lease, upload session, reservation      | One current draft and one current lease generation per site. Bind uploads to account, site, draft, revision, lease generation and issuing token. Index expiry for cleanup.      |
+| Blob, snapshot, file entry                     | Unique `(account, SHA-256)` and `(snapshot, case-sensitive path)`. Multiple entries may reference a blob. Retain references from drafts and trash.                              |
+| Version, publication, shared link              | Unique `(site, version number)`. Never reuse numbers. A live pointer identifies a version of that site. Link records identify their target and revocation state.                |
+| Limits, traffic period, usage                  | Resolve each setting independently. Key usage by stable account/site and UTC period, never by changeable hostname. Keep pending traffic policy separate from the active period. |
+| Operation, dispatch, delivery attempt          | Unique actor-scoped idempotency key and request fingerprint. Index work by state and next eligible time. Keep external delivery outcomes distinct from local job completion.    |
+| Audit, activity, sign-in, notification         | Index by authorized subject and occurrence time. Expire each record type independently. No panel or MCP edits to administrative audit.                                          |
 
 Versioned settings include SPA mode, redirects and explicit sitemap routes. A settings-only change can produce a new version with the same file references. Site-wide indexing policy and the current address are resolved separately and survive rollback. A version description may change without mutating its snapshot.
 
@@ -282,12 +282,12 @@ On release or expiry, fence the old writer using the lease generation. If the ow
 
 Keep **snapshot creation** and **public selection** as separate durable steps, even when the customer requests direct publication in one command.
 
-| Step | Commit boundary | If the step fails |
-| --- | --- | --- |
-| Capture | Validate root `index.html`, expected draft revision and versioned settings. For a new version, allocate a monotonic number, create a preview, rotate the draft and retire its link and lease together. | Keep the previous draft, version set and live selection. |
-| Retain | Within the same capture transaction, move the oldest eligible non-live version to trash if normal retention requires it. | Roll back the capture as a whole. Never evict the current live version. |
-| Prepare | Verify snapshot references and availability of the selected content. Schedule non-blocking SEO analysis separately. | Keep the successful version and its preview. Continue serving the previous live version. |
-| Publish | Check authority and target state again. Switch the live pointer and expire only the selected version's preview in one transaction. | Leave the prior publication and preview access unchanged. |
+| Step    | Commit boundary                                                                                                                                                                                        | If the step fails                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Capture | Validate root `index.html`, expected draft revision and versioned settings. For a new version, allocate a monotonic number, create a preview, rotate the draft and retire its link and lease together. | Keep the previous draft, version set and live selection.                                 |
+| Retain  | Within the same capture transaction, move the oldest eligible non-live version to trash if normal retention requires it.                                                                               | Roll back the capture as a whole. Never evict the current live version.                  |
+| Prepare | Verify snapshot references and availability of the selected content. Schedule non-blocking SEO analysis separately.                                                                                    | Keep the successful version and its preview. Continue serving the previous live version. |
+| Publish | Check authority and target state again. Switch the live pointer and expire only the selected version's preview in one transaction.                                                                     | Leave the prior publication and preview access unchanged.                                |
 
 An unchanged draft reuses its matching retained version without rotating the draft or spending a slot. A revoked preview never becomes valid again. Publishing a retained version bypasses capture. Rollback is a new choice of an existing version, not a new snapshot.
 
@@ -386,16 +386,16 @@ Full restoration uses the CLI. Scoped account, site or version restoration uses 
 
 Use strict TypeScript, ESLint, Prettier, dependency direction checks, raw SQL prevention, dependency vulnerability and secret scanning. Review for Clean Code, SOLID, KISS, DRY and YAGNI. Require at least **80% coverage of changed executable production lines** and test critical behavior regardless of the percentage. Failed required checks block merge and deployment.
 
-| Risk | Required evidence |
-| --- | --- |
-| Boundary drift | CI rejects prohibited layer imports, framework dependencies in domain code, server imports in Web or public contracts, application-to-application imports, module-to-application imports, cross-module internal imports and dependency cycles. Review table ownership separately. Static checks also reject hand-written SQL, including in migrations. See the [quality profile](quality-profile.md#engineering-gates) for enforcement status. |
-| Concurrent ownership | Real PostgreSQL with independent connections: race two creates for the same address or last site slot, and two uploads for the last free bytes. Only valid capacity may commit. |
-| Stale edits | Revoke or rotate a lease during processing, then let the old worker finish. Its write must fail; the clean draft and accounting remain correct. |
-| Publication failure | Interrupt before capture, after capture and at the live switch. Verify draft identity, retained versions, preview validity and previous publication at each boundary. |
-| Duplicate delivery | Interrupt after database commit, after enqueue and after side effects. Verify safe recovery, no duplicate mutation and no blind replay of uncertain messages. |
-| Real delivery | Exercise Caddy compression, Range, conditional requests, SPA routing, revoked links, cache policies and quota crossing with concurrent transfers. |
-| Access separation | Test customer isolation, support read-only mode, bootstrap expiry, token replay, panel-only actions, session termination and SSE revocation. |
-| Data recovery | Restore a chain containing a subsequently deleted account and a completed external operation. Verify neither returns. Measure initial clean-VPS recovery against both targets. |
-| User journey | Verify the [V1 acceptance scenarios](product.md#17-v1-acceptance-scenarios), including a real MCP connection from a scripted client. |
+| Risk                 | Required evidence                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Boundary drift       | CI rejects prohibited layer imports, framework dependencies in domain code, server imports in Web or public contracts, application-to-application imports, module-to-application imports, cross-module internal imports and dependency cycles. Review table ownership separately. Static checks also reject hand-written SQL, including in migrations. See the [quality profile](quality-profile.md#engineering-gates) for enforcement status. |
+| Concurrent ownership | Real PostgreSQL with independent connections: race two creates for the same address or last site slot, and two uploads for the last free bytes. Only valid capacity may commit.                                                                                                                                                                                                                                                                |
+| Stale edits          | Revoke or rotate a lease during processing, then let the old worker finish. Its write must fail; the clean draft and accounting remain correct.                                                                                                                                                                                                                                                                                                |
+| Publication failure  | Interrupt before capture, after capture and at the live switch. Verify draft identity, retained versions, preview validity and previous publication at each boundary.                                                                                                                                                                                                                                                                          |
+| Duplicate delivery   | Interrupt after database commit, after enqueue and after side effects. Verify safe recovery, no duplicate mutation and no blind replay of uncertain messages.                                                                                                                                                                                                                                                                                  |
+| Real delivery        | Exercise Caddy compression, Range, conditional requests, SPA routing, revoked links, cache policies and quota crossing with concurrent transfers.                                                                                                                                                                                                                                                                                              |
+| Access separation    | Test customer isolation, support read-only mode, bootstrap expiry, token replay, panel-only actions, session termination and SSE revocation.                                                                                                                                                                                                                                                                                                   |
+| Data recovery        | Restore a chain containing a subsequently deleted account and a completed external operation. Verify neither returns. Measure initial clean-VPS recovery against both targets.                                                                                                                                                                                                                                                                 |
+| User journey         | Verify the [V1 acceptance scenarios](product.md#17-v1-acceptance-scenarios), including a real MCP connection from a scripted client.                                                                                                                                                                                                                                                                                                           |
 
 Use Jest or Vitest for policy tests, Testing Library for UI behavior, Supertest for HTTP contracts, Testcontainers for PostgreSQL and Redis integration, and Playwright for browser journeys. A passing unit suite does not substitute for production-like delivery, real client or recovery evidence.

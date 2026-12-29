@@ -17,18 +17,29 @@ export const siteAddressLimits = new EntitySchema<SiteAddressLimitRow>({
   },
 });
 
+export async function resolveSiteAddressChangeLimit(
+  manager: EntityManager,
+  accountId: string,
+): Promise<{ value: number; source: "account" | "default" }> {
+  const settings = await manager.getRepository(siteAddressLimits).findBy({
+    scope: In([globalSetting, accountId]),
+  });
+  const account = settings.find(({ scope }) => scope === accountId)?.limit;
+  return account !== undefined
+    ? { value: account, source: "account" }
+    : {
+        value:
+          settings.find(({ scope }) => scope === globalSetting)?.limit ??
+          defaultAddressChanges,
+        source: "default",
+      };
+}
+
 export async function readSiteAddressChangeLimit(
   manager: EntityManager,
   accountId: string,
 ) {
-  const settings = await manager.getRepository(siteAddressLimits).findBy({
-    scope: In([globalSetting, accountId]),
-  });
-  return (
-    settings.find(({ scope }) => scope === accountId)?.limit ??
-    settings.find(({ scope }) => scope === globalSetting)?.limit ??
-    defaultAddressChanges
-  );
+  return (await resolveSiteAddressChangeLimit(manager, accountId)).value;
 }
 
 export async function saveSiteAddressChangeLimit(

@@ -6,9 +6,9 @@ Consolidate the repeated setup and teardown of disposable verification runs. Thi
 
 Complete this work against the current workspace layout. T03.08 reuses the same PostgreSQL/Redis fixture after the [D26](../../architecture/adr/0005-domain-first-modules.md) migration.
 
-| Criterion | Required evidence |
-| --- | --- |
-| K1 | Each run has an isolated scratch directory, process group and unique Compose project. Image, network and volume removal is limited to run-owned resources. |
-| K2 | Retain private verification evidence outside scratch. Success, failure and normal cancellation preserve the command's outcome and remove owned resources. |
-| K3 | Explicit recovery of an abandoned run refuses an active owner and leaves shared images, unrelated paths and persistent development volumes untouched. |
-| K4 | Use the harness for the PostgreSQL/Redis CI fixture. Verify local and CI outcomes on the fixed candidate. |
+| Criterion | Required evidence                                                                                                                                          |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| K1        | Each run has an isolated scratch directory, process group and unique Compose project. Image, network and volume removal is limited to run-owned resources. |
+| K2        | Retain private verification evidence outside scratch. Success, failure and normal cancellation preserve the command's outcome and remove owned resources.  |
+| K3        | Explicit recovery of an abandoned run refuses an active owner and leaves shared images, unrelated paths and persistent development volumes untouched.      |
+| K4        | Use the harness for the PostgreSQL/Redis CI fixture. Verify local and CI outcomes on the fixed candidate.                                                  |

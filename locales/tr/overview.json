@@ -1,0 +1,58 @@
+{
+  "greeting": "Merhaba",
+  "nextStep": "Sıradaki adım",
+  "hero": {
+    "readyTitle": "{site} V{version} yayınlanmaya hazır",
+    "readyText": "Önizleme bağlantısını müşterine gönder. Onaylarsa aynı sürümü yayına al.",
+    "readyAction": "V{version}'i incele",
+    "waitingTitle": "{site} içerik bekliyor",
+    "waitingText": "Asistanına nasıl bir site istediğini anlat. İlk taslak hazır olunca burada görürsün.",
+    "waitingAction": "Siteye git",
+    "firstTitle": "İlk siteni oluştur",
+    "firstText": "Adresini ayır, içeriği asistanın hazırlasın.",
+    "doneTitle": "Her şey güncel",
+    "doneText": "Bir değişiklik istediğinde asistanına söylemen yeterli.",
+    "doneAction": "Sitelere git"
+  },
+  "sites": "Sitelerin",
+  "newSite": "Yeni site",
+  "recent": "Son hareketler",
+  "all": "Tümü",
+  "sitesEmpty": "Henüz siten yok.",
+  "activityEmpty": "Henüz hareket yok.",
+  "unavailable": {
+    "sites": "Site durumuna şu an ulaşılamıyor.",
+    "activity": "Hareketlere şu an ulaşılamıyor.",
+    "jobs": "İş durumuna şu an ulaşılamıyor.",
+    "usage": "Kullanım bilgisine şu an ulaşılamıyor."
+  },
+  "loading": "Genel bakış yükleniyor…",
+  "retry": "Yeniden dene",
+  "when": {
+    "today": "Bugün {time}",
+    "yesterday": "Dün {time}"
+  },
+  "action": {
+    "site-created": "{site} oluşturuldu",
+    "site-trashed": "{site} çöp kutusuna taşındı",
+    "site-restored": "{site} geri alındı",
+    "site-published": "{site} yayınlandı",
+    "site-unpublished": "{site} yayından kaldırıldı",
+    "upload-committed": "{site} taslağı güncellendi",
+    "site-indexing-enabled": "{site} artık arama motorlarında görünebilir",
+    "site-indexing-disabled": "{site} artık arama motorlarında görünmez",
+    "draft-lease-force-released": "{site} düzenleme kilidi kaldırıldı",
+    "upload-infected": "{site} için güvensiz bir yükleme engellendi",
+    "other": "{site} üzerinde bir değişiklik oldu"
+  },
+  "unknownSite": "siten",
+  "glance": {
+    "title": "Asistanlar ve kullanım",
+    "jobs": "Asistan işleri",
+    "jobsValue": "{active} bekleyen veya çalışan, {failed} başarısız",
+    "jobsLink": "Asistan etkinliğini gör",
+    "usage": "Son yedi UTC gününde trafik",
+    "usageValue": "{bytes} doğrulandı, bu ay {notices} trafik bildirimi",
+    "usageLink": "Kullanım ayrıntılarını gör"
+  }
+}

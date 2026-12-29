@@ -14,14 +14,14 @@ The fixture uses the Caddy image pinned in local Compose, a run-owned directory 
 
 Caddy 2.10.2, pinned image from local Compose. Run `codomain-check-dfc98600715c41d3afa3c6c8ba578e6b` exited `0` with verified cleanup.
 
-| Probe | Observed |
-| --- | --- |
-| Gzip | Client received 339 encoded bytes (106,496 after decoding); the log recorded 339. |
-| Range | `206`, `Content-Range` matched the request, and both body and log measured 60 bytes. |
-| Conditional | `304` returned an empty body and logged 0 bytes. |
-| Concurrent requests | Two peers completed while a paused response had no completion log. |
-| Client disconnect | Caddy logged 12,726,576 of 67,108,864 bytes. The test client had consumed 512 bytes before pausing. Caddy and network buffering mean these observations measure different boundaries; the exact partial count varies by run. |
-| Forced process stop | The open response never produced a completion log. Caddy served a newly logged response after restart. |
+| Probe               | Observed                                                                                                                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gzip                | Client received 339 encoded bytes (106,496 after decoding); the log recorded 339.                                                                                                                                            |
+| Range               | `206`, `Content-Range` matched the request, and both body and log measured 60 bytes.                                                                                                                                         |
+| Conditional         | `304` returned an empty body and logged 0 bytes.                                                                                                                                                                             |
+| Concurrent requests | Two peers completed while a paused response had no completion log.                                                                                                                                                           |
+| Client disconnect   | Caddy logged 12,726,576 of 67,108,864 bytes. The test client had consumed 512 bytes before pausing. Caddy and network buffering mean these observations measure different boundaries; the exact partial count varies by run. |
+| Forced process stop | The open response never produced a completion log. Caddy served a newly logged response after restart.                                                                                                                       |
 
 ## Consequence for T09.03
 

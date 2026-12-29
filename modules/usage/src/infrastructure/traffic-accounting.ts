@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   EntitySchema,
+  In,
   LessThan,
   LessThanOrEqual,
   type EntityManager,
@@ -122,6 +123,35 @@ async function lockTrafficMonth(
 type TrafficAdmission<T> =
   { status: "admitted"; transferId: T } | { status: "exhausted" };
 
+type TrafficPolicyRead = Pick<
+  TrafficPolicyRow,
+  "model" | "siteLimit" | "poolLimit"
+>;
+
+function resolveTrafficPolicy(
+  global: TrafficPolicyRead | null | undefined,
+  account: TrafficPolicyRead | null | undefined,
+  site: TrafficPolicyRead | null | undefined,
+) {
+  const poolLimit = account?.poolLimit ?? global?.poolLimit;
+  return {
+    siteLimitSource:
+      site?.siteLimit != null
+        ? ("site" as const)
+        : account?.siteLimit != null
+          ? ("account" as const)
+          : ("default" as const),
+    model: account?.model ?? global?.model ?? "independent",
+    siteLimit: BigInt(
+      site?.siteLimit ??
+        account?.siteLimit ??
+        global?.siteLimit ??
+        defaultSiteTrafficBytes,
+    ),
+    poolLimit: poolLimit == null ? null : BigInt(poolLimit),
+  };
+}
+
 async function readTrafficPolicy(
   manager: EntityManager,
   scope: { accountId: string; siteId: string },
@@ -136,18 +166,57 @@ async function readTrafficPolicy(
   const global = await read("global", globalTrafficOwner);
   const account = await read("account", scope.accountId);
   const site = await read("site", scope.siteId);
-  const poolLimit = account?.poolLimit ?? global?.poolLimit;
-  return {
-    model: account?.model ?? global?.model ?? "independent",
-    siteLimit: BigInt(
-      site?.siteLimit ??
-        account?.siteLimit ??
-        global?.siteLimit ??
-        defaultSiteTrafficBytes,
-    ),
-    poolLimit: poolLimit == null ? null : BigInt(poolLimit),
-  };
+  return resolveTrafficPolicy(global, account, site);
 }
+
+// Reads the effective monthly allowance of many sites without per-site queries.
+export async function readSiteTrafficMonths(
+  manager: EntityManager,
+  accountId: string,
+  siteIds: readonly string[],
+  now: Date,
+) {
+  const result = new Map<
+    string,
+    { month: string; usedBytes: string; limitBytes: string | null }
+  >();
+  if (siteIds.length === 0) return result;
+  const month = utcTrafficMonth(now);
+  const effective = { month: LessThanOrEqual(month) };
+  const rows = await manager.getRepository(trafficPolicies).find({
+    where: [
+      { scope: "global", ownerId: globalTrafficOwner, ...effective },
+      { scope: "account", ownerId: accountId, ...effective },
+      { scope: "site", ownerId: In([...siteIds]), ...effective },
+    ],
+    order: { month: "DESC" },
+  });
+  const newest = (scope: TrafficPolicyRow["scope"], ownerId: string) =>
+    rows.find((row) => row.scope === scope && row.ownerId === ownerId);
+  const usage = await manager.getRepository(trafficMonths).find({
+    where: { scope: "site", ownerId: In([...siteIds]), month },
+  });
+  const global = newest("global", globalTrafficOwner);
+  const account = newest("account", accountId);
+  for (const siteId of siteIds) {
+    const policy = resolveTrafficPolicy(
+      global,
+      account,
+      newest("site", siteId),
+    );
+    const row = usage.find(({ ownerId }) => ownerId === siteId);
+    result.set(siteId, {
+      month,
+      usedBytes: row?.confirmedBytes ?? "0",
+      limitBytes:
+        policy.model === "pool"
+          ? null
+          : (policy.siteLimit + BigInt(row?.topUpBytes ?? "0")).toString(),
+    });
+  }
+  return result;
+}
+
 function trafficNoticeLimits(
   policy: Awaited<ReturnType<typeof readTrafficPolicy>>,
 ) {
@@ -158,6 +227,60 @@ function trafficNoticeLimits(
       policy.model === "independent"
         ? null
         : (policy.poolLimit?.toString() ?? null),
+  };
+}
+
+export async function readAdminTraffic(
+  manager: EntityManager,
+  accountId: string,
+  siteIds: readonly string[],
+  now: Date,
+) {
+  const month = utcTrafficMonth(now);
+  const accountPolicy = await readTrafficPolicy(
+    manager,
+    { accountId, siteId: accountId },
+    month,
+  );
+  const rows =
+    siteIds.length === 0
+      ? []
+      : await manager.getRepository(trafficMonths).find({
+          where: { scope: "site", ownerId: In([...siteIds]), month },
+        });
+  const usage = new Map(rows.map((row) => [row.ownerId, row]));
+  const sites = new Map<
+    string,
+    {
+      usedBytes: bigint;
+      topUpBytes: bigint;
+      limitBytes: bigint | null;
+      source: "site" | "account" | "default";
+    }
+  >();
+  for (const siteId of siteIds) {
+    const policy = await readTrafficPolicy(
+      manager,
+      { accountId, siteId },
+      month,
+    );
+    const row = usage.get(siteId);
+    const topUpBytes = BigInt(row?.topUpBytes ?? 0);
+    sites.set(siteId, {
+      usedBytes: BigInt(row?.confirmedBytes ?? 0),
+      topUpBytes,
+      limitBytes:
+        policy.model === "pool" ? null : policy.siteLimit + topUpBytes,
+      source: policy.siteLimitSource,
+    });
+  }
+  return {
+    month,
+    account: {
+      limitBytes: accountPolicy.siteLimit,
+      source: accountPolicy.siteLimitSource,
+    },
+    sites,
   };
 }
 
@@ -237,6 +360,7 @@ type TrafficAudit = (
     action: string;
     outcome: "succeeded";
     occurredAt: Date;
+    totalTopUpBytes?: string;
   },
 ) => Promise<void>;
 
@@ -348,6 +472,7 @@ export function grantTrafficTopUp(
       action: `traffic.top-up.${target.scope}:${target.ownerId}:${month}:${bytes}`,
       outcome: "succeeded",
       occurredAt: now,
+      totalTopUpBytes: total.toString(),
     });
     return total;
   });
