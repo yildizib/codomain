@@ -1,8 +1,10 @@
+import { readChoice, saveChoice } from "./saved-choice";
+
 export type Appearance = "system" | "light" | "dark";
 export const appearanceKey = "codomain-appearance";
 
 export function readAppearance(): Appearance {
-  const saved = window.localStorage.getItem(appearanceKey);
+  const saved = readChoice(appearanceKey);
   return saved === "light" || saved === "dark" ? saved : "system";
 }
 
@@ -14,7 +16,7 @@ export function applyAppearance(appearance: Appearance) {
 }
 
 export function saveAppearance(appearance: Appearance) {
-  window.localStorage.setItem(appearanceKey, appearance);
+  saveChoice(appearanceKey, appearance);
   applyAppearance(appearance);
 }
 

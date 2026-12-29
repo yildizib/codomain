@@ -195,7 +195,16 @@ it("tells a missing customer from a failed load", async () => {
   );
   expect(text()).toContain("This customer was not found.");
   cleanup();
-  reply.mockImplementation(async () => Response.json({}, { status: 500 }));
+  reply.mockImplementation(async (input) =>
+    Response.json(
+      {},
+      {
+        status: new URL((input as Request).url).pathname.endsWith("/support")
+          ? 404
+          : 500,
+      },
+    ),
+  );
   await mount(
     <SupportGate>
       <CustomerPage accountId={accountId} />
@@ -365,6 +374,53 @@ it("never starts a new request id after an unclear result, even when a retry is 
   const all = await bodies();
   expect(new Set(all.map((body) => JSON.stringify(body))).size).toBe(1);
   expect(memory.current.size).toBe(0);
+});
+
+it("offers a deliberate new start once the server refuses to settle an unclear top-up", async () => {
+  reply
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  await topUp();
+  const startOver = () =>
+    [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Discard and start over",
+    );
+  await submitTopUp();
+  expect(startOver()).toBeUndefined();
+  await submitTopUp();
+  expect(text()).toContain("may already have been added");
+  cleanup();
+  await mount(dialog());
+  expect(text()).toContain("may already have been added");
+  await act(async () => startOver()?.click());
+  const amount = document.querySelector<HTMLInputElement>(
+    "input[name=gigabytes]",
+  )!;
+  expect([amount.disabled, amount.value]).toEqual([false, ""]);
+  expect(text()).not.toContain("may already have been added");
+  fireEvent.change(amount, { target: { value: "1" } });
+  fireEvent.change(document.querySelector("textarea[name=reason]")!, {
+    target: { value: "Checked" },
+  });
+  await submitTopUp();
+  const [first, second, third] = await bodies();
+  expect(second).toEqual(first);
+  expect(third?.requestId).not.toBe(first?.requestId);
+  expect(third?.bytes).toBe(gigabyte);
+});
+
+it("names the month of a top-up that was applied earlier", async () => {
+  reply.mockResolvedValueOnce(
+    Response.json({
+      status: "replayed",
+      month: "2026-11",
+      totalTopUpBytes: String(2 * gigabyte),
+    }),
+  );
+  await topUp();
+  await submitTopUp();
+  expect(text()).toContain("Extra traffic for 2026-11: 2 GB.");
 });
 
 it("does not carry an unclear top-up over to another site", async () => {

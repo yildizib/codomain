@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPanelApi } from "../api-client";
+import { subscribeToPanelEvents } from "./panel-events";
 
 const api = createPanelApi();
 
@@ -13,8 +14,6 @@ export type CustomerSessionState =
 
 export type CustomerSession = {
   state: CustomerSessionState;
-  /** Unread notifications; 0 until known. */
-  unread: number;
   /** Ends the session on the server, then the state becomes anonymous. */
   signOut: () => Promise<void>;
   /** Reads the session again, for example after "Try again". */
@@ -26,7 +25,6 @@ export function useCustomerSession(): CustomerSession {
   const [state, setState] = useState<CustomerSessionState>({
     status: "loading",
   });
-  const [unread, setUnread] = useState(0);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -56,20 +54,35 @@ export function useCustomerSession(): CustomerSession {
   }, [attempt]);
 
   const ready = state.status === "ready";
+  // Another tab may have signed out or signed in as someone else. Read the
+  // session again without leaving the page; an outage keeps what is known.
   useEffect(() => {
     if (!ready) return;
-    const request = new AbortController();
-    api.GET("/api/v1/account/notifications", { signal: request.signal }).then(
-      ({ data }) => {
-        if (!request.signal.aborted && typeof data?.unread === "number")
-          setUnread(data.unread);
-      },
-      () => {
-        /* The count is a hint; the shell works without it. */
-      },
-    );
-    return () => request.abort();
-  }, [ready, attempt]);
+    let request: AbortController | undefined;
+    const unsubscribe = subscribeToPanelEvents(["refresh", "error"], () => {
+      request?.abort();
+      const { signal } = (request = new AbortController());
+      api.GET("/api/v1/account/session", { signal }).then(
+        ({ data, response }) => {
+          if (signal.aborted || (!data && response.status !== 401)) return;
+          setState((current) => {
+            if (!data?.verified) return { status: "anonymous" };
+            return current.status === "ready" &&
+              current.csrfToken === data.csrfToken
+              ? current
+              : { status: "ready", csrfToken: data.csrfToken };
+          });
+        },
+        () => {
+          /* The next event tries again. */
+        },
+      );
+    });
+    return () => {
+      unsubscribe();
+      request?.abort();
+    };
+  }, [ready]);
 
   const csrfToken = state.status === "ready" ? state.csrfToken : undefined;
   const signOut = useCallback(async () => {
@@ -78,13 +91,9 @@ export function useCustomerSession(): CustomerSession {
       params: { header: { "X-CSRF-Token": csrfToken } },
     });
     if (error) throw new Error(error.message);
-    setUnread(0);
     setState({ status: "anonymous" });
   }, [csrfToken]);
 
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
-  return useMemo(
-    () => ({ state, unread, signOut, reload }),
-    [state, unread, signOut, reload],
-  );
+  return useMemo(() => ({ state, signOut, reload }), [state, signOut, reload]);
 }

@@ -203,3 +203,71 @@ it("keeps the issuance retry key, renders a secret only when disclosed, and mana
   expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
 });
+
+it("keeps every one-time key on the page until Done", async () => {
+  const row = (name: string) => ({
+    id: crypto.randomUUID(),
+    name,
+    state: "active",
+    createdAt: new Date().toISOString(),
+    expiresAt: null,
+    protectionPending: false,
+  });
+  const older = row("older");
+  const secrets = ["a", "b"].map((letter) => `cdm_${letter.repeat(43)}`);
+  let issued = 0;
+  respond.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.url.endsWith("/account/mcp-operations"))
+      return Response.json([]);
+    if (request.url.endsWith("/account/session"))
+      return Response.json({ verified: true, csrfToken: "proof" });
+    if (request.method === "GET") return Response.json([older]);
+    const command = (await request.json()) as { action: string };
+    if (command.action !== "issue")
+      return Response.json({
+        status: "changed",
+        credential: { ...older, state: "inactive" },
+      });
+    const secret = secrets[issued++];
+    if (!secret) return Response.json({ status: "limit", limit: 2 });
+    return Response.json({
+      status: "issued",
+      credential: row("new"),
+      secret,
+      endpoint: "https://panel.example.test/mcp",
+    });
+  });
+  render(
+    <PanelIntlProvider>
+      <AssistantCredentialsPage />
+    </PanelIntlProvider>,
+  );
+  await screen.findByRole("heading", { name: "older" });
+  const create = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Connect assistant" }));
+    const form = screen.getByRole("form");
+    fireEvent.change(within(form).getByLabelText("Key name"), {
+      target: { value: "new" },
+    });
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+  };
+  await create();
+  expect(screen.getByText(secrets[0]!)).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Suspend" }));
+  });
+  expect(document.body.textContent).toContain("Key updated.");
+  expect(screen.getByText(secrets[0]!)).toBeTruthy();
+  await create();
+  expect(screen.getByText(secrets[0]!)).toBeTruthy();
+  expect(screen.getByText(secrets[1]!)).toBeTruthy();
+  await create();
+  expect(document.body.textContent).toContain("(2)");
+  expect(screen.getByText(secrets[1]!)).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: "Done" })[0]!);
+  expect(screen.queryByText(secrets[1]!)).toBeNull();
+  expect(screen.getByText(secrets[0]!)).toBeTruthy();
+});

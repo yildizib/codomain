@@ -159,6 +159,18 @@ it("replays a repeated request without granting again and rejects a changed one"
       command(),
       new Date("2027-01-02T00:00:00.000Z"),
     ),
+  ).toEqual({
+    status: "replayed",
+    month: "2026-12",
+    totalTopUpBytes: "1500",
+  });
+  expect(
+    await grantAdminTrafficTopUp(
+      database,
+      actor,
+      command({ target: { scope: "account", accountId } }),
+      now,
+    ),
   ).toBe("conflict");
   expect(mocks.grantTrafficTopUp).not.toHaveBeenCalled();
 });

@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PanelIntlProvider } from "../../src/i18n/provider";
 import { SupportGate, SupportStart } from "./support";
@@ -114,4 +120,45 @@ it("opens scoped support with a fresh email code, displays file attachments and 
   await click("End support");
   expect(section.querySelector("[role=alert]")).toBeNull();
   expect(document.querySelector("#administrators")).toBeTruthy();
+});
+
+it("keeps the administration closed until the support state is known", async () => {
+  const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+  supportReply
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ unexpected: true }))
+    .mockResolvedValueOnce(Response.json({ expiresAt, sites: [] }));
+  render(
+    <PanelIntlProvider>
+      <SupportGate>
+        <h2>Administrators</h2>
+      </SupportGate>
+    </PanelIntlProvider>,
+  );
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("Administrators")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "could not be checked",
+    );
+    await act(async () => retry.click());
+  }
+  expect(screen.queryByText("Administrators")).toBeNull();
+  expect(await screen.findByText("Read-only support")).toBeTruthy();
+});
+
+it("opens the administration after a retry finds no support session", async () => {
+  supportReply.mockResolvedValueOnce(Response.json({}, { status: 500 }));
+  render(
+    <PanelIntlProvider>
+      <SupportGate>
+        <h2>Administrators</h2>
+      </SupportGate>
+    </PanelIntlProvider>,
+  );
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  await act(async () => retry.click());
+  expect(await screen.findByText("Administrators")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 });

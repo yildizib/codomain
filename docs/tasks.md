@@ -143,7 +143,7 @@ Start after phase 03, in parallel with product work. Only the integration checks
 
 Prerequisites: phases 10, 11 and 12. Source: [acceptance scenarios](product.md#17-v1-acceptance-scenarios).
 
-- [ ] **F-070 — Rebuild the panel from the agreed designs.** **In progress** · Before the final F-064 candidate round · [#195](https://github.com/yildizib/codomain/issues/195) · `codomain-c9b` · [Plan](features/F-070-panel-redesign/plan.md) · [Delivery record](features/F-070-panel-redesign/delivery-record.md).
+- [x] **F-070 — Rebuild the panel from the agreed designs.** **Complete** · [#195](https://github.com/yildizib/codomain/issues/195) · [PR #196](https://github.com/yildizib/codomain/pull/196) · `codomain-c9b` · [Plan](features/F-070-panel-redesign/plan.md) · [Delivery record](features/F-070-panel-redesign/delivery-record.md).
 - [ ] **F-064 · T13.01 — Qualify one release candidate through a scripted MCP client.** **In progress** · [#193](https://github.com/yildizib/codomain/issues/193) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md). Covers connection through rollback with a scripted MCP client, plus an independent browser check. The owner dropped per-client templates on 2026-12-29, so the client evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) is no longer needed.
 - [ ] **F-065 · T13.02 — Review release evidence and blockers.** After T13.01.
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   appearanceBootScript,
   readAppearance,
@@ -100,4 +100,20 @@ it("offers System, Light and Dark and remembers the pick", () => {
   expect(
     screen.getAllByRole("option").map((option) => option.textContent),
   ).toEqual(["System", "Light", "Dark"]);
+});
+
+it("keeps a choice for this page when the browser blocks storage", () => {
+  const blocked = vi.spyOn(window, "localStorage", "get");
+  blocked.mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  try {
+    expect(readAppearance()).toBe("system");
+    saveAppearance("dark");
+    expect(document.documentElement.dataset.appearance).toBe("dark");
+    expect(readAppearance()).toBe("dark");
+  } finally {
+    blocked.mockRestore();
+    saveAppearance("system");
+  }
 });

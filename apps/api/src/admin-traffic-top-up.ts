@@ -53,16 +53,19 @@ async function attempt(
       return "not-found";
     const ownerId = target.scope === "site" ? target.siteId : target.accountId;
     const month = now.toISOString().slice(0, 7);
-    const action = `traffic.top-up.${target.scope}:${ownerId}:${month}:${command.bytes}`;
     const earlier = await findAdminAudit(
       manager,
       command.requestId,
       actor.adminId,
     );
     if (earlier) {
+      // The repeat may arrive after the month changed: compare with the month
+      // that was recorded and report that one.
       const total = earlier.details?.next;
-      return earlier.action === action && total
-        ? { status: "replayed", month, totalTopUpBytes: total }
+      const applied = /:(\d{4}-\d{2}):\d+$/.exec(earlier.action)?.[1];
+      const action = `traffic.top-up.${target.scope}:${ownerId}:${applied}:${command.bytes}`;
+      return applied && earlier.action === action && total
+        ? { status: "replayed", month: applied, totalTopUpBytes: total }
         : "conflict";
     }
     const total = await grantTrafficTopUp(

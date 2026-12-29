@@ -2,7 +2,7 @@
 
 import { Copy, Download } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../../../src/components/ui/button";
 import { Card } from "../../../src/components/ui/card";
 import { Notice } from "../../../src/components/ui/notice";
@@ -24,6 +24,7 @@ export function IssuedKey({
 }) {
   const t = useTranslations("assistants.issued");
   const [copied, setCopied] = useState<boolean>();
+  const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
   async function copyPrompt() {
@@ -49,9 +50,9 @@ export function IssuedKey({
       padded
       className="flex flex-col gap-5"
       role="region"
-      aria-labelledby="issued-key-title"
+      aria-labelledby={titleId}
     >
-      <h2 id="issued-key-title" ref={heading} tabIndex={-1}>
+      <h2 id={titleId} ref={heading} tabIndex={-1}>
         {t("title")}
       </h2>
       <p>{t("intro")}</p>

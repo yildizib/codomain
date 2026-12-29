@@ -33,3 +33,36 @@ it("keeps every reader of the language in step", () => {
   expect(screen.getByText("tr", { selector: "output" })).toBeTruthy();
   expect(window.localStorage.getItem("codomain-language")).toBe("tr");
 });
+
+it("still changes the language on this page when the browser blocks storage", () => {
+  const blocked = vi.spyOn(window, "localStorage", "get");
+  blocked.mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  try {
+    render(<Value />);
+    expect(screen.getByText("en")).toBeTruthy();
+    act(() => rememberCustomerLanguage("tr"));
+    expect(screen.getByText("tr")).toBeTruthy();
+  } finally {
+    blocked.mockRestore();
+    act(() => rememberCustomerLanguage("en"));
+  }
+});
+
+it("prefers the newest choice when only writing fails", () => {
+  const full = vi.spyOn(window, "localStorage", "get").mockReturnValue({
+    getItem: () => "en",
+    setItem: () => {
+      throw new Error("quota");
+    },
+  } as unknown as Storage);
+  try {
+    render(<Value />);
+    act(() => rememberCustomerLanguage("tr"));
+    expect(screen.getByText("tr")).toBeTruthy();
+  } finally {
+    full.mockRestore();
+    act(() => rememberCustomerLanguage("en"));
+  }
+});

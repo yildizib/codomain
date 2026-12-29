@@ -49,18 +49,23 @@ export function useSupport(): SupportContextValue {
 /**
  * Reads the support session once. While one is active, an administrator may
  * only look at the customer, so the page shows the support view instead of its
- * own controls.
+ * own controls. While the answer is unknown the controls stay closed.
  */
 export function SupportGate({ children }: { children: ReactNode }) {
   const text = useAdminText("support");
   const [grant, setGrant] = useState<AdminSupportSession>();
   const [loaded, setLoaded] = useState(false);
+  const [unknown, setUnknown] = useState(false);
   const refresh = useCallback(async () => {
     try {
-      const { data } = await api.GET("/api/v1/admin/support");
-      setGrant(data && Array.isArray(data.sites) ? data : undefined);
+      const { data, response } = await api.GET("/api/v1/admin/support");
+      const active = data && Array.isArray(data.sites) ? data : undefined;
+      // Only 404 means "no support session"; anything else is not an answer.
+      const answered = active !== undefined || response.status === 404;
+      if (answered) setGrant(active);
+      setUnknown(!answered);
     } catch {
-      setGrant(undefined);
+      setUnknown(true);
     } finally {
       setLoaded(true);
     }
@@ -81,7 +86,20 @@ export function SupportGate({ children }: { children: ReactNode }) {
   return (
     <SupportContext.Provider value={value}>
       {grant ? (
-        <SupportView grant={grant} onEnded={() => setGrant(undefined)} />
+        <SupportView
+          grant={grant}
+          onEnded={() => {
+            setGrant(undefined);
+            setUnknown(false);
+          }}
+        />
+      ) : unknown ? (
+        <Notice tone="danger">
+          {text.unknown}{" "}
+          <Button variant="link" onClick={() => void refresh()}>
+            {text.retry}
+          </Button>
+        </Notice>
       ) : (
         children
       )}
