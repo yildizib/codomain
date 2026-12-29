@@ -2,75 +2,26 @@
 
 import { useState, type FormEvent } from "react";
 import type { AdminSmtpSettings } from "@codomain/contracts/admin";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { createPanelApi } from "../../../src/api-client";
+import { Button } from "../../../src/components/ui/button";
+import { Field } from "../../../src/components/ui/field";
+import { Input } from "../../../src/components/ui/input";
+import { Logo } from "../../../src/components/ui/logo";
+import { Notice } from "../../../src/components/ui/notice";
+import { PageHeader } from "../../../src/components/ui/page-header";
+import { Select } from "../../../src/components/ui/select";
+import { SegmentedControl } from "../../../src/components/ui/segmented-control";
+import {
+  rememberCustomerLanguage,
+  useLanguageValue,
+} from "../../../src/customer-language";
 
 const api = createPanelApi();
-const copy = {
-  en: {
-    title: "Administrator setup",
-    signIn: "Administrator sign-in",
-    language: "Language",
-    token: "Bootstrap token",
-    continue: "Continue to setup",
-    email: "Administrator email",
-    password: "Administrator password",
-    smtp: "Mail relay",
-    local: "Bundled SMTP",
-    external: "External SMTP",
-    host: "SMTP host",
-    port: "SMTP port",
-    transport: "SMTP encryption",
-    username: "SMTP username",
-    smtpPassword: "SMTP password",
-    senderName: "Sender name",
-    senderAddress: "Sender address",
-    replyTo: "Reply-To address",
-    timeout: "SMTP timeout (seconds)",
-    test: "Test SMTP and send code",
-    smtpTestFailed: "SMTP test failed. Check the settings and try again.",
-    deliveryFailed:
-      "Delivery could not be confirmed. If the email arrives, enter its code.",
-    verify: "Verify email and finish",
-    code: "Email verification code",
-    error:
-      "The request could not be completed. Check the details and try again.",
-    recovery: "Save these recovery codes. They will only be shown once.",
-  },
-  tr: {
-    title: "Yönetici kurulumu",
-    signIn: "Yönetici girişi",
-    language: "Dil",
-    token: "Kurulum anahtarı",
-    continue: "Kuruluma devam et",
-    email: "Yönetici e-posta adresi",
-    password: "Yönetici parolası",
-    smtp: "Posta sunucusu",
-    local: "Yerleşik SMTP",
-    external: "Harici SMTP",
-    host: "SMTP ana makinesi",
-    port: "SMTP bağlantı noktası",
-    transport: "SMTP şifrelemesi",
-    username: "SMTP kullanıcı adı",
-    smtpPassword: "SMTP parolası",
-    senderName: "Gönderen adı",
-    senderAddress: "Gönderen adresi",
-    replyTo: "Yanıt adresi",
-    timeout: "SMTP zaman aşımı (saniye)",
-    test: "SMTP’yi sına ve kod gönder",
-    smtpTestFailed: "SMTP sınaması başarısız oldu. Ayarları kontrol edin.",
-    deliveryFailed:
-      "Teslimat doğrulanamadı. E-posta ulaşırsa içindeki kodu girin.",
-    verify: "E-postayı doğrula ve bitir",
-    code: "E-posta doğrulama kodu",
-    error: "İşlem tamamlanamadı. Bilgileri kontrol edip yeniden deneyin.",
-    recovery:
-      "Kurtarma kodlarını kaydedin. Kodlar yalnızca bir kez gösterilir.",
-  },
-};
-
 export default function AdminSetupPage() {
-  const [language, setLanguage] = useState<"en" | "tr">("en");
+  const language = useLanguageValue();
+  const t = useTranslations("auth.setup");
   const [step, setStep] = useState<"claim" | "prepare" | "verify" | "done">(
     "claim",
   );
@@ -80,7 +31,6 @@ export default function AdminSetupPage() {
     "error" | "smtpTestFailed" | "deliveryFailed"
   >();
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-  const text = copy[language];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -146,27 +96,44 @@ export default function AdminSetupPage() {
     }
   }
 
+  const field = (
+    name: string,
+    label: string,
+    props: Record<string, unknown> = {},
+  ) => (
+    <Field label={label}>
+      <Input name={name} {...props} />
+    </Field>
+  );
   return (
-    <main lang={language}>
-      <h1>{text.title}</h1>
-      <Link href="/admin">{text.signIn}</Link>
-      <label>
-        {text.language}
-        <select
+    <main
+      id="main"
+      lang={language}
+      className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-6 px-5 py-8"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <Logo />
+        <SegmentedControl
+          label={t("language")}
           value={language}
-          onChange={(event) =>
-            setLanguage(event.target.value === "tr" ? "tr" : "en")
-          }
-        >
-          <option value="en">English</option>
-          <option value="tr">Türkçe</option>
-        </select>
-      </label>
-      {status && <p role="alert">{text[status]}</p>}
+          options={[
+            { value: "tr", label: "TR", name: "Türkçe", lang: "tr" },
+            { value: "en", label: "EN", name: "English", lang: "en" },
+          ]}
+          onChange={rememberCustomerLanguage}
+        />
+      </div>
+      <PageHeader title={t("title")} />
+      <p>
+        <Button asChild variant="link">
+          <Link href="/admin">{t("signIn")}</Link>
+        </Button>
+      </p>
+      {status && <Notice tone="danger">{t(status)}</Notice>}
       {step === "done" ? (
         <>
-          <p>{text.recovery}</p>
-          <ol>
+          <p>{t("recovery")}</p>
+          <ol className="flex flex-col gap-1">
             {recoveryCodes.map((code) => (
               <li key={code}>
                 <code>{code}</code>
@@ -176,132 +143,99 @@ export default function AdminSetupPage() {
         </>
       ) : (
         <form key={step} onSubmit={submit}>
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy} className="flex flex-col gap-[18px]">
             {step === "claim" && (
               <>
-                <label>
-                  {text.token}
-                  <input
-                    name="token"
-                    type="password"
-                    required
-                    autoComplete="off"
-                  />
-                </label>
-                <button>{text.continue}</button>
+                {field("token", t("token"), {
+                  type: "password",
+                  required: true,
+                  autoComplete: "off",
+                })}
+                <Button type="submit" variant="primary" fullWidth>
+                  {t("continue")}
+                </Button>
               </>
             )}
             {step === "prepare" && (
               <>
-                <label>
-                  {text.email}
-                  <input
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                  />
-                </label>
-                <label>
-                  {text.password}
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    maxLength={128}
-                    required
-                  />
-                </label>
-                <label>
-                  {text.smtp}
-                  <select
+                {field("email", t("email"), {
+                  type: "email",
+                  autoComplete: "email",
+                  required: true,
+                })}
+                {field("password", t("password"), {
+                  type: "password",
+                  autoComplete: "new-password",
+                  minLength: 8,
+                  maxLength: 128,
+                  required: true,
+                })}
+                <Field label={t("smtp")}>
+                  <Select
                     value={external ? "external" : "local"}
                     onChange={(event) =>
                       setExternal(event.target.value === "external")
                     }
                   >
-                    <option value="local">{text.local}</option>
-                    <option value="external">{text.external}</option>
-                  </select>
-                </label>
+                    <option value="local">{t("local")}</option>
+                    <option value="external">{t("external")}</option>
+                  </Select>
+                </Field>
                 {external && (
                   <>
-                    <label>
-                      {text.host}
-                      <input name="host" required />
-                    </label>
-                    <label>
-                      {text.port}
-                      <input
-                        name="port"
-                        type="number"
-                        min={1}
-                        max={65535}
-                        defaultValue={587}
-                        required
-                      />
-                    </label>
-                    <label>
-                      {text.transport}
-                      <select name="transport">
+                    {field("host", t("host"), { required: true })}
+                    {field("port", t("port"), {
+                      type: "number",
+                      min: 1,
+                      max: 65535,
+                      defaultValue: 587,
+                      required: true,
+                    })}
+                    <Field label={t("transport")}>
+                      <Select name="transport">
                         <option value="starttls">STARTTLS</option>
                         <option value="tls">TLS</option>
-                      </select>
-                    </label>
-                    <label>
-                      {text.username}
-                      <input name="username" autoComplete="off" />
-                    </label>
-                    <label>
-                      {text.smtpPassword}
-                      <input
-                        name="smtpPassword"
-                        type="password"
-                        autoComplete="off"
-                      />
-                    </label>
+                      </Select>
+                    </Field>
+                    {field("username", t("username"), { autoComplete: "off" })}
+                    {field("smtpPassword", t("smtpPassword"), {
+                      type: "password",
+                      autoComplete: "off",
+                    })}
                   </>
                 )}
-                <label>
-                  {text.senderName}
-                  <input name="senderName" defaultValue="Codomain" required />
-                </label>
-                <label>
-                  {text.senderAddress}
-                  <input name="senderAddress" type="email" required />
-                </label>
-                <label>
-                  {text.replyTo}
-                  <input name="replyTo" type="email" />
-                </label>
-                <label>
-                  {text.timeout}
-                  <input
-                    name="timeout"
-                    type="number"
-                    min={1}
-                    max={60}
-                    defaultValue={10}
-                    required
-                  />
-                </label>
-                <button>{text.test}</button>
+                {field("senderName", t("senderName"), {
+                  defaultValue: "Codomain",
+                  required: true,
+                })}
+                {field("senderAddress", t("senderAddress"), {
+                  type: "email",
+                  required: true,
+                })}
+                {field("replyTo", t("replyTo"), { type: "email" })}
+                {field("timeout", t("timeout"), {
+                  type: "number",
+                  min: 1,
+                  max: 60,
+                  defaultValue: 10,
+                  required: true,
+                })}
+                <Button type="submit" variant="primary" fullWidth>
+                  {t("test")}
+                </Button>
               </>
             )}
             {step === "verify" && (
               <>
-                <label>
-                  {text.code}
-                  <input
-                    name="code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    required
-                  />
-                </label>
-                <button>{text.verify}</button>
+                {field("code", t("code"), {
+                  inputMode: "numeric",
+                  autoComplete: "one-time-code",
+                  pattern: "[0-9]{6}",
+                  required: true,
+                })}
+                <Button type="submit" variant="primary" fullWidth>
+                  {t("verify")}
+                </Button>
               </>
             )}
           </fieldset>

@@ -1,34 +1,16 @@
 "use client";
 
 import type { SignInResponse } from "@codomain/contracts/account";
+import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPanelApi } from "../../src/api-client";
+import { Button } from "../../src/components/ui/button";
+import { Field } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
+import { Notice } from "../../src/components/ui/notice";
 
 export type PendingLogin = Extract<SignInResponse, { status: string }>;
 const api = createPanelApi();
-const text = {
-  en: {
-    code: "Email sign-in code",
-    verify: "Verify code",
-    resend: "Resend code",
-    sessions: "Choose a session to end before signing in",
-    unknown: "Unknown device",
-    replace: "End session and sign in",
-    cancel: "Back to sign in",
-    unavailable: "The sign-in request could not be completed.",
-  },
-  tr: {
-    code: "E-posta giriş kodu",
-    verify: "Kodu doğrula",
-    resend: "Kodu yeniden gönder",
-    sessions: "Giriş yapmadan önce sonlandırılacak bir oturum seçin",
-    unknown: "Bilinmeyen cihaz",
-    replace: "Oturumu sonlandır ve giriş yap",
-    cancel: "Girişe dön",
-    unavailable: "Giriş isteği tamamlanamadı.",
-  },
-};
-
 export function LoginContinuation({
   pending,
   language,
@@ -40,7 +22,7 @@ export function LoginContinuation({
   onContinue: (value: SignInResponse) => void;
   onCancel: () => void;
 }) {
-  const labels = text[language];
+  const t = useTranslations("auth");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now);
@@ -68,9 +50,9 @@ export function LoginContinuation({
                 body: { id: value ?? "" },
               });
       if (data) onContinue(data);
-      else setMessage(error?.message ?? labels.unavailable);
+      else setMessage(error?.message ?? t("continuation.failed"));
     } catch {
-      setMessage(labels.unavailable);
+      setMessage(t("continuation.failed"));
     } finally {
       setBusy(false);
     }
@@ -84,15 +66,19 @@ export function LoginContinuation({
     );
   }
 
+  const wait = Math.ceil(
+    (pending.status === "otp-required" ? pending.resendAt - now : 0) / 1000,
+  );
   return (
-    <section>
-      {message && <p role="status">{message}</p>}
+    <section className="flex flex-col gap-[18px]">
+      {message && <Notice tone="danger">{message}</Notice>}
       {pending.status === "otp-required" ? (
         <>
-          <form onSubmit={verify}>
-            <label>
-              {labels.code}{" "}
-              <input
+          <h1>{t("code.title")}</h1>
+          <p className="text-muted">{t("code.body")}</p>
+          <form onSubmit={verify} className="flex flex-col gap-[18px]">
+            <Field label={t("code.label")}>
+              <Input
                 name="code"
                 type="text"
                 inputMode="numeric"
@@ -100,46 +86,49 @@ export function LoginContinuation({
                 pattern="[0-9]{6}"
                 required
               />
-            </label>
-            <button disabled={busy}>{labels.verify}</button>
+            </Field>
+            <Button type="submit" variant="primary" fullWidth disabled={busy}>
+              {t("code.verify")}
+            </Button>
           </form>
-          <button
-            type="button"
+          <Button
+            fullWidth
             disabled={
               busy || now < pending.resendAt || now >= pending.expiresAt
             }
             onClick={() => void send("resend")}
           >
-            {labels.resend}
-            {now < pending.resendAt
-              ? ` (${Math.ceil((pending.resendAt - now) / 1000)}s)`
-              : ""}
-          </button>
+            {wait > 0 ? t("code.wait", { seconds: wait }) : t("code.resend")}
+          </Button>
         </>
       ) : (
         <>
-          <h2>{labels.sessions}</h2>
-          <ul>
+          <h1>{t("sessions.title")}</h1>
+          <p className="text-muted">{t("sessions.body")}</p>
+          <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
             {pending.sessions.map((session) => (
-              <li key={session.id}>
-                {session.device ?? labels.unknown} ·{" "}
-                {session.browser ?? labels.unknown} ·{" "}
-                {new Date(session.lastActivityAt).toLocaleString(language)}{" "}
-                <button
-                  type="button"
+              <li key={session.id} className="flex flex-col gap-2 p-4">
+                <span className="font-semibold">
+                  {session.device ?? t("sessions.unknown")} ·{" "}
+                  {session.browser ?? t("sessions.unknown")}
+                </span>
+                <span className="text-small text-muted">
+                  {new Date(session.lastActivityAt).toLocaleString(language)}
+                </span>
+                <Button
                   disabled={busy}
                   onClick={() => void send("replace", session.id)}
                 >
-                  {labels.replace}
-                </button>
+                  {t("sessions.replace")}
+                </Button>
               </li>
             ))}
           </ul>
         </>
       )}
-      <button type="button" disabled={busy} onClick={onCancel}>
-        {labels.cancel}
-      </button>
+      <Button variant="link" disabled={busy} onClick={onCancel}>
+        {t("back")}
+      </Button>
     </section>
   );
 }
