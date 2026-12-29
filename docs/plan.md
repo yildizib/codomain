@@ -213,7 +213,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 **Depends on:** 10, 11 and 12. **Outcome:** A specific release candidate is supported by reproducible evidence.
 **Exit evidence**
 - Record the revision, image identities, environment, test inputs, expected and observed results, unresolved defects and links to evidence. Redact all secrets.
-- For **each of the six clients**, record client version, prompt-based connection, discovery, editing, fixed preview, publication and rollback. Verify the result independently in a browser.
+- For **each of the six clients**, record the client version and its connection with the issued configuration. Complete discovery, editing, fixed preview, publication and rollback through MCP with a scripted client, and verify the result independently in a browser. On 2026-12-29 the owner limited these checks to MCP, without model-driven conversations.
 - Repeat negative paths for isolation, stale writes, failed scans, interrupted publication, traffic exhaustion, revocation and restoration. Include Turkish and English, mobile and desktop, and keyboard navigation.
 - Review the actual diff, migration compatibility, dependencies, coverage and all required checks. Resolve release blockers and repeat affected tests after changes.
 

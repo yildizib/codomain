@@ -225,7 +225,7 @@ F-062 · T12.03b: Verify deletion, revocation, suspension, password and recovery
 F-063 · T12.04a: Preview and audit account, site and version restores. Protect existing state and unrelated accounts.
 F-063 · T12.04b: Test conflicts, failed validation, rollback and current restrictions. Require this evidence before closing phase 12.
 F-064 · T13.01a: Record revision, image identities, client versions, environments, inputs and redacted evidence.
-F-064 · T13.01b: Verify prompt setup through rollback for each real client and compare the result in a browser.
+F-064 · T13.01b: Connect each real client with its issued configuration. Verify upload through rollback over MCP and compare the result in a browser.
 F-065 · T13.02a: Exercise negative access, concurrency, quota, interruption, recovery, accessibility and localization paths on the candidate.
 F-065 · T13.02b: Review migrations, security, coverage and cleanup. Resolve blockers, repeat affected checks and obtain candidate acceptance.
 F-066 · T14.01a: Verify the approved images, target state, DNS, SMTP, NFS, secrets, legal documents, monitoring and support access.

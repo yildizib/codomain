@@ -8,8 +8,8 @@
     - [x] Remove Gemini CLI from V1 and keep Cursor under its current name, as the owner decided.
   - [x] Publish the shared assistant guide and link it from every prompt.
   - [x] Prepare the disposable candidate environment and the independent browser check.
-- [ ] T13.01b: Verify prompt setup through rollback for each real client and compare the result in a browser.
-  - [ ] Complete the first full journey with Claude Code.
-  - [ ] Complete the journey with the other clients.
-  - [ ] Repeat every client on the frozen release candidate.
+- [ ] T13.01b: Connect each real client with its issued configuration. Verify upload through rollback over MCP and compare the result in a browser.
+  - [x] Complete the journey with a scripted MCP client.
+  - [ ] Connect each of the six clients in a container.
+  - [ ] Repeat both checks on the frozen release candidate.
 - [x] Add a short English README, as the owner asked.

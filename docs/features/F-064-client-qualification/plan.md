@@ -5,14 +5,14 @@
 1. Align the setup templates with each client's current official MCP configuration format.
 2. Publish one public guide without credentials for the journey after connection, and link it from every prompt. Keep the client-specific configuration and let the assistant adapt it when its format has changed.
 3. Run the production configuration in disposable services with a test account. Check each result in a browser, separately from the client's own report.
-4. Complete the first full journey with Claude Code. Fix the defects it exposes.
-5. Repeat the journey with the other clients. Split Turkish and English prompts between them.
-6. Freeze the candidate and run every client again on the same images. Record the evidence.
+4. Connect each real client in its own container with the exact configuration that the panel issues. Fix the defects this exposes.
+5. Complete the journey through MCP with a scripted client and compare every stage in a browser.
+6. Freeze the candidate and repeat both checks on the same images. Record the evidence.
 7. Add a short English README that says what Codomain does, which problem it solves and how. The owner added this on 2026-12-29.
 
-## Journey for each client
+## Journey through MCP
 
-1. Paste the prompt issued by the panel and connect.
+1. Connect with a token issued for the account.
 2. Find a named site, edit its content and upload the files.
 3. Issue a preview of the first version. Change the draft and confirm that the preview stays the same.
 4. Publish the first version, then a second one.
@@ -25,6 +25,7 @@ Record the client version, revision, image identities, environment, inputs, expe
 The owner approved these on 2026-12-29:
 
 - **Isolation:** client trials run in disposable Linux containers. This replaces the earlier plan for a separate macOS test user: the owner does not want to change anything on their Mac.
+- **Scope:** the trials cover MCP, not the assistants' models. Each real client must accept the issued configuration and connect. A scripted MCP client completes the journey. No client signs in to a model, so how well an assistant follows the prompt and guide stays untested.
 - **Test certificate:** only those containers trust the temporary local certificate authority.
 - **Images:** early trials use locally built images. The final round uses a published release candidate, which needs separate owner approval.
 - **Guide:** the owner chose client-specific configuration plus a shared guide over a generic file alone. An "other client" option in the panel is left for later.
