@@ -29,7 +29,7 @@ Use three outcomes to judge the delivery sequence:
 | --- | --- | --- |
 | Identity and access | Verified customer accounts, Google or password sign-in, sessions, email OTP, separate local Super Admin accounts and recovery | 04, 11 |
 | Sites | Atomic site and address allocation, lifecycle, ownership, reservations and per-account limits | 05 |
-| AI workflow | Seven supported clients, prompt-based setup, authenticated MCP tools and progress reporting | 06–09, 13 |
+| AI workflow | Six supported clients, prompt-based setup, authenticated MCP tools and progress reporting | 06–09, 13 |
 | Content and review | Safe upload, scanning, one shared draft, immutable versions, fixed previews, retention and rollback | 07–09 |
 | Hosting | Static delivery, HTTP platform addresses, redirects, SPA routing, indexing, SEO, traffic enforcement and analytics | 08–10 |
 | Customer control | Responsive English and Turkish Dashboard, activity, preferences, notifications, exports and account deletion | 04–10 |
@@ -42,7 +42,7 @@ Product defaults and authorization rules live in [product.md](product.md). The p
 
 ### V1 — Core Platform
 
-Deliver the [customer journey](product.md#1-the-customer-journey) on a single production VPS. Support Codex, Claude Code, OpenCode, Cursor, VS Code (GitHub Copilot), Gemini CLI and Antigravity. A real connection and publication must be demonstrated for each supported client before release.
+Deliver the [customer journey](product.md#1-the-customer-journey) on a single production VPS. Support Codex, Claude Code, OpenCode, Cursor, VS Code (GitHub Copilot) and Antigravity. A real connection and publication must be demonstrated for each supported client before release.
 
 Serve customer live, draft and preview sites over HTTP on an HTTP-compatible platform suffix. Serve the Dashboard, administration, REST, SSE and MCP over HTTPS on the panel origin. Customers submit static output; Codomain does not run customer builds, server-side application code or databases.
 
@@ -52,7 +52,7 @@ Serve customer live, draft and preview sites over HTTP on an HTTP-compatible pla
 - **Advanced analysis:** visitor demographics, browser and device breakdowns, headless rendering, Lighthouse and Core Web Vitals.
 - **Collaboration and integrations:** teams, organizations, granular token scopes, additional clients, webhooks and agency workflows.
 
-These candidates do not block V1. Basic usage reporting, traffic limits and all seven named clients are already in V1.
+These candidates do not block V1. Basic usage reporting, traffic limits and all six named clients are already in V1.
 
 ## 4. Delivery phases
 
@@ -213,7 +213,7 @@ Each phase links to its original task-register section. Phase dependencies are a
 **Depends on:** 10, 11 and 12. **Outcome:** A specific release candidate is supported by reproducible evidence.
 **Exit evidence**
 - Record the revision, image identities, environment, test inputs, expected and observed results, unresolved defects and links to evidence. Redact all secrets.
-- For **each of the seven clients**, record client version, prompt-based connection, discovery, editing, fixed preview, publication and rollback. Verify the result independently in a browser.
+- For **each of the six clients**, record client version, prompt-based connection, discovery, editing, fixed preview, publication and rollback. Verify the result independently in a browser.
 - Repeat negative paths for isolation, stale writes, failed scans, interrupted publication, traffic exhaustion, revocation and restoration. Include Turkish and English, mobile and desktop, and keyboard navigation.
 - Review the actual diff, migration compatibility, dependencies, coverage and all required checks. Resolve release blockers and repeat affected tests after changes.
 
@@ -252,7 +252,7 @@ These references retain the original D01–D25 numbering and include later decis
 | --- | --- | --- |
 | [D01](product.md#1-the-customer-journey) | Focus | AI-assisted static website creation, review, publication and recovery |
 | [D02](product.md#2-v1-scope-and-addresses) | Customers | Individuals, freelancers and small businesses |
-| [D03](product.md#11-customer-dashboard-and-mcp) | AI clients | Seven supported clients with tested, client-specific setup prompts; see [MCP](product.md#11-customer-dashboard-and-mcp) |
+| [D03](product.md#11-customer-dashboard-and-mcp) | AI clients | Six supported clients with tested, client-specific setup prompts; see [MCP](product.md#11-customer-dashboard-and-mcp) |
 | [D04](architecture.md#1-runtime-topology) | Backend | NestJS and strict TypeScript; distinct API, MCP and Worker entry points |
 | [D05](architecture.md#3-interfaces-and-identity) | Frontend | Next.js App Router; no duplicate backend or direct database access |
 | [D06](architecture.md#1-runtime-topology) | Repository | pnpm workspace, one lockfile, independent application builds |
@@ -284,7 +284,7 @@ These references retain the original D01–D25 numbering and include later decis
 | End of 02 | Product scope, architecture, repository instructions and quality criteria |
 | During 04 | The first complete identity flow across browser, API, persistence, Worker and tests |
 | End of 09 | Real publication, failure preservation, rollback and measured traffic enforcement |
-| End of 13 | Candidate revision, seven-client results, recovery rehearsal and release blockers |
+| End of 13 | Candidate revision, six-client results, recovery rehearsal and release blockers |
 | During 14 | Actual production checks, measured clean-VPS recovery and release authorization |
 
 **Next:** review the baseline with the owner, then translate phases and acceptance dependencies into Beads. Coordinate CI/CD setup and the first production deployment with the owner.

@@ -25,15 +25,8 @@ The owner approved these on 2026-12-29:
 - **Isolation:** client trials run under a separate macOS test user, so the owner's own client settings stay unchanged.
 - **Test certificate:** only the test user trusts the temporary local certificate authority. Remove it after the trials.
 - **Images:** early trials use locally built images. The final round uses a published release candidate, which needs separate owner approval.
-
-## Open decisions
-
-The V1 baseline names seven clients. Two of them have changed since it was approved, according to official pages read on 2026-12-29:
-
-- **Gemini CLI:** Google [stopped serving](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) free, AI Pro and AI Ultra users on 2026-06-18. Paid API keys and enterprise licences still work.
-- **Cursor:** its site now says ["Cursor is now Grok Build"](https://cursor.com/download). The [current documentation](https://docs.grok.com/build/agents-window/mcp) keeps `~/.cursor/mcp.json` and the format that our template uses.
-
-The client list and both templates stay unchanged until the owner decides.
+- **Gemini CLI:** removed from V1, which leaves six clients. Google [stopped serving](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) free, AI Pro and AI Ultra users on 2026-06-18; only paid API keys and enterprise licences still work. Antigravity is tested as an app and as a CLI.
+- **Cursor:** keeps its name in the panel and documents, although its site now says ["Cursor is now Grok Build"](https://cursor.com/download). The [current documentation](https://docs.grok.com/build/agents-window/mcp) keeps `~/.cursor/mcp.json` and the format that our template uses.
 
 ## Outside this task
 

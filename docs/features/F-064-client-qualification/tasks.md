@@ -3,9 +3,9 @@
 [Plan](plan.md) · [Delivery record](delivery-record.md)
 
 - [ ] T13.01a: Record revision, image identities, client versions, environments, inputs and redacted evidence.
-  - [ ] Align the setup templates with current client formats.
+  - [x] Align the setup templates with current client formats.
     - [x] VS Code with GitHub Copilot: native user configuration.
-    - [ ] Cursor and Gemini CLI: apply the owner's decision on the client list.
+    - [x] Remove Gemini CLI from V1 and keep Cursor under its current name, as the owner decided.
   - [ ] Prepare the disposable candidate environment and the independent browser check.
 - [ ] T13.01b: Verify prompt setup through rollback for each real client and compare the result in a browser.
   - [ ] Complete the first full journey with Claude Code.

@@ -6,6 +6,8 @@ This is the V1 product specification. It describes required behavior, not implem
 
 On 2026-12-15 the owner decided the responses to registration, password reset and verification resend. Request rate limits, support link visibility, the restricted-site visitor page, pending protection and restore behavior are a PO decision under delegated owner authority, 2026-12-15.
 
+On 2026-12-29 the owner removed Gemini CLI from the V1 clients in decision `00.238`, because Google no longer serves it to individual users. Antigravity stays supported.
+
 **Find a requirement**
 
 - **Getting started:** [Customer journey](#1-the-customer-journey) · [V1 scope and addresses](#2-v1-scope-and-addresses) · [Account access](#3-account-access-and-security)
@@ -306,7 +308,7 @@ The responsive Dashboard supports light and dark themes. Keep the Dashboard simp
 
 ### Connect an assistant
 
-V1 supports **Codex, Claude Code, OpenCode, Cursor, VS Code (GitHub Copilot), Gemini CLI and Antigravity**. Maintain a separately tested prompt template for each client in the repository.
+V1 supports **Codex, Claude Code, OpenCode, Cursor, VS Code (GitHub Copilot) and Antigravity**. Maintain a separately tested prompt template for each client in the repository.
 
 At issuance, give the customer a single copyable, client-specific prompt containing the actual token, endpoint, authentication, setup, connection test, tool discovery and examples. The assistant configures the connection with the necessary permissions. Do not require a separate manual setup flow, a one-time pairing code or a manual environment-variable step. Tell the customer the token can remain in the AI conversation history.
 

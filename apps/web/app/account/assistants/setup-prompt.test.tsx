@@ -16,9 +16,9 @@ it("renders client-native bearer configuration and read-only connection instruct
     },
     cursor: { mcpServers: { codomain: { url, headers } } },
     copilot: { mcpServers: { codomain: { ...http, tools: ["*"] } } },
-    gemini: { mcpServers: { codomain: { httpUrl: url, headers } } },
     antigravity: { mcpServers: { codomain: { serverUrl: url, headers } } },
   };
+  expect(Object.keys(clients)).toEqual(Object.keys(expected));
   for (const client of Object.keys(clients) as (keyof typeof clients)[]) {
     for (const language of ["en", "tr"] as const) {
       const prompt = renderSetupPrompt(client, language, url, key);

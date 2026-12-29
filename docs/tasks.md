@@ -143,14 +143,14 @@ Start after phase 03, in parallel with product work. Only the integration checks
 
 Prerequisites: phases 10, 11 and 12. Source: [acceptance scenarios](product.md#17-v1-acceptance-scenarios).
 
-- [ ] **F-064 · T13.01 — Qualify one release candidate with all seven clients.** **In progress** · [#193](https://github.com/yildizib/codomain/issues/193) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md). Includes live connection and discovery evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) for Codex, OpenCode, Cursor, VS Code with GitHub Copilot, Gemini CLI, and Antigravity.
+- [ ] **F-064 · T13.01 — Qualify one release candidate with all six clients.** **In progress** · [#193](https://github.com/yildizib/codomain/issues/193) · `codomain-onc` · [Plan](features/F-064-client-qualification/plan.md). Includes live connection and discovery evidence pending from [F-041](features/F-041-mcp-client-prompts/delivery-record.md) for Codex, OpenCode, Cursor, VS Code with GitHub Copilot, and Antigravity.
 - [ ] **F-065 · T13.02 — Review release evidence and blockers.** After T13.01.
 
 ### Phase 14 — Production release
 
 Prerequisites: phase 13 and explicit owner authorization. Source: [release procedure](plan.md#phase-14--production-release).
 
-- [ ] **Final real-environment acceptance** · [#162](https://github.com/yildizib/codomain/issues/162) · `codomain-fhy`. Collect physical Android, real VPS and real external-service checks here after the local roadmap verification. T14.01 and T14.02 remain the deployment and measured recovery tasks. Track the seven MCP clients in T13.01.
+- [ ] **Final real-environment acceptance** · [#162](https://github.com/yildizib/codomain/issues/162) · `codomain-fhy`. Collect physical Android, real VPS and real external-service checks here after the local roadmap verification. T14.01 and T14.02 remain the deployment and measured recovery tasks. Track the six MCP clients in T13.01.
 - [ ] **F-066 · T14.01 — Perform the first deployment with the owner (K14).**
 - [ ] **F-067 · T14.02 — Measure recovery and decide whether to open registration.** After T14.01.
 
