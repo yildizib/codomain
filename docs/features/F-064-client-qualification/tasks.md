@@ -8,5 +8,5 @@
   - [x] Replace the per-client templates and the client selector with one set of connection details, as the owner decided.
 - [x] T13.01b: Connect a scripted MCP client with the issued connection details. Verify upload through rollback over MCP and compare the result in a browser.
   - [x] Complete the journey with a scripted MCP client on a local build.
-  - [x] Repeat both checks on images built from the merged `develop` commit. Published images are checked in T14.01a.
+  - [x] Repeat both checks on images built from the merged `develop` commit. Images built on the server are checked in T14.01a.
 - [x] Add a short English README, as the owner asked.

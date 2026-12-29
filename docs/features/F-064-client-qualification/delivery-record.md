@@ -41,4 +41,4 @@ On 2026-12-29 the journey was repeated on images built from the merged `develop`
 
 ## Carried forward
 
-The owner decided on 2026-12-29 not to publish images yet. A later build of the same code can have different digests, so this round does not qualify the images that will be deployed. T14.01a publishes them with separate approval and repeats the journey on their digests before the first deployment.
+The owner decided on 2026-12-29 that no images are published: the server builds and runs them from the Docker files. A later build of the same code can have different digests, so this round does not qualify the images built on the server. F-071 prepares that build, and T14.01a repeats the journey on its images before the first deployment opens.
