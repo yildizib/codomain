@@ -135,6 +135,12 @@ function resolveTrafficPolicy(
 ) {
   const poolLimit = account?.poolLimit ?? global?.poolLimit;
   return {
+    siteLimitSource:
+      site?.siteLimit != null
+        ? ("site" as const)
+        : account?.siteLimit != null
+          ? ("account" as const)
+          : ("default" as const),
     model: account?.model ?? global?.model ?? "independent",
     siteLimit: BigInt(
       site?.siteLimit ??
@@ -224,6 +230,60 @@ function trafficNoticeLimits(
   };
 }
 
+export async function readAdminTraffic(
+  manager: EntityManager,
+  accountId: string,
+  siteIds: readonly string[],
+  now: Date,
+) {
+  const month = utcTrafficMonth(now);
+  const accountPolicy = await readTrafficPolicy(
+    manager,
+    { accountId, siteId: accountId },
+    month,
+  );
+  const rows =
+    siteIds.length === 0
+      ? []
+      : await manager.getRepository(trafficMonths).find({
+          where: { scope: "site", ownerId: In([...siteIds]), month },
+        });
+  const usage = new Map(rows.map((row) => [row.ownerId, row]));
+  const sites = new Map<
+    string,
+    {
+      usedBytes: bigint;
+      topUpBytes: bigint;
+      limitBytes: bigint | null;
+      source: "site" | "account" | "default";
+    }
+  >();
+  for (const siteId of siteIds) {
+    const policy = await readTrafficPolicy(
+      manager,
+      { accountId, siteId },
+      month,
+    );
+    const row = usage.get(siteId);
+    const topUpBytes = BigInt(row?.topUpBytes ?? 0);
+    sites.set(siteId, {
+      usedBytes: BigInt(row?.confirmedBytes ?? 0),
+      topUpBytes,
+      limitBytes:
+        policy.model === "pool" ? null : policy.siteLimit + topUpBytes,
+      source: policy.siteLimitSource,
+    });
+  }
+  return {
+    month,
+    account: {
+      limitBytes: accountPolicy.siteLimit,
+      source: accountPolicy.siteLimitSource,
+    },
+    sites,
+  };
+}
+
 export async function currentTrafficQuota(
   manager: EntityManager,
   accountId: string,
@@ -300,6 +360,7 @@ type TrafficAudit = (
     action: string;
     outcome: "succeeded";
     occurredAt: Date;
+    totalTopUpBytes?: string;
   },
 ) => Promise<void>;
 
@@ -411,6 +472,7 @@ export function grantTrafficTopUp(
       action: `traffic.top-up.${target.scope}:${target.ownerId}:${month}:${bytes}`,
       outcome: "succeeded",
       occurredAt: now,
+      totalTopUpBytes: total.toString(),
     });
     return total;
   });

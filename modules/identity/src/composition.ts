@@ -36,6 +36,14 @@ export {
   replaceScopedRestoreAccount,
 } from "./infrastructure/restore-account.js";
 export {
+  listAdminCustomers,
+  readAdminCustomer,
+  readAdminEmails,
+  type AdminCustomerCursor,
+  type AdminCustomerState,
+  type AdminCustomerSummary,
+} from "./infrastructure/admin-customers.js";
+export {
   readPanelSessionLimit,
   savePanelSessionLimit,
 } from "./infrastructure/panel-session-limit.js";

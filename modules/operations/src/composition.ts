@@ -19,6 +19,8 @@ export {
 } from "./infrastructure/maintenance.js";
 export {
   findAdminAudit,
+  listAdminAudit,
+  type AdminAuditCursor,
   hasVerifiedRestoreLoad,
   recordAdminAudit,
   pruneAdminAudit,

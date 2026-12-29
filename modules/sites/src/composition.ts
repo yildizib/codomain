@@ -46,6 +46,10 @@ export {
   replaceScopedRestoreSites,
 } from "./infrastructure/restore-site.js";
 export {
+  countAdminSites,
+  listAdminSites,
+} from "./infrastructure/admin-sites.js";
+export {
   listOwnedSites,
   readAnnouncementSiteCounts,
   PostgresSiteTrash,

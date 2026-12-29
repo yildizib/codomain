@@ -425,3 +425,129 @@ export const adminLoginSchema = z.strictObject({
 export const adminLoginResultSchema = z.strictObject({
   status: z.enum(["otp-required", "signed-in", "mail-unavailable"]),
 });
+
+export const adminCustomersRoute = "admin/customers";
+export const adminCustomerRoute = "admin/customers/:accountId";
+export const adminAuditRoute = "admin/audit";
+export const adminTrafficTopUpRoute = "admin/traffic-top-ups";
+export const adminTrafficTopUpMaxBytes = 1_099_511_627_776;
+
+export const adminCustomerStateSchema = z.enum([
+  "active",
+  "suspended",
+  "pending-deletion",
+  "unverified",
+]);
+export const adminCursorSchema = z.string().regex(/^[A-Za-z0-9_-]{1,256}$/);
+const adminPageSize = z.coerce.number().int().min(1).max(100);
+export const adminCustomersQuerySchema = z.strictObject({
+  search: z.string().trim().min(1).max(254).optional(),
+  state: adminCustomerStateSchema.optional(),
+  cursor: adminCursorSchema.optional(),
+  limit: adminPageSize.optional(),
+});
+export type AdminCustomersQuery = z.infer<typeof adminCustomersQuerySchema>;
+const adminCustomerSummary = {
+  id: z.uuid(),
+  email: z.string(),
+  createdAt: z.iso.datetime(),
+  state: adminCustomerStateSchema,
+  siteCount: z.int().nonnegative(),
+};
+export const adminCustomersSchema = z.strictObject({
+  customers: z.array(z.strictObject(adminCustomerSummary)),
+  nextCursor: adminCursorSchema.nullable(),
+});
+export const adminLimitSourceSchema = z.enum(["default", "account", "site"]);
+const bytes = z.string().regex(/^\d+$/);
+export const adminCustomerSchema = z.strictObject({
+  customer: z.strictObject(adminCustomerSummary),
+  sites: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      name: z.string(),
+      hostname: z.hostname(),
+      state: z.enum(["online", "offline", "trash"]),
+      suspended: z.boolean(),
+      liveVersion: z.int().positive().nullable(),
+      trafficMonth: z.string().regex(/^\d{4}-\d{2}$/),
+      trafficUsedBytes: bytes,
+      trafficLimitBytes: bytes.nullable(),
+      trafficTopUpBytes: bytes,
+      trafficLimitSource: adminLimitSourceSchema,
+      storageCapBytes: z.int().nonnegative().nullable(),
+    }),
+  ),
+  limits: z.array(
+    z.strictObject({
+      resource: z.enum([
+        "site-slots",
+        "account-storage-bytes",
+        "monthly-site-traffic-bytes",
+        "versions-per-site",
+        "subdomain-changes",
+        "upload-file-bytes",
+        "upload-batch-bytes",
+        "upload-files-per-batch",
+      ]),
+      value: z.int().nonnegative().nullable(),
+      source: adminLimitSourceSchema,
+    }),
+  ),
+});
+export type AdminCustomer = z.infer<typeof adminCustomerSchema>;
+
+export const adminAuditQuerySchema = z.strictObject({
+  action: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .regex(/^[a-z0-9][a-z0-9._-]*$/)
+    .optional(),
+  cursor: adminCursorSchema.optional(),
+  limit: adminPageSize.optional(),
+});
+export type AdminAuditQuery = z.infer<typeof adminAuditQuerySchema>;
+export const adminAuditSchema = z.strictObject({
+  entries: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      occurredAt: z.iso.datetime(),
+      actor: z.string(),
+      action: z.string(),
+      target: z
+        .strictObject({
+          scope: z.enum(["platform", "account", "site", "version"]),
+          accountId: z.uuid().nullable(),
+          siteId: z.uuid().nullable(),
+        })
+        .nullable(),
+      outcome: z.enum(["succeeded", "denied", "failed"]),
+      reason: z.string().nullable(),
+      previous: z.string().nullable(),
+      next: z.string().nullable(),
+    }),
+  ),
+  nextCursor: adminCursorSchema.nullable(),
+});
+
+export const adminTrafficTopUpSchema = z.strictObject({
+  requestId: z.uuid(),
+  target: z.discriminatedUnion("scope", [
+    z.strictObject({ scope: z.literal("account"), accountId: z.uuid() }),
+    z.strictObject({
+      scope: z.literal("site"),
+      accountId: z.uuid(),
+      siteId: z.uuid(),
+    }),
+  ]),
+  bytes: z.int().min(1).max(adminTrafficTopUpMaxBytes),
+  reason: suspensionTarget.reason,
+});
+export type AdminTrafficTopUp = z.infer<typeof adminTrafficTopUpSchema>;
+export const adminTrafficTopUpResultSchema = z.strictObject({
+  status: z.enum(["applied", "replayed"]),
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  totalTopUpBytes: bytes,
+});

@@ -52,18 +52,36 @@ export function lockExistingAccountCapacity(
   });
 }
 
+async function effectiveSiteLimit(
+  manager: EntityManager,
+  override: number | null | undefined,
+): Promise<{ value: number; source: "account" | "default" }> {
+  if (override != null) return { value: override, source: "account" };
+  const platform = await manager
+    .getRepository(siteLimit)
+    .findOneByOrFail({ id: 1 });
+  return { value: platform.defaultLimit, source: "default" };
+}
+
+export async function resolveSiteSlotLimit(
+  manager: EntityManager,
+  accountId: string,
+) {
+  const current = await manager
+    .getRepository(siteCapacity)
+    .findOneBy({ accountId });
+  return effectiveSiteLimit(manager, current?.override);
+}
+
 export async function lockSiteCapacity(
   manager: EntityManager,
   accountId: string,
 ) {
   const capacity = manager.getRepository(siteCapacity);
   const current = await lockAccountCapacity(manager, accountId);
-  const effective =
-    current.override ??
-    (await manager.getRepository(siteLimit).findOneByOrFail({ id: 1 }))
-      .defaultLimit;
+  const effective = await effectiveSiteLimit(manager, current.override);
   return {
-    limit: effective,
+    limit: effective.value,
     inUse: current.allocated,
     async allocate() {
       const result = await capacity.increment({ accountId }, "allocated", 1);

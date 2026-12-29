@@ -21,6 +21,13 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import {
+  adminAuditQuerySchema,
+  adminAuditRoute,
+  adminCustomerRoute,
+  adminCustomersQuerySchema,
+  adminCustomersRoute,
+  adminTrafficTopUpRoute,
+  adminTrafficTopUpSchema,
   adminAccessRoutes,
   adminAccountsSchema,
   adminChangeAccountSchema,
@@ -483,6 +490,60 @@ export class AdminController {
     if (result === "unauthorized") throw new UnauthorizedException();
     if (result === "invalid") throw new BadRequestException();
     return { accepted: true };
+  }
+  @Get(adminCustomersRoute)
+  @Header("Cache-Control", "no-store")
+  async listCustomers(
+    @Req() request: IncomingMessage,
+    @Query() query: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request);
+    const input = adminCustomersQuerySchema.safeParse(query);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.listAdminCustomers(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "invalid") throw new BadRequestException();
+    return result;
+  }
+  @Get(adminCustomerRoute)
+  @Header("Cache-Control", "no-store")
+  async readCustomer(
+    @Req() request: IncomingMessage,
+    @Param("accountId") accountId: string,
+  ) {
+    const { runtime, actor } = await this.administrator(request);
+    if (!z.uuid().safeParse(accountId).success) throw new NotFoundException();
+    const result = await runtime.readAdminCustomer(actor, accountId);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "not-found") throw new NotFoundException();
+    return result;
+  }
+  @Get(adminAuditRoute)
+  @Header("Cache-Control", "no-store")
+  async listAudit(@Req() request: IncomingMessage, @Query() query: unknown) {
+    const { runtime, actor } = await this.administrator(request);
+    const input = adminAuditQuerySchema.safeParse(query);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.listAdminAudit(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "invalid") throw new BadRequestException();
+    return result;
+  }
+  @Post(adminTrafficTopUpRoute)
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async grantTrafficTopUp(
+    @Req() request: IncomingMessage,
+    @Body() body: unknown,
+  ) {
+    const { runtime, actor } = await this.administrator(request, true);
+    const input = adminTrafficTopUpSchema.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const result = await runtime.grantAdminTrafficTopUp(actor, input.data);
+    if (result === "unauthorized") throw new UnauthorizedException();
+    if (result === "not-found") throw new NotFoundException();
+    if (result === "conflict") throw new ConflictException();
+    return result;
   }
   @Post(adminLimitRoute)
   @HttpCode(200)

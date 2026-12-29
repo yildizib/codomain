@@ -24,7 +24,7 @@ export const uploadPolicy = new EntitySchema<UploadPolicyRow>({
   },
 });
 
-export async function readUploadPolicy(
+export async function resolveUploadPolicy(
   manager: EntityManager,
   accountId: string,
 ) {
@@ -33,17 +33,36 @@ export async function readUploadPolicy(
     .findBy({ scope: In([platform, accountId]) });
   const effective = (
     resource: Exclude<UploadLimit, "draftLeaseSeconds" | "redirects">,
-  ) =>
-    rows.find((row) => row.scope === accountId && row.resource === resource)
-      ?.value ??
-    rows.find((row) => row.scope === platform && row.resource === resource)
-      ?.value ??
-    uploadDefaults[resource];
+  ): { value: number; source: "account" | "default" } => {
+    const account = rows.find(
+      (row) => row.scope === accountId && row.resource === resource,
+    )?.value;
+    if (account !== undefined) return { value: account, source: "account" };
+    return {
+      value:
+        rows.find((row) => row.scope === platform && row.resource === resource)
+          ?.value ?? uploadDefaults[resource],
+      source: "default",
+    };
+  };
   return {
     fileBytes: effective("fileBytes"),
     batchBytes: effective("batchBytes"),
     batchFiles: effective("batchFiles"),
     processingSeconds: effective("processingSeconds"),
+  };
+}
+
+export async function readUploadPolicy(
+  manager: EntityManager,
+  accountId: string,
+) {
+  const policy = await resolveUploadPolicy(manager, accountId);
+  return {
+    fileBytes: policy.fileBytes.value,
+    batchBytes: policy.batchBytes.value,
+    batchFiles: policy.batchFiles.value,
+    processingSeconds: policy.processingSeconds.value,
   };
 }
 

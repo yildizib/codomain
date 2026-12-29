@@ -197,6 +197,12 @@ import {
 import { changeAdminSuspension } from "./admin-suspension.js";
 import { changeAdminExportRestriction } from "./admin-export-restriction.js";
 import { changeAdminLimit } from "./admin-limits.js";
+import { readAdminAuditPage } from "./admin-audit-read.js";
+import {
+  listAdminCustomerPage,
+  readAdminCustomerDetail,
+} from "./admin-customers.js";
+import { grantAdminTrafficTopUp } from "./admin-traffic-top-up.js";
 import { changeMaintenance } from "./admin-maintenance.js";
 import { readOperatorHealth } from "./operator-health.js";
 import {
@@ -1294,6 +1300,28 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         actor: Parameters<typeof changeAdminExportRestriction>[1],
         command: Parameters<typeof changeAdminExportRestriction>[2],
       ) => changeAdminExportRestriction(database, actor, command),
+      listAdminCustomers: (
+        actor: Parameters<typeof listAdminCustomerPage>[1],
+        query: Parameters<typeof listAdminCustomerPage>[2],
+      ) => listAdminCustomerPage(database, actor, query),
+      readAdminCustomer: (
+        actor: Parameters<typeof readAdminCustomerDetail>[1],
+        accountId: string,
+      ) =>
+        readAdminCustomerDetail(
+          database,
+          actor,
+          accountId,
+          platformAddresses.suffix,
+        ),
+      listAdminAudit: (
+        actor: Parameters<typeof readAdminAuditPage>[1],
+        query: Parameters<typeof readAdminAuditPage>[2],
+      ) => readAdminAuditPage(database, actor, query),
+      grantAdminTrafficTopUp: (
+        actor: Parameters<typeof grantAdminTrafficTopUp>[1],
+        command: Parameters<typeof grantAdminTrafficTopUp>[2],
+      ) => grantAdminTrafficTopUp(database, actor, command),
       changeAdminLimit: (
         actor: Parameters<typeof changeAdminLimit>[1],
         command: Parameters<typeof changeAdminLimit>[2],

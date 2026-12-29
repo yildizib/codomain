@@ -32,7 +32,7 @@ export async function lockStorageCapacity(
   return readStorageLimits(manager, accountId, siteId);
 }
 
-export async function readStorageLimits(
+export async function resolveStorageLimits(
   manager: EntityManager,
   accountId: string,
   siteId: string | null,
@@ -44,14 +44,28 @@ export async function readStorageLimits(
   });
   const site =
     siteId && (await limits.findOneBy({ scope: "site", ownerId: siteId }));
+  const platform = account
+    ? undefined
+    : await limits.findOneBy({ scope: "platform", ownerId: platformOwnerId });
   return {
     accountBytes:
-      account?.bytes ??
-      (await limits.findOneBy({ scope: "platform", ownerId: platformOwnerId }))
-        ?.bytes ??
-      defaultAccountStorageBytes,
+      account?.bytes ?? platform?.bytes ?? defaultAccountStorageBytes,
+    accountSource: account ? ("account" as const) : ("default" as const),
     siteBytes: site ? site.bytes : null,
   };
+}
+
+export async function readStorageLimits(
+  manager: EntityManager,
+  accountId: string,
+  siteId: string | null,
+) {
+  const { accountBytes, siteBytes } = await resolveStorageLimits(
+    manager,
+    accountId,
+    siteId,
+  );
+  return { accountBytes, siteBytes };
 }
 
 export async function saveAccountStorageLimit(

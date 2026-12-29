@@ -43,6 +43,7 @@ export {
   currentTrafficQuota,
   readSiteTrafficMonths,
   grantTrafficTopUp,
+  readAdminTraffic,
   pruneIdleTrafficTransfers,
   scheduleTrafficPolicy,
   scheduleSiteTrafficLimit,
@@ -52,10 +53,12 @@ export {
   lockAccountCapacity,
   lockExistingAccountCapacity,
   lockSiteCapacity,
+  resolveSiteSlotLimit,
   saveSiteCapacityLimit,
 } from "./infrastructure/site-capacity.js";
 export {
   readSiteAddressChangeLimit,
+  resolveSiteAddressChangeLimit,
   saveSiteAddressChangeLimit,
 } from "./infrastructure/site-address-limit.js";
 export { RedisMcpAdmission } from "./infrastructure/mcp-admission.js";
@@ -69,6 +72,7 @@ export {
 export {
   lockStorageCapacity,
   readStorageLimits,
+  resolveStorageLimits,
   saveAccountStorageLimit,
 } from "./infrastructure/storage-capacity.js";
 export { usageRefreshIntervalMs } from "./domain/usage-report.js";

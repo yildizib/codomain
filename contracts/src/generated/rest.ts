@@ -171,6 +171,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/customers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search customer accounts with a bounded cursor page */
+    get: operations["listAdminCustomers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/customers/{accountId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one customer's summary, sites and effective limits */
+    get: operations["readAdminCustomer"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/audit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the administrator audit log, newest first */
+    get: operations["listAdminAudit"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/traffic-top-ups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Grant an idempotent traffic top-up for the current UTC month */
+    post: operations["grantAdminTrafficTopUp"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/maintenance": {
     parameters: {
       query?: never;
@@ -2068,6 +2136,239 @@ export interface operations {
           "application/json": {
             /** @constant */
             accepted: true;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listAdminCustomers: {
+    parameters: {
+      query?: {
+        search?: string;
+        state?: "active" | "suspended" | "pending-deletion" | "unverified";
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            customers: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** Format: date-time */
+              createdAt: string;
+              /** @enum {string} */
+              state: "active" | "suspended" | "pending-deletion" | "unverified";
+              siteCount: number;
+            }[];
+            nextCursor: string | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readAdminCustomer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        accountId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            customer: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** Format: date-time */
+              createdAt: string;
+              /** @enum {string} */
+              state: "active" | "suspended" | "pending-deletion" | "unverified";
+              siteCount: number;
+            };
+            sites: {
+              /** Format: uuid */
+              id: string;
+              name: string;
+              /** Format: hostname */
+              hostname: string;
+              /** @enum {string} */
+              state: "online" | "offline" | "trash";
+              suspended: boolean;
+              liveVersion: number | null;
+              trafficMonth: string;
+              trafficUsedBytes: string;
+              trafficLimitBytes: string | null;
+              trafficTopUpBytes: string;
+              /** @enum {string} */
+              trafficLimitSource: "default" | "account" | "site";
+              storageCapBytes: number | null;
+            }[];
+            limits: {
+              /** @enum {string} */
+              resource:
+                | "site-slots"
+                | "account-storage-bytes"
+                | "monthly-site-traffic-bytes"
+                | "versions-per-site"
+                | "subdomain-changes"
+                | "upload-file-bytes"
+                | "upload-batch-bytes"
+                | "upload-files-per-batch";
+              value: number | null;
+              /** @enum {string} */
+              source: "default" | "account" | "site";
+            }[];
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  listAdminAudit: {
+    parameters: {
+      query?: {
+        action?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            entries: {
+              /** Format: uuid */
+              id: string;
+              /** Format: date-time */
+              occurredAt: string;
+              actor: string;
+              action: string;
+              target: {
+                /** @enum {string} */
+                scope: "platform" | "account" | "site" | "version";
+                accountId: string | null;
+                siteId: string | null;
+              } | null;
+              /** @enum {string} */
+              outcome: "succeeded" | "denied" | "failed";
+              reason: string | null;
+              previous: string | null;
+              next: string | null;
+            }[];
+            nextCursor: string | null;
+          };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  grantAdminTrafficTopUp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: uuid */
+          requestId: string;
+          target:
+            | {
+                /** @constant */
+                scope: "account";
+                /** Format: uuid */
+                accountId: string;
+              }
+            | {
+                /** @constant */
+                scope: "site";
+                /** Format: uuid */
+                accountId: string;
+                /** Format: uuid */
+                siteId: string;
+              };
+          bytes: number;
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status: "applied" | "replayed";
+            month: string;
+            totalTopUpBytes: string;
           };
         };
       };

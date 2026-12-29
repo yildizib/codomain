@@ -322,6 +322,7 @@ it("audits policy changes for next UTC month and top-ups for the current month",
         actor: "admin",
         occurredAt: now,
         outcome: "succeeded",
+        totalTopUpBytes: "5",
       },
     ],
   ]);
