@@ -40,7 +40,10 @@ function reply(request: Request) {
     case "privacy":
       return Response.json(privacy);
     case "privacy/exports":
+    case "announcements":
       return Response.json([]);
+    case "notifications":
+      return Response.json({ unread: 0, notifications: [] });
     case "notification-preferences":
       return Response.json([
         {

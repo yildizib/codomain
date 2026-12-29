@@ -337,7 +337,6 @@ export function AnnouncementNotices({ model }: { model: Announcements }) {
  * page; the customer frame uses the pieces above instead.
  */
 export function CustomerAnnouncements(props: {
-  language?: "en" | "tr";
   csrfToken: string;
   refresh: number;
   readOnly: boolean;

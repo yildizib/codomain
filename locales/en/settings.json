@@ -12,7 +12,6 @@
     "title": "Profile",
     "email": "Email",
     "language": "Language",
-    "guide": "Open the starter guide",
     "signOut": "Sign out",
     "signOutFailed": "You could not be signed out. Try again.",
     "loading": "Loading profile",

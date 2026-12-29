@@ -17,13 +17,11 @@ import { Notice } from "../../src/components/ui/notice";
 
 const api = createPanelApi();
 
-/** `language` is kept only so the old account page compiles. */
 export function SecuritySettings({
   csrfToken,
   refresh,
   onSignedOut,
 }: {
-  language?: "en" | "tr";
   csrfToken: string;
   refresh: number;
   onSignedOut: () => void;

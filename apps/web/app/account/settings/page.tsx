@@ -7,6 +7,7 @@ import { Button } from "../../../src/components/ui/button";
 import { Notice } from "../../../src/components/ui/notice";
 import { PageHeader } from "../../../src/components/ui/page-header";
 import { cn } from "../../../src/cn";
+import { RestartGuideButton } from "../customer-onboarding";
 import { CustomerProfile } from "../customer-profile";
 import { NotificationPreferences } from "../notification-preferences";
 import { OwnerExports } from "../owner-exports";
@@ -84,11 +85,7 @@ function SettingsScreen({
                 <AppearanceChoice />
               </div>
               <div className="flex flex-wrap gap-3">
-                <Button asChild>
-                  <a href="/account#customer-onboarding">
-                    {t("profile.guide")}
-                  </a>
-                </Button>
+                <RestartGuideButton csrfToken={csrfToken} />
                 <Button
                   variant="quiet"
                   onClick={() => {

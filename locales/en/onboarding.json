@@ -8,7 +8,7 @@
   "back": "Back",
   "skip": "Skip for now",
   "resume": "Resume guide",
-  "restart": "Restart guide",
+  "restart": "Open the starter guide",
   "finish": "Finish guide",
   "complete": "You’ve completed the guide.",
   "skipped": "The guide is paused.",
@@ -22,7 +22,7 @@
   "site": {
     "label": "Create a site",
     "title": "Where should your site live?",
-    "body": "Choose a name and address. You can see the address under Manage sites."
+    "body": "Choose a name and address. You can see the address under Sites."
   },
   "credential": {
     "label": "Connect",
@@ -50,7 +50,7 @@
   "action": {
     "site": "Create a site",
     "assistants": "Open connection details",
-    "manage": "Manage sites"
+    "manage": "Sites"
   },
   "language": "Language",
   "openGuide": "Open the guide"

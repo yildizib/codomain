@@ -16,15 +16,7 @@ import {
 
 const api = createPanelApi();
 
-/** `language` and `onLanguage` are kept only so the old account page compiles. */
-export function CustomerProfile({
-  csrfToken,
-  onLanguage,
-}: {
-  language?: CustomerLanguage;
-  csrfToken: string;
-  onLanguage?: (language: CustomerLanguage) => void;
-}) {
+export function CustomerProfile({ csrfToken }: { csrfToken: string }) {
   const t = useTranslations("settings.profile");
   const language = useLanguageValue();
   const [email, setEmail] = useState<string | null>();
@@ -36,7 +28,6 @@ export function CustomerProfile({
       ({ data }) => {
         if (request.signal.aborted) return;
         if (data?.language === "en" || data?.language === "tr") {
-          onLanguage?.(data.language);
           rememberCustomerLanguage(data.language);
           setEmail(data.email);
         } else {
@@ -48,7 +39,7 @@ export function CustomerProfile({
       },
     );
     return () => request.abort();
-  }, [onLanguage]);
+  }, []);
 
   async function save(next: CustomerLanguage) {
     setSaving(true);
@@ -59,7 +50,6 @@ export function CustomerProfile({
         headers: { "X-CSRF-Token": csrfToken },
       });
       if (data) {
-        onLanguage?.(data.language);
         rememberCustomerLanguage(data.language);
       } else {
         setSaveFailed(true);

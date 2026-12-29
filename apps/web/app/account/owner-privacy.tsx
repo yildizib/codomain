@@ -18,7 +18,6 @@ export function OwnerPrivacy({
   csrfToken,
   onStatus,
 }: {
-  language?: string;
   csrfToken: string;
   onStatus: (status: OwnerPrivacyStatus) => void;
 }) {

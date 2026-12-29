@@ -27,12 +27,7 @@ const isAction = (value: string): value is keyof typeof actions =>
   value in actions;
 
 /** Who did what on the customer's sites; sites are shown by name. */
-export function CustomerActivity({
-  refresh,
-}: {
-  language?: "en" | "tr";
-  refresh: number;
-}) {
+export function CustomerActivity({ refresh }: { refresh: number }) {
   const t = useTranslations("notifications.activity");
   const format = useFormatter();
   const [activity, setActivity] = useState<Activity | null>();

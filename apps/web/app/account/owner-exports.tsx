@@ -15,12 +15,7 @@ import { Notice } from "../../src/components/ui/notice";
 
 const api = createPanelApi();
 
-export function OwnerExports({
-  csrfToken,
-}: {
-  language?: string;
-  csrfToken: string;
-}) {
+export function OwnerExports({ csrfToken }: { csrfToken: string }) {
   const t = useTranslations("settings.exports");
   const format = useFormatter();
   const when = (value: string) =>

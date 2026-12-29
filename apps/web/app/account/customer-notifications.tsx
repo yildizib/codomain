@@ -98,7 +98,7 @@ export function InboxToast({ model }: { model: InboxModel }) {
   );
 }
 
-/** The inbox list. `language` is accepted for the old account page. */
+/** The inbox list. */
 export function InboxList({
   model,
   readOnly,
@@ -239,7 +239,6 @@ export function CustomerNotifications({
   refresh,
   readOnly = false,
 }: {
-  language?: "en" | "tr";
   csrfToken: string;
   refresh: number;
   readOnly?: boolean;

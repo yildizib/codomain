@@ -8,7 +8,7 @@
   "back": "Geri",
   "skip": "Şimdilik atla",
   "resume": "Rehbere devam et",
-  "restart": "Rehberi yeniden başlat",
+  "restart": "Başlangıç rehberini aç",
   "finish": "Rehberi bitir",
   "complete": "Rehberi tamamladın.",
   "skipped": "Rehber duraklatıldı.",
@@ -22,7 +22,7 @@
   "site": {
     "label": "Site oluştur",
     "title": "Siten hangi adreste olsun?",
-    "body": "Bir ad ve adres seç. Adresi Siteleri yönet bölümünde görebilirsin."
+    "body": "Bir ad ve adres seç. Adresi Siteler bölümünde görebilirsin."
   },
   "credential": {
     "label": "Bağlan",
@@ -50,7 +50,7 @@
   "action": {
     "site": "Site oluştur",
     "assistants": "Bağlantı bilgisini aç",
-    "manage": "Siteleri yönet"
+    "manage": "Siteler"
   },
   "language": "Dil",
   "openGuide": "Rehbere git"

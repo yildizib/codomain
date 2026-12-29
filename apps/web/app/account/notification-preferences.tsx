@@ -22,12 +22,7 @@ type Preferences = NonNullable<
 >;
 type PreferenceType = Preferences[number]["type"];
 
-export function NotificationPreferences({
-  csrfToken,
-}: {
-  language?: string;
-  csrfToken: string;
-}) {
+export function NotificationPreferences({ csrfToken }: { csrfToken: string }) {
   const t = useTranslations("settings.preferences");
   const [preferences, setPreferences] = useState<Preferences | null>();
   const [busy, setBusy] = useState(false);
