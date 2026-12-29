@@ -12,6 +12,7 @@ const f = vi.hoisted(() => ({
   readPublishingSite: vi.fn(),
   readScopedRestoreVersions: vi.fn(),
   replaceScopedRestoreVersions: vi.fn(),
+  retireVersionCounter: vi.fn(),
   revokeDraftLink: vi.fn(),
   listOwnedSites: vi.fn(),
   readScopedRestoreSite: vi.fn(),
@@ -222,6 +223,10 @@ it("removes the content of a newer site before its row and leaves a purging site
   expect(f.releaseSiteSnapshotFiles).toHaveBeenCalledExactlyOnceWith(
     active,
     owner,
+  );
+  expect(f.retireVersionCounter).toHaveBeenCalledExactlyOnceWith(active, owner);
+  expect(order(f.retireVersionCounter)).toBeLessThan(
+    order(f.replaceScopedRestoreSites),
   );
   expect(order(f.discardSiteDraftLease)).toBeLessThan(order(f.deleteSiteDraft));
   expect(order(f.releaseSiteSnapshotFiles)).toBeLessThan(

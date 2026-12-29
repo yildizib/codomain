@@ -7,6 +7,7 @@ const {
   verifyRestoredLedgerContinuity,
   floor,
   marks,
+  retired,
   owner,
   readFile,
 } = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const {
   verifyRestoredLedgerContinuity: vi.fn(),
   floor: vi.fn(),
   marks: vi.fn(),
+  retired: vi.fn(),
   owner: vi.fn(),
   readFile: vi.fn(),
 }));
@@ -34,6 +36,7 @@ vi.mock("../modules/operations/dist/composition.js", () => ({
 vi.mock("../modules/publishing/dist/composition.js", () => ({
   preserveVersionHighWaterMark: floor,
   readVersionHighWaterMarks: marks,
+  listRetiredVersionCounters: retired,
 }));
 vi.mock("../modules/sites/dist/composition.js", () => ({
   readSiteAccountId: owner,
@@ -82,14 +85,23 @@ afterEach(() => {
 
 it("captures the previous target's independently verified, owned version counters", async () => {
   process.argv[2] = "capture";
+  const removed = "97086131-6ff2-48e0-99d9-3ebc358143ef";
   marks.mockResolvedValue(new Map([[siteId, 19]]));
+  retired.mockResolvedValue([
+    { siteId: removed, accountId, lastVersionNumber: 10 },
+  ]);
   const output = vi.spyOn(console, "log").mockImplementation(() => {});
   await import("../apps/worker/src/recovery-boundary");
   expect(verifyRestoredLedgerContinuity).toHaveBeenCalledExactlyOnceWith(
     manager,
     [],
   );
-  expect(output).toHaveBeenCalledExactlyOnceWith(JSON.stringify(source));
+  expect(output).toHaveBeenCalledExactlyOnceWith(
+    JSON.stringify({
+      ...source,
+      sites: [...source.sites, { siteId: removed, accountId, floor: 10 }],
+    }),
+  );
   expect(floor).not.toHaveBeenCalled();
 });
 

@@ -13,7 +13,10 @@ import {
   replaceScopedRestoreAccount,
 } from "@codomain/identity/composition";
 import { hasPermanentOwnerDeletion } from "@codomain/operations/composition";
-import { deleteSiteDraftLinks } from "@codomain/publishing/composition";
+import {
+  deleteSiteDraftLinks,
+  retireVersionCounter,
+} from "@codomain/publishing/composition";
 import {
   listOwnedSites,
   replaceScopedRestoreSites,
@@ -105,6 +108,7 @@ export async function applyScopedAccount(input: ScopedRestoreInput) {
       const kept = new Set(after.sites.map(({ site }) => site.id));
       const removed = before.sites.filter(({ siteId }) => !kept.has(siteId));
       for (const { siteId, state } of removed) {
+        await retireVersionCounter(active, { accountId, siteId });
         await deleteSiteDraftLinks(active, siteId, state.draft?.id);
         await discardSiteDraftLease(active, siteId);
         await deleteSiteDraft(active, siteId);

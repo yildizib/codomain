@@ -444,6 +444,10 @@ try {
   for (const repository of [drafts, versions, publishing, files, changes])
     assert.equal(await repository.countBy({ siteId: extra.id }), 0);
   assert.equal(await links.countBy({ draftId: extra.draftId }), 0);
+  const retired = current.getRepository("RetiredSite");
+  assert.deepEqual(await retired.find(), [
+    { siteId: extra.id, accountId, lastVersionNumber: 1 },
+  ]);
   assert.equal(await blobs.findOneBy({ id: newBlobId }), null);
   assert.deepEqual(
     after.versions.map(({ id }) => id),
@@ -482,6 +486,7 @@ try {
   await credentials.delete({ accountId });
   await capacity.delete({ accountId });
   await accounts.delete({ id: accountId });
+  assert.equal(await retired.count(), 0);
   await rm(verified, { recursive: true });
   const archivedSites = archived.getRepository("Site");
   const archivedPreferences = archived.getRepository(

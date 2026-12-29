@@ -422,6 +422,9 @@ try {
   await capacity.upsert({ accountId, allocated: 1, override: 1 }, [
     "accountId",
   ]);
+  // An earlier account restore removed the site after its version 12.
+  const retired = current.getRepository("RetiredSite");
+  await retired.insert({ siteId, accountId, lastVersionNumber: 12 });
   const absent = await authorize();
   await deletions.insert({ siteId, requestedAt: new Date() });
   await assert.rejects(applyScopedSite(absent), /permanently deleted/);
@@ -441,10 +444,10 @@ try {
     accountId,
   );
   assert.equal((await claims.findOneByOrFail({ siteId })).label, "restored");
-  assert.equal(
-    (await publishing.findOneByOrFail({ siteId })).liveVersionId,
-    versionId,
-  );
+  const returned = await publishing.findOneByOrFail({ siteId });
+  assert.equal(returned.liveVersionId, versionId);
+  assert.equal(returned.lastVersionNumber, 12);
+  assert.equal(await retired.count(), 0);
   assert.equal(await files.countBy({ siteId }), 2);
   assert.equal(
     createHash("sha256")
@@ -456,7 +459,7 @@ try {
   assert.equal(usage.allocated, 2);
   assert.equal(usage.override, 1);
   console.log(
-    "PASS: absent site restored with its address, files and publication above the site limit; permanent deletion refused.",
+    "PASS: absent site restored with its address, files and publication above the site limit, and its version numbers continue after the last one used; permanent deletion refused.",
   );
 
   // Return the fixture to the state that the cutover rehearsal expects.

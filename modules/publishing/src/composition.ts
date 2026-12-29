@@ -4,6 +4,8 @@ import { SiteVersions1765756806610 } from "./infrastructure/1765756806610-site-v
 import { VersionRetention1765756806630 } from "./infrastructure/1765756806630-version-retention.js";
 import { SeoReports1765756806640 } from "./infrastructure/1765756806640-seo-reports.js";
 import { seoReports } from "./infrastructure/seo-report.js";
+import { retiredSites } from "./infrastructure/retired-site.js";
+import { RetiredSite1765756807100 } from "./infrastructure/1765756807100-retired-site.js";
 import { versionLimits } from "./infrastructure/version-limit.js";
 import { VersionLimit1765756807040 } from "./infrastructure/1765756807040-version-limit.js";
 export {
@@ -58,7 +60,10 @@ export {
   replaceScopedRestoreVersion,
 } from "./infrastructure/restore-selected-version.js";
 export {
+  listRetiredVersionCounters,
   preserveVersionHighWaterMark,
+  readRetiredVersionFloor,
+  retireVersionCounter,
   readVersionHighWaterMarks,
 } from "./infrastructure/restore-version-floor.js";
 
@@ -97,6 +102,7 @@ export const publishingPersistence = {
     publishingSites,
     seoReports,
     versionLimits,
+    retiredSites,
   ],
   migrations: [
     DraftLinks1765756806600,
@@ -104,5 +110,6 @@ export const publishingPersistence = {
     VersionRetention1765756806630,
     SeoReports1765756806640,
     VersionLimit1765756807040,
+    RetiredSite1765756807100,
   ],
 };

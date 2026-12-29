@@ -13,6 +13,7 @@ The owner approved these on 2026-12-29:
 
 - **Replacement:** current sites and versions absent from the recovery point leave the selected scope. The preview lists them as losses and the pre-restore backup keeps them. No permanent deletion record is written, so they stay recoverable.
 - **Panel execution:** an operator starts a one-use recovery Worker attached to the isolated source. The panel request reaches it through the current private Redis. The API gets no access to backups or the isolated database.
+- **Version numbers of removed sites:** an account restore that removes a site keeps its last version number. If the site returns, new versions continue after that number. The kept number is deleted with its account.
 - **Run deadline:** the first run claims the grant for its exact command and extends it once, to 60 minutes. A failed run can retry only that command within the same deadline.
 - **Backup retention:** scoped pre-restore backups are kept for 30 days. The explicit operator retention run deletes older ones; nothing schedules it.
 

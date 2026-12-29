@@ -11,6 +11,7 @@ import {
 import {
   readExportVersions,
   readPublishingSite,
+  readRetiredVersionFloor,
 } from "@codomain/publishing/composition";
 import {
   listOwnedSites,
@@ -152,6 +153,7 @@ export async function previewScopedRestore(
   const archivedSites = new Map(
     after.sites.map((site) => [site.site.id, site]),
   );
+  const retiredFloors = new Map<string, number>();
   for (const siteId of archivedSites.keys()) {
     if (currentSites.has(siteId)) continue;
     if (
@@ -160,6 +162,8 @@ export async function previewScopedRestore(
     ) {
       throw new Error("The archived site has no compatible current ownership.");
     }
+    // An earlier account restore may have removed this site.
+    retiredFloors.set(siteId, await readRetiredVersionFloor(current, siteId));
   }
   const sites = Array.from(
     new Set([...currentSites.keys(), ...archivedSites.keys()]),
@@ -202,6 +206,7 @@ export async function previewScopedRestore(
         minimumVersionFloor: Math.max(
           existing?.publishing.lastVersionNumber ?? 0,
           restored?.publishing.lastVersionNumber ?? 0,
+          retiredFloors.get(siteId) ?? 0,
         ),
         draftFiles:
           target.scope === "version"

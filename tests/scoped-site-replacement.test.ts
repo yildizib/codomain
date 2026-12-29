@@ -370,6 +370,28 @@ it("uses archived limits for an absent site and never sets a floor below its ver
   );
 });
 
+it("continues after the highest number a removed site ever used", async () => {
+  seo();
+  table("RetiredSite").findOneBy!.mockResolvedValue({
+    siteId: "site",
+    accountId: "owner",
+    lastVersionNumber: 10,
+  });
+  await replaceScopedRestoreVersions(
+    manager,
+    "site",
+    { publishing, versions: [version] },
+    now,
+  );
+  expect(table("PublishingSite").upsert).toHaveBeenCalledWith(
+    { ...publishing, lastVersionNumber: 10 },
+    ["siteId"],
+  );
+  expect(table("RetiredSite").delete).toHaveBeenCalledExactlyOnceWith({
+    siteId: "site",
+  });
+});
+
 it("refuses foreign versions and an unavailable live selection before deleting", async () => {
   const replace = (versions: (typeof version)[]) =>
     replaceScopedRestoreVersions(

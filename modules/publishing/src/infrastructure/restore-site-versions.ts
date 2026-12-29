@@ -6,6 +6,8 @@ import {
   scopedVersionColumns,
   type ScopedVersion,
 } from "./restore-selected-version.js";
+import { readRetiredVersionFloor } from "./restore-version-floor.js";
+import { retiredSites } from "./retired-site.js";
 import { scheduleSeoReport } from "./seo-report.js";
 import { readPublishingSite, siteVersions } from "./site-version.js";
 
@@ -54,6 +56,7 @@ export async function replaceScopedRestoreVersions(
   const { versionLimit, appliedVersionLimit } =
     (await sites.findOneBy({ siteId })) ?? publishing;
   const { lastVersionNumber } = await readPublishingSite(manager, siteId);
+  const retiredFloor = await readRetiredVersionFloor(manager, siteId);
   await repository.delete({ siteId });
   await sites.upsert(
     {
@@ -63,12 +66,14 @@ export async function replaceScopedRestoreVersions(
       liveVersionId,
       lastVersionNumber: Math.max(
         lastVersionNumber,
+        retiredFloor,
         publishing.lastVersionNumber,
         ...versions.map(({ number }) => number),
       ),
     },
     ["siteId"],
   );
+  await manager.getRepository(retiredSites).delete({ siteId });
   if (versions.length)
     await repository.insert(
       versions.map((version) => ({

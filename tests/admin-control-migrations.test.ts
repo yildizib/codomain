@@ -9,6 +9,7 @@ import { AdministratorDeletionRecovery1765756806960 } from "../modules/operation
 import { ScopedRestoreAuthorization1765756807000 } from "../modules/operations/src/infrastructure/migrations/1765756807000-scoped-restore-authorization";
 import { Maintenance1765756807020 } from "../modules/operations/src/infrastructure/migrations/1765756807020-maintenance";
 import { VersionLimit1765756807040 } from "../modules/publishing/src/infrastructure/1765756807040-version-limit";
+import { RetiredSite1765756807100 } from "../modules/publishing/src/infrastructure/1765756807100-retired-site";
 import { AdministratorSiteDeletion1765756806980 } from "../modules/sites/src/infrastructure/1765756806980-administrator-site-deletion";
 
 it("prevents rollback from erasing pending restrictions, notifications, or configured limits", async () => {
@@ -20,6 +21,7 @@ it("prevents rollback from erasing pending restrictions, notifications, or confi
     new AdministratorDeletionRecovery1765756806960(),
     new Maintenance1765756807020(),
     new VersionLimit1765756807040(),
+    new RetiredSite1765756807100(),
     new AdministratorSiteDeletion1765756806980(),
     new UploadPolicy1765756807030(),
   ];

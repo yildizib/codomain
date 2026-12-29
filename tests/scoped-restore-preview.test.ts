@@ -9,6 +9,7 @@ const readers = vi.hoisted(() => ({
   readOwnerExportProfile: vi.fn(),
   readScopedRestoreAccount: vi.fn(),
   readPublishingSite: vi.fn(),
+  readRetiredVersionFloor: vi.fn(),
   readExportVersions: vi.fn(),
   readSiteDraft: vi.fn(),
   readExportSnapshotFiles: vi.fn(),
@@ -50,6 +51,7 @@ beforeEach(() => {
     liveVersionId: version.id,
     lastVersionNumber: 2,
   });
+  readers.readRetiredVersionFloor.mockResolvedValue(0);
   readers.readSiteDraft.mockResolvedValue({ id: "draft" });
   readers.readExportVersions.mockImplementation(async (manager) =>
     manager === current ? [version, next] : [version],
@@ -183,6 +185,26 @@ it("binds a site preview to settings the summary does not show", async () => {
   const edited = await preview(target);
   expect(edited.previewSha256).not.toBe(initial.previewSha256);
   expect(JSON.stringify(edited)).not.toContain("edited later");
+});
+
+it("shows and binds the last number of a site that an earlier restore removed", async () => {
+  const target = { scope: "site", accountId, siteId: first.id } as const;
+  readers.listOwnedSites.mockImplementation(async (manager) =>
+    manager === current ? [] : [first],
+  );
+  readers.readSiteAccountId.mockImplementation(async (manager) =>
+    manager === current ? undefined : accountId,
+  );
+  const initial = await preview(target);
+  expect(initial.sites[0]?.minimumVersionFloor).toBe(2);
+  readers.readRetiredVersionFloor.mockResolvedValue(10);
+  const retired = await preview(target);
+  expect(retired.sites[0]?.minimumVersionFloor).toBe(10);
+  expect(retired.previewSha256).not.toBe(initial.previewSha256);
+  expect(readers.readRetiredVersionFloor).toHaveBeenCalledWith(
+    current,
+    first.id,
+  );
 });
 
 it("does not bind a site preview to changes in another site", async () => {

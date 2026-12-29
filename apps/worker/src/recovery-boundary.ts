@@ -5,6 +5,7 @@ import {
   verifyRestoredLedgerContinuity,
 } from "@codomain/operations/composition";
 import {
+  listRetiredVersionCounters,
   preserveVersionHighWaterMark,
   readVersionHighWaterMarks,
 } from "@codomain/publishing/composition";
@@ -97,6 +98,12 @@ async function run() {
             );
           sites.push({ siteId, accountId, floor });
         }
+        for (const retired of await listRetiredVersionCounters(manager))
+          sites.push({
+            siteId: retired.siteId,
+            accountId: retired.accountId,
+            floor: retired.lastVersionNumber,
+          });
         return { ledgerSha256: checkpoint.sha256, sites };
       }
       const source: unknown = JSON.parse(await readFile("/dev/stdin", "utf8"));
