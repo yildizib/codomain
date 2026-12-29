@@ -224,6 +224,13 @@ export const siteLifecycleResultSchema = z.discriminatedUnion("status", [
     ]),
   }),
 ]);
+const byteCountSchema = z.string().regex(/^\d+$/);
+export const storageUseRoute = "account/storage";
+export const storageUseSchema = z.strictObject({
+  usedBytes: byteCountSchema,
+  availableBytes: byteCountSchema,
+  totalBytes: byteCountSchema,
+});
 export const siteCatalogSchema = z.array(
   z.strictObject({
     id: z.uuid(),
@@ -232,6 +239,15 @@ export const siteCatalogSchema = z.array(
     label: z.string(),
     hostname: z.hostname(),
     trashExpiresAt: z.iso.datetime().nullable(),
+    liveVersion: z.int().positive().nullable(),
+    previewVersion: z.int().positive().nullable(),
+    traffic: z
+      .strictObject({
+        month: z.string().regex(/^\d{4}-\d{2}$/),
+        usedBytes: byteCountSchema,
+        limitBytes: byteCountSchema.nullable(),
+      })
+      .nullable(),
   }),
 );
 export type SiteCatalogEntry = z.infer<typeof siteCatalogSchema>[number];

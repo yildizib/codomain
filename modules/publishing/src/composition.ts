@@ -48,6 +48,7 @@ export {
 } from "./infrastructure/version-lifecycle.js";
 export { resetDraftVersion } from "./infrastructure/reset-draft.js";
 export { readPublishingSite } from "./infrastructure/site-version.js";
+export { readSiteVersionHeads } from "./infrastructure/site-version-heads.js";
 export { invalidateRestoredPrivateLinks } from "./infrastructure/restore-private-links.js";
 export { removeRestoredVersion } from "./infrastructure/restore-version-deletion.js";
 export {

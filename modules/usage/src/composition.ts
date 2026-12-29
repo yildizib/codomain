@@ -41,6 +41,7 @@ export {
   closeTraffic,
   confirmTraffic,
   currentTrafficQuota,
+  readSiteTrafficMonths,
   grantTrafficTopUp,
   pruneIdleTrafficTransfers,
   scheduleTrafficPolicy,

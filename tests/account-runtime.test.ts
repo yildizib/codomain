@@ -26,6 +26,11 @@ const dependencies = vi.hoisted(() => ({
   ensureDraftLink: vi.fn(),
   reset: vi.fn(),
   storage: vi.fn(),
+  generations: vi.fn(),
+  heads: vi.fn(),
+  traffic: vi.fn(),
+  storageLimits: vi.fn(),
+  storageUsed: vi.fn(),
   initialized: vi.fn().mockResolvedValue(undefined),
   destroyed: vi.fn().mockResolvedValue(undefined),
   subscribed: vi.fn().mockResolvedValue(1),
@@ -67,6 +72,7 @@ vi.mock("../modules/operations/dist/composition.js", async (importOriginal) => {
 vi.mock("../modules/sites/dist/composition.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   listOwnedSites: dependencies.catalog,
+  readSiteLinkGenerations: dependencies.generations,
   lockOwnedActiveSite: dependencies.activeSite,
   lockDraftLinkSite: dependencies.linkSite,
   setOwnedSiteOnline: dependencies.online,
@@ -93,6 +99,7 @@ vi.mock("../modules/identity/dist/composition.js", async (importOriginal) => ({
 vi.mock("../modules/content/dist/composition.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   verifySnapshotAvailability: dependencies.snapshot,
+  readRetainedStorageUsage: dependencies.storageUsed,
   readSiteDraft: dependencies.draft,
   readContentLimit: async (
     _manager: unknown,
@@ -114,11 +121,14 @@ vi.mock(
     issueVersionPreview: dependencies.preview,
     ensureDraftLink: dependencies.ensureDraftLink,
     resetDraftVersion: dependencies.reset,
+    readSiteVersionHeads: dependencies.heads,
   }),
 );
 vi.mock("../modules/usage/dist/composition.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   lockStorageCapacity: dependencies.storage,
+  readSiteTrafficMonths: dependencies.traffic,
+  readStorageLimits: dependencies.storageLimits,
 }));
 
 vi.mock("../modules/identity/dist/index.js", async (importOriginal) => ({
@@ -520,6 +530,10 @@ it("composes verified-owner site commands with stable receipt fingerprints and p
   dependencies.purge
     .mockResolvedValueOnce({ status: "deletion-pending" })
     .mockResolvedValueOnce({ status: "owner-ineligible" });
+  dependencies.transaction.mockImplementation((run) => run({}));
+  dependencies.generations.mockResolvedValue(new Map());
+  dependencies.heads.mockResolvedValue(new Map());
+  dependencies.traffic.mockResolvedValue(new Map());
   try {
     expect(await runtime.siteCatalog(accountId)).toEqual([
       {
@@ -529,6 +543,9 @@ it("composes verified-owner site commands with stable receipt fingerprints and p
         label: "atlas",
         hostname: "atlas.codomain.test",
         trashExpiresAt: deadline.toISOString(),
+        liveVersion: null,
+        previewVersion: null,
+        traffic: null,
       },
     ]);
     expect(
@@ -565,6 +582,110 @@ it("composes verified-owner site commands with stable receipt fingerprints and p
       siteId,
       "atlas",
     );
+  } finally {
+    await runtime.onApplicationShutdown();
+  }
+});
+
+it("lists each site's live and newest active preview version and monthly traffic in batched reads", async () => {
+  const runtime = await createAccountRuntime(env);
+  if (!runtime) throw new Error("Expected configured runtime");
+  const accountId = crypto.randomUUID();
+  const [online, trashed] = [crypto.randomUUID(), crypto.randomUUID()];
+  const manager = {};
+  dependencies.transaction.mockImplementation((run) => run(manager));
+  dependencies.catalog.mockResolvedValue([
+    {
+      id: online,
+      name: "Atlas",
+      state: "online",
+      label: "atlas",
+      trashExpiresAt: null,
+    },
+    {
+      id: trashed,
+      name: "Old",
+      state: "trash",
+      label: "old",
+      trashExpiresAt: new Date(0),
+    },
+  ]);
+  dependencies.generations.mockResolvedValue(new Map([[online, 3]]));
+  dependencies.heads.mockResolvedValue(
+    new Map([[online, { live: 4, preview: 6 }]]),
+  );
+  dependencies.traffic.mockResolvedValue(
+    new Map([[online, { month: "2027-03", usedBytes: "7", limitBytes: "10" }]]),
+  );
+  try {
+    const catalog = await runtime.siteCatalog(accountId);
+    expect(catalog).toMatchObject([
+      {
+        id: online,
+        liveVersion: 4,
+        previewVersion: 6,
+        traffic: { month: "2027-03", usedBytes: "7", limitBytes: "10" },
+      },
+      { id: trashed, liveVersion: null, previewVersion: null, traffic: null },
+    ]);
+    expect(dependencies.catalog).toHaveBeenLastCalledWith(manager, accountId);
+    expect(dependencies.generations).toHaveBeenLastCalledWith(
+      manager,
+      accountId,
+    );
+    expect(dependencies.heads).toHaveBeenLastCalledWith(manager, [
+      { id: online, generation: 3 },
+    ]);
+    expect(dependencies.traffic).toHaveBeenLastCalledWith(
+      manager,
+      accountId,
+      [online],
+      expect.any(Date),
+    );
+  } finally {
+    await runtime.onApplicationShutdown();
+  }
+});
+
+it("reports account storage as used, available and total bytes and never available below zero", async () => {
+  const runtime = await createAccountRuntime(env);
+  if (!runtime) throw new Error("Expected configured runtime");
+  const accountId = crypto.randomUUID();
+  const manager = {};
+  dependencies.transaction.mockImplementation((run) => run(manager));
+  dependencies.storageLimits.mockResolvedValue({
+    accountBytes: 1000,
+    siteBytes: null,
+  });
+  try {
+    dependencies.storageUsed.mockResolvedValueOnce(250);
+    expect(await runtime.storageUse(accountId)).toEqual({
+      usedBytes: "250",
+      availableBytes: "750",
+      totalBytes: "1000",
+    });
+    expect(dependencies.storageUsed).toHaveBeenLastCalledWith(
+      manager,
+      accountId,
+      null,
+    );
+    expect(dependencies.storageLimits).toHaveBeenLastCalledWith(
+      manager,
+      accountId,
+      null,
+    );
+    dependencies.storageUsed.mockResolvedValueOnce(0);
+    expect(await runtime.storageUse(accountId)).toEqual({
+      usedBytes: "0",
+      availableBytes: "1000",
+      totalBytes: "1000",
+    });
+    dependencies.storageUsed.mockResolvedValueOnce(1500);
+    expect(await runtime.storageUse(accountId)).toEqual({
+      usedBytes: "1500",
+      availableBytes: "0",
+      totalBytes: "1000",
+    });
   } finally {
     await runtime.onApplicationShutdown();
   }

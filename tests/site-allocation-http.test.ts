@@ -24,6 +24,11 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     })
     .mockResolvedValueOnce({ status: "conflict" });
   const siteCatalog = vi.fn().mockResolvedValue([]);
+  const storageUse = vi.fn().mockResolvedValue({
+    usedBytes: "1",
+    availableBytes: "2",
+    totalBytes: "3",
+  });
   const readDraftLease = vi
     .fn()
     .mockResolvedValueOnce({ status: "read", revision: 0, lease: null })
@@ -52,6 +57,7 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     createSite,
     changeSiteLifecycle,
     siteCatalog,
+    storageUse,
     readDraftLease,
     releaseDraftLease,
     mcpCredentialManagement: {
@@ -105,6 +111,16 @@ it("requires an owner session, same-origin CSRF and an idempotency key to create
     expect(list.headers.get("cache-control")).toBe("no-store");
     expect(await list.json()).toEqual([]);
     expect(siteCatalog).toHaveBeenCalledExactlyOnceWith(owner.id);
+    const storage = `${url.replace(/sites$/, "")}account/storage`;
+    expect((await fetch(storage)).status).toBe(401);
+    const storageResponse = await fetch(storage, { headers: cookie });
+    expect(storageResponse.headers.get("cache-control")).toBe("no-store");
+    expect(await storageResponse.json()).toEqual({
+      usedBytes: "1",
+      availableBytes: "2",
+      totalBytes: "3",
+    });
+    expect(storageUse).toHaveBeenCalledExactlyOnceWith(owner.id);
     const purge = {
       siteId: crypto.randomUUID(),
       action: "purge",

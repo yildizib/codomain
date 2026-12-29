@@ -1314,6 +1314,47 @@ assert.equal(
   ).status,
   304,
 );
+const liveVersions = (await (
+  await request(`sites/${siteId}/versions`, undefined, independent)
+).json()) as { id: string; number: number; live: boolean }[];
+const liveNumber = liveVersions.find(({ live }) => live)?.number;
+assert.ok(liveNumber);
+const homeCatalog = (await (
+  await request("sites/lifecycle", undefined, independent)
+).json()) as {
+  id: string;
+  liveVersion: number | null;
+  previewVersion: number | null;
+  traffic: { usedBytes: string; limitBytes: string | null } | null;
+}[];
+const homeSite = homeCatalog.find(({ id }) => id === siteId);
+assert.equal(homeSite?.liveVersion, liveNumber);
+assert.ok(
+  homeSite.previewVersion === null || homeSite.previewVersion !== liveNumber,
+);
+assert.match(homeSite.traffic?.limitBytes ?? "", /^\d+$/);
+assert.doesNotMatch(JSON.stringify(homeCatalog), /pr-[a-f0-9]{48}|token/i);
+const storageResponse = await request(
+  "account/storage",
+  undefined,
+  independent,
+);
+assert.equal(storageResponse.status, 200);
+const storage = (await storageResponse.json()) as Record<string, string>;
+assert.deepEqual(Object.keys(storage).sort(), [
+  "availableBytes",
+  "totalBytes",
+  "usedBytes",
+]);
+assert.ok(BigInt(storage.usedBytes ?? "-1") > 0n);
+assert.equal(
+  BigInt(storage.usedBytes ?? "0") + BigInt(storage.availableBytes ?? "0"),
+  BigInt(storage.totalBytes ?? "-1"),
+);
+assert.equal((await request("account/storage")).status, 401);
+console.log(
+  "PASS: Dashboard site list reports the live and newest active preview version with monthly traffic, and account storage reports used, available and total bytes without link URLs",
+);
 const discovery = await readDraftDelivery(liveHostname, "/sitemap.xml");
 assert.equal(discovery.status, 200);
 assert.match(

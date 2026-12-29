@@ -34,6 +34,7 @@ import {
   siteIndexingRoute,
   siteIndexingSchema,
   siteVersionsRoute,
+  storageUseRoute,
   usageReportQuerySchema,
   usageReportRoute,
   usageReportSchema,
@@ -65,6 +66,16 @@ export class SitesController {
     const report = await runtime.usageReport(owner.id, selection.data);
     if (!report) throw new NotFoundException();
     return usageReportSchema.parse(report);
+  }
+
+  @Get(storageUseRoute)
+  @Header("Cache-Control", "no-store")
+  async storageUse(@Req() request: IncomingMessage) {
+    const { runtime, owner } = await requireVerifiedPanelOwner(
+      this.runtime,
+      request,
+    );
+    return runtime.storageUse(owner.id);
   }
 
   @Get(draftRoutingRoute)

@@ -167,6 +167,8 @@ import {
   siteIndexingRoute,
   siteIndexingSchema,
   usageReportRoute,
+  storageUseRoute,
+  storageUseSchema,
   usageReportQuerySchema,
   usageReportSchema,
 } from "./sites.ts";
@@ -781,6 +783,13 @@ export const openApiDocument = {
         ),
         parameters: [mutationHeaderParameter],
       },
+    },
+    [`/${restPrefix}/${storageUseRoute}`]: {
+      get: accountOperation(
+        "readStorageUse",
+        "Read used, available and total storage for your account",
+        storageUseSchema,
+      ),
     },
     [`/${restPrefix}/${usageReportRoute}`]: {
       get: {

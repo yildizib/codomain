@@ -27,6 +27,7 @@ export {
   ownedSitesForSuspensionCleanup,
   finishSiteSuspensionCleanup,
   readDraftDeliverySite,
+  readSiteLinkGenerations,
   readSiteAccountId,
   takeRestoredSiteOffline,
   readActiveSiteAddress,

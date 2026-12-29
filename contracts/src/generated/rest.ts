@@ -814,6 +814,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/account/storage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read used, available and total storage for your account */
+    get: operations["readStorageUse"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/account/usage": {
     parameters: {
       query?: never;
@@ -4223,6 +4240,13 @@ export interface operations {
             /** Format: hostname */
             hostname: string;
             trashExpiresAt: string | null;
+            liveVersion: number | null;
+            previewVersion: number | null;
+            traffic: {
+              month: string;
+              usedBytes: string;
+              limitBytes: string | null;
+            } | null;
           }[];
         };
       };
@@ -4700,6 +4724,39 @@ export interface operations {
                 /** @enum {string} */
                 status: "stale" | "busy" | "not-found" | "invalid-redirects";
               };
+        };
+      };
+      /** @description The account operation could not be completed */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RestError"];
+        };
+      };
+    };
+  };
+  readStorageUse: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Account interface response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            usedBytes: string;
+            availableBytes: string;
+            totalBytes: string;
+          };
         };
       };
       /** @description The account operation could not be completed */

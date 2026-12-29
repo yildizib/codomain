@@ -17,6 +17,7 @@ import {
   releaseDraftLeaseResultSchema,
   type releaseDraftLeaseSchema,
   siteCatalogSchema,
+  storageUseSchema,
   siteDraftLeaseSchema,
   siteLifecycleResultSchema,
   type siteLifecycleSchema,
@@ -108,6 +109,7 @@ import {
   ensureDraftLink,
   listSiteVersions,
   readPublishingSite,
+  readSiteVersionHeads,
   readVersionLimit,
   readSeoReport,
   readSeoVersion,
@@ -124,6 +126,7 @@ import {
   readPlatformAddresses,
   PostgresSitePurge,
   listOwnedSites,
+  readSiteLinkGenerations,
   lockOwnedActiveSite,
   lockDraftLinkSite,
   sitesPersistence,
@@ -137,6 +140,7 @@ import {
   lockStorageCapacity,
   readAuthorizedCustomerUsage,
   readSiteAddressChangeLimit,
+  readSiteTrafficMonths,
   usagePersistence,
 } from "@codomain/usage/composition";
 import {
@@ -420,14 +424,51 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
         },
         createSiteResultSchema.parse,
       );
-    const siteCatalog = async (accountId: string) =>
-      siteCatalogSchema.parse(
-        (await listOwnedSites(database.manager, accountId)).map((site) => ({
-          ...site,
-          hostname: `${site.label}.${platformAddresses.suffix}`,
-          trashExpiresAt: site.trashExpiresAt?.toISOString() ?? null,
-        })),
-      );
+    const siteCatalog = (accountId: string) =>
+      database.transaction(async (manager) => {
+        const now = new Date();
+        const owned = await listOwnedSites(manager, accountId);
+        const generations = await readSiteLinkGenerations(manager, accountId);
+        // Trashed and purging sites serve nothing, so they have no generation.
+        const served = owned.flatMap(({ id }) => {
+          const generation = generations.get(id);
+          return generation === undefined ? [] : [{ id, generation }];
+        });
+        const heads = await readSiteVersionHeads(manager, served);
+        const traffic = await readSiteTrafficMonths(
+          manager,
+          accountId,
+          served.map(({ id }) => id),
+          now,
+        );
+        return siteCatalogSchema.parse(
+          owned.map((site) => ({
+            id: site.id,
+            name: site.name,
+            state: site.state,
+            label: site.label,
+            hostname: `${site.label}.${platformAddresses.suffix}`,
+            trashExpiresAt: site.trashExpiresAt?.toISOString() ?? null,
+            liveVersion: heads.get(site.id)?.live ?? null,
+            previewVersion: heads.get(site.id)?.preview ?? null,
+            traffic: traffic.get(site.id) ?? null,
+          })),
+        );
+      });
+    const storageUse = (accountId: string) =>
+      database.transaction(async (manager) => {
+        const used = await readRetainedStorageUsage(manager, accountId, null);
+        const { accountBytes } = await readStorageLimits(
+          manager,
+          accountId,
+          null,
+        );
+        return storageUseSchema.parse({
+          usedBytes: String(used),
+          availableBytes: String(Math.max(0, accountBytes - used)),
+          totalBytes: String(accountBytes),
+        });
+      });
     const draftCommands = new PostgresDraftLeases(
       database.manager,
       readDraftLeaseSeconds(undefined),
@@ -1499,6 +1540,7 @@ export async function createAccountRuntime(env: NodeJS.ProcessEnv) {
       mcpOperations: (accountId: string) =>
         new PostgresMcpOperations(database.manager).listForOwner(accountId),
       siteCatalog,
+      storageUse,
       usageReport: (accountId: string, query: UsageReportQuery) =>
         readAuthorizedCustomerUsage(
           database.manager,
