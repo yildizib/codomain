@@ -17,7 +17,8 @@
     "cancel": "Cancel",
     "retry": "Try again",
     "signOut": "Sign out",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "signIn": "Sign in"
   },
   "status": {
     "loading": "Loading",

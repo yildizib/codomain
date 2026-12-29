@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PanelIntlProvider } from "../../i18n/provider";
 import { AdminShell } from "./admin-shell";
@@ -94,14 +100,20 @@ it("offers real links with the current page marked in the sidebar", () => {
 it("shows notifications with the unread count, settings and sign out", () => {
   const { onSignOut } = customer();
   const account = screen.getByRole("navigation", { name: "Account" });
-  const notifications = within(account).getByRole("link", { name: /Notifications/ });
+  const notifications = within(account).getByRole("link", {
+    name: /Notifications/,
+  });
   expect(notifications.getAttribute("href")).toBe("/account/notifications");
   expect(notifications.textContent).toContain("2");
   expect(notifications.textContent).toContain("2 unread notifications");
-  expect(within(account).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe(
-    "/account/settings",
+  expect(
+    within(account)
+      .getByRole("link", { name: "Settings" })
+      .getAttribute("href"),
+  ).toBe("/account/settings");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement,
   );
-  fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement);
   expect(onSignOut).toHaveBeenCalledOnce();
 });
 
@@ -116,9 +128,10 @@ it("shows a five-item tab bar and a bell with a dot on mobile", () => {
     "Usage",
     "Settings",
   ]);
-  expect(items.find((link) => link.getAttribute("aria-current") === "page")?.textContent).toBe(
-    "Usage",
-  );
+  expect(
+    items.find((link) => link.getAttribute("aria-current") === "page")
+      ?.textContent,
+  ).toBe("Usage");
   const bell = screen
     .getAllByRole("link", { name: /Notifications/ })
     .find((link) => link.querySelector("[data-dot]"));
@@ -135,7 +148,11 @@ it("has a skip link, one main landmark and a page title", () => {
 });
 
 it("uses a given page title and hides sign out without a handler", () => {
-  customer({ pageTitle: "Atlas Mimarlık", onSignOut: undefined, unreadCount: 0 });
+  customer({
+    pageTitle: "Atlas Mimarlık",
+    onSignOut: undefined,
+    unreadCount: 0,
+  });
   expect(document.title).toBe("Atlas Mimarlık · Codomain");
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   expect(document.querySelector("[data-dot]")).toBeNull();
@@ -143,10 +160,14 @@ it("uses a given page title and hides sign out without a handler", () => {
 
 it("switches language and appearance", () => {
   const { onLanguageChange } = customer();
-  const switcher = screen.getAllByRole("group", { name: "Language" })[0] as HTMLElement;
+  const switcher = screen.getAllByRole("group", {
+    name: "Language",
+  })[0] as HTMLElement;
   fireEvent.click(within(switcher).getByRole("button", { name: "Türkçe" }));
   expect(onLanguageChange).toHaveBeenCalledWith("tr");
-  const appearance = screen.getAllByLabelText("Appearance")[0] as HTMLSelectElement;
+  const appearance = screen.getAllByLabelText(
+    "Appearance",
+  )[0] as HTMLSelectElement;
   fireEvent.change(appearance, { target: { value: "dark" } });
   expect(document.documentElement.dataset.appearance).toBe("dark");
 });
@@ -156,7 +177,9 @@ it("speaks Turkish when the language is Turkish", () => {
   customer({ language: "tr" });
   expect(screen.getByRole("navigation", { name: "Panel" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Genel bakış" })).toBeTruthy();
-  expect(screen.getAllByRole("button", { name: "Çıkış yap" }).length).toBeGreaterThan(0);
+  expect(
+    screen.getAllByRole("button", { name: "Çıkış yap" }).length,
+  ).toBeGreaterThan(0);
   expect(document.title).toBe("Siteler · Codomain");
 });
 
@@ -181,7 +204,9 @@ function admin(props: Partial<Parameters<typeof AdminShell>[0]> = {}) {
 
 it("lists the eight administration sections as real links", () => {
   admin();
-  const nav = screen.getByRole("navigation", { name: "Administration sections" });
+  const nav = screen.getByRole("navigation", {
+    name: "Administration sections",
+  });
   const links = within(nav).getAllByRole("link");
   expect(links.map((link) => link.textContent)).toEqual([
     "Status",
@@ -193,7 +218,9 @@ it("lists the eight administration sections as real links", () => {
     "Administrators",
     "Audit log",
   ]);
-  expect(links.filter((link) => link.getAttribute("aria-current") === "page")).toHaveLength(1);
+  expect(
+    links.filter((link) => link.getAttribute("aria-current") === "page"),
+  ).toHaveLength(1);
   expect(links[1]?.getAttribute("aria-current")).toBe("page");
   expect(links[1]?.getAttribute("href")).toBe("/admin/customers");
   expect(document.title).toBe("Customers · Codomain");
@@ -203,17 +230,23 @@ it("lists the eight administration sections as real links", () => {
 
 it("offers appearance, sign out and language in the administration shell", () => {
   const { onSignOut, onLanguageChange } = admin();
-  fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement,
+  );
   expect(onSignOut).toHaveBeenCalledOnce();
   expect(screen.getAllByLabelText("Appearance").length).toBeGreaterThan(0);
-  fireEvent.click(screen.getAllByRole("button", { name: "Türkçe" })[0] as HTMLElement);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Türkçe" })[0] as HTMLElement,
+  );
   expect(onLanguageChange).toHaveBeenCalledWith("tr");
 });
 
 it("moves between sections with the mobile picker", () => {
   const navigate = vi.fn();
   admin({ onNavigate: navigate });
-  const picker = screen.getByRole("combobox", { name: "Section" }) as HTMLSelectElement;
+  const picker = screen.getByRole("combobox", {
+    name: "Section",
+  }) as HTMLSelectElement;
   expect(picker.value).toBe("/admin/customers");
   fireEvent.change(picker, { target: { value: "/admin/audit" } });
   expect(navigate).toHaveBeenCalledWith("/admin/audit");

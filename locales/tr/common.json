@@ -17,7 +17,8 @@
     "cancel": "Vazgeç",
     "retry": "Yeniden dene",
     "signOut": "Çıkış yap",
-    "dismiss": "Gizle"
+    "dismiss": "Gizle",
+    "signIn": "Giriş yap"
   },
   "status": {
     "loading": "Yükleniyor",

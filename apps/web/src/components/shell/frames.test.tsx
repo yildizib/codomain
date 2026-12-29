@@ -1,8 +1,20 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render as bare,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PanelIntlProvider } from "../../i18n/provider";
 import { AdminFrame } from "./admin-frame";
 import { CustomerFrame } from "./customer-frame";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/",
+}));
 
 const replies = vi.hoisted(() => new Map<string, unknown>());
 const posts = vi.hoisted(() => [] as { path: string; headers: unknown }[]);
@@ -13,12 +25,16 @@ vi.mock("../../api-client", () => ({
       if (reply instanceof Error) return Promise.reject(reply);
       return Promise.resolve({ data: reply });
     },
-    POST: (path: string, options?: { headers?: unknown }) => {
-      posts.push({ path, headers: options?.headers });
+    POST: (path: string, options?: { params?: { header?: unknown } }) => {
+      posts.push({ path, headers: options?.params?.header });
       return Promise.resolve({ data: { accepted: true }, error: undefined });
     },
   }),
 }));
+
+function render(ui: ReactNode) {
+  return bare(<PanelIntlProvider>{ui}</PanelIntlProvider>);
+}
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -31,7 +47,10 @@ const csrf = "c".repeat(43);
 
 it("shows a signed-in customer the shell, content and unread count", async () => {
   replies.set("/api/v1/account/session", { verified: true, csrfToken: csrf });
-  replies.set("/api/v1/account/notifications", { unread: 3, notifications: [] });
+  replies.set("/api/v1/account/notifications", {
+    unread: 3,
+    notifications: [],
+  });
   render(
     <CustomerFrame section="usage">
       {(session) => <p>Content {session.csrfToken.length}</p>}
@@ -39,9 +58,12 @@ it("shows a signed-in customer the shell, content and unread count", async () =>
   );
   expect(screen.getByRole("status").textContent).toBe("Loading");
   expect(await screen.findByText("Content 43")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Usage" }).getAttribute("aria-current")).toBe("page");
+  for (const link of screen.getAllByRole("link", { name: "Usage" }))
+    expect(link.getAttribute("aria-current")).toBe("page");
   await waitFor(() =>
-    expect(screen.getAllByText("3 unread notifications").length).toBeGreaterThan(0),
+    expect(
+      screen.getAllByText("3 unread notifications").length,
+    ).toBeGreaterThan(0),
   );
 });
 
@@ -98,7 +120,12 @@ it("keeps content visible without a guard and signs out with the CSRF token", as
       },
     ]),
   );
-  expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.queryAllByRole("button", { name: "Sign out" })).toHaveLength(
+      0,
+    ),
+  );
+  expect(screen.getByText("Legacy page")).toBeTruthy();
 });
 
 it("guards administration pages with the administrator session", async () => {
@@ -119,8 +146,14 @@ it("guards administration pages with the administrator session", async () => {
     </AdminFrame>,
   );
   expect(await screen.findByText("Audit content")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Audit log" }).getAttribute("aria-current")).toBe("page");
+  expect(
+    screen
+      .getByRole("link", { name: "Audit log" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
   screen.getAllByRole("button", { name: "Sign out" })[0]?.click();
-  await waitFor(() => expect(posts.map((post) => post.path)).toEqual(["/api/v1/admin/logout"]));
+  await waitFor(() =>
+    expect(posts.map((post) => post.path)).toEqual(["/api/v1/admin/logout"]),
+  );
   expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
 });
