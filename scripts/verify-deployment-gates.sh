@@ -44,8 +44,8 @@ if [[ $1 == ps || $1 == volume ]]; then
   exit 0
 fi
 if [[ $1 == image ]]; then
-  if [[ $SCENARIO == missing_image && ${!#} == codomain-mcp:* ]]; then exit 1; fi
-  if [[ $SCENARIO == wrong_image && ${!#} == codomain-mcp:* ]]; then printf '%040d\n' 0; exit 0; fi
+  if [[ $SCENARIO == missing-image && ${!#} == codomain-mcp:* ]]; then exit 1; fi
+  if [[ $SCENARIO == wrong-image && ${!#} == codomain-mcp:* ]]; then printf '%040d\n' 0; exit 0; fi
   printf '%s\n' "${!#}" | cut -d: -f2
   exit 0
 fi
@@ -80,7 +80,7 @@ cat > "$root/bin/verify-backup" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' 'backup verified' >> "$FIXTURE/calls"
-[[ $SCENARIO != backup_failure ]]
+[[ $SCENARIO != backup-failure ]]
 SH
 chmod +x "$root/bin/docker" "$root/bin/verify-backup"
 export CODOMAIN_VERIFY_DEPLOYMENT_BACKUP="$root/bin/verify-backup"
@@ -98,11 +98,14 @@ start_case() {
   fi
 }
 expect_failure() {
-  if deploy "$@"; then echo 'Unexpected deployment success.' >&2; exit 1; fi
+  local result=0
+  deploy "$@" || result=$?
+  # Exit 2 means that the script refused its arguments and tested nothing.
+  if (( result != 1 )); then echo "Unexpected deployment result: $result." >&2; exit 1; fi
 }
 
 start_case install
-expect_failure install install "$root/current.env"
+if deploy install install "$root/current.env"; then exit 1; fi
 test ! -s "$root/calls"
 deploy --owner-approved install install "$root/current.env"
 grep -Fx candidate "$root/state/install/active.env"
@@ -118,7 +121,7 @@ deploy --owner-approved upgrade upgrade "$root/current.env"
 grep -Fx candidate "$root/state/upgrade/active.env"
 awk '/^backup verified$/ { verified=1 } /candidate run -T --rm --no-deps migrate$/ { if (!verified) exit 1; migrated=1 } END { if (!migrated) exit 1 }' "$root/calls"
 
-for scenario in missing_image wrong_image; do
+for scenario in missing-image wrong-image; do
   start_case "$scenario" upgrade
   expect_failure --owner-approved upgrade "$scenario" "$root/current.env"
   test ! -f "$root/migrated"
@@ -147,9 +150,10 @@ expect_failure --owner-approved upgrade incompatible "$root/current.env"
 test ! -f "$root/migrated"
 if grep -Eq 'stop|backup verified' "$root/calls"; then exit 1; fi
 
-start_case backup_failure upgrade
-expect_failure --owner-approved upgrade backup_failure "$root/current.env"
+start_case backup-failure upgrade
+expect_failure --owner-approved upgrade backup-failure "$root/current.env"
 test ! -f "$root/migrated"
+grep -Fxq 'backup verified' "$root/calls"
 
 start_case rollback upgrade
 expect_failure --owner-approved upgrade rollback "$root/current.env"
