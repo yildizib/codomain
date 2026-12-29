@@ -1,10 +1,10 @@
-import { SiteDraft1765756806200 } from "./infrastructure/1765756806200-site-draft.js";
-import { DraftSettings1765756806620 } from "./infrastructure/1765756806620-draft-settings.js";
-import { DraftLeases1765756806560 } from "./infrastructure/1765756806560-draft-leases.js";
+import { SiteDraft1765756806200 } from "./infrastructure/migrations/1765756806200-site-draft.js";
+import { DraftSettings1765756806620 } from "./infrastructure/migrations/1765756806620-draft-settings.js";
+import { DraftLeases1765756806560 } from "./infrastructure/migrations/1765756806560-draft-leases.js";
 import { draftLeases } from "./infrastructure/draft-lease-schema.js";
 import { siteDraft } from "./infrastructure/site-draft.js";
-import { UploadAdmission1765756806570 } from "./infrastructure/1765756806570-upload-admission.js";
-import { UploadPolicy1765756807030 } from "./infrastructure/1765756807030-upload-policy.js";
+import { UploadAdmission1765756806570 } from "./infrastructure/migrations/1765756806570-upload-admission.js";
+import { UploadPolicy1765756807030 } from "./infrastructure/migrations/1765756807030-upload-policy.js";
 import { uploadPolicy } from "./infrastructure/upload-policy.js";
 export {
   readUploadPolicy,

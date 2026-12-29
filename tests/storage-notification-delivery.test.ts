@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { recordCommittedStorageNotices } from "../apps/worker/src/storage-notification-delivery";
 import { crossedStorageThresholds } from "../modules/usage/src/domain/storage-thresholds";
-import { StorageNotice1765756806760 } from "../modules/usage/src/infrastructure/1765756806760-storage-notice";
+import { StorageNotice1765756806760 } from "../modules/usage/src/infrastructure/migrations/1765756806760-storage-notice";
 import { pruneStorageNotices } from "../modules/usage/src/infrastructure/storage-notice";
 
 it("rearms on a fall below a threshold and only reports upward crossings", () => {

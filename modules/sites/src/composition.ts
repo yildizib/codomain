@@ -1,9 +1,9 @@
-import { Sites1765756806100 } from "./infrastructure/1765756806100-sites.js";
-import { SiteLifecycle1765756806500 } from "./infrastructure/1765756806500-site-lifecycle.js";
-import { SiteIndexing1765756806650 } from "./infrastructure/1765756806650-site-indexing.js";
-import { SiteSuspension1765756806910 } from "./infrastructure/1765756806910-site-suspension.js";
-import { AdministratorSiteDeletion1765756806980 } from "./infrastructure/1765756806980-administrator-site-deletion.js";
-import { OwnerDeletionDelivery1765756807060 } from "./infrastructure/1765756807060-owner-deletion-delivery.js";
+import { Sites1765756806100 } from "./infrastructure/migrations/1765756806100-sites.js";
+import { SiteLifecycle1765756806500 } from "./infrastructure/migrations/1765756806500-site-lifecycle.js";
+import { SiteIndexing1765756806650 } from "./infrastructure/migrations/1765756806650-site-indexing.js";
+import { SiteSuspension1765756806910 } from "./infrastructure/migrations/1765756806910-site-suspension.js";
+import { AdministratorSiteDeletion1765756806980 } from "./infrastructure/migrations/1765756806980-administrator-site-deletion.js";
+import { OwnerDeletionDelivery1765756807060 } from "./infrastructure/migrations/1765756807060-owner-deletion-delivery.js";
 import {
   hostnameClaims,
   siteAddressChanges,

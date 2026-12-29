@@ -6,9 +6,9 @@ import {
   releaseSnapshotFiles,
   resetSiteDraft,
 } from "../modules/content/src/infrastructure/draft-snapshot";
-import { VersionRetention1765756806630 } from "../modules/publishing/src/infrastructure/1765756806630-version-retention";
-import { DraftSettings1765756806620 } from "../modules/content/src/infrastructure/1765756806620-draft-settings";
-import { SiteVersions1765756806610 } from "../modules/publishing/src/infrastructure/1765756806610-site-versions";
+import { VersionRetention1765756806630 } from "../modules/publishing/src/infrastructure/migrations/1765756806630-version-retention";
+import { DraftSettings1765756806620 } from "../modules/content/src/infrastructure/migrations/1765756806620-draft-settings";
+import { SiteVersions1765756806610 } from "../modules/publishing/src/infrastructure/migrations/1765756806610-site-versions";
 import {
   captureSiteVersion,
   readPreview,

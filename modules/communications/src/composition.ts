@@ -1,20 +1,20 @@
-import { SmtpSettings1765756805200 } from "./infrastructure/1765756805200-smtp-settings.js";
+import { SmtpSettings1765756805200 } from "./infrastructure/migrations/1765756805200-smtp-settings.js";
 import { smtpSettings } from "./infrastructure/smtp-settings-store.js";
-import { NotificationPreferences1765756806710 } from "./infrastructure/1765756806710-notification-preferences.js";
-import { CustomerNotification1765756806720 } from "./infrastructure/1765756806720-customer-notification.js";
+import { NotificationPreferences1765756806710 } from "./infrastructure/migrations/1765756806710-notification-preferences.js";
+import { CustomerNotification1765756806720 } from "./infrastructure/migrations/1765756806720-customer-notification.js";
 import { customerNotifications } from "./infrastructure/customer-notification-inbox.js";
-import { QuotaMail1765756806750 } from "./infrastructure/1765756806750-quota-mail.js";
+import { QuotaMail1765756806750 } from "./infrastructure/migrations/1765756806750-quota-mail.js";
 import { quotaNotificationMail } from "./infrastructure/quota-notification-mail.js";
-import { NotificationRetention1765756806770 } from "./infrastructure/1765756806770-notification-retention.js";
-import { ArchiveReadyNotification1765756806840 } from "./infrastructure/1765756806840-archive-ready-notification.js";
-import { SupportNotification1765756806890 } from "./infrastructure/1765756806890-support-notification.js";
-import { SuspensionNotification1765756806920 } from "./infrastructure/1765756806920-suspension-notification.js";
-import { AdministrativeNotification1765756806970 } from "./infrastructure/1765756806970-administrative-notification.js";
+import { NotificationRetention1765756806770 } from "./infrastructure/migrations/1765756806770-notification-retention.js";
+import { ArchiveReadyNotification1765756806840 } from "./infrastructure/migrations/1765756806840-archive-ready-notification.js";
+import { SupportNotification1765756806890 } from "./infrastructure/migrations/1765756806890-support-notification.js";
+import { SuspensionNotification1765756806920 } from "./infrastructure/migrations/1765756806920-suspension-notification.js";
+import { AdministrativeNotification1765756806970 } from "./infrastructure/migrations/1765756806970-administrative-notification.js";
 import { notificationRetention } from "./infrastructure/notification-retention.js";
-import { MailDelivery1765756807070 } from "./infrastructure/1765756807070-mail-delivery.js";
-import { MailSubmission1765756807080 } from "./infrastructure/1765756807080-mail-submission.js";
+import { MailDelivery1765756807070 } from "./infrastructure/migrations/1765756807070-mail-delivery.js";
+import { MailSubmission1765756807080 } from "./infrastructure/migrations/1765756807080-mail-submission.js";
 import { mailSubmission } from "./infrastructure/mail-submission.js";
-import { AnnouncementDrafts1765756807090 } from "./infrastructure/1765756807090-announcement-drafts.js";
+import { AnnouncementDrafts1765756807090 } from "./infrastructure/migrations/1765756807090-announcement-drafts.js";
 import {
   announcementDraft,
   announcementVersion,
@@ -28,8 +28,8 @@ export {
   previewAnnouncementAudience,
   type AnnouncementAudienceReaders,
 } from "./infrastructure/announcement-audience.js";
-import { AnnouncementDelivery1765756807100 } from "./infrastructure/1765756807100-announcement-delivery.js";
-import { AnnouncementHistory1765756807110 } from "./infrastructure/1765756807110-announcement-history.js";
+import { AnnouncementDelivery1765756807100 } from "./infrastructure/migrations/1765756807100-announcement-delivery.js";
+import { AnnouncementHistory1765756807110 } from "./infrastructure/migrations/1765756807110-announcement-history.js";
 import {
   announcementRecipient,
   announcementRelease,

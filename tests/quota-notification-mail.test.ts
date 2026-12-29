@@ -10,7 +10,7 @@ import {
 } from "../modules/communications/src/infrastructure/quota-notification-mail";
 import { submitTrafficQuotaMail } from "../apps/worker/src/traffic-quota-mail";
 import { startQuotaMailAttempt } from "../modules/communications/src/infrastructure/quota-mail-attempt";
-import { MailDelivery1765756807070 } from "../modules/communications/src/infrastructure/1765756807070-mail-delivery";
+import { MailDelivery1765756807070 } from "../modules/communications/src/infrastructure/migrations/1765756807070-mail-delivery";
 
 const now = new Date("2026-12-16T00:00:00Z");
 const mail: QuotaMail = {

@@ -4,7 +4,7 @@ import {
   readMailSubmissionHistory,
   trackMailSubmission,
 } from "../modules/communications/src/infrastructure/mail-submission";
-import { MailSubmission1765756807080 } from "../modules/communications/src/infrastructure/1765756807080-mail-submission";
+import { MailSubmission1765756807080 } from "../modules/communications/src/infrastructure/migrations/1765756807080-mail-submission";
 import { saveMailDeliveryPolicy } from "../modules/communications/src/infrastructure/mail-delivery-policy";
 
 it("records only delivery metadata before submission and masks ambiguous SMTP failures", async () => {

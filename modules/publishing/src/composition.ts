@@ -1,13 +1,13 @@
-import { DraftLinks1765756806600 } from "./infrastructure/1765756806600-draft-links.js";
+import { DraftLinks1765756806600 } from "./infrastructure/migrations/1765756806600-draft-links.js";
 import { draftLinks, rotateDraftLink } from "./infrastructure/draft-links.js";
-import { SiteVersions1765756806610 } from "./infrastructure/1765756806610-site-versions.js";
-import { VersionRetention1765756806630 } from "./infrastructure/1765756806630-version-retention.js";
-import { SeoReports1765756806640 } from "./infrastructure/1765756806640-seo-reports.js";
+import { SiteVersions1765756806610 } from "./infrastructure/migrations/1765756806610-site-versions.js";
+import { VersionRetention1765756806630 } from "./infrastructure/migrations/1765756806630-version-retention.js";
+import { SeoReports1765756806640 } from "./infrastructure/migrations/1765756806640-seo-reports.js";
 import { seoReports } from "./infrastructure/seo-report.js";
 import { retiredSites } from "./infrastructure/retired-site.js";
-import { RetiredSite1765756807100 } from "./infrastructure/1765756807100-retired-site.js";
+import { RetiredSite1765756807100 } from "./infrastructure/migrations/1765756807100-retired-site.js";
 import { versionLimits } from "./infrastructure/version-limit.js";
-import { VersionLimit1765756807040 } from "./infrastructure/1765756807040-version-limit.js";
+import { VersionLimit1765756807040 } from "./infrastructure/migrations/1765756807040-version-limit.js";
 export { readLiveVersionNumbers } from "./infrastructure/admin-live-versions.js";
 export {
   readVersionLimit,

@@ -21,8 +21,8 @@ import {
   readSuspensionRecipient,
 } from "../modules/communications/src/infrastructure/customer-notification-inbox";
 import { AccountSuspension1765756806900 } from "../modules/identity/src/infrastructure/migrations/1765756806900-account-suspension";
-import { SiteSuspension1765756806910 } from "../modules/sites/src/infrastructure/1765756806910-site-suspension";
-import { SuspensionNotification1765756806920 } from "../modules/communications/src/infrastructure/1765756806920-suspension-notification";
+import { SiteSuspension1765756806910 } from "../modules/sites/src/infrastructure/migrations/1765756806910-site-suspension";
+import { SuspensionNotification1765756806920 } from "../modules/communications/src/infrastructure/migrations/1765756806920-suspension-notification";
 import { protectPendingSuspensionChanges } from "../modules/operations/src/infrastructure/suspension-ledger";
 import { SuspensionLedger1765756806930 } from "../modules/operations/src/infrastructure/migrations/1765756806930-suspension-ledger";
 

@@ -5,7 +5,7 @@ import {
   readSeoReport,
   scheduleSeoReport,
 } from "../modules/publishing/src/infrastructure/seo-report";
-import { SeoReports1765756806640 } from "../modules/publishing/src/infrastructure/1765756806640-seo-reports";
+import { SeoReports1765756806640 } from "../modules/publishing/src/infrastructure/migrations/1765756806640-seo-reports";
 
 it("coalesces requests, retries failures and fences results from expired claims", async () => {
   const versionId = crypto.randomUUID();

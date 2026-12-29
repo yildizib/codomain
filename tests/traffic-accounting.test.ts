@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { TrafficAccounting1765756806660 } from "../modules/usage/src/infrastructure/1765756806660-traffic-accounting";
-import { CustomerUsage1765756806670 } from "../modules/usage/src/infrastructure/1765756806670-customer-usage";
+import { TrafficAccounting1765756806660 } from "../modules/usage/src/infrastructure/migrations/1765756806660-traffic-accounting";
+import { CustomerUsage1765756806670 } from "../modules/usage/src/infrastructure/migrations/1765756806670-customer-usage";
 import {
   admitTraffic,
   closeTraffic,

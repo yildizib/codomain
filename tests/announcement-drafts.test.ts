@@ -6,7 +6,7 @@ import {
   listAnnouncementVersions,
   saveAnnouncementDraft,
 } from "../modules/communications/src/infrastructure/announcement-drafts";
-import { AnnouncementDrafts1765756807090 } from "../modules/communications/src/infrastructure/1765756807090-announcement-drafts";
+import { AnnouncementDrafts1765756807090 } from "../modules/communications/src/infrastructure/migrations/1765756807090-announcement-drafts";
 
 const id = "baaf24bd-3dc7-450f-b92b-6c5a145918af";
 const now = new Date("2026-12-16T00:00:00Z");

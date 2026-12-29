@@ -8,12 +8,12 @@ import {
   readSiteActivity,
 } from "../modules/operations/src/infrastructure/site-activity";
 import { prepareTrafficNoticeDelivery } from "../modules/usage/src/infrastructure/traffic-notices";
-import { CustomerNotification1765756806720 } from "../modules/communications/src/infrastructure/1765756806720-customer-notification";
-import { NotificationPreferences1765756806710 } from "../modules/communications/src/infrastructure/1765756806710-notification-preferences";
-import { QuotaMail1765756806750 } from "../modules/communications/src/infrastructure/1765756806750-quota-mail";
-import { NotificationRetention1765756806770 } from "../modules/communications/src/infrastructure/1765756806770-notification-retention";
-import { TrafficNoticeDelivery1765756806730 } from "../modules/usage/src/infrastructure/1765756806730-traffic-notice-delivery";
-import { McpTrafficNotice1765756806740 } from "../modules/usage/src/infrastructure/1765756806740-mcp-traffic-notice";
+import { CustomerNotification1765756806720 } from "../modules/communications/src/infrastructure/migrations/1765756806720-customer-notification";
+import { NotificationPreferences1765756806710 } from "../modules/communications/src/infrastructure/migrations/1765756806710-notification-preferences";
+import { QuotaMail1765756806750 } from "../modules/communications/src/infrastructure/migrations/1765756806750-quota-mail";
+import { NotificationRetention1765756806770 } from "../modules/communications/src/infrastructure/migrations/1765756806770-notification-retention";
+import { TrafficNoticeDelivery1765756806730 } from "../modules/usage/src/infrastructure/migrations/1765756806730-traffic-notice-delivery";
+import { McpTrafficNotice1765756806740 } from "../modules/usage/src/infrastructure/migrations/1765756806740-mcp-traffic-notice";
 import {
   claimMcpStorageNotices,
   claimMcpTrafficNotices,
