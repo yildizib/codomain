@@ -99,10 +99,10 @@ export function AdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
     <main
       id="main"
       lang={language}
-      className="grid min-h-dvh place-items-center bg-bg p-6 text-ink"
+      className="grid min-h-dvh place-items-center bg-bg p-4 text-ink desk:p-6"
     >
       <div className="flex w-full max-w-[360px] flex-col gap-5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <Logo />
             <span className="text-h2 font-medium text-muted">

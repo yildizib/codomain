@@ -7,6 +7,7 @@ import {
   type AdminCustomer,
 } from "@codomain/contracts/admin";
 import { createPanelApi } from "../../src/api-client";
+import { formatBytes } from "../../src/format-bytes";
 import { useLanguageValue } from "../../src/customer-language";
 import { Button } from "../../src/components/ui/button";
 import { Dialog, DialogContent } from "../../src/components/ui/dialog";
@@ -23,7 +24,7 @@ import {
   TableRow,
 } from "../../src/components/ui/table";
 import { useAdminText, fill } from "./use-admin-text";
-import { TopUpDialog } from "./traffic-top-up";
+import { TopUpDialog, type PendingTopUps } from "./traffic-top-up";
 import { BareSections } from "./admin-section";
 import { AdministrativeActions } from "./administrative-actions";
 import { ExportRestrictions } from "./export-restrictions";
@@ -32,7 +33,6 @@ import { SupportStart } from "./support";
 import { Suspensions } from "./suspensions";
 
 const api = createPanelApi();
-const gigabyte = 1024 ** 3;
 const byteResources = new Set([
   "account-storage-bytes",
   "monthly-site-traffic-bytes",
@@ -60,6 +60,7 @@ export function CustomerPage({ accountId }: { accountId: string }) {
     "loading" | "failed" | "missing" | "ready"
   >("loading");
   const [action, setAction] = useState<Action>();
+  const [pendingTopUps] = useState<PendingTopUps>(() => new Map());
   const [topUp, setTopUp] = useState<Site>();
   const [suspendSite, setSuspendSite] = useState<Site>();
 
@@ -84,13 +85,8 @@ export function CustomerPage({ accountId }: { accountId: string }) {
   }, [load]);
 
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
-  const bytes = (value: string | number | null) => {
-    if (value === null) return text.unlimited;
-    const amount = Number(value);
-    return amount >= gigabyte
-      ? fill(text.gb, { value: number.format(amount / gigabyte) })
-      : `${number.format(amount / 1024 ** 2)} MB`;
-  };
+  const bytes = (value: string | number | null) =>
+    value === null ? text.unlimited : formatBytes(String(value), language);
   const back = (
     <Link href="/admin/customers" className="text-small">
       {text.back}
@@ -345,6 +341,7 @@ export function CustomerPage({ accountId }: { accountId: string }) {
         )}
       </Dialog>
       <TopUpDialog
+        pending={pendingTopUps}
         accountId={accountId}
         site={topUp}
         onClose={() => setTopUp(undefined)}

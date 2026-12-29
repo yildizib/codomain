@@ -234,7 +234,14 @@
       "publishing": "Yayımlama",
       "draft-preview": "Taslak ve önizleme bağlantıları",
       "live": "Yayındaki siteler"
-    }
+    },
+    "description": "Her servisi ayrı kapatabilirsin. Yönetim paneli her zaman açık kalır.",
+    "take": "Bakıma al",
+    "dialogTitle": "{service}: bakım",
+    "close": "Kapat",
+    "liveHint": "Bakımda bile açık kalması önerilir",
+    "list": "Servisler",
+    "dialogHelp": "Zaman aralığını ve müşterilerin okuyacağı metni belirle."
   },
   "notificationRetention": {
     "title": "Bildirim saklama süresi",
@@ -496,7 +503,11 @@
     "uncertain": "Kontrol gerektiren işler",
     "serviceDown": "{service} kullanılamıyor",
     "serviceDownHelp": "Servisi ve kayıtlarını kontrol et.",
-    "gib": "{value} GB"
+    "attentionOne": "1 konu seni bekliyor",
+    "uncertainJobsOne": "Sonucu belirsiz 1 iş var",
+    "smtpIssue": "E-posta çalışmıyor",
+    "smtpIssueHelp": "Müşteriler giriş ve bildirim e-postalarını alamıyor.",
+    "smtpGo": "E-postaya git"
   },
   "customers": {
     "title": "Müşteriler",
@@ -591,8 +602,7 @@
     "topUpApplied": "Trafik eklendi. Bu ayın ek trafiği: {total}.",
     "topUpReplayed": "Bu ekleme daha önce uygulanmıştı. Bu ayın ek trafiği: {total}.",
     "topUpFailed": "Sonuç belirsiz. Aynı isteği tekrarlamak için düğmeye yeniden bas; yalnızca bir kez uygulanır.",
-    "topUpRefused": "Ekleme reddedildi. Miktarı kontrol edip yeniden dene.",
-    "gb": "{value} GB"
+    "topUpRefused": "Ekleme reddedildi. Miktarı kontrol edip yeniden dene."
   },
   "audit": {
     "title": "Denetim kaydı",

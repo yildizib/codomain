@@ -5,7 +5,6 @@ import { PanelIntlProvider } from "../src/i18n/provider";
 import { ToastProvider } from "../src/components/ui/toast";
 import { RestoreAppearance } from "./appearance";
 import "./globals.css";
-import "./panel.css";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

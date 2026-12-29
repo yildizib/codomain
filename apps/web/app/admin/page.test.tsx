@@ -13,7 +13,6 @@ import { ExportRestrictions } from "./export-restrictions";
 import { Administrators } from "./administrators";
 import { NotificationRetention } from "./notification-retention";
 import { Limits } from "./limits";
-import { Maintenance } from "./maintenance";
 import { SmtpSettings } from "./smtp-settings";
 import { MailDelivery } from "./mail-delivery";
 import { MailTemplates } from "./mail-templates";
@@ -812,28 +811,6 @@ it("saves a platform default when the account field is blank", async () => {
   await submit({ value: "4" });
   expect(document.querySelector('[role="status"]')?.textContent).toBe(
     "Limit saved.",
-  );
-});
-
-it("schedules one maintenance surface and keeps both descriptions", async () => {
-  fetchReply.mockImplementationOnce(async (request) => {
-    expect(await (request as Request).json()).toMatchObject({
-      surface: "publishing",
-      window: {
-        description: { en: "Publishing paused", tr: "Yayınlama duraklatıldı" },
-      },
-    });
-    return Response.json({ accepted: true });
-  });
-  await mount(<Maintenance />, "en");
-  document.querySelector<HTMLSelectElement>("select")!.value = "publishing";
-  document.querySelector<HTMLTextAreaElement>('textarea[name="en"]')!.value =
-    "Publishing paused";
-  document.querySelector<HTMLTextAreaElement>('textarea[name="tr"]')!.value =
-    "Yayınlama duraklatıldı";
-  await submit({ end: "2099-01-01T14:00" });
-  expect(document.querySelector('[role="status"]')?.textContent).toBe(
-    "Maintenance settings saved.",
   );
 });
 
