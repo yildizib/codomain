@@ -12,7 +12,7 @@ import { List, ListRow } from "../../src/components/ui/list";
 import { Notice } from "../../src/components/ui/notice";
 import { StatusMark } from "../../src/components/ui/status-mark";
 import { useSiteNames } from "./site-names";
-import { formatBytes } from "./usage/format-bytes";
+import { formatBytes } from "../../src/format-bytes";
 
 const api = createPanelApi();
 const endpoint = "/api/v1/account/notifications";

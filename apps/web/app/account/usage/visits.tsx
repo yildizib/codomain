@@ -11,7 +11,7 @@ import { Input } from "../../../src/components/ui/input";
 import { Notice } from "../../../src/components/ui/notice";
 import { Select } from "../../../src/components/ui/select";
 import { recentUsageWindow } from "../../../src/recent-usage";
-import { formatBytes } from "./format-bytes";
+import { formatBytes } from "../../../src/format-bytes";
 import { reportQuery, useSites, useUsageReport } from "./queries";
 
 type Range = "7" | "30" | "custom";

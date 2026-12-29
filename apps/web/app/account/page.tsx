@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import type { SignInResponse } from "@codomain/contracts/account";
+import { subscribeToPanelEvents } from "../../src/session/panel-events";
 import { createPanelApi } from "../../src/api-client";
 import { Notice } from "../../src/components/ui/notice";
 import {
@@ -110,7 +111,6 @@ export default function AccountPage() {
         );
       })
       .catch(() => undefined);
-    const events = new EventSource("/api/v1/events");
     const refreshOverview = () => setOverviewVersion((version) => version + 1);
     const refresh = () => {
       refreshOverview();
@@ -123,13 +123,18 @@ export default function AccountPage() {
           if (!request.signal.aborted) setSession(undefined);
         });
     };
-    events.addEventListener("refresh", refresh);
-    events.addEventListener("error", refresh);
-    events.addEventListener("jobs.changed", refreshOverview);
-    events.addEventListener("notifications.changed", refreshOverview);
+    const unsubscribeSession = subscribeToPanelEvents(
+      ["refresh", "error"],
+      refresh,
+    );
+    const unsubscribeOverview = subscribeToPanelEvents(
+      ["jobs.changed", "notifications.changed"],
+      refreshOverview,
+    );
     return () => {
       request.abort();
-      events.close();
+      unsubscribeSession();
+      unsubscribeOverview();
     };
   }, [verified]);
 

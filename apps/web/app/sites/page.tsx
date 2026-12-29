@@ -7,16 +7,17 @@ import { EmptyState } from "../../src/components/ui/empty-state";
 import { List } from "../../src/components/ui/list";
 import { Notice } from "../../src/components/ui/notice";
 import { PageHeader } from "../../src/components/ui/page-header";
+import { PageQueryProvider } from "../query-provider";
 import { NewSiteDialog } from "./new-site-dialog";
 import { SiteRow } from "./site-row";
-import { SitesQueryProvider, useSiteCatalog } from "./site-data";
+import { useSiteCatalog } from "./site-data";
 import { TrashList } from "./trash-list";
 
 export default function SitesPage() {
   return (
-    <SitesQueryProvider>
+    <PageQueryProvider>
       <Sites />
-    </SitesQueryProvider>
+    </PageQueryProvider>
   );
 }
 

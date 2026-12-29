@@ -7,6 +7,7 @@ import { List, ListRow } from "../../../src/components/ui/list";
 import { Notice } from "../../../src/components/ui/notice";
 import { Progress } from "../../../src/components/ui/progress";
 import { StatusMark } from "../../../src/components/ui/status-mark";
+import { subscribeToPanelEvents } from "../../../src/session/panel-events";
 
 const api = createPanelApi();
 const loadOperations = (signal: AbortSignal) =>
@@ -61,15 +62,13 @@ export function McpOperationHistory() {
           if (!active.signal.aborted) setUnavailable(true);
         });
     }
-    const events =
-      typeof window.EventSource === "function"
-        ? new window.EventSource("/api/v1/events")
-        : undefined;
-    events?.addEventListener("refresh", refresh);
-    events?.addEventListener("jobs.changed", refresh);
+    const unsubscribe = subscribeToPanelEvents(
+      ["refresh", "jobs.changed"],
+      refresh,
+    );
     refresh();
     return () => {
-      events?.close();
+      unsubscribe();
       request?.abort();
     };
   }, []);

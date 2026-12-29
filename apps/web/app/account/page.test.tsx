@@ -200,6 +200,17 @@ async function fillAndSubmit(fields: Record<string, string | boolean> = {}) {
   });
 }
 
+/** The overview loads its parts on its own time, so wait for the text. */
+async function expectInMain(text: string) {
+  for (let i = 0; i < 50; i += 1) {
+    if (element("main").textContent?.includes(text)) break;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+  expect(element("main").textContent).toContain(text);
+}
+
 async function mount(hash = "") {
   current.happyDOM.setURL(`http://localhost/account${hash}`);
   root = createRoot(element("div"));
@@ -221,7 +232,7 @@ it("shows owned site and job status in Turkish after verified sign-in", async ()
   const main = element("main");
   expect(main.textContent).toContain("Merhaba");
   expect(main.textContent).toContain("Asistanlar ve kullanım");
-  expect(main.textContent).toContain("1 bekleyen veya çalışan, 1 başarısız");
+  await expectInMain("1 bekleyen veya çalışan, 1 başarısız");
   expect(window.localStorage.getItem("codomain-language")).toBe("tr");
 });
 it("keeps the overview visible if the job report fails", async () => {
@@ -232,24 +243,16 @@ it("keeps the overview visible if the job report fails", async () => {
     return reply(request);
   });
   await mount();
-  const main = element("main");
-  expect(main.textContent).toContain("Job status is temporarily unavailable.");
-  expect(main.textContent).toContain("Your sites");
+  await expectInMain("Job status is temporarily unavailable.");
+  await expectInMain("Your sites");
 });
 it("refreshes the overview from the authenticated jobs event", async () => {
   loggedIn = { ...session, verified: true };
   await mount();
-  const main = element("main");
-  expect(main.textContent).toContain("1 pending or running");
+  await expectInMain("1 pending or running");
   jobStatus = "completed";
   await act(async () => events?.dispatchEvent(new Event("jobs.changed")));
-  for (let i = 0; i < 20; i += 1) {
-    if (element("main").textContent?.includes("0 pending or running")) break;
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
-  expect(element("main").textContent).toContain("0 pending or running");
+  await expectInMain("0 pending or running");
 });
 it("resumes a skipped guide on return, restarts it, and saves completion", async () => {
   loggedIn = { ...session, verified: true };
@@ -313,7 +316,6 @@ beforeEach(() => {
     class extends EventTarget {
       constructor() {
         super();
-        // The page and the customer frame each open a stream; both listen.
         const shared = (events ??= new EventTarget());
         shared.addEventListener("error", () =>
           this.dispatchEvent(new Event("error")),

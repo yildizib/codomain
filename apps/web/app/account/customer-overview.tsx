@@ -12,11 +12,9 @@ import { PageHeader } from "../../src/components/ui/page-header";
 import { recentUsageWindow } from "../../src/recent-usage";
 import { NewSiteDialog } from "../sites/new-site-dialog";
 import { SiteRow, siteHref } from "../sites/site-row";
-import {
-  SitesQueryProvider,
-  formatBytes,
-  useSiteCatalog,
-} from "../sites/site-data";
+import { formatBytes } from "../../src/format-bytes";
+import { PageQueryProvider } from "../query-provider";
+import { useSiteCatalog } from "../sites/site-data";
 
 const api = createPanelApi();
 
@@ -87,9 +85,9 @@ export function CustomerOverview(props: {
   refresh: number;
 }) {
   return (
-    <SitesQueryProvider>
+    <PageQueryProvider>
       <Overview refresh={props.refresh} />
-    </SitesQueryProvider>
+    </PageQueryProvider>
   );
 }
 

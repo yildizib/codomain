@@ -5,24 +5,12 @@ import type {
   SiteLifecycleRequest,
   SiteLifecycleResult,
 } from "@codomain/contracts/sites";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useRef } from "react";
 import { createPanelApi } from "../../src/api-client";
 
 export const api = createPanelApi();
 export const siteCatalogKey = ["sites", "lifecycle"] as const;
-
-/** One query cache for a page; reads are not retried on their own. */
-export function SitesQueryProvider({ children }: { children: ReactNode }) {
-  const [client] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-  );
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-}
 
 export function useSiteCatalog() {
   return useQuery({
@@ -65,20 +53,4 @@ export function useSiteLifecycle() {
       return { kind: "failed" };
     }
   };
-}
-
-const units = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
-
-/** Bytes as text in the given language, for example "12.5 MB". */
-export function formatBytes(bytes: string, language: string): string {
-  let value = Number(bytes);
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-  const number = new Intl.NumberFormat(language, {
-    maximumFractionDigits: unit === 0 ? 0 : 1,
-  }).format(value);
-  return `${number} ${units[unit]}`;
 }

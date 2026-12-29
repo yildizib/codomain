@@ -4,7 +4,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Card } from "../../../src/components/ui/card";
 import { Notice } from "../../../src/components/ui/notice";
 import { Progress } from "../../../src/components/ui/progress";
-import { formatBytes } from "./format-bytes";
+import { formatBytes } from "../../../src/format-bytes";
 import { useSites, useStorage } from "./queries";
 
 const nearLimit = 0.8;

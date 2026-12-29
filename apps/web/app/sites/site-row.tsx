@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { ListRow } from "../../src/components/ui/list";
 import { SiteTile } from "../../src/components/ui/site-tile";
 import { StatusMark } from "../../src/components/ui/status-mark";
-import { formatBytes } from "./site-data";
+import { formatBytes } from "../../src/format-bytes";
 
 /** Where a site opens: its detail page (the site is chosen by `site`). */
 export const siteHref = (id: string) => `/sites/manage?site=${id}`;
