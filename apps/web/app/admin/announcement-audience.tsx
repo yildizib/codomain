@@ -169,11 +169,13 @@ export function AnnouncementAudience({
   }
 
   return (
-    <details>
-      <summary>{text.title}</summary>
-      <p>{text.help}</p>
+    <details className="rounded-card border border-line bg-surface p-[18px] desk:p-6">
+      <summary className="min-h-11 cursor-pointer font-semibold">
+        {text.title}
+      </summary>
+      <p className="mt-2 text-muted">{text.help}</p>
       <form
-        className="grid gap-4"
+        className="mt-4 grid gap-4"
         onSubmit={submit}
         onChange={() => {
           setResult(undefined);
@@ -181,38 +183,47 @@ export function AnnouncementAudience({
         }}
       >
         <fieldset className="grid min-w-0 gap-3 border-0 p-0" disabled={busy}>
-          <legend className="mb-1 font-semibold">{text.title}</legend>
-          <Field label={text.accounts}>
-            <Input name="accounts" />
-          </Field>
-          <Field label={text.emails}>
-            <Input name="emails" />
-          </Field>
-          <fieldset className="grid min-w-0 gap-3 border-0 p-0">
-            <legend className="mb-1 font-semibold">{text.status}</legend>
-            {statuses.map((value) => (
-              <Checkbox
-                key={value}
-                name="statuses"
-                value={value}
-                label={text.states[value]}
-              />
-            ))}
-          </fieldset>
-          <fieldset className="grid min-w-0 gap-3 border-0 p-0">
-            <legend className="mb-1 font-semibold">{text.language}</legend>
-            {languages.map((value) => (
-              <Checkbox
-                key={value}
-                name="languages"
-                value={value}
-                label={text.languages[value]}
-              />
-            ))}
-          </fieldset>
+          <legend className="sr-only">{text.title}</legend>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <Field label={text.accounts}>
+              <Input name="accounts" />
+            </Field>
+            <Field label={text.emails}>
+              <Input name="emails" />
+            </Field>
+          </div>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <fieldset className="grid min-w-0 content-start gap-3 border-0 p-0">
+              <legend className="mb-1 font-semibold">{text.status}</legend>
+              {statuses.map((value) => (
+                <Checkbox
+                  key={value}
+                  name="statuses"
+                  value={value}
+                  label={text.states[value]}
+                />
+              ))}
+            </fieldset>
+            <fieldset className="grid min-w-0 content-start gap-3 border-0 p-0">
+              <legend className="mb-1 font-semibold">{text.language}</legend>
+              {languages.map((value) => (
+                <Checkbox
+                  key={value}
+                  name="languages"
+                  value={value}
+                  label={text.languages[value]}
+                />
+              ))}
+            </fieldset>
+          </div>
           {dateRanges.map((key) => (
-            <fieldset className="grid min-w-0 gap-3 border-0 p-0" key={key}>
-              <legend className="mb-1 font-semibold">{text[key]}</legend>
+            <fieldset
+              className="grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
+              key={key}
+            >
+              <legend className="mb-1 font-semibold sm:col-span-2">
+                {text[key]}
+              </legend>
               <Field label={text.from}>
                 <Input type="datetime-local" name={`${key}-from`} />
               </Field>
@@ -222,8 +233,13 @@ export function AnnouncementAudience({
             </fieldset>
           ))}
           {counts.map((key) => (
-            <fieldset className="grid min-w-0 gap-3 border-0 p-0" key={key}>
-              <legend className="mb-1 font-semibold">{text[key]}</legend>
+            <fieldset
+              className="grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
+              key={key}
+            >
+              <legend className="mb-1 font-semibold sm:col-span-2">
+                {text[key]}
+              </legend>
               <Field label={text.min}>
                 <Input type="number" min={0} name={`${key}-min`} />
               </Field>
@@ -232,17 +248,21 @@ export function AnnouncementAudience({
               </Field>
             </fieldset>
           ))}
-          {percents.map((key) => (
-            <Field key={key} label={text[key]}>
-              <Input type="number" min={1} max={100} name={key} />
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            {percents.map((key) => (
+              <Field key={key} label={text[key]}>
+                <Input type="number" min={1} max={100} name={key} />
+              </Field>
+            ))}
+            <Field label={text.usedMcpSince}>
+              <Input type="datetime-local" name="usedMcpSince" />
             </Field>
-          ))}
-          <Field label={text.usedMcpSince}>
-            <Input type="datetime-local" name="usedMcpSince" />
-          </Field>
-          <Button variant="primary" type="submit" value="preview">
-            {text.submit}
-          </Button>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" value="preview">
+              {text.submit}
+            </Button>
+          </div>
           {draft && (
             <fieldset className="grid min-w-0 gap-3 border-0 p-0">
               <legend className="mb-1 font-semibold">
@@ -250,18 +270,20 @@ export function AnnouncementAudience({
                 {draft.content.translations[language]?.title ??
                   draft.content.translations.en.title}
               </legend>
-              <Field label={text.start}>
-                <Input type="datetime-local" name="startsAt" />
-              </Field>
-              <Field label={text.end}>
-                <Input type="datetime-local" name="endsAt" />
-              </Field>
-              <Field label={text.targeting}>
-                <Select name="targeting">
-                  <option value="dynamic">{text.dynamic}</option>
-                  <option value="static">{text.static}</option>
-                </Select>
-              </Field>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <Field label={text.start}>
+                  <Input type="datetime-local" name="startsAt" />
+                </Field>
+                <Field label={text.end}>
+                  <Input type="datetime-local" name="endsAt" />
+                </Field>
+                <Field label={text.targeting}>
+                  <Select name="targeting">
+                    <option value="dynamic">{text.dynamic}</option>
+                    <option value="static">{text.static}</option>
+                  </Select>
+                </Field>
+              </div>
               {channels.map((channel) => (
                 <Checkbox
                   key={channel}
@@ -295,9 +317,11 @@ export function AnnouncementAudience({
                   label={text.dismissible.modal}
                 />
               </fieldset>
-              <Button variant="primary" type="submit" value="schedule">
-                {text.schedule}
-              </Button>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="primary" type="submit" value="schedule">
+                  {text.schedule}
+                </Button>
+              </div>
             </fieldset>
           )}
         </fieldset>

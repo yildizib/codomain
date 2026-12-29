@@ -11,7 +11,8 @@ import { useLanguageValue } from "../../src/customer-language";
 import { Button } from "../../src/components/ui/button";
 import { Field } from "../../src/components/ui/field";
 import { Select } from "../../src/components/ui/select";
-import { AdminSection } from "./admin-section";
+import { Dialog, DialogContent } from "../../src/components/ui/dialog";
+import { List, ListRow } from "../../src/components/ui/list";
 import { useAdminText } from "./use-admin-text";
 
 const api = createPanelApi();
@@ -22,10 +23,9 @@ export function MailTemplates() {
   const text = useAdminText("mailTemplates");
   const templateNames = useAdminText("mailTemplateNames");
   const labels = useAdminText("mailDelivery");
-  const [input, setInput] = useState<MailTemplateInput>({
-    language,
-    template: "verify-email",
-  });
+  const [selected, setSelected] = useState<MailTemplateInput["language"]>();
+  const [shown, setShown] = useState<MailTemplateInput>();
+  const chosen = selected ?? language;
   const [preview, setPreview] = useState<{
     subject: string;
     text: string;
@@ -34,16 +34,11 @@ export function MailTemplates() {
   const [status, setStatus] = useState<"sent" | "failed" | "previewFailed">();
   const [busy, setBusy] = useState(false);
 
-  function changeInput(values: Partial<MailTemplateInput>) {
-    setInput({ ...input, ...values });
-    setPreview(undefined);
-    setStatus(undefined);
-  }
-
-  async function loadPreview() {
+  async function loadPreview(input: MailTemplateInput) {
     setBusy(true);
     setStatus(undefined);
     setPreview(undefined);
+    setShown(input);
     try {
       const { data } = await api.POST("/api/v1/admin/mail/templates/preview", {
         body: input,
@@ -57,7 +52,7 @@ export function MailTemplates() {
     }
   }
 
-  async function sendTest() {
+  async function sendTest(input: MailTemplateInput) {
     setBusy(true);
     setStatus(undefined);
     try {
@@ -72,69 +67,111 @@ export function MailTemplates() {
     }
   }
 
+  function closePreview() {
+    setShown(undefined);
+    setPreview(undefined);
+    if (status === "previewFailed") setStatus(undefined);
+  }
+
   return (
-    <AdminSection id="mail-templates-heading" title={text.title}>
-      <p>{text.help}</p>
-      <fieldset
-        className="grid min-w-0 gap-3 border-0 p-0"
-        disabled={busy}
-        aria-labelledby="mail-templates-heading"
-      >
-        <Field label={labels.template}>
-          <Select
-            value={input.template}
-            onChange={(event) => {
-              const template = mailTemplateInputSchema.shape.template.parse(
-                event.target.value,
-              );
-              changeInput({ template });
-            }}
-          >
-            {templates.map((template) => (
-              <option key={template} value={template}>
-                {templateNames[template]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+    <section
+      aria-labelledby="mail-templates-heading"
+      className="grid min-w-0 gap-3"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="grid gap-1">
+          <h2 id="mail-templates-heading">{text.title}</h2>
+          <p className="text-muted">{text.help}</p>
+        </div>
         <Field label={labels.language}>
           <Select
-            value={input.language}
+            value={chosen}
             onChange={(event) => {
-              const selected = mailTemplateInputSchema.shape.language.parse(
-                event.target.value,
+              setSelected(
+                mailTemplateInputSchema.shape.language.parse(
+                  event.target.value,
+                ),
               );
-              changeInput({ language: selected });
+              setStatus(undefined);
             }}
           >
             <option value="en">{labels.languages.en}</option>
             <option value="tr">{labels.languages.tr}</option>
           </Select>
         </Field>
-        <Button type="button" onClick={() => void loadPreview()}>
-          {text.preview}
-        </Button>
-        <Button type="button" onClick={() => void sendTest()}>
-          {text.test}
-        </Button>
-      </fieldset>
-      {status && <Notice>{text[status]}</Notice>}
-      {preview && (
-        <>
-          <p>
-            {text.subject}: {preview.subject}
-          </p>
-          <details open>
-            <summary>{text.plain}</summary>
-            <p style={{ whiteSpace: "pre-wrap" }}>{preview.text}</p>
-          </details>
-          <iframe
-            title={text.html}
-            sandbox=""
-            srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">${preview.html}`}
-          />
-        </>
-      )}
-    </AdminSection>
+      </div>
+      <List>
+        {templates.map((template) => (
+          <ListRow
+            key={template}
+            className="flex-wrap items-center justify-between gap-3"
+          >
+            <p className="min-w-0 flex-1 font-semibold">
+              {templateNames[template]}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="quiet"
+                disabled={busy}
+                aria-label={`${text.preview}: ${templateNames[template]}`}
+                onClick={() => void loadPreview({ language: chosen, template })}
+              >
+                {text.previewShort}
+              </Button>
+              <Button
+                variant="quiet"
+                disabled={busy}
+                aria-label={`${text.test}: ${templateNames[template]}`}
+                onClick={() => void sendTest({ language: chosen, template })}
+              >
+                {text.testShort}
+              </Button>
+            </div>
+          </ListRow>
+        ))}
+      </List>
+      {!shown && status && <Notice>{text[status]}</Notice>}
+      <Dialog
+        open={shown !== undefined}
+        onOpenChange={(open) => !open && closePreview()}
+      >
+        {shown && (
+          <DialogContent
+            title={templateNames[shown.template]}
+            description={text.help}
+            closeLabel={text.close}
+          >
+            {status && <Notice>{text[status]}</Notice>}
+            {preview && (
+              <div className="grid gap-3">
+                <p>
+                  {text.subject}: {preview.subject}
+                </p>
+                <details open>
+                  <summary className="min-h-11 cursor-pointer font-semibold">
+                    {text.plain}
+                  </summary>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{preview.text}</p>
+                </details>
+                <iframe
+                  className="min-h-64 w-full rounded-control border border-line"
+                  title={text.html}
+                  sandbox=""
+                  srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">${preview.html}`}
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <Button disabled={busy} onClick={() => void sendTest(shown)}>
+                {text.test}
+              </Button>
+              <Button variant="quiet" onClick={closePreview}>
+                {text.close}
+              </Button>
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
+    </section>
   );
 }

@@ -177,7 +177,7 @@ export function OperatorHealth() {
             >
               <h2 id="health-services">{text.services}</h2>
               <Card padded>
-                <Table>
+                <Table className="min-w-0">
                   <TableHeader>
                     <TableRow>
                       <TableHead>{text.service}</TableHead>

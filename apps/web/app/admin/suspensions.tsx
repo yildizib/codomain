@@ -17,9 +17,12 @@ const api = createPanelApi();
 export function Suspensions({
   accountId,
   siteId,
+  onCancel,
 }: {
   accountId?: string;
   siteId?: string;
+  /** When given (inside a dialog), a quiet cancel button sits left of confirm. */
+  onCancel?: () => void;
 }) {
   const text = useAdminText("suspensions");
   const [action, setAction] = useState<"suspend" | "lift">("suspend");
@@ -72,7 +75,7 @@ export function Suspensions({
 
   return (
     <AdminSection id="admin-suspensions" title={text.title}>
-      <p id="suspension-scope">{text.scope}</p>
+      {!accountId && <p id="suspension-scope">{text.scope}</p>}
       <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
         {accountId ? (
           <input type="hidden" name="accountId" value={accountId} />
@@ -111,9 +114,20 @@ export function Suspensions({
         <Field label={text.reason}>
           <Textarea name="reason" required maxLength={500} />
         </Field>
-        <Button variant="primary" type="submit" disabled={busy}>
-          {text.apply}
-        </Button>
+        <div className="flex flex-wrap justify-end gap-3">
+          {onCancel && (
+            <Button variant="quiet" onClick={onCancel}>
+              {text.cancel}
+            </Button>
+          )}
+          <Button
+            variant={action === "suspend" ? "danger" : "primary"}
+            type="submit"
+            disabled={busy}
+          >
+            {text.apply}
+          </Button>
+        </div>
       </form>
       {status && <Notice>{text[status]}</Notice>}
     </AdminSection>

@@ -36,7 +36,13 @@
     "pending": "E-posta doğrulaması bekleniyor",
     "failed": "Yönetici işlemi tamamlanamadı.",
     "conflict": "Bu adres zaten kullanılıyor veya işlem son etkin yöneticiyi kaldıracak.",
-    "confirm": "Bu yönetici silinsin mi?"
+    "confirm": "Bu yönetici silinsin mi?",
+    "pageTitle": "Yöneticiler",
+    "description": "Hepsi aynı yetkiye sahiptir. Son etkin yönetici kapatılamaz.",
+    "dialogTitle": "Yönetici ekle",
+    "dialogHelp": "Kendi parolası olur ve e-postasını doğrulaması gerekir.",
+    "close": "Kapat",
+    "cancel": "Vazgeç"
   },
   "announcementAudience": {
     "title": "Duyuru hedef kitlesi",
@@ -100,13 +106,13 @@
   },
   "announcementDrafts": {
     "heading": "Duyuru taslakları",
-    "refresh": "Son taslakları yükle",
-    "drafts": "Son taslaklar",
+    "refresh": "Yenile",
+    "drafts": "Duyurular",
     "create": "Yeni taslak oluştur",
     "severity": "Önem düzeyi",
     "english": "İngilizce (zorunlu)",
     "turkish": "Türkçe (isteğe bağlı)",
-    "title": "Başlık",
+    "title": "Duyurular",
     "body": "İçerik",
     "preview": "Taslağı önizle",
     "save": "Duyuru taslağını kaydet",
@@ -123,7 +129,18 @@
       "maintenance": "Bakım",
       "warning": "Uyarı",
       "critical": "Kritik"
-    }
+    },
+    "new": "Yeni duyuru",
+    "titleEn": "Başlık (İngilizce, zorunlu)",
+    "titleTr": "Başlık (Türkçe)",
+    "bodyEn": "Metin (İngilizce, zorunlu)",
+    "bodyTr": "Metin (Türkçe)",
+    "livePreview": "Önizleme",
+    "previewEmpty": "Duyuruyu görmek için yazmaya başla.",
+    "previewHelp": "Türkçesi boşsa İngilizcesi gösterilir. Nerede görüneceğini aşağıda planlarken seçersin.",
+    "draftState": "Taslak",
+    "open": "Aç",
+    "listEmpty": "Henüz duyuru taslağı yok."
   },
   "announcementReport": {
     "heading": "Yayındaki duyuru",
@@ -173,7 +190,7 @@
     "failed": "Dışa aktarım kısıtlaması kaydedilemedi."
   },
   "limits": {
-    "title": "Platform varsayılanları ve hesap sınırları",
+    "title": "Limitler",
     "resource": "Kaynak",
     "account": "Hesap kimliği (platform varsayılanı için boş bırakın)",
     "value": "Sınır (sıfırlamak için boş bırakın)",
@@ -182,25 +199,58 @@
     "saved": "Sınır kaydedildi.",
     "failed": "Sınır kaydedilemedi. Hesabı ve değeri kontrol edin.",
     "resources": {
-      "panel-sessions": "Kontrol paneli oturumları",
-      "mcp-tokens": "Etkin MCP anahtarları",
-      "site-slots": "Siteler",
-      "subdomain-changes": "Alt alan adı değişiklikleri",
-      "account-storage-bytes": "Hesap depolaması (bayt)",
-      "export-cooldown-hours": "Dışa aktarmalar arasındaki süre (saat)",
-      "upload-file-bytes": "Yükleme dosya boyutu (bayt)",
-      "upload-batch-bytes": "Yükleme grubu boyutu (bayt)",
-      "upload-files-per-batch": "Yükleme grubu başına dosya",
-      "upload-processing-seconds": "Yükleme işleme süresi (saniye)",
-      "draft-lease-seconds": "Taslak düzenleme kilidi boşta kalma süresi (saniye)",
-      "versions-per-site": "Site başına saklanan sürümler",
-      "redirects-per-site": "Site başına yönlendirme sayısı",
-      "monthly-site-traffic-bytes": "Sonraki UTC ayından itibaren site trafiği (bayt)",
+      "panel-sessions": "Açık oturum",
+      "mcp-tokens": "Açık asistan anahtarı",
+      "site-slots": "Site sayısı",
+      "subdomain-changes": "Adres değişikliği",
+      "account-storage-bytes": "Depolama",
+      "export-cooldown-hours": "İndirmeler arası süre",
+      "upload-file-bytes": "Dosya boyutu",
+      "upload-batch-bytes": "Tek yükleme",
+      "upload-files-per-batch": "Yüklemedeki dosya",
+      "upload-processing-seconds": "Yükleme işleme süresi",
+      "draft-lease-seconds": "Taslak hareketsizlik süresi",
+      "versions-per-site": "Sürüm sayısı",
+      "redirects-per-site": "Yönlendirme",
+      "monthly-site-traffic-bytes": "Aylık trafik",
       "mcp-account-requests": "Hesap başına dakikalık MCP isteği",
       "mcp-token-requests": "Anahtar başına dakikalık MCP isteği",
       "mcp-site-creations": "Saatlik MCP site oluşturma sayısı",
       "mcp-active-operations": "Eşzamanlı MCP işlemleri"
-    }
+    },
+    "pageTitle": "Varsayılan limitler",
+    "description": "Yeni işlemlere hemen uygulanır. Trafik değişikliği gelecek ay başlar.",
+    "setting": "Ayar",
+    "unit": "Birim",
+    "valueOf": "{setting} değeri",
+    "resetOf": "Varsayılana dön: {setting}",
+    "currentUnknown": "Şu anki değerler burada gösterilmez. Değişmemesi için satırı boş bırak.",
+    "saveAll": "Değişiklikleri kaydet",
+    "nothing": "En az bir değer gir veya bir sıfırlama işaretle.",
+    "invalidRow": "{setting} değerini kontrol et.",
+    "stopped": "Kaydetme {setting} satırında durdu. Önceki satırlar kaydedildi; kalanları kontrol edip yeniden dene.",
+    "units": {
+      "site-slots": "hesap başına",
+      "versions-per-site": "site başına",
+      "account-storage-bytes": "MB, hesap başına",
+      "monthly-site-traffic-bytes": "GB, site başına, gelecek aydan",
+      "upload-file-bytes": "MB, dosya başına",
+      "upload-batch-bytes": "MB, yükleme başına",
+      "upload-files-per-batch": "dosya, yükleme başına",
+      "redirects-per-site": "site başına",
+      "panel-sessions": "hesap başına",
+      "mcp-tokens": "hesap başına",
+      "subdomain-changes": "hesap başına",
+      "export-cooldown-hours": "saat",
+      "upload-processing-seconds": "saniye",
+      "draft-lease-seconds": "saniye",
+      "mcp-account-requests": "dakikada, hesap başına",
+      "mcp-token-requests": "dakikada, anahtar başına",
+      "mcp-site-creations": "saatte",
+      "mcp-active-operations": "aynı anda"
+    },
+    "resetShort": "Varsayılana dön",
+    "valueHead": "Değer"
   },
   "mailTemplates": {
     "title": "E-posta şablonları",
@@ -212,7 +262,10 @@
     "failed": "Sınama e-postası gönderilemedi.",
     "subject": "Konu",
     "plain": "Düz metin",
-    "html": "HTML önizlemesi"
+    "html": "HTML önizlemesi",
+    "previewShort": "Önizle",
+    "testShort": "Bana test gönder",
+    "close": "Kapat"
   },
   "maintenance": {
     "title": "Bakım",
@@ -299,7 +352,7 @@
     "failed": "Önizleme veya kod doğrulanamadı. Bilgileri kontrol edin veya yeni bir önizleme isteyin."
   },
   "smtpSettings": {
-    "title": "Posta sunucusu",
+    "title": "Gönderim yöntemi",
     "local": "Yerleşik SMTP",
     "external": "Harici SMTP",
     "host": "SMTP ana makinesi",
@@ -313,7 +366,13 @@
     "timeout": "SMTP zaman aşımı (saniye)",
     "submit": "Sınama e-postası gönder ve etkinleştir",
     "changed": "Sınanan ayarlar etkinleştirildi.",
-    "failed": "Ayarlar etkinleştirilemedi. Bilgileri kontrol edip yeniden deneyin."
+    "failed": "Ayarlar etkinleştirilemedi. Bilgileri kontrol edip yeniden deneyin.",
+    "method": "Gönderim yöntemi",
+    "methodHelp": "Yeni yöntem, test e-postası ulaşmadan etkin olmaz. Eskisi o zamana kadar çalışır.",
+    "change": "Yöntemi değiştir",
+    "dialogTitle": "Gönderim yöntemini değiştir",
+    "close": "Kapat",
+    "cancel": "Vazgeç"
   },
   "support": {
     "start": "Desteği başlat",
@@ -361,12 +420,13 @@
     "saved": "Askıya alma değişikliği kabul edildi.",
     "invalid": "Geçerli kimlikler, bir neden ve varsa gelecekteki bitiş zamanını girin.",
     "missing": "Hesap veya hesaba ait site bulunamadı.",
-    "failed": "Askıya alma değişikliği kaydedilemedi."
+    "failed": "Askıya alma değişikliği kaydedilemedi.",
+    "cancel": "Vazgeç"
   },
   "mailDelivery": {
-    "title": "E-posta teslimatı",
-    "refresh": "E-posta teslimatını yenile",
-    "policy": "Yeniden deneme ve saklama ayarları",
+    "title": "Gönderilemeyenler",
+    "refresh": "Yenile",
+    "policy": "Yeniden deneme ve saklama",
     "retries": "Dakika cinsinden yeniden deneme aralıkları",
     "retryHelp": "Virgülle ayırarak en fazla 10 aralık girin (1–1440 dakika). Kota e-postalarının otomatik yeniden denenmesini kapatmak için boş bırakın.",
     "retention": "Tamamlanan teslimat kayıtlarının saklanacağı ay sayısı",
@@ -389,7 +449,7 @@
     "messageId": "İleti kimliği",
     "select": "Yeniden göndermek için seç",
     "resend": "Seçilen e-postaları yeniden gönder",
-    "resendHelp": "En fazla 50 başarısız kota e-postası seçin. Sunucu her e-postanın hâlâ geçerli olup olmadığını denetler ve isteği kaydeder.",
+    "resendHelp": "Sunucu her e-postanın hâlâ geçerli olup olmadığını denetler ve isteği kaydeder.",
     "resendFailed": "Yeniden gönderimler kuyruğa alınamadı.",
     "resendResult": "Kuyruğa alınan: {queued}. Artık uygun olmayan: {rejected}.",
     "quotaWarning": "Kota uyarısı",
@@ -408,7 +468,10 @@
     "languages": {
       "en": "İngilizce",
       "tr": "Türkçe"
-    }
+    },
+    "resendEligible": "Uygun olanları yeniden gönder",
+    "resendOne": "Yeniden gönder",
+    "notResendable": "Yeniden gönderilemez"
   },
   "mailTemplateNames": {
     "announcement": "Duyuru",
@@ -602,7 +665,8 @@
     "topUpApplied": "Trafik eklendi. Bu ayın ek trafiği: {total}.",
     "topUpReplayed": "Bu ekleme daha önce uygulanmıştı. Bu ayın ek trafiği: {total}.",
     "topUpFailed": "Sonuç belirsiz. Aynı isteği tekrarlamak için düğmeye yeniden bas; yalnızca bir kez uygulanır.",
-    "topUpRefused": "Ekleme reddedildi. Miktarı kontrol edip yeniden dene."
+    "topUpRefused": "Ekleme reddedildi. Miktarı kontrol edip yeniden dene.",
+    "suspendTitle": "{customer} askıya alınsın mı?"
   },
   "audit": {
     "title": "Denetim kaydı",
@@ -638,7 +702,7 @@
     "retry": "Tekrar dene",
     "actions": {
       "administrator.created": "Yönetici oluşturuldu",
-      "announcement.schedule": "Duyuru zamanlandı",
+      "announcement.schedule": "Duyuru planlandı",
       "bootstrap.issued": "Kurulum kodu verildi",
       "login.email-otp": "E-posta koduyla giriş",
       "login.recovery-code": "Kurtarma koduyla giriş",
@@ -647,16 +711,46 @@
       "notifications.retention-updated": "Bildirim saklama süresi değişti",
       "recovery.load.verified": "Kurtarma önizlemesi doğrulandı",
       "recovery.switch.succeeded": "Kurtarma tamamlandı",
-      "restore.authorized": "Kurtarma onaylandı",
+      "restore.authorized": "Kurtarma yetkilendirildi",
       "setup.completed": "Kurulum tamamlandı",
       "setup.verify-email": "Kurulum e-postası doğrulandı",
       "smtp.replace": "Posta sunucusu ayarları değişti",
       "support.challenge": "Destek kodu istendi",
       "support.started": "Destek oturumu başladı",
       "support.ended": "Destek oturumu bitti",
-      "support.expired": "Destek oturumunun süresi doldu",
+      "support.expired": "Destek oturumu süresi doldu",
       "support.inspected": "Destek bir siteye baktı",
-      "limit.storage": "Depolama limiti değişti"
+      "limit.storage": "Depolama limiti değişti",
+      "administrator.disable": "Yönetici devre dışı bırakıldı",
+      "administrator.enable": "Yönetici etkinleştirildi",
+      "administrator.delete": "Yönetici silindi",
+      "announcement.create": "Duyuru taslağı oluşturuldu",
+      "announcement.edit": "Duyuru taslağı düzenlendi",
+      "announcement.rollback": "Duyuru taslağı geri alındı",
+      "announcement.cancel": "Duyuru iptal edildi",
+      "bootstrap.claimed": "Kurulum kodu kullanıldı",
+      "emergency.end-sessions": "Oturumlar kapatıldı",
+      "emergency.revoke-mcp": "Asistan anahtarları kaldırıldı",
+      "export.restriction.restrict": "Veri indirme kısıtlandı",
+      "export.restriction.lift": "Veri indirme kısıtı kaldırıldı",
+      "account.suspension.suspend": "Hesap askıya alındı",
+      "account.suspension.lift": "Hesap askısı kaldırıldı",
+      "site.suspension.suspend": "Site askıya alındı",
+      "site.suspension.lift": "Site askısı kaldırıldı",
+      "mail.template.test": "E-posta şablonu denemesi gönderildi"
+    },
+    "families": {
+      "limit": "Limit değişti",
+      "maintenance": "Bakım değişti",
+      "emergency": "Acil işlem yapıldı",
+      "recovery": "Kurtarma adımı kaydedildi",
+      "restore": "Geri yükleme adımı kaydedildi",
+      "traffic.top-up": "Trafik eklendi",
+      "traffic.policy": "Trafik ilkesi uygulandı",
+      "announcement": "Duyuru değişti",
+      "administrator": "Yönetici değişti",
+      "support": "Destek oturumu değişti",
+      "login": "Yönetici giriş yaptı"
     }
   }
 }
