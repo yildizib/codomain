@@ -1,1 +1,65 @@
-{}
+{
+  "title": "Sites",
+  "count": "{count, plural, one {# site} other {# sites}}",
+  "newSite": "New site",
+  "close": "Close",
+  "cancel": "Cancel",
+  "loading": "Loading your sites…",
+  "loadError": "Your sites could not be loaded.",
+  "retry": "Try again",
+  "emptyTitle": "You have no sites yet",
+  "emptyText": "Create your first site. Your assistant prepares the content.",
+  "listLabel": "Your sites",
+  "status": {
+    "live": "V{version} live",
+    "liveNoVersion": "Live",
+    "off": "Not live",
+    "preview": "V{version} in preview",
+    "deleting": "Being deleted"
+  },
+  "traffic": {
+    "withLimit": "{used} of {limit} this month",
+    "noLimit": "{used} this month",
+    "none": "No traffic data yet"
+  },
+  "trash": {
+    "title": "Trash",
+    "hint": "Deleted sites are kept for a short time. A restored site opens offline.",
+    "restoreBefore": "Restore before {date}",
+    "restore": "Restore",
+    "purge": "Delete permanently",
+    "restored": "Site restored offline.",
+    "purgeTitle": "Delete {name} permanently?",
+    "purgeText": "This cannot be undone. The address becomes available to others.",
+    "purgeConfirm": "Type {label} to confirm",
+    "purging": "Permanent deletion requested. Protection is pending."
+  },
+  "create": {
+    "title": "New site",
+    "text": "Reserve an address. Your assistant prepares the content.",
+    "address": "Address",
+    "addressHint": "3 to 32 letters, digits or single hyphens.",
+    "addressPlaceholder": "atlas-office",
+    "name": "Site name",
+    "namePlaceholder": "Atlas Architecture",
+    "description": "Description (optional)",
+    "submit": "Create site",
+    "suggestions": "Available addresses",
+    "created": "Site created offline: {hostname}"
+  },
+  "result": {
+    "signIn": "Sign in with a verified email to continue.",
+    "failed": "That did not work. Try again.",
+    "capacity": "Your site limit has been reached ({inUse}/{limit}).",
+    "invalid-name": "Enter a site name of up to 100 characters.",
+    "invalid-address": "Use 3 to 32 letters, digits or single internal hyphens.",
+    "invalid-description": "Use up to 500 characters for the description.",
+    "name-unavailable": "You already have a site with this name.",
+    "address-unavailable": "That address is unavailable. Pick an alternative.",
+    "not-found": "This site is no longer available.",
+    "not-restorable": "This site can no longer be restored.",
+    "confirmation-mismatch": "The address does not match.",
+    "deletion-pending": "Permanent deletion requested. Protection is pending.",
+    "change-limit": "The site reached its 24-hour address change limit."
+  }
+}

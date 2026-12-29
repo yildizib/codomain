@@ -1,1 +1,125 @@
-{}
+{
+  "nav": {
+    "label": "Page",
+    "how": "How it works",
+    "solves": "What it solves",
+    "panel": "Dashboard",
+    "questions": "Questions"
+  },
+  "signIn": "Sign in",
+  "start": "Start for free",
+  "hero": {
+    "title": "Let your assistant build the site. You decide what goes live.",
+    "lead": "Tell your AI assistant what you want. Codomain keeps it safe, shows it to your client and publishes exactly the version you approve."
+  },
+  "demo": {
+    "label": "Example flow",
+    "tabs": {
+      "ask": "Ask",
+      "show": "Show",
+      "publish": "Publish",
+      "back": "Go back"
+    },
+    "ask": {
+      "say": "Build a site for my architecture studio with a project gallery and a contact section.",
+      "answer": "Your draft is ready. Open the link to take a look, and tell me if you want anything changed.",
+      "status": "Draft",
+      "note": "Only people with the link can see it"
+    },
+    "show": {
+      "say": "Give me a preview to show my client.",
+      "answer": "V5 is ready. This link is fixed. It won't change while we keep working on the draft.",
+      "status": "V5 in preview",
+      "note": "Your client sees exactly this"
+    },
+    "publish": {
+      "say": "Approved. Publish V5.",
+      "answer": "V5 is live: atlas.codomain.example. Your new draft is still there.",
+      "status": "V5 live",
+      "note": "The same as the preview"
+    },
+    "back": {
+      "say": "Bring back the previous version, but leave my draft alone.",
+      "answer": "V4 is live again. Your draft is untouched.",
+      "status": "V4 live",
+      "note": "V5 stays in the history"
+    },
+    "site": {
+      "name": "Atlas Architecture",
+      "projects": "Projects",
+      "studio": "Studio",
+      "contact": "Contact",
+      "since": "Istanbul, since 2009",
+      "alt": "Preview of the example site",
+      "headlineA": "Buildings shaped",
+      "headlineB": "by light"
+    }
+  },
+  "steps": {
+    "title": "Build a site by chatting",
+    "lead": "You connect your assistant once. After that it's an ordinary conversation.",
+    "one": "Choose your address",
+    "oneText": "Open a free account and name your site.",
+    "two": "Connect your assistant",
+    "twoText": "Paste the ready-made text into the chat. It does the setup.",
+    "three": "Say what you want",
+    "threeText": "Your draft comes back as a link.",
+    "four": "Approve and publish",
+    "fourText": "Show your client, then publish it."
+  },
+  "solves": {
+    "title": "It takes the tiring parts off your hands",
+    "q1": "“My client approved it, but something else went live.”",
+    "a1": "Previews are fixed. The V5 your client saw is the V5 that goes live, even while you work on the next draft.",
+    "q2": "“A change broke the site and the old one is gone.”",
+    "a2": "Your versions are kept, by default the last 50. Go back whenever you like without losing the draft you're working on.",
+    "q3": "“Servers, FTP, setup… I don't know any of that.”",
+    "a3": "You don't need to. Your address is ready, files are scanned for viruses, and a broken upload never touches your site.",
+    "q4": "“What if the AI publishes something by itself?”",
+    "a4": "The setup text tells your assistant not to publish unless you ask. Every action shows in your dashboard, and you can turn its key off at any time."
+  },
+  "panel": {
+    "title": "A simple dashboard, because your assistant does the work",
+    "lead": "It shows three things: what's changing, what your client sees, and what's live.",
+    "draft": "Draft",
+    "draftText": "Changes as your assistant works.",
+    "preview": "Preview",
+    "previewText": "The fixed version you send your client.",
+    "live": "Live",
+    "liveText": "The site your visitors see."
+  },
+  "free": {
+    "title": "What a free account includes",
+    "sitesValue": "5 sites",
+    "sitesText": "with a ready-made address",
+    "storageValue": "1 GB",
+    "storageText": "of storage",
+    "trafficLabel": "Each site gets",
+    "trafficValue": "10 GB",
+    "trafficText": "of traffic a month",
+    "note": "Default limits. An administrator can change them.",
+    "versionsLabel": "Each site keeps",
+    "versionsValue": "50 versions",
+    "versionsText": "of history"
+  },
+  "faq": {
+    "title": "Questions",
+    "q1": "Is the AI assistant part of Codomain?",
+    "a1": "No. You connect your own. Codomain takes care of the address, storage, previews and publishing.",
+    "q2": "Can I use my own domain?",
+    "a2": "Not yet. For now your site is published at a Codomain address.",
+    "q3": "What kind of sites can I make?",
+    "a3": "Static sites such as company pages, portfolios, menus and campaign pages. It isn't suited to sites that need memberships or a database.",
+    "q4": "How does my client approve a preview?",
+    "a4": "They open the link, see the site and tell you. The decision to publish is yours."
+  },
+  "cta": "Put your first site online today.",
+  "footer": {
+    "label": "Footer",
+    "terms": "Terms and privacy"
+  },
+  "works": {
+    "title": "Works with the assistant you use",
+    "text": "Any assistant that supports MCP connects with the same details. You enter them once and your assistant sets itself up."
+  }
+}

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AdminSignInPage from "./page";
 import AdminSetupPage from "./setup/page";
+import { PanelIntlProvider } from "../../src/i18n/provider";
 import { AdministrativeActions } from "./administrative-actions";
 import { ScopedRecovery } from "./scoped-recovery";
 import { OperatorHealth } from "./operator-health";
@@ -1075,7 +1076,11 @@ it("finishes the setup only after SMTP and email verification, then presents the
     .mockResolvedValueOnce(Response.json({ status: "smtp-test-failed" }))
     .mockResolvedValueOnce(Response.json({ status: "code-sent" }))
     .mockResolvedValueOnce(Response.json({ recoveryCodes }));
-  await mount(<AdminSetupPage />);
+  await mount(
+    <PanelIntlProvider>
+      <AdminSetupPage />
+    </PanelIntlProvider>,
+  );
   await submit({ token: "a".repeat(43) });
   const inputs = { ...credential, senderAddress: "notify@example.test" };
   await submit(inputs);

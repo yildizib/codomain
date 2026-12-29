@@ -1,1 +1,57 @@
-{}
+{
+  "title": "İlk siteni yayına al",
+  "loading": "Rehberin yükleniyor…",
+  "failed": "İlerlemen yüklenemedi.",
+  "saveFailed": "İlerlemen kaydedilemedi. Tekrar dene.",
+  "retry": "Tekrar dene",
+  "next": "Devam et",
+  "back": "Geri",
+  "skip": "Şimdilik atla",
+  "resume": "Rehbere devam et",
+  "restart": "Rehberi yeniden başlat",
+  "finish": "Rehberi bitir",
+  "complete": "Rehberi tamamladın.",
+  "skipped": "Rehber duraklatıldı.",
+  "stepsLabel": "Rehber adımları",
+  "step": "{current}. adım / {total}",
+  "intro": {
+    "label": "Nasıl çalışır",
+    "title": "Codomain nasıl çalışır?",
+    "body": "Asistanın bir taslağı düzenler. Bir sürümü yayınlamadan önce özel önizlemeyi inceleyebilirsin."
+  },
+  "site": {
+    "label": "Site oluştur",
+    "title": "Siten hangi adreste olsun?",
+    "body": "Bir ad ve adres seç. Adresi Siteleri yönet bölümünde görebilirsin."
+  },
+  "credential": {
+    "label": "Bağlan",
+    "title": "Asistanını bağla",
+    "body": "Bir erişim anahtarı oluştur ve yanında gösterilen kurulum metnini kopyala. Her asistan aynı bağlantı bilgisini kullanır."
+  },
+  "connection": {
+    "label": "Metni yapıştır",
+    "title": "Metni asistanına yapıştır",
+    "body": "Sitelerini listelemesini iste ve yeni sitenin listede olduğunu kontrol et. Asistan etkinliğini Codomain'de görebilirsin."
+  },
+  "prompt": {
+    "label": "İlk istek",
+    "title": "Şimdi ne istediğini söyle",
+    "body": "Bunu asistanına gönder ya da kendi cümlelerinle anlat.",
+    "text": "Sitemin taslağına basit bir ana sayfa ekle ve özel bir önizleme bağlantısı ver. Yayınlamadan önce onayımı bekle.",
+    "copy": "Metni kopyala",
+    "copied": "Metin kopyalandı"
+  },
+  "publish": {
+    "label": "Yayınla",
+    "title": "Önizle ve yayınla",
+    "body": "Önizlemeyi aç ve gerekiyorsa asistanından değişiklik iste. Hazır olduğunda yayınlamasını iste. Herkese açık adresi tarayıcında kontrol et."
+  },
+  "action": {
+    "site": "Site oluştur",
+    "assistants": "Bağlantı bilgisini aç",
+    "manage": "Siteleri yönet"
+  },
+  "language": "Dil",
+  "openGuide": "Rehbere git"
+}

@@ -1,1 +1,57 @@
-{}
+{
+  "title": "Get your first site online",
+  "loading": "Loading your guide…",
+  "failed": "Could not load your progress.",
+  "saveFailed": "Could not save your progress. Try again.",
+  "retry": "Try again",
+  "next": "Continue",
+  "back": "Back",
+  "skip": "Skip for now",
+  "resume": "Resume guide",
+  "restart": "Restart guide",
+  "finish": "Finish guide",
+  "complete": "You’ve completed the guide.",
+  "skipped": "The guide is paused.",
+  "stepsLabel": "Guide steps",
+  "step": "Step {current} of {total}",
+  "intro": {
+    "label": "How it works",
+    "title": "How Codomain works",
+    "body": "Your assistant edits a draft. You can check a private preview before publishing a version."
+  },
+  "site": {
+    "label": "Create a site",
+    "title": "Where should your site live?",
+    "body": "Choose a name and address. You can see the address under Manage sites."
+  },
+  "credential": {
+    "label": "Connect",
+    "title": "Connect your assistant",
+    "body": "Create a connection key and copy the setup text shown with it. Every assistant uses the same connection details."
+  },
+  "connection": {
+    "label": "Paste the text",
+    "title": "Paste the text into your assistant",
+    "body": "Ask it to list your sites and check that your new site appears. You can review assistant activity in Codomain."
+  },
+  "prompt": {
+    "label": "First request",
+    "title": "Now say what you want",
+    "body": "Send this to your assistant, or use your own words.",
+    "text": "Create a simple home page in my site's draft, then give me a private preview link. Wait for me to approve publication.",
+    "copy": "Copy text",
+    "copied": "Text copied"
+  },
+  "publish": {
+    "label": "Publish",
+    "title": "Preview and publish",
+    "body": "Open the preview and ask your assistant to make any changes. When you’re ready, ask it to publish. Check the public address in your browser."
+  },
+  "action": {
+    "site": "Create a site",
+    "assistants": "Open connection details",
+    "manage": "Manage sites"
+  },
+  "language": "Language",
+  "openGuide": "Open the guide"
+}
